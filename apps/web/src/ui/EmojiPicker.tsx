@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { STICKERS, Sticker } from './Stickers';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { emojiGroups, recentEmoji, rememberEmoji, type EmojiGroup } from '../lib/emoji';

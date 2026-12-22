@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Passkeys with Chromium's virtual authenticator: add one (recovery codes shown once), second step after sign-in,
 // recovery code (single use), sign-in with the passkey alone, and a fresh confirmation before sensitive actions.
 import { createRequire } from 'node:module';

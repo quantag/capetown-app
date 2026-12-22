@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Three browsers: A calls B (1:1), then A adds C. The call moves to a new MLS group:
 // B follows automatically, C gets an incoming call for the group and answers.
 import { createRequire } from 'node:module';

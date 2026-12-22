@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, useState } from 'react';
 import { engine, STORY_HOURS, STORY_MAX_BYTES, type Story } from '../lib/engine';
 import { downloadAndDecrypt, encryptAndUpload } from '../lib/attachments';

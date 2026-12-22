@@ -1,3 +1,6 @@
+# Copyright 2026 Quantag IT Solutions GmbH
+# SPDX-License-Identifier: Apache-2.0
+
 # LiveKit SFU. Media is end-to-end encrypted by the clients with keys from MLS;
 # the SFU only forwards frames it cannot decrypt.
 # Apache proxies livekit.capetown-app.site (TLS) to port 7880;

@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 function env(name: string, fallback?: string): string {
   const v = process.env[name] ?? fallback;
   if (v === undefined) throw new Error(`missing env ${name}`);

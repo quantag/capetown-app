@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // The message menu must fit on screen, also under a tall photo that is the last message, and on a small window.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');

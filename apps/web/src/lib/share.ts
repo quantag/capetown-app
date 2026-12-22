@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * "Share to CapeTown": the service worker keeps what another app shared in a local cache (see public/sw.js).
  * The app takes it from there once and empties the cache. Nothing of it goes to the server or into the address;

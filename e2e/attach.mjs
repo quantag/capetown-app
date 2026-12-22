@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Attach menu: Location (sent once, after confirmation) and Contact (card without email; Message and Add to Contacts).
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');

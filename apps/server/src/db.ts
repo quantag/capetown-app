@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import pg from 'pg';
 import { readFileSync } from 'node:fs';
 import { config } from './config.js';

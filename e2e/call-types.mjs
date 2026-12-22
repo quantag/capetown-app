@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Call types: the caller picks Urgent, Normal or Quiet; the receiver's device decides what it accepts.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');

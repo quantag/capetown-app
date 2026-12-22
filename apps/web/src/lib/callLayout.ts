@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // How the tiles of a video call with several people are laid out. Pure arithmetic, so it can be checked for
 // every number of people without a call.
 

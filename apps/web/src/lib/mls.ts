@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import init, { MlsClient } from '../mls/pkg/capetown_mls.js';
 import wasmUrl from '../mls/pkg/capetown_mls_bg.wasm?url';
 

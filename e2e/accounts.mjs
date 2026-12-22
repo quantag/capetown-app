@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Several accounts in one app: add a second account, switch between them, each keeps its own chats, signing
 // one out leaves the other alone, and the first account still uses the database that existed before.
 import { createRequire } from 'node:module';

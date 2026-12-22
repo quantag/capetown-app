@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Installing CapeTown as an app. Chrome, Edge and other Chromium browsers tell the page when they are ready to
  * install it; we keep that offer so Help can show a one-tap Install button. Safari and Firefox have no such

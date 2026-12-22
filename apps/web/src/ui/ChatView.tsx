@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { LaterForm, LaterList, SchedCard, ScheduleForm } from './Schedule';
 import { ChatBgLayer } from './ChatBackground';
 import { STICKERS, Sticker, isSticker } from './Stickers';

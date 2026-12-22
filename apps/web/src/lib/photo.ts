@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 /** Crops the centre square of a photo and scales it to 192 px JPEG (about 10 KB) as a data URL. Done on the device. */
 export async function squarePhoto(file: File): Promise<string> {
   const bmp = await createImageBitmap(file).catch(() => {

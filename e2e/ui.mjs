@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Small helpers for the sidebar layout: menu (desktop) and Settings sub-pages.
 export async function menu(p, item) {
   await p.click('button[title="Menu"]');

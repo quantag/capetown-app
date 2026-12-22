@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { api } from './api';
 
 /** Services a person with a public profile offers and needs, and "open to work". Public and readable by the server. */

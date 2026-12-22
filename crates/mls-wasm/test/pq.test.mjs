@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Tests the MLS module with the classical and the hybrid post-quantum suite, without a browser.
 // Run after `pnpm build:mls`:  node crates/mls-wasm/test/pq.test.mjs [--sizes]
 // --sizes also prints message sizes and timings of both suites side by side.

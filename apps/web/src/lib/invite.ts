@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Invite links: https://<site>/?i=<my user id>. The id is a random code (never the email or the @username), so a
  * private profile can share a link without becoming searchable. Our server sends no invitations and never learns

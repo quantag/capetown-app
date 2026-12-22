@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Edit and delete messages (with the author check on the receiving device), and on-device search.
 import { createRequire } from 'node:module';
 import { readdirSync } from 'node:fs';

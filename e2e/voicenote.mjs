@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Voice messages and round video messages: record with the fake devices, send, and play on the other side.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');

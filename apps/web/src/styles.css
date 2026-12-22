@@ -1,3 +1,6 @@
+/* Copyright 2026 Quantag IT Solutions GmbH
+   SPDX-License-Identifier: Apache-2.0 */
+
 :root {
   /* CapeTown dark theme: blue-grey on desktop, true black on phones (see the media query below). */
   --accent: #2f9e8f;

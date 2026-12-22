@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { concat, enc } from './bytes';
 
 /** Must match apps/server/src/crypto.ts deviceCertMessage. */

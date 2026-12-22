@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Command for the server host. It talks to the database directly; there is no API for any of this.
  *

@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Masks and filters in a video call: the other person receives the filtered picture, a mask is drawn when a face
 // is in front of the camera, and the look can be taken off again. FACE_VIDEO (a .y4m file) stands in for the camera
 // when given; no picture of a person is kept in the repo, so without it only the filter is tried.

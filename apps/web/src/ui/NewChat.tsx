@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { useState } from 'react';
 import { engine } from '../lib/engine';
 import { Modal } from './Modal';

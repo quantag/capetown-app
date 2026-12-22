@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Several accounts in one app. Each account has its own local database (keys, history, settings, queued
  * messages), so nothing crosses over. The first account keeps the database the app always used, which means

@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Disappearing messages: a timer per chat; every device deletes a message when its time is up, and nothing of it stays.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');

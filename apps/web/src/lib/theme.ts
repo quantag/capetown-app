@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { secureGet, secureSet } from './storage';
 
 /** Night Mode: dark is the default; the choice is kept on this device. */

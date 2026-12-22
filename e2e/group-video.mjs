@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Video call with several people: the layout for 2 to 12 tiles (arithmetic), then a real call with four browsers:
 // grid, one person large with the others in a strip, the small own window with three people, upright and sideways.
 import { createRequire } from 'node:module';

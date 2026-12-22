@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Scheduled messages: hold Send, choose a time; the message waits on the device and goes out at that time.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');

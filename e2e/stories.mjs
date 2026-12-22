@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Stories: A posts a photo story to contacts. B (contact) sees it, A sees "Seen by 1", B replies into the chat.
 // C is hidden from A's stories and gets nothing. Deleting removes it for B. Needs /tmp/e2e/story.jpg.
 import { createRequire } from 'node:module';

@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Being a good neighbour to other apps' audio (music, podcasts), above all on the iPhone.
  *

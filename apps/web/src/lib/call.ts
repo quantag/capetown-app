@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { claimAudio } from './audioSession';
 import { BaseKeyProvider, Room, RoomEvent, Track, isE2EESupported, type Participant } from 'livekit-client';
 import E2EEWorker from 'livekit-client/e2ee-worker?worker';

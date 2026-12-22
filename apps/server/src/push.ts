@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import * as webpush from 'web-push';
 import { config } from './config.js';
 import { pool } from './db.js';

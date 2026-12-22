@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // CapeTown service worker: content-free push wake-ups and app shell caching.
 const SHELL = 'capetown-shell-v3';
 const BADGE = 'capetown-badge';

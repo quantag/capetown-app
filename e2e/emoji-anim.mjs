@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Animated emoji and CapeTown's own sticker: a message of one emoji plays its animation (from our own site),
 // the switch turns it off, the sticker reaches the other side, and plain text stays plain.
 import { createRequire } from 'node:module';

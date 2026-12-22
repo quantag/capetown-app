@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { type CallMode, engine, type Conversation, type Message, type PendingDevice, type SchedReminder } from '../lib/engine';
 import { useEngine } from './App';

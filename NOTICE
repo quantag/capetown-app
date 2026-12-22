@@ -1,5 +1,5 @@
 CapeTown
-Copyright 2026 The CapeTown authors
+Copyright 2026 Quantag IT Solutions GmbH
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
@@ -12,6 +12,9 @@ It bundles the following third-party material, which stays under its own licence
 - Noto Emoji Animation (apps/web/public/emoji-anim/*.json)
   By Google. Creative Commons Attribution 4.0 International (CC BY 4.0),
   https://creativecommons.org/licenses/by/4.0/ . The files are unchanged.
+
+- MediaPipe Face Landmarker model and runtime (apps/web/public/mediapipe)
+  By Google. Apache License, Version 2.0. Unchanged; see apps/web/public/mediapipe/NOTICE.
 
 Libraries installed from npm and crates.io are not part of this repository and keep
 their own licences (mostly MIT, Apache-2.0, ISC and BSD; hpke-rs and web-push are MPL-2.0).

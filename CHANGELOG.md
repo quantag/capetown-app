@@ -4,6 +4,13 @@ The newest version is on top. Its heading is the app's version (shown in Setting
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
 ## 1.43.0 (2026-12-22)
+- Block now works the way people expect from other messengers. Someone you blocked sees you as "last seen a long time ago", never online and never with a time. They lose your photo, About and emoji status. What they write in your chat no longer reaches you and stays on one tick for them. Nothing tells them they are blocked.
+- Unblock gives it all back from that moment on. Messages they wrote while blocked do not arrive later.
+- They also cannot add you to a group or a channel any more. As before: their calls do not ring, new chats from them are refused, and stories are hidden in both directions. Groups you are both already in stay as they are.
+- Old messages in the chat stay as they were: an edit or "delete for everyone" they make while blocked does not change your copy.
+- Known limit: with the app closed, a message from a blocked person can still cause the plain "New activity" notification, because the notification is made before anything is decrypted and the server is not told whom you blocked. Being fixed next.
+- Fixed: your own photo for a contact now also reaches a newly added device that already knew the person.
+
 - The home page says it now: CapeTown is open source under Apache 2.0, with links to the code, and "Found a bug? Tell us" leads to its Discussions. The same line is in Settings under the version.
 - Easier to find: search engines and link previews now read the home page's words without running the app, with a proper title and description, and the page has a new part for people looking for a Telegram or WhatsApp alternative.
 - The home page heading is now "Written by AI, for humans".

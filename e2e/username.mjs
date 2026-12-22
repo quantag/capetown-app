@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Usernames: B sets @nick in Settings, A starts a chat by @nick (case-insensitive), a duplicate is refused.
 import { createRequire } from 'node:module';
 import { backToChats, menu, settingsPage } from './ui.mjs';

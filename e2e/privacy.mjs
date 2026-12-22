@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Message requests: A has a private profile (default). B writes first -> A sees a request; B's call does not ring.
 // After A accepts, B's call rings. Then A sets "Who can call me: Nobody" and B's call doesn't ring again.
 import { createRequire } from 'node:module';

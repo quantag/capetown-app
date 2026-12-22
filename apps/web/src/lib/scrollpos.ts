@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Where each chat was left, so it opens there again: the id of the message at the top of the view and how far it
 // was scrolled past, or nothing when the chat was at its newest message. Kept on this device only, per account;
 // a message id is a random number and says nothing about the chat.

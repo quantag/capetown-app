@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Scheduled calls: plan from the call button's menu, a card with the time in each reader's zone, Going / Can't,
 // a calendar file without links, change and cancel by the author, reminders that don't ring, Join at the time.
 import { createRequire } from 'node:module';

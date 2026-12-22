@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ConnectionQuality, Track, type LocalVideoTrack, type Participant, type TrackPublication } from 'livekit-client';
 import { devicesOf, hadTwoDevices, participantName, shownRemotes, switchDevice, type CallState } from '../lib/call';

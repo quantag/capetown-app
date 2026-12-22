@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // View-once: text and photo. The recipient opens each one time; then it is erased there, the sender sees
 // "Opened", and the photo's encrypted file is deleted from the server.
 import { createRequire } from 'node:module';

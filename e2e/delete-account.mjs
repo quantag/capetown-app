@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Delete My Account: A (with a chat and a story) deletes the account. B loses A's story, the server has no
 // trace of A, and signing in again with the same login starts a new account (welcome step).
 import { createRequire } from 'node:module';

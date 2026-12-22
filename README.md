@@ -65,4 +65,5 @@ exception: report them privately, see `SECURITY.md`.
 
 ## Licence
 
-Apache License 2.0, see `LICENSE`. Bundled emoji files keep their own licences, see `NOTICE`.
+Copyright 2026 Quantag IT Solutions GmbH. Licensed under the Apache License 2.0, see `LICENSE`. Bundled
+third-party files (emoji, the face tracking model) keep their own licences, see `NOTICE`.

@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { createRequire } from 'node:module';
 import { backToChats, menu, settingsPage } from './ui.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');

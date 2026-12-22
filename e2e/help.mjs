@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Help: the install steps open from the home page (also by the #help address) and from Settings, start on the
 // visitor's own platform, fit a phone screen, and offer a one-tap Install when the browser can do it.
 import { createRequire } from 'node:module';

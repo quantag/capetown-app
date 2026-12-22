@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useState } from 'react';
 import { engine, schedJoinable, type Conversation, type Message } from '../lib/engine';
 import { fmtWhen } from './Schedule';

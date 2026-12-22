@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // App Lock: passcode in front of the app, locks on reload and after idle time, wrong tries slow down,
 // fingerprint/face unlock (virtual authenticator), forgotten passcode removed by signing in again, history stays.
 import { createRequire } from 'node:module';

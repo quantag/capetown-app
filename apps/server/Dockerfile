@@ -1,3 +1,6 @@
+# Copyright 2026 Quantag IT Solutions GmbH
+# SPDX-License-Identifier: Apache-2.0
+
 FROM node:22-slim AS build
 WORKDIR /app
 RUN corepack enable

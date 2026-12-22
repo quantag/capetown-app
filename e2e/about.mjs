@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // About line and emoji status: set in My Profile, reach a contact end-to-end encrypted, follow the photo's privacy rule.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');

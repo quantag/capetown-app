@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // One account on two devices: an incoming call rings on both and stops on the other once one answers or declines;
 // a running call can be moved to the other device and taken back, and the other person sees one tile throughout.
 import { createRequire } from 'node:module';

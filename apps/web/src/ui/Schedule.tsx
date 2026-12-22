@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useState } from 'react';
 import { SCHED_TOPIC_MAX, engine, schedJoinable, type Conversation, type LaterMsg, type Message } from '../lib/engine';
 import { I, Icon } from './icons';

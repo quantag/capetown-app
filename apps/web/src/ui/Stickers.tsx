@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * CapeTown's own animated smileys, drawn by us as plain SVG and animated with CSS. The head-on-desk one is a
  * warning sign with a black figure at a desk: our own drawing of an old joke, not anybody's picture. A message carries only the

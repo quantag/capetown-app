@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Share to CapeTown: the service worker takes what another app shared, the app asks which chat, then shows the usual
 // preview. Nothing shared goes to the server or the address before the person presses Send.
 import { createRequire } from 'node:module';

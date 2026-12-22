@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Post-quantum groups (lib/pq.ts), with the switch set per browser through localStorage 'capetown.pq'.
 // 1. A chat made by apps that only publish key packages ("ready") is classical and works as before.
 // 2. When one side turns "on", the chat moves to a post-quantum group: same chat, same history, both sides say so.

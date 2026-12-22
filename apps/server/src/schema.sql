@@ -1,3 +1,6 @@
+-- Copyright 2026 Quantag IT Solutions GmbH
+-- SPDX-License-Identifier: Apache-2.0
+
 -- CapeTown relay schema. The server stores public keys, metadata and ciphertext only.
 CREATE TABLE IF NOT EXISTS users (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),

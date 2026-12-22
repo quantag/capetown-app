@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { activeSlot, rememberUnread, type BackgroundCall } from './accounts';
 import { engine } from './engine';
 

@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { Help } from './Help';
 import { ABOUT_HASH, SOURCE_URL } from './Landing';
 import { getTheme, setTheme } from '../lib/theme';

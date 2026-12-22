@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Services offered and needed, and Open to work: only on a public profile, shown and searchable in Browse People,
 // erased when the profile goes private.
 import { createRequire } from 'node:module';

@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Invite-only channels: only the owner and the admins the owner appointed post, and every device enforces it
 // itself. Subscribers see a number, not each other. The list of admins counts only with the owner's signature.
 import { createRequire } from 'node:module';

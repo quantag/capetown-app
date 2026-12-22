@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Calm offline behaviour: one "Waiting for network" line, messages written offline are kept (also across a
 // restart of the app), show a clock, and go out once and in order when the connection returns. A flapping
 // connection causes no duplicates, no error pop-ups, no sign-out and no request loop.

@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // A photo that was opened stays available from the device after the server removed it; without a copy the
 // bubble says it is no longer available; deleting the message removes the copy.
 import { createRequire } from 'node:module';

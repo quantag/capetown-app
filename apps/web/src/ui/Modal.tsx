@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { createContext, useContext, type ReactNode } from 'react';
 
 /** Inside a tab page, "modals" render inline as the page body (the tab supplies the title). */

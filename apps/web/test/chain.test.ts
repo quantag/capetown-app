@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Device certificate chains: run with  apps/server/node_modules/.bin/tsx apps/web/test/chain.test.ts
 import { CHAIN_MAX_DEPTH, chainCertMessage, deviceCertMessage, makeChainCert, verifyDeviceChain } from '../src/lib/identity';
 

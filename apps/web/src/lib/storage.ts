@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { openDB, type IDBPDatabase } from 'idb';
 import { dec, enc } from './bytes';
 import { dbName } from './accounts';

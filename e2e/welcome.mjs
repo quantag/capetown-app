@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // New account: the welcome step asks Private/Public (+ @username). Not shown again after reload.
 import { createRequire } from 'node:module';
 import { settingsPage } from './ui.mjs';

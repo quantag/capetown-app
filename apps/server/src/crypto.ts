@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { createHash, createPublicKey, randomBytes, verify } from 'node:crypto';
 
 export const b64 = (b: Uint8Array | Buffer) => Buffer.from(b).toString('base64');

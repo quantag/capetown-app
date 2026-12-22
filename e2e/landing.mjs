@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Home page: a visitor with no account on this device sees it at the site's address, with the sign-in on it.
 // Signing in from there works as before, an invite link is announced, and a signed-in person sees it only when they ask for it (Settings, or the address ending in #about).
 import { createRequire } from 'node:module';

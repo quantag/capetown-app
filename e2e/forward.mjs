@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Forward: from the message menu through a chat picker, and with a mouse by dragging a message onto a chat in the list.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');

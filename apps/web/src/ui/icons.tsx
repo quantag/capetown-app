@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import type { ReactNode } from 'react';
 
 /** CapeTown's own line icons (24×24 grid, drawn with currentColor). */

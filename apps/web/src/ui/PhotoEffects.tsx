@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, useState } from 'react';
 import { FILTERS, MASKS, MASKS_DOWNLOAD_MB, applyFilter, drawMask, facesReady, findFaces, sampleFace, type Face, type Filter, type Mask } from '../lib/masks';
 import { I, Icon } from './icons';
@@ -52,6 +55,7 @@ export function PhotoEffects({ file, onDone, onClose }: { file: File; onDone: (f
     x.drawImage(src, 0, 0, c.width, c.height);
     applyFilter(x, filter);
     if (mask && faces) for (const f of faces) drawMask(x, mask, f);
+    c.dataset.ready = '1';
   }, [src, filter, mask, faces]);
 
   const pickMask = async (m: Mask | null) => {

@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Roles and Report: admin by server command only, moderators by invitation, passkey for every staff call,
 // a report shows moderators only what the reporter sent, suspension stops the account without erasing it.
 import { createRequire } from 'node:module';

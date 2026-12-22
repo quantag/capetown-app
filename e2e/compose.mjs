@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Reactions menu, emoji picker, big emoji, paste and drag-and-drop of files (with preview), and the hint for
 // drops that carry only a local file:// link.
 import { createRequire } from 'node:module';

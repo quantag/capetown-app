@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 export const enc = new TextEncoder();
 export const dec = new TextDecoder();
 

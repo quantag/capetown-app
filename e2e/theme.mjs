@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Night Mode switch (light theme), the menu layout, and chat backgrounds: for all chats, for one chat, own photo.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');

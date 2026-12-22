@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { OfficialMark } from './Official';
 import { squarePhoto } from '../lib/photo';
 import { useEffect, useState } from 'react';

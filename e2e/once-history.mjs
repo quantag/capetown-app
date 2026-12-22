@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // A view-once message that has not been opened yet is not copied to a newly approved device.
 // B receives one from A and leaves it unopened, then links a second device with "copy old messages" on.
 // The second device gets the ordinary message of the same chat, and only an empty shell of the view-once one.

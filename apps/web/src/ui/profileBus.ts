@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 /** Lets any screen open a person's profile (rendered once, by Main). */
 type Listener = (userId: string | null) => void;
 const listeners = new Set<Listener>();

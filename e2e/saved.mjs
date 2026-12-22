@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Saved Messages: notes to yourself, Save from another chat with a link back, search, and sync to a second device.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');

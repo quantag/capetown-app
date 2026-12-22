@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 /** Remembered choice of microphone, camera and speaker (deviceIds are per-site, not secret). */
 export type MediaKind = 'audioinput' | 'videoinput' | 'audiooutput';
 const KEY = 'capetown.media';

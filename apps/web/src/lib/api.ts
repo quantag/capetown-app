@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { b64 } from './bytes';
 
 /** VITE_API_URL wins; otherwise api.<site host> in production and :8080 locally. */

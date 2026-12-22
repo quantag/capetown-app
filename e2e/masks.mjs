@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Masks and filters on a photo before sending: a filter changes the picture, a mask is drawn when a face is found,
 // a photo without a face says so, nothing is fetched from another site, and the changed photo is what gets sent.
 // A portrait to try the masks on is taken from FACE_PHOTO when given (no photo of a person is kept in the repo).
@@ -22,7 +25,7 @@ try {
   // A drawn picture: no face in it.
   await p.setInputFiles('input.mediainput', '/tmp/e2e/story.jpg');
   await p.waitForSelector('.sendfiles'); await p.click('.sendfiles button[name=photofx]');
-  await p.waitForSelector('.photofx .fxstage canvas'); await p.waitForFunction(() => document.querySelector('.fxstage canvas').width > 300);
+  await p.waitForSelector('.photofx .fxstage canvas'); await p.waitForFunction(() => document.querySelector('.fxstage canvas').dataset.ready === '1');
   const plain = await sum();
   await p.click('.photofx button[name=filter-bw]');
   await p.waitForTimeout(200);
@@ -44,11 +47,11 @@ try {
   if (FACE) {
     await p.setInputFiles('input.mediainput', FACE);
     await p.waitForSelector('.sendfiles'); await p.click('.sendfiles button[name=photofx]');
-    await p.waitForSelector('.photofx .fxstage canvas'); await p.waitForFunction(() => document.querySelector('.fxstage canvas').width > 300);
+    await p.waitForSelector('.photofx .fxstage canvas'); await p.waitForFunction(() => document.querySelector('.fxstage canvas').dataset.ready === '1');
     const a = await sum();
     for (const m of ['glasses', 'shades', 'cat', 'crown', 'moustache', 'clown']) {
       await p.click(`.photofx button[name=mask-${m}]`);
-      await p.waitForFunction((a0) => { const c = document.querySelector('.fxstage canvas'); return !document.querySelector('.photofx .fxnote') && c.width > 300 && window.__sum?.() !== a0; }, a, { timeout: 60000 }).catch(() => {});
+      await p.waitForFunction((a0) => { const c = document.querySelector('.fxstage canvas'); return !document.querySelector('.photofx .fxnote') && c.dataset.ready === '1'; }, a, { timeout: 60000 }).catch(() => {});
       await p.waitForTimeout(300);
       check(`mask ${m} is drawn on the face`, (await sum()) !== a && !(await p.$('.photofx .fxnote')));
       await p.screenshot({ path: `/tmp/e2e/mask-${m}.png` });

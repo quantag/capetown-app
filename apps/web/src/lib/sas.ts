@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Short Authentication String for calls: four characters that everyone in a call sees and reads aloud.
  *

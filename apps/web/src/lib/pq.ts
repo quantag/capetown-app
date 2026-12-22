@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Post-quantum protection for chats: the hybrid key exchange X-Wing (ML-KEM-768 + X25519) as the MLS ciphersuite.
  * The goal is that traffic recorded today cannot be decrypted later with a quantum computer. The hybrid is at least

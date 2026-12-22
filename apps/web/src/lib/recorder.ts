@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { claimAudio } from './audioSession';
 /**
  * Voice and round-video recording with MediaRecorder. iPhones record MP4 (AAC/H.264) and Chrome can too, so MP4 is

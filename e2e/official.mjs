@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // The official CapeTown account (support): made only by the server command, opened with a one-time code, useless
 // until it has a passkey, reachable by anyone from Help, marked only when id and key are pinned in the build,
 // kept out of groups, and a lost device goes through the waiting identity reset.

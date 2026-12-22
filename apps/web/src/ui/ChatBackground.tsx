@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, useState } from 'react';
 import { PRESETS, bgFor, getTheme, loadBackgrounds, onTheme, photoForBackground, presetCss, setBackground, type Bg } from '../lib/theme';
 

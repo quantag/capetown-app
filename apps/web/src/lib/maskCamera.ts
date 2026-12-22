@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Masks and filters on the camera in a video call. The camera picture is redrawn on this device, frame by frame,
 // and the redrawn picture is what goes into the (end-to-end encrypted) call. Nothing is sent anywhere for this.
 import type { Track, TrackProcessor, VideoProcessorOptions } from 'livekit-client';

@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Pinned messages: Pin in the message menu, a bar on top of the chat for everyone in it, jump, unpin.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');

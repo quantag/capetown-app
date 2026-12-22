@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Animated emoji: a message of one to three emoji plays their animation. The animations are files of our own
  * site (public/emoji-anim, Noto Emoji Animation by Google, CC BY 4.0), fetched one by one only when such a

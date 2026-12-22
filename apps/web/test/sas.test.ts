@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Protocol test for the call verification code, without a browser. Run: npx tsx apps/web/test/sas.test.ts
 // 1. Honest devices in one group get the same code. 2. A man in the middle who runs two separate groups
 // (different MLS secrets) and plays the other side towards each party gets different codes, even though it

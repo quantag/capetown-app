@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Own photo for a contact: set from the profile and from Contacts, shown with a dashed ring, seen only by me, synced to my devices.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');

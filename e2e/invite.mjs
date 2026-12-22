@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Invite: A opens Invite from Browse People (also offered when a search finds nobody), copies the personal link.
 // A new user opens the link, signs in, and lands on A's profile. The link carries no email or @username.
 import { createRequire } from 'node:module';

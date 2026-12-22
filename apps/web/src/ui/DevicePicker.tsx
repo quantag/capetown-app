@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useState } from 'react';
 import { canChooseOutput, getPrefs, listDevices, setPref, type MediaKind } from '../lib/mediaPrefs';
 

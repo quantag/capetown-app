@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { useState } from 'react';
 import { engine, FOLDERS_MAX, FOLDER_NAME_MAX, type Conversation } from '../lib/engine';
 import { useEngine } from './App';

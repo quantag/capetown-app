@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Several accounts stay up to date while the app is open: an account that is not the open one still receives
 // messages (live unread count) and calls (they ring, name the account, and Answer switches to it).
 import { createRequire } from 'node:module';

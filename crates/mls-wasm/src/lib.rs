@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 //! CapeTown MLS bindings.
 //!
 //! One `MlsClient` per device. It owns the OpenMLS provider (crypto + storage)

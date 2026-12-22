@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // A chat opens where it was left: at the first unread message, else at the place it was scrolled to, else at the newest.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');

@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# Copyright 2026 Quantag IT Solutions GmbH
+# SPDX-License-Identifier: Apache-2.0
 # Runs every browser test in e2e/ against a local API and web app, and fails if any test fails.
 # Used as the gate before the site is published, and locally:  bash e2e/run-all.sh [test ...]
 #

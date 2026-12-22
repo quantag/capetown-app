@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Client engine: session, device registration, MLS groups, inbox sync and messaging.
  * The server only ever sees ciphertext; every conversation (1:1 included) is an MLS group
@@ -140,6 +143,8 @@ export interface Contact {
   avatarV?: number;
   /** The token they gave me to ask the server for their online status (see sharePresence). */
   presenceToken?: string;
+  /** They share no status with me and asked to be shown as away for long. */
+  far?: boolean;
   /** In my contact list (synced across my devices). */
   saved?: boolean;
   /** My own name for them, shown instead of their Google name. */
@@ -290,7 +295,7 @@ type Wire =
   | { t: 'delete'; target: string }
   | { t: 'hide'; targets: string[] }
   | { t: 'opened'; target: string }
-  | { t: 'presence'; token: string | null; v: number }
+  | { t: 'presence'; token: string | null; v: number; far?: boolean }
   | { t: 'reaction'; target: string; emoji: string; on: boolean }
   | { t: 'read'; upTo: number }
   | { t: 'meta'; title: string }
@@ -885,6 +890,7 @@ export class Engine {
           })
           .catch(console.error);
       } else if (m.t === 'typing') {
+        if (this.blocked.has(m.userId)) return;
         this.typing.set(m.conversationId, { userId: m.userId, until: Date.now() + 4000 });
         this.emit();
       }
@@ -1339,6 +1345,8 @@ export class Engine {
     if (senderIdentity !== this.myIdentity) this.sawServerTime(Date.parse(serverAt));
     // A channel: what a subscriber's device sends as a post, a change or a call is dropped here, on every device.
     if (c.isChannel && CHANNEL_POST_WIRES.has(w.t) && !this.canPost(c, userId)) return;
+    // Someone I blocked: whatever they send in our chat ends here, unseen and unanswered. They are not told.
+    if (!mine && c.kind === 'direct' && !c.hidden && this.blocked.has(userId)) return;
     switch (w.t) {
       case 'text':
       case 'file':
@@ -1448,6 +1456,8 @@ export class Engine {
         const ct = this.contacts.get(userId);
         if (!ct) break;
         ct.presenceToken = w.token ?? undefined;
+        // Without a token and marked "far": shown as "last seen a long time ago" (set in 1:1 chats only).
+        ct.far = !w.token && w.far === true && c.kind === 'direct' ? true : undefined;
         if (!w.token) this.presence.delete(userId);
         await this.saveContacts();
         break;
@@ -1762,6 +1772,11 @@ export class Engine {
           have.avatar = ct.avatar;
           have.avatarV = ct.avatarV;
         }
+        // My own photo for them: the contact may already be known here before the history arrives.
+        if ((ct.myPhotoV ?? 0) > (have.myPhotoV ?? 0) && (ct.myPhoto === undefined || validOwnPhoto(ct.myPhoto))) {
+          have.myPhoto = ct.myPhoto;
+          have.myPhotoV = ct.myPhotoV;
+        }
       }
     }
     if (b.profile && b.profile.v > this.profile.v) {
@@ -1871,7 +1886,8 @@ export class Engine {
     if (c.hidden) return;
     const adder = (this.mls!.members(c.id) as Member[]).map((m) => parseIdentity(m.identity)).find((m) => m.deviceId === senderDevice)?.userId;
     if (!adder || adder === this.me!.id) return; // created by me on another device
-    if (this.blocked.has(adder) && c.kind === 'direct') {
+    // Someone I blocked cannot pull me into anything: not a new chat, not a group, not a channel.
+    if (this.blocked.has(adder)) {
       setTimeout(() => this.leave(c.id).catch(() => {}), 0);
       return;
     }
@@ -1905,6 +1921,7 @@ export class Engine {
     await secureSet('blocked', [...this.blocked]);
     this.emit();
     this.syncContacts().catch(console.error);
+    this.shareProfile().catch(console.error); // photo and status come back for them
   }
 
   async block(userId: string) {
@@ -1917,6 +1934,7 @@ export class Engine {
     this.emit();
     this.syncContacts().catch(console.error);
     this.rotatePresence().catch(console.error); // the blocked person's token stops working
+    this.shareProfile().catch(console.error); // and my photo is withdrawn from them
   }
 
   // ---------- contact list ----------
@@ -2004,12 +2022,14 @@ export class Engine {
     await secureSet('blocked', [...this.blocked]);
     await this.saveContacts();
     this.emit();
+    this.shareProfile().catch(console.error); // a block or unblock made on my other device changes what they get from here too
   }
 
   /** Whether my photo may go to this chat. */
   private photoAllowed(c: Conversation): boolean {
     if (c.hidden) return true;
     if (c.request) return false;
+    if (c.kind === 'direct' && c.userIds.some((u) => this.blocked.has(u))) return false; // a blocked person loses my photo, About and status
     const p = this.privacy.photo;
     return p === 'everyone' || (p === 'contacts' && c.kind === 'direct');
   }
@@ -2392,15 +2412,17 @@ export class Engine {
         const members = c.hidden ? String((this.mls.members(c.id) as Member[]).length) : [...c.userIds].sort().join(',');
         if (c.hidden && members === '1') continue;
         const allowed = !!token && this.presenceAllowed(c);
-        const key = `${allowed ? token : '-'}|${members}`;
+        // A blocked person is not only left without my status: their app is told to show "a long time ago".
+        const far = !allowed && c.kind === 'direct' && c.userIds.some((u) => this.blocked.has(u));
+        const key = `${allowed ? token : far ? '-far' : '-'}|${members}`;
         if (c.presenceSent === key) continue;
-        if (!allowed && (!c.presenceSent || c.presenceSent.startsWith('-'))) {
+        if (!allowed && !far && (!c.presenceSent || (c.presenceSent.startsWith('-') && !c.presenceSent.startsWith('-far')))) {
           c.presenceSent = key; // they never had a token: nothing to withdraw
           changed = true;
           continue;
         }
         try {
-          await this.sendWire(c.id, { t: 'presence', token: allowed ? token : null, v: this.presenceTok?.v ?? Date.now() });
+          await this.sendWire(c.id, { t: 'presence', token: allowed ? token : null, v: this.presenceTok?.v ?? Date.now(), ...(far ? { far: true } : {}) });
           c.presenceSent = key;
           changed = true;
         } catch (e) {
@@ -2431,7 +2453,7 @@ export class Engine {
   /** "online", "last seen at 22:15", "last seen recently" or '' when they don't share their status with me. */
   statusOf(userId: string): string {
     const p = this.presence.get(userId);
-    if (!p) return '';
+    if (!p) return this.contacts.get(userId)?.far ? 'last seen a long time ago' : '';
     if (p.online) return 'online';
     if (p.recently !== undefined) return p.recently ? 'last seen recently' : 'last seen a long time ago';
     if (!p.lastSeen) return '';
@@ -2599,7 +2621,15 @@ export class Engine {
     return c?.userIds.map((u) => this.contacts.get(u)).find((x) => x?.changedKey);
   }
 
+  /** A 1:1 chat with someone I blocked. */
+  private withBlocked(c: Conversation | undefined): boolean {
+    return !!c && c.kind === 'direct' && !c.hidden && c.userIds.some((u) => this.blocked.has(u));
+  }
+
   private async sendWire(convId: string, w: Wire) {
+    // Nothing my app sends by itself may show a blocked person that I am there: no read mark, no "opened", no
+    // "seen your story". Only what I do on purpose (and the withdrawal of my photo and status) goes out.
+    if ((w.t === 'read' || w.t === 'opened' || w.t === 'story-seen') && this.withBlocked(this.conversations.get(convId))) return;
     const blocked = this.blockedBy(convId);
     if (blocked) throw new Error(`${blocked.name}'s security key changed. Review it before sending.`);
     await this.lock.run(async () => {
@@ -3229,7 +3259,7 @@ export class Engine {
     await this.saveConversations();
     this.emit();
     // In a channel nobody tells the others what they have read.
-    if (hadUnread && !c.left && !c.request && !c.isChannel) await this.sendWire(convId, { t: 'read', upTo: Date.now() }).catch(() => {});
+    if (hadUnread && !c.left && !c.request && !c.isChannel && !(c.kind === 'direct' && c.userIds.some((u) => this.blocked.has(u)))) await this.sendWire(convId, { t: 'read', upTo: Date.now() }).catch(() => {});
   }
 
   setOpenConversation(id: string | null) {
@@ -3237,6 +3267,7 @@ export class Engine {
   }
 
   typingPing(convId: string) {
+    if (this.withBlocked(this.conversations.get(convId))) return;
     if (this.conversations.get(convId)?.isChannel) return;
     api('POST', `/conversations/${convId}/typing`).catch(() => {});
   }

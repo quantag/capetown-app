@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Any approved device can approve a new one, also when the first device (which holds the identity key) is gone.
 // Contacts keep the same security key and reach all devices.
 import { createRequire } from 'node:module';

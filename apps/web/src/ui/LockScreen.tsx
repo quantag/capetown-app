@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 import { useEffect, useRef, useState } from 'react';
 import { engine } from '../lib/engine';
 import { lockConfig, resetLockAfterSignIn, unlock, unlockWithBiometric, waitSeconds } from '../lib/applock';

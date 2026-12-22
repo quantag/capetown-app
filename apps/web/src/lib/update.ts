@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Keeps an installed app current. iOS home-screen apps are restored from memory instead of reloading, so they
  * can run an old build for days. We compare the running build with /version.json when the app starts, when it

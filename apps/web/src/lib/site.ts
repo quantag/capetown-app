@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 /**
  * Words of the public home page, kept apart from the page itself because two places use them: the page
  * (ui/Landing.tsx) and the build (vite.config.ts), which writes the same words into index.html so that search

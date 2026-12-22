@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Online status: contacts see "online" / "last seen …"; with "Nobody" the other side sees nothing and I get only
 // a rough "last seen recently".
 import { createRequire } from 'node:module';

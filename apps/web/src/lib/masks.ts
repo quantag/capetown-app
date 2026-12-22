@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Masks and filters for photos and the camera. Everything runs on this device: the picture never leaves it for
 // this. Faces are found with MediaPipe Face Landmarker (library and model: Apache 2.0, see public/mediapipe/NOTICE),
 // served from our own site and loaded only when someone opens the masks. The masks themselves are our own drawings.

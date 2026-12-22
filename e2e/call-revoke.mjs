@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // A device that is removed from the account while it is in a call is disconnected from the call by the server
 // (its LiveKit token would otherwise stay valid until it expires).
 import { createRequire } from 'node:module';

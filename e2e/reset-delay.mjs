@@ -1,3 +1,6 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
 // Identity reset ("I lost my other devices") waits while the account still has a device: that device is warned
 // and can cancel it, which signs the asking browser out. Left alone, the reset can be completed after the wait.
 // The server runs with a short RESET_DELAY_SECONDS for this (see run-all.sh).
