@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { dateTime } from '../lib/time';
+import { clock, dateTime } from '../lib/time';
 import { LaterForm, LaterList, SchedCard, ScheduleForm } from './Schedule';
 import { ChatBgLayer } from './ChatBackground';
 import { STICKERS, Sticker, isSticker } from './Stickers';
@@ -14,7 +14,7 @@ import { RoundNote, VoiceNote } from './MediaNotes';
 import { OnceBubble, OnceViewer } from './Once';
 import { SendFiles, filesFrom, onlyLocalLinks } from './SendFiles';
 import { APPLE, isOnlyEmoji } from '../lib/emoji';
-import { type CallMode, engine, timerLabel, type Card, type Conversation, type Message, type Place } from '../lib/engine';
+import { type CallMode, engine, LIVE_SPANS, timerLabel, type Card, type Conversation, type Message, type Place } from '../lib/engine';
 import { PeoplePicker } from './PeoplePicker';
 import { downloadAndDecrypt, encryptAndUpload } from '../lib/attachments';
 import { callsSupported } from '../lib/call';
@@ -434,6 +434,13 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
       ) : conv.isChannel && !engine.canPost(conv) ? (
         <div className="composer muted channelbar">{conv.channel ? 'Only the owner and admins post here. You can react to posts.' : 'Waiting for the channel details from its owner…'}</div>
       ) : (
+        <>
+        {engine.liveIn(conv.id) && (
+          <div className="livebar" data-livebar>
+            <Icon d={I.pin} size={18} /><span className="grow">You are sharing your live location in this chat until {clock(engine.liveShares.get(engine.liveIn(conv.id)!)!.until)}.</span>
+            <button type="button" name="livestopbar" className="link" onClick={() => engine.stopLive(engine.liveIn(conv.id)!).catch(() => {})}>Stop</button>
+          </div>
+        )}
         <form className="composer" onSubmit={send}>
           {editing && (
             <div className="replying">
@@ -516,7 +523,7 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
             </button>
           )
             : <RecordButton convId={conv.id} disabled={!!blocked} onError={setError} />}
-        </form>
+        </form>        </>
       )}
       {dragging && <div className="dropzone"><div><Icon d={I.attach} size={40} /><b>Drop files to send</b><span>End-to-end encrypted</span></div></div>}
       {place && (
@@ -525,8 +532,16 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
             <b>Send your location?</b>
             {place === 'wait' ? <p className="muted small">Finding your location…</p> : (
               <>
-                <p className="muted small">{place.lat.toFixed(5)}, {place.lon.toFixed(5)}{place.acc ? `, accurate to about ${Math.round(place.acc)} m` : ''}. It is sent once, end-to-end encrypted, and is not updated afterwards.</p>
+                <p className="muted small">{place.lat.toFixed(5)}, {place.lon.toFixed(5)}{place.acc ? `, accurate to about ${Math.round(place.acc)} m` : ''}. Sent once, end-to-end encrypted, not updated afterwards.</p>
                 <button onClick={() => { const p = place; setPlace(null); engine.sendLocation(conv.id, p).catch((e) => setError(e.message)); }}>Send location</button>
+                {!conv.saved && engine.config.quietSend && (
+                  <>
+                    <p className="muted small">Or share it live: the position in the chat follows you until the time is up or you press Stop. It works only while CapeTown stays open on this device.</p>
+                    <div className="liverow">
+                      {LIVE_SPANS.map((ms, i) => <button key={ms} name={`live-${i}`} className="secondary" onClick={() => { const p = place; setPlace(null); engine.sendLiveLocation(conv.id, p, ms).catch((e) => setError(e.message)); }}>{['15 minutes', '1 hour', '8 hours'][i]}</button>)}
+                    </div>
+                  </>
+                )}
               </>
             )}
             <button className="link" onClick={() => setPlace(null)}>Cancel</button>
@@ -641,7 +656,7 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
         {m.once ? <OnceBubble m={m} others={others} onOpen={onOpenOnce} /> : (
           <>
             {m.file && (m.voice ? <VoiceNote m={m} /> : m.round ? <RoundNote m={m} /> : <FileView m={m} />)}
-            {m.sched ? <SchedCard m={m} conv={conv} onJoin={(v) => onJoinSched?.(v)} /> : m.loc ? <PlaceCard loc={m.loc} /> : m.card ? <ContactCard card={m.card} /> : m.sticker && isSticker(m.sticker) ? <Sticker name={m.sticker} /> : m.text && <div className="text">{big ? splitEmoji(m.text).map((e, i) => <AnimatedEmoji key={i} emoji={e} />) : linkify(m.text)}</div>}
+            {m.sched ? <SchedCard m={m} conv={conv} onJoin={(v) => onJoinSched?.(v)} /> : m.loc ? <PlaceCard loc={m.loc} id={m.id} mine={m.mine} /> : m.card ? <ContactCard card={m.card} /> : m.sticker && isSticker(m.sticker) ? <Sticker name={m.sticker} /> : m.text && <div className="text">{big ? splitEmoji(m.text).map((e, i) => <AnimatedEmoji key={i} emoji={e} />) : linkify(m.text)}</div>}
           </>
         )}
         <div className="foot">
@@ -804,16 +819,24 @@ function linkify(t: string) {
 }
 
 /** A shared place. No map picture is loaded, so no outside service learns the location until the person opens it. */
-function PlaceCard({ loc }: { loc: Place }) {
+function PlaceCard({ loc, id, mine }: { loc: Place; id: string; mine: boolean }) {
   const at = `${loc.lat.toFixed(5)},${loc.lon.toFixed(5)}`;
   const href = APPLE ? `https://maps.apple.com/?ll=${at}&q=${at}` : `https://www.openstreetmap.org/?mlat=${loc.lat.toFixed(5)}&mlon=${loc.lon.toFixed(5)}#map=16/${loc.lat.toFixed(5)}/${loc.lon.toFixed(5)}`;
+  const live = loc.live;
+  const [, tick] = useState(0);
+  const running = !!live && !live.ended && Date.now() < live.until;
+  useEffect(() => { if (!running) return; const t = setInterval(() => tick((n) => n + 1), 15_000); return () => clearInterval(t); }, [running]);
+  // Mine, but not shared from this device any more (the app was closed, or it runs on another device of mine).
+  const here = engine.liveShares.has(id);
   return (
-    <div className="card2 place">
+    <div className={`card2 place${running ? ' live' : ''}`} data-live={live ? (running ? 'on' : 'ended') : undefined}>
       <span className="cardicon"><Icon d={I.pin} size={26} /></span>
       <div>
-        <b>Location</b>
+        <b>{live ? (running ? 'Live location' : 'Live location ended') : 'Location'}</b>
         <div className="muted small">{loc.lat.toFixed(5)}, {loc.lon.toFixed(5)}{loc.acc ? ` · ±${loc.acc} m` : ''}</div>
+        {live && <div className="muted small" data-liveat={live.at}>{running ? `Until ${clock(live.until)} · updated ${clock(live.at)}` : `Last position from ${clock(live.at)}`}</div>}
         <a href={href} target="_blank" rel="noreferrer noopener">Open in Maps</a>
+        {running && mine && <button name="livestop" className="link danger" onClick={() => engine.stopLive(id).catch(() => {})}>{here ? 'Stop sharing' : 'Stop sharing (started on another device)'}</button>}
       </div>
     </div>
   );

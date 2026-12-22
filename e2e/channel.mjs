@@ -41,7 +41,7 @@ try {
   await C.click('.chathead .title'); await C.waitForSelector('.modal .channelnote');
   check('a subscriber sees the count and who runs the channel, not the others', /3 subscribers/.test(await C.textContent('.modal .channelnote')) && !(await C.textContent('.modal')).includes(`bea${s}`) && (await C.textContent('.modal .members')).includes(`owner${s}`));
   check('a subscriber\'s device did not ask the server about the others', await C.evaluate((n) => ![...globalThis.capetown.contacts.values()].some((x) => x.name?.includes(n)), `bea${s}`));
-  check('the server answers with a number for a channel, not the subscribers', await C.evaluate(async () => { const m = await import('/src/lib/api.ts'); const r = await m.api('GET', '/conversations').catch(() => null); const ch = r?.find((x) => x.channel); return !!ch && ch.userIds.length === 0 && ch.count === 3; }));
+  check('the server answers with a number for a channel, not the subscribers', await C.evaluate(async () => { const r = await fetch(`http://${location.hostname}:8080/conversations`, { headers: { authorization: `Bearer ${globalThis.capetown.session.token}` } }).then((x) => x.json()).catch(() => null); const ch = r?.find((x) => x.channel); return !!ch && ch.userIds.length === 0 && ch.count === 3; }));
   check('a subscriber cannot add people or rename', !(await C.$('.modal input[name=who]')) && !(await C.$('.modal input[name=grouptitle]')));
   await C.screenshot({ path: '/mnt/project-files/capetown/redesign/channel-subscriber.png' }).catch(() => {});
   await C.click('.modal button[aria-label="Close"]');

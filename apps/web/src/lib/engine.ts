@@ -211,7 +211,16 @@ export interface FileRef {
   thumb?: string;
 }
 
-export interface Place { lat: number; lon: number; acc?: number }
+export interface Place {
+  lat: number; lon: number; acc?: number;
+  /** Shared live: the position is replaced by later ones until `until` (or until the sender stops). `at` is when the shown position was taken. */
+  live?: { until: number; at: number; ended?: boolean };
+}
+/** How long a live location may be shared: 15 minutes, 1 hour, 8 hours. */
+export const LIVE_SPANS = [15 * 60_000, 3_600_000, 8 * 3_600_000] as const;
+const LIVE_MAX = 8 * 3_600_000 + 120_000;
+/** The least time between two positions sent to a chat. */
+const LIVE_EVERY = 20_000;
 /** Where a saved message came from. */
 /** How a call asks for attention, chosen by the caller: urgent rings insistently, quiet plays one soft chime. No value: a normal call. */
 export type CallMode = 'urgent' | 'quiet';
@@ -310,6 +319,7 @@ type Wire =
   | { t: 'channel'; owner: string; admins: string[]; v: number; by: string; sig: string; nonce: string }
   | { t: 'file'; id: string; at: number; file: FileRef; text?: string; replyTo?: string; once?: boolean; voice?: { dur: number; wave: number[] }; round?: { dur: number }; fwd?: Fwd; fwdFrom?: string; ttl?: number }
   | { t: 'timer'; secs: number }
+  | { t: 'loc'; target: string; lat?: number; lon?: number; acc?: number; at: number; stop?: boolean }
   | { t: 'edit'; target: string; text: string; at: number }
   | { t: 'delete'; target: string }
   | { t: 'hide'; targets: string[] }
@@ -669,6 +679,7 @@ export class Engine {
   }
 
   async logout(): Promise<void> {
+    await this.stopAllLive().catch(() => {});
     try {
       if (this.session?.deviceId) await api('DELETE', `/devices/${this.session.deviceId}`);
       await api('POST', '/auth/logout');
@@ -809,6 +820,7 @@ export class Engine {
     // The official account without a passkey: the server refuses everything else, the app shows that step.
     if (this.session?.user.needsPasskey) return;
     if (this.session?.approved) this.publishPublicAvatar().catch(() => {});
+    setTimeout(() => void this.endLeftoverLive().catch(() => {}), 3000);
     if (!this.resumeHooked) {
       this.resumeHooked = true;
       const wake = () => {
@@ -1673,6 +1685,25 @@ export class Engine {
       case 'meta':
         c.title = w.title.slice(0, 100);
         break;
+      case 'loc': {
+        // A newer position for a live location, or its end. Only from its author, only while it runs; only the
+        // newest position is kept, never a trail.
+        const m = await getMessage<Message>(w.target);
+        if (!m || m.conv !== convId || m.from !== userId || !m.loc?.live || m.loc.live.ended) return;
+        const now = Math.min(Date.parse(serverAt), Date.now());
+        if (w.stop === true || now > m.loc.live.until) {
+          m.loc.live.ended = true;
+          if (this.liveShares.has(m.id)) this.dropLive(m.id); // stopped from another of my devices
+        } else {
+          if (typeof w.lat !== 'number' || typeof w.lon !== 'number' || Math.abs(w.lat) > 90 || Math.abs(w.lon) > 180) return;
+          const at = Math.min(typeof w.at === 'number' && Number.isFinite(w.at) ? w.at : now, Date.parse(serverAt) + 60_000);
+          if (at <= m.loc.live.at) return;
+          m.loc = { lat: w.lat, lon: w.lon, acc: typeof w.acc === 'number' && w.acc >= 0 ? Math.round(w.acc) : undefined, live: { ...m.loc.live, at } };
+        }
+        await putMessage(m);
+        this.emit();
+        return;
+      }
       case 'timer': {
         // Anyone in the chat can set it (in a channel only those who post: the guard above). The last one wins.
         if (c.saved || c.hidden) return;
@@ -2105,6 +2136,7 @@ export class Engine {
 
   async block(userId: string) {
     if (!this.contacts.has(userId)) await this.directory([userId]).catch(() => {});
+    for (const [id, sh] of [...this.liveShares]) if (this.directWith(this.conversations.get(sh.conv), userId)) await this.stopLive(id);
     this.blocked.add(userId);
     await secureSet('blocked', [...this.blocked]);
     const ct = this.contacts.get(userId);
@@ -2857,6 +2889,7 @@ export class Engine {
   }
 
   async leave(convId: string): Promise<void> {
+    for (const [id, sh] of [...this.liveShares]) if (sh.conv === convId) await this.stopLive(id);
     await this.sendWire(convId, { t: 'leave' }).catch(() => {});
     await this.lock.run(async () => {
       if (this.mls!.hasGroup(convId)) this.mls!.deleteGroup(convId);
@@ -2881,8 +2914,11 @@ export class Engine {
   private withBlocked(c: Conversation | undefined): boolean {
     return !!c && c.kind === 'direct' && !c.hidden && c.userIds.some((u) => this.blocked.has(u));
   }
+  private directWith(c: Conversation | undefined, userId: string): boolean {
+    return !!c && c.kind === 'direct' && !c.hidden && c.userIds.includes(userId);
+  }
 
-  private async sendWire(convId: string, w: Wire) {
+  private async sendWire(convId: string, w: Wire, quiet = false) {
     // Nothing my app sends by itself may show a blocked person that I am there: no read mark, no "opened", no
     // "seen your story". Only what I do on purpose (and the withdrawal of my photo and status) goes out.
     if ((w.t === 'read' || w.t === 'opened' || w.t === 'story-seen') && this.withBlocked(this.conversations.get(convId))) return;
@@ -2892,7 +2928,7 @@ export class Engine {
       const epoch = this.mls!.epoch(convId);
       const ct = this.mls!.encrypt(convId, pad(enc.encode(JSON.stringify(w))));
       await this.saveMls();
-      await api('POST', `/conversations/${convId}/messages`, { epoch, payload: b64(ct) });
+      await api('POST', `/conversations/${convId}/messages`, { epoch, payload: b64(ct), ...(quiet ? { quiet: true } : {}) });
     });
     const c = this.conversations.get(convId);
     if (c) c.sentSinceUpdate = (c.sentSinceUpdate ?? 0) + 1;
@@ -3324,7 +3360,7 @@ export class Engine {
       const blob = await downloadAndDecrypt(m.file);
       const file = await encryptAndUpload(new File([blob], m.file.name, { type: m.file.mime }), undefined, undefined, true);
       await this.sendStored(to, { t: 'file', ...base, file, text: m.text, ...(m.voice ? { voice: m.voice } : {}), ...(m.round ? { round: m.round } : {}) });
-    } else await this.sendStored(to, { t: 'text', ...base, text: m.text ?? '', ...(m.loc ? { loc: m.loc } : {}), ...(m.card ? { card: m.card } : {}) });
+    } else await this.sendStored(to, { t: 'text', ...base, text: m.text ?? '', ...(m.loc ? { loc: { lat: m.loc.lat, lon: m.loc.lon, acc: m.loc.acc } } : {}), ...(m.card ? { card: m.card } : {}) });
   }
 
   /** What Forward and Save can take: not view once, not a disappearing message, not a call card. */
@@ -3353,7 +3389,78 @@ export class Engine {
       const file = await encryptAndUpload(new File([blob], m.file.name, { type: m.file.mime }), undefined, this.uploadTtl(to));
       if (validThumb(m.file.thumb)) file.thumb = m.file.thumb;
       await this.sendStored(to, { t: 'file', ...base, file, text: m.text, ...(m.voice ? { voice: m.voice } : {}), ...(m.round ? { round: m.round } : {}) });
-    } else await this.sendStored(to, { t: 'text', ...base, text: m.text ?? '', ...(m.loc ? { loc: m.loc } : {}), ...(m.card ? { card: m.card } : {}), ...(m.sticker ? { sticker: m.sticker } : {}) });
+    } else await this.sendStored(to, { t: 'text', ...base, text: m.text ?? '', ...(m.loc ? { loc: { lat: m.loc.lat, lon: m.loc.lon, acc: m.loc.acc } } : {}), ...(m.card ? { card: m.card } : {}), ...(m.sticker ? { sticker: m.sticker } : {}) });
+  }
+
+  /**
+   * Live location. The position goes into the chat as an ordinary encrypted message and later ones replace it,
+   * at most every 20 seconds, until the time is up or I stop. It runs only while this app is open on this device:
+   * a web app gets no position in the background, so closing it ends the sharing (the others see the last
+   * position and when it was taken). The server sees that small messages go out regularly and that they need no
+   * wake-up, never the position.
+   */
+  liveShares = new Map<string, { conv: string; until: number; watch: number; beat: ReturnType<typeof setInterval> }>();
+  liveIn(convId: string): string | undefined { for (const [id, v] of this.liveShares) if (v.conv === convId) return id; return undefined; }
+  async sendLiveLocation(convId: string, loc: Place, span: number) {
+    if (!(LIVE_SPANS as readonly number[]).includes(span)) throw new Error('Choose 15 minutes, 1 hour or 8 hours.');
+    const c = this.conversations.get(convId);
+    if (this.withBlocked(c)) throw new Error('Unblock this person to share a live location.');
+    const old = this.liveIn(convId);
+    if (old) await this.stopLive(old);
+    if (!this.config.quietSend) throw new Error('Live location needs a newer server. Try again later.');
+    const id = uuid(), until = Date.now() + span;
+    // Written first: if the app dies right after the start, the next start still knows what to end.
+    const listed = [...this.liveShares].map(([k, v]) => ({ id: k, conv: v.conv, until: v.until }));
+    await secureSet('liveShares', [...listed, { id, conv: convId, until }]);
+    await this.sendStored(convId, { t: 'text', id, at: Date.now(), text: 'Live location', loc: { lat: loc.lat, lon: loc.lon, acc: loc.acc, live: { until, at: Date.now() } } });
+    // The browser reports positions as they come; the newest one waits here and goes out on the next beat.
+    let latest: GeolocationPosition | null = null;
+    const watch = navigator.geolocation.watchPosition((p) => { latest = p; }, (e) => { if (e.code === e.PERMISSION_DENIED) void this.stopLive(id); }, { enableHighAccuracy: true, maximumAge: 10_000 });
+    const beat = setInterval(async () => {
+      if (!this.liveShares.has(id)) return clearInterval(beat);
+      // Before every position: the card must still be there and running, and I must still be in the chat.
+      // Deleted, expired, cleared, left or removed: nothing more goes out.
+      const m = await getMessage<Message>(id).catch(() => undefined);
+      const cv = this.conversations.get(convId);
+      if (!m?.mine || !m.loc?.live || m.loc.live.ended || Date.now() > until || !cv || cv.left || this.withBlocked(cv) || !this.mls?.hasGroup(convId)) return void this.stopLive(id);
+      const p = latest;
+      if (!p || !this.liveShares.has(id)) return;
+      latest = null;
+      const at = Date.now(), lat = p.coords.latitude, lon = p.coords.longitude, acc = Math.round(p.coords.accuracy);
+      this.sendWire(convId, { t: 'loc', target: id, lat, lon, acc, at }, true).then(async () => {
+        const mm = await getMessage<Message>(id);
+        if (mm?.loc?.live && !mm.loc.live.ended) { mm.loc = { lat, lon, acc, live: { ...mm.loc.live, at } }; await putMessage(mm); this.emit(); }
+      }).catch(() => {});
+    }, LIVE_EVERY);
+    this.liveShares.set(id, { conv: convId, until, watch, beat });
+    this.emit();
+  }
+  private dropLive(id: string) {
+    const sh = this.liveShares.get(id);
+    if (!sh) return;
+    navigator.geolocation?.clearWatch(sh.watch); clearInterval(sh.beat);
+    this.liveShares.delete(id);
+    void secureSet('liveShares', [...this.liveShares].map(([k, v]) => ({ id: k, conv: v.conv, until: v.until })));
+  }
+  /** Ends a live location of mine (also one started on another of my devices) and tells the chat. */
+  async stopLive(id: string) {
+    const conv = this.liveShares.get(id)?.conv;
+    this.dropLive(id);
+    this.emit();
+    const m = await getMessage<Message>(id).catch(() => undefined);
+    if (m && (!m.mine || !m.loc?.live || m.loc.live.ended)) return;
+    if (m?.loc?.live) { m.loc.live.ended = true; await putMessage(m); this.emit(); }
+    // Also when my copy of the card is gone (deleted for me, cleared): the others still show it as running.
+    const to = m?.conv ?? conv;
+    if (to && this.mls?.hasGroup(to)) await this.sendWire(to, { t: 'loc', target: id, at: Date.now(), stop: true }, true).catch(() => {});
+  }
+  async stopAllLive() { for (const id of [...this.liveShares.keys()]) await this.stopLive(id); }
+  /** After a restart nothing is shared any more: say so in the chats where it was running. */
+  private async endLeftoverLive() {
+    const left = (await secureGet<{ id: string }[]>('liveShares').catch(() => undefined)) ?? [];
+    if (!left.length) return;
+    await secureSet('liveShares', []);
+    for (const l of left) if (!this.liveShares.has(l.id)) await this.stopLive(l.id).catch(() => {});
   }
 
   /** Sends my position once. The text is what older app versions show. */
@@ -3379,6 +3486,8 @@ export class Engine {
 
   /** Removes a message from this device and fixes the chat's preview line. */
   private async dropMessage(m: Message) {
+    // A live location of mine ends with its card: before the card goes, so the stop still reaches the chat.
+    if (this.liveShares.has(m.id)) await this.stopLive(m.id);
     await deleteMessage(m.id);
     const pc = this.conversations.get(m.conv);
     if (pc?.pins?.some((x) => x.id === m.id)) { pc.pins = pc.pins.filter((x) => x.id !== m.id); if (!pc.pins.length) pc.pins = undefined; }
@@ -3760,7 +3869,7 @@ function mediaNote(w: { voice?: unknown; round?: unknown }): Pick<Message, 'voic
 
 /** Checks the optional place or contact card of a received text message. */
 /** What only the owner and admins of a channel may send. Reactions and leaving stay open to everyone. */
-const CHANNEL_POST_WIRES = new Set(['text', 'file', 'call', 'edit', 'delete', 'meta', 'timer', 'sched-change', 'sched-rsvp', 'pin', 'story', 'story-del', 'read', 'profile', 'presence']);
+const CHANNEL_POST_WIRES = new Set(['loc', 'text', 'file', 'call', 'edit', 'delete', 'meta', 'timer', 'sched-change', 'sched-rsvp', 'pin', 'story', 'story-del', 'read', 'profile', 'presence']);
 function validWhen(x: unknown): x is number {
   return typeof x === 'number' && Number.isFinite(x) && x > Date.now() - 366 * 86_400_000 && x < Date.now() + 2 * 366 * 86_400_000;
 }
@@ -3772,7 +3881,10 @@ function extras(w: { loc?: unknown; card?: unknown; sticker?: unknown; sched?: u
   // One of our own stickers: only its short name travels.
   if (typeof w.sticker === 'string' && /^[a-z]{2,20}$/.test(w.sticker)) return { sticker: w.sticker };
   if (l && typeof l.lat === 'number' && typeof l.lon === 'number' && Math.abs(l.lat) <= 90 && Math.abs(l.lon) <= 180) {
-    return { loc: { lat: l.lat, lon: l.lon, acc: typeof l.acc === 'number' && l.acc >= 0 ? Math.round(l.acc) : undefined } };
+    const lv = (l as { live?: { until?: unknown; at?: unknown } }).live;
+    const live = lv && typeof lv.until === 'number' && Number.isFinite(lv.until) && lv.until <= Date.now() + LIVE_MAX
+      ? { live: { until: lv.until, at: typeof lv.at === 'number' && Number.isFinite(lv.at) ? Math.min(lv.at, Date.now()) : Date.now() } } : {};
+    return { loc: { lat: l.lat, lon: l.lon, acc: typeof l.acc === 'number' && l.acc >= 0 ? Math.round(l.acc) : undefined, ...live } };
   }
   if (c && typeof c.id === 'string' && /^[0-9a-f-]{36}$/i.test(c.id) && typeof c.name === 'string') {
     return { card: { id: c.id, name: c.name.slice(0, 80), username: typeof c.username === 'string' ? c.username.slice(0, 40) : undefined } };
@@ -3784,7 +3896,7 @@ function extras(w: { loc?: unknown; card?: unknown; sticker?: unknown; sched?: u
 function pinText(m: Message): string {
   if (m.sched) return 'Scheduled call';
   if (m.sticker) return 'Sticker';
-  if (m.loc) return 'Location';
+  if (m.loc) return m.loc.live ? 'Live location' : 'Location';
   if (m.card) return `Contact: ${m.card.name}`;
   if (m.voice) return 'Voice message';
   if (m.round) return 'Video message';
@@ -3802,7 +3914,7 @@ function withoutOnceContent(m: Message): Message {
 function previewOf(m: Message, name: string): string {
   if (m.sched) return `${name}: ${m.sched.cancelled ? 'Cancelled call' : 'Scheduled call'}`;
   if (m.sticker) return `${name}: Sticker`;
-  if (m.loc) return `${name}: 📍 Location`;
+  if (m.loc) return `${name}: 📍 ${m.loc.live ? 'Live location' : 'Location'}`;
   if (m.card) return `${name}: 👤 ${m.card.name}`;
   if (m.voice) return `${name}: Voice message`;
   if (m.round) return `${name}: Video message`;

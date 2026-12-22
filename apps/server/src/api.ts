@@ -127,15 +127,15 @@ const SHARES_SQL = (me: string) =>
             WHERE a.user_id=${me} AND b.user_id=u.id)`;
 
 /** Tells devices that something waits for them. A closed app is woken by push, unless its owner silenced that chat. */
-async function wakeDevices(deviceIds: string[], conversationId?: string) {
+async function wakeDevices(deviceIds: string[], conversationId?: string, noPush = false) {
   let quiet = new Set<string>();
-  if (conversationId && deviceIds.length) {
+  if (conversationId && deviceIds.length && !noPush) {
     const { rows } = await pool.query('SELECT d.id FROM devices d JOIN quiet_chats q ON q.user_id=d.user_id AND q.conversation_id=$2 WHERE d.id = ANY($1::uuid[])', [deviceIds, conversationId]);
     quiet = new Set(rows.map((r) => r.id as string));
   }
   for (const d of deviceIds) {
     notify(d, { t: 'inbox' });
-    if (!quiet.has(d) && !(await isOnline(d))) pushWake(d).catch(() => {});
+    if (!noPush && !quiet.has(d) && !(await isOnline(d))) pushWake(d).catch(() => {});
   }
 }
 
@@ -221,7 +221,7 @@ export async function api(app: FastifyInstance) {
     vapidPublicKey: vapidPublicKey(),
     livekitUrl: config.livekit.url,
     passkeys: true,
-    channels: true, reports: true, services: true, pushTest: true, quietChats: true,
+    channels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true,
     // This server keeps post-quantum key packages apart from classical ones. An app must see this before it
     // uploads any: an older server would hand them out to apps that cannot use them.
     pq: config.pq,
@@ -799,7 +799,9 @@ export async function api(app: FastifyInstance) {
   /** Submit an MLS application message (ciphertext). */
   app.post('/conversations/:id/messages', { preHandler: requireDevice }, async (req, reply) => {
     const { id } = z.object({ id: UUID }).parse(req.params);
-    const { payload, epoch } = z.object({ payload: B64, epoch: z.number().int().nonnegative() }).parse(req.body);
+    // `quiet`: the sender's app says this message needs no wake-up of a closed app (a follow-up such as the next
+    // position of a live location). It can only make the server do less: the message is stored and delivered as usual.
+    const { payload, epoch, quiet } = z.object({ payload: B64, epoch: z.number().int().nonnegative(), quiet: z.boolean().optional() }).parse(req.body);
     const s = req.session!;
     const data = unb64(payload);
     const { rows } = await pool.query(
@@ -818,7 +820,7 @@ export async function api(app: FastifyInstance) {
         [targets, id, s.deviceId, epoch, data],
       );
     }
-    await wakeDevices(targets, id);
+    await wakeDevices(targets, id, quiet === true);
     return { ok: true };
   });
 

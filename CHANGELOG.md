@@ -3,6 +3,12 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.46.0 (2026-12-22)
+- Live location. Paperclip, Location: besides "Send location" you can share it live for 15 minutes, 1 hour or 8 hours. The position in the chat follows you, at most every 20 seconds, until the time is up or you press Stop (on the card or in the bar above the message field). Each position is an end-to-end encrypted message like any other; the chat keeps only the newest one, not a trail.
+- It works only while CapeTown stays open on the device that shares: a web app gets no position in the background. Closing the app ends the sharing; the others then see the last position and its time. Blocking the person, signing out, leaving the chat or deleting the card ends it too. After the end the last position stays in the chat, like a location sent once.
+- While you share, a bar with Stop is shown above the chat list and in the chat, and the chat is marked in the list.
+- Later positions wake nobody: no notification, no unread number, no sound. For that the app tells the server "no wake-up needed" for these messages. The server sees that small messages go out regularly and that they need no wake-up, never the position. Needs the server update; until then live sharing is not offered.
+
 ## 1.45.3 (2026-12-22)
 - The app opens on your chats at once, also on a slow connection. It used to wait for several answers from the server first, about 17 seconds on a slow line, although the chats are stored on the device. The server is now asked in the background, and until it has answered nothing leaves the device: a message written meanwhile waits with a clock. If the session turns out to be over, the device is signed out and wiped as before, a suspended account gets the same screen as before, and what was written meanwhile is not sent. App Lock still comes first.
 

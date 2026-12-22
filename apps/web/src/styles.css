@@ -1251,6 +1251,18 @@ ul.plain.members .member { display: -webkit-box; -webkit-box-orient: vertical; -
 .sidehead:has(.menu) { z-index: 27; }
 .grouptitle + .groupnote { margin-top: 0; }
 
+/* ---------- Live location ---------- */
+.liverow { display: flex; gap: 8px; flex-wrap: wrap; }
+.liverow button { flex: 1; white-space: nowrap; }
+.livebar { display: flex; align-items: center; gap: 8px; padding: 7px 14px; background: var(--sync-bg); color: var(--sync-text); font-size: 13.5px; }
+.livebar .grow { flex: 1; min-width: 0; }
+.card2.place.live .cardicon { color: var(--accent); animation: livepulse 1.8s ease-in-out infinite; }
+@keyframes livepulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .card2.place.live .cardicon { animation: none; } }
+.livebar.side { border-bottom: 1px solid var(--border); }
+.livemark { color: var(--accent); display: inline-flex; margin-left: 6px; animation: livepulse 1.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .livemark { animation: none; } }
+
 /* Every drop-down looks like the app's own fields (the one in App Lock was the browser's small grey box). */
 :where(select) { font: inherit; min-height: 36px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); color: var(--text); }
 

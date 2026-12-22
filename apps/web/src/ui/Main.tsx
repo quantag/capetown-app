@@ -451,6 +451,13 @@ export function Main() {
           </div>
         )}
         {newVersion && !call && <button className="syncnote updatebar" onClick={applyUpdate}>A new version of CapeTown is available. Tap to update.</button>}
+            {engine.liveShares.size > 0 && (
+              <div className="livebar side" data-liveside>
+                <Icon d={I.pin} size={18} />
+                <span className="grow">Sharing your live location{engine.liveShares.size > 1 ? ` in ${engine.liveShares.size} chats` : (() => { const c = engine.conversations.get([...engine.liveShares.values()][0].conv); return c ? ` with ${convTitle(c)}` : ''; })()} until {clock(Math.max(...[...engine.liveShares.values()].map((v) => v.until)))}</span>
+                <button name="livestopall" className="link" onClick={() => engine.stopAllLive().catch(() => {})}>Stop</button>
+              </div>
+            )}
         <div className="sidescroll">
           {tab === 'chats' && !search && !inArchive && <StoriesBar onView={setStoryOwner} />}
           {tab === 'chats' && !search && !inArchive && <FolderTabs active={inFolder?.id ?? null} onPick={setFolder} onManage={() => setFolderDlg({})} allUnread={convs.filter((c) => !c.archived).reduce((n, c) => n + c.unread, 0)} />}
@@ -496,6 +503,7 @@ export function Main() {
                     </div>
                     <div className="row">
                       <span className="preview">{c.request ? 'Message request' : c.activeCall ? 'Call in progress' : c.lastText ?? ''}</span>
+                      {engine.liveIn(c.id) && <span className="livemark" title="You are sharing your live location here" data-livemark><Icon d={I.pin} size={15} /></span>}
                       {c.unread > 0 && <span className="badge">{c.unread}</span>}
                     </div>
                   </div>
