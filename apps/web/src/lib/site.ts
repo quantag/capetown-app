@@ -1,0 +1,84 @@
+/**
+ * Words of the public home page, kept apart from the page itself because two places use them: the page
+ * (ui/Landing.tsx) and the build (vite.config.ts), which writes the same words into index.html so that search
+ * engines and link previews read them without running the app. Plain data only: this file is loaded by Node too.
+ */
+export type IconKey = 'chats' | 'video' | 'mic' | 'photo' | 'once' | 'clock' | 'devices' | 'bell' | 'smile';
+
+export const SITE_URL = 'https://capetown-app.site';
+
+/**
+ * Address of the public source code. If it is emptied, nothing says "open source" any more: not the page, not
+ * Settings, and not the title, description, keywords and structured data in index.html, which the build writes
+ * from this file. So empty it should the public copy ever go away.
+ */
+export const SOURCE_URL: string = 'https://github.com/quantag/capetown-app';
+export const LICENSE = 'Apache 2.0';
+/**
+ * Where "Found a bug? Tell us" leads: the Discussions of the public repository. If it is emptied, the line
+ * opens Help with Contact support instead, so the page never shows a dead link.
+ */
+export const DISCUSSIONS_URL: string = 'https://github.com/quantag/capetown-app/discussions';
+
+// Only what is live in the app belongs in these lists.
+export const FEATURES: { icon: IconKey; title: string; text: string; install?: boolean }[] = [
+  { icon: 'chats', title: 'Chats, groups and channels', text: 'Replies, reactions, pinned messages, edit and delete, search and Saved Messages. Channels where only you and your admins post.' },
+  { icon: 'video', title: 'Voice and video calls', text: 'One to one or a whole group, with screen sharing. Add people while you talk, ring as Urgent, Normal or Quiet, or schedule a call and get a reminder.' },
+  { icon: 'mic', title: 'Voice and video messages', text: 'Hold one button to record your voice or a round video. Tap to switch between them.' },
+  { icon: 'photo', title: 'Photos, files, places', text: 'Drop, paste or pick files. Share a location or a contact card.' },
+  { icon: 'once', title: 'Messages on your terms', text: 'Schedule a message for later, set a timer so a chat clears itself, or send a photo or a text to be seen only once.' },
+  { icon: 'clock', title: 'Stories', text: 'Share a moment for a day with the people you chat with, and see who viewed it.' },
+  { icon: 'devices', title: 'All your devices', text: 'Phone, tablet, computer. Approve a new device from one you already use and your history comes along, encrypted.' },
+  { icon: 'bell', title: 'Installs like an app', text: 'Add it to your home screen or desktop straight from the browser. Notifications, unread count, and an outbox for when you are offline.', install: true },
+  { icon: 'smile', title: 'Yours to style', text: 'Night Mode or a light theme, chat backgrounds, the full emoji set with animations, several accounts side by side.' },
+];
+export const SECURITY: { title: string; text: string }[] = [
+  { title: 'End-to-end encrypted, always', text: 'Every chat, group, file, story and call. There is no unencrypted mode to forget to turn off. Keys are made on your devices and stay there.' },
+  { title: 'A published standard, not a secret recipe', text: 'CapeTown uses Messaging Layer Security (MLS, RFC 9420), the open standard for encrypted group messaging from the Internet Engineering Task Force.' },
+  { title: 'A server that cannot read', text: 'Our server passes sealed messages along and stores only what it cannot open. Notifications carry no names and no text.' },
+  { title: 'Calls keyed by your chat', text: 'Call audio and video are encrypted with a key from the chat itself. The call server forwards frames it cannot decode, and both sides can compare a short call code.' },
+  { title: 'Check who you talk to', text: 'Compare a safety number or scan a QR code to be sure of a contact. CapeTown warns you if their keys ever change.' },
+  { title: 'Your account stays yours', text: 'Add a passkey as a second step, lock the app with a passcode, see and remove your devices, and delete your account whenever you like.' },
+  { title: 'Private until you say otherwise', text: 'No phone number. Your email is never shown to other people. A private profile can only be found by someone who knows it exactly.' },
+];
+
+
+export const OPEN = SOURCE_URL !== '';
+export const MOTTO = 'Made by AI for Humans';
+export const HEADLINE = OPEN ? 'The open source alternative to Telegram and WhatsApp' : 'A private alternative to Telegram and WhatsApp';
+export const LEAD = 'Chats, calls, stories and files, end-to-end encrypted from the first message. CapeTown runs in the browser on any phone or computer, with nothing to download.';
+export const FEATURES_TITLE = 'The best of Telegram, WhatsApp and Snapchat';
+export const FEATURES_SUB = 'The features you like in each of them, in one private messenger, built so that only you and the people you talk to can see them.';
+export const SECURITY_TITLE = 'Secure by design';
+export const SECURITY_SUB = 'No software can honestly promise perfect security. What we can do is tell you exactly how CapeTown protects you.';
+
+/**
+ * For people who search for a replacement. Each line says what CapeTown does; none claims anything about the
+ * other services, and their names are used only to say what a reader is comparing with.
+ */
+export const WHY_TITLE = 'Looking for a Telegram or WhatsApp alternative?';
+export const WHY: { title: string; text: string }[] = [
+  {
+    title: OPEN ? 'An open source Telegram alternative' : 'A private Telegram alternative',
+    text: `Channels, groups, reactions and emoji, every device in sync. In CapeTown all of it is end-to-end encrypted by default, group chats included.${OPEN ? ' The code of the app and of the server is open.' : ''}`,
+  },
+  {
+    title: 'A WhatsApp alternative without a phone number',
+    text: 'Chats, groups, voice and video calls, end-to-end encrypted the way you expect. CapeTown asks for no phone number and does not read your address book.',
+  },
+  {
+    title: 'A Snapchat alternative for private moments',
+    text: 'Stories that last a day, photos and texts to view once, and chats that clear themselves on a timer. No ads.',
+  },
+];
+
+export const SEO_TITLE = OPEN ? 'CapeTown: open source alternative to Telegram and WhatsApp' : 'CapeTown: private alternative to Telegram and WhatsApp';
+export const SEO_DESCRIPTION = `CapeTown is ${OPEN ? 'an open source' : 'a private'} messenger: a Telegram alternative and WhatsApp alternative with end-to-end encrypted chats, groups, channels, voice and video calls. No phone number, runs in the browser on any device.`;
+export const SEO_KEYWORDS = [
+  ...(OPEN ? ['open source messenger', 'open source Telegram alternative', 'open source WhatsApp alternative'] : []),
+  'Telegram alternative', 'WhatsApp alternative', 'Snapchat alternative', 'private messenger', 'secure messenger',
+  'end-to-end encrypted messenger', 'encrypted group chat', 'encrypted video calls', 'messenger without phone number',
+  'web messenger', 'MLS messenger', 'CapeTown',
+];
+export const MADE_TITLE = 'Written by AI, for humans';
+export const MADE_TEXT = 'CapeTown is designed, written and tested by AI. People decide what gets built, and every release has to pass a full set of automated tests in real browsers before it reaches you.';

@@ -12,12 +12,15 @@ try {
     const p = await (await b.newContext({ viewport })).newPage();
     p.on('pageerror', (e) => errors.push(e.message));
     await p.goto(URL);
-    await p.waitForSelector('.landing h1');
+    await p.waitForSelector('.lhero .card.login'); // the real page; the words written into index.html come first
+    if (await p.$('.seo')) throw new Error('the words from index.html were not replaced by the page');
     const h1 = await p.textContent('.landing h1');
+    if (!/^CapeTown: .*alternative to Telegram and WhatsApp$/.test(await p.title())) throw new Error(`visitor title: ${await p.title()}`);
+    if ((await p.locator('.lwhy .lfeat').count()) !== 3) throw new Error('alternatives section missing');
     if (!/alternative to Telegram and WhatsApp/.test(h1)) throw new Error(`headline: ${h1}`);
     if (!(await p.textContent('.landing')).includes('Made by AI for Humans')) throw new Error('motto missing');
     // Open source: said in the headline, with links to the code that all point at the same public address. While the
-    // switch in Landing.tsx is off (the public copy is not confirmed yet), the page must not make the claim at all.
+    // switch in lib/site.ts is off (the public copy is not confirmed yet), the page must not make the claim at all.
     const links = await p.$$eval('.landing a[href*="github.com"]:not(.lbug)', (l) => l.map((e) => e.href));
     if (links.length) {
       if (!/open source/i.test(h1)) throw new Error(`headline does not say open source: ${h1}`);
@@ -38,6 +41,9 @@ try {
     await p.waitForSelector('.welcome'); await p.click('.welcome button:has-text("Continue")'); await p.waitForSelector('.sidebar');
     await p.reload(); await p.waitForSelector('.sidebar');
     if (await p.$('.landing')) throw new Error('home page shown to a signed-in person');
+    if (!/^(\(\d+\) )?CapeTown v\d/.test(await p.title())) throw new Error(`signed-in title: ${await p.title()}`);
+    // With an account on the device, the words in index.html stay hidden from the first moment.
+    if (!(await p.evaluate(() => document.documentElement.classList.contains('known')))) throw new Error('boot script did not mark a known device');
     console.log(name, 'signed in from the home page; not shown again after reload');
     // Signed in, the page is still reachable: from Settings and at the address ending in #about.
     await p.goto(`${URL}/#about`); await p.reload();
@@ -58,6 +64,24 @@ try {
     }
     console.log(name, 'signed in: opens at #about and from Settings, and goes back to the chats');
     await p.context().close();
+  }
+  // What a search engine or a link preview reads, without running the app.
+  {
+    const ctx = await b.newContext({ javaScriptEnabled: false });
+    const q = await ctx.newPage();
+    await q.goto(URL);
+    const raw = { title: await q.title(), h1: await q.textContent('h1'), desc: await q.getAttribute('meta[name=description]', 'content'), keys: await q.getAttribute('meta[name=keywords]', 'content'), canon: await q.getAttribute('link[rel=canonical]', 'href'), ld: JSON.parse(await q.textContent('script[type="application/ld+json"]')), text: await q.textContent('#root') };
+    if (!/alternative to Telegram and WhatsApp/.test(raw.title) || !/alternative to Telegram and WhatsApp/.test(raw.h1)) throw new Error(`static title/h1: ${raw.title} / ${raw.h1}`);
+    for (const k of ['Telegram alternative', 'WhatsApp alternative']) if (!raw.desc.includes(k) || !raw.keys.includes(k) || !raw.text.includes(k)) throw new Error(`"${k}" missing from the static page`);
+    if (raw.ld['@type'] !== 'SoftwareApplication' || raw.ld.name !== 'CapeTown' || !raw.canon.startsWith('https://')) throw new Error('structured data or canonical address wrong');
+    // "Open source" is said in every place or in none.
+    const says = [raw.title, raw.h1, raw.desc, raw.keys].map((t) => /open source/i.test(t));
+    if (new Set(says).size !== 1 || says[0] !== !!raw.ld.license) throw new Error(`open source wording differs between places: ${says}`);
+    if (/sign in/i.test(raw.text)) throw new Error('static text contains "sign in" (tests click that text)');
+    const robots = await (await ctx.request.get(`${URL}/robots.txt`)).text(), map = await (await ctx.request.get(`${URL}/sitemap.xml`)).text();
+    if (!/Sitemap: https:\/\/\S+\/sitemap\.xml/.test(robots) || !map.includes('<urlset')) throw new Error('robots.txt or sitemap.xml wrong');
+    console.log('without scripts:', raw.title, '|', raw.keys.split(',').length, 'keywords | structured data, robots.txt, sitemap.xml');
+    await ctx.close();
   }
   const p = await (await b.newContext()).newPage();
   p.on('pageerror', (e) => errors.push(e.message));

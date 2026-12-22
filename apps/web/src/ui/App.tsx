@@ -2,6 +2,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { engine } from '../lib/engine';
 import { Login } from './Login';
 import { ABOUT_HASH, Landing } from './Landing';
+import { SEO_TITLE } from '../lib/site';
+import { VERSION } from '../lib/update';
 import { DeviceSetup } from './DeviceSetup';
 import { Main } from './Main';
 import { Welcome } from './Welcome';
@@ -42,6 +44,14 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   const closeAbout = () => { history.replaceState(null, '', location.pathname + location.search); setAbout(false); };
+
+  // Window title: the version for someone who is signed in (installed apps show it in their title bar; the
+  // unread count in front of it is kept), the home page's own title for a visitor.
+  useEffect(() => {
+    if (!ready) return;
+    if (!signedIn) document.title = SEO_TITLE;
+    else if (!/CapeTown v/.test(document.title)) document.title = `CapeTown v${VERSION}`;
+  }, [ready, signedIn]);
 
   const [locked, setLocked] = useState(isLocked());
   useEffect(() => onLock(() => setLocked(isLocked())), []);

@@ -56,7 +56,7 @@ export function LockScreen() {
     if (!forgot || !id || !hasPasskeys) return;
     loadGis().then(() => {
       window.google.accounts.id.initialize({ client_id: id, callback: (r: { credential: string }) => proved({ credential: r.credential }) });
-      if (gbtn.current) window.google.accounts.id.renderButton(gbtn.current, { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'continue_with' });
+      if (gbtn.current) window.google.accounts.id.renderButton(gbtn.current, { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'continue_with', locale: 'en' });
     }).catch((e) => setError(e.message));
   }, [forgot, hasPasskeys]);
 

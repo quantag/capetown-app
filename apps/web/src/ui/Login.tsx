@@ -46,7 +46,7 @@ export function Login({ bare }: { bare?: boolean } = {}) {
             }
           },
         });
-        if (btn.current) window.google.accounts.id.renderButton(btn.current, { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'continue_with' });
+        if (btn.current) window.google.accounts.id.renderButton(btn.current, { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'continue_with', locale: 'en' });
       })
       .catch((e) => setError(e.message));
   }, [cfg.googleClientId]);

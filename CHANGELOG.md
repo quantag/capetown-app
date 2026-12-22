@@ -3,6 +3,12 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.43.0 (2026-12-22)
+- The home page says it now: CapeTown is open source under Apache 2.0, with links to the code, and "Found a bug? Tell us" leads to its Discussions. The same line is in Settings under the version.
+- Easier to find: search engines and link previews now read the home page's words without running the app, with a proper title and description, and the page has a new part for people looking for a Telegram or WhatsApp alternative.
+- The home page heading is now "Written by AI, for humans".
+- The Google button on the sign-in is always in English, like the rest of the app.
+
 ## 1.42.0 (2026-12-22)
 - Masks and filters for photos. In the preview before sending, the wand button on a photo opens them: six filters (black and white, vivid, warm, cool, vintage, soft) and six masks drawn on the face (glasses, sunglasses, cat, crown, moustache, red nose). They work on photos from the gallery and on pictures just taken with the camera.
 - Masks and filters in video calls: More, then Masks and filters, while your camera is on. The others see your picture with the mask. A mask follows the face; if the device turns out too slow for that, the mask switches itself off and says so, and on devices that are likely too slow masks start switched off ("Try anyway" turns them on). The look ends with the call.

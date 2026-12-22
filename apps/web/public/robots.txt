@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://capetown-app.site/sitemap.xml

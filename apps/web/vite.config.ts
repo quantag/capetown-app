@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import * as site from './src/lib/site';
 
 // Build id shown in Settings and compared at runtime to detect a newer deployed version.
 function buildId(): string {
@@ -35,10 +36,61 @@ function changelog() {
 const RELEASES = changelog();
 const VERSION = RELEASES[0].version;
 
-/** Puts the version into the page title, which installed desktop apps show in their title bar. */
-const htmlTitle = (): Plugin => ({
-  name: 'capetown-title',
-  transformIndexHtml: (html) => html.replace('<title>CapeTown</title>', `<title>CapeTown v${VERSION}</title>`),
+/**
+ * Writes the home page's words into index.html: title, description, keywords, link preview tags, structured
+ * data, and the text itself inside #root. Search engines and link previews read them without running the app;
+ * the app replaces the text with the real page when it starts. The words come from src/lib/site.ts, the same
+ * file the page uses, so the two cannot drift apart, and the open source wording follows SOURCE_URL here too.
+ * (The window title of a signed-in app, "CapeTown v1.x", is set by the app itself: see ui/App.tsx.)
+ */
+const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const seoHtml = (): Plugin => ({
+  name: 'capetown-seo',
+  transformIndexHtml(html) {
+    const ld = {
+      '@context': 'https://schema.org',
+      '@type': 'SoftwareApplication',
+      name: 'CapeTown',
+      url: `${site.SITE_URL}/`,
+      description: site.SEO_DESCRIPTION,
+      applicationCategory: 'CommunicationApplication',
+      operatingSystem: 'Web browser (Android, iOS, Windows, macOS, Linux)',
+      softwareVersion: VERSION,
+      isAccessibleForFree: true,
+      offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
+      featureList: site.FEATURES.map((f) => f.title),
+      ...(site.OPEN ? { license: 'https://www.apache.org/licenses/LICENSE-2.0', sameAs: [site.SOURCE_URL] } : {}),
+    };
+    const head = [
+      `<meta name="description" content="${esc(site.SEO_DESCRIPTION)}" />`,
+      `<meta name="keywords" content="${esc(site.SEO_KEYWORDS.join(', '))}" />`,
+      `<link rel="canonical" href="${site.SITE_URL}/" />`,
+      `<meta property="og:site_name" content="CapeTown" />`,
+      `<meta property="og:title" content="${esc(site.SEO_TITLE)}" />`,
+      `<meta property="og:description" content="${esc(site.SEO_DESCRIPTION)}" />`,
+      `<meta property="og:type" content="website" />`,
+      `<meta property="og:url" content="${site.SITE_URL}/" />`,
+      `<meta property="og:image" content="${site.SITE_URL}/icon-512.png" />`,
+      `<meta name="twitter:card" content="summary" />`,
+      `<meta name="twitter:title" content="${esc(site.SEO_TITLE)}" />`,
+      `<meta name="twitter:description" content="${esc(site.SEO_DESCRIPTION)}" />`,
+      `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`,
+      `<style>html.known .seo { display: none; }</style>`,
+    ].join('\n    ');
+    const list = (items: { title: string; text: string }[], cls: string) => items.map((i) => `<div class="${cls}"><h3>${esc(i.title)}</h3><p>${esc(i.text)}</p></div>`).join('');
+    const body = [
+      `<div class="landing seo">`,
+      `<header class="lhead"><div class="lwrap"><span class="lbrand"><img src="/icon.svg" width="32" height="32" alt="" />CapeTown</span></div></header>`,
+      `<section class="lhero"><div class="lwrap"><div class="lpitch"><p class="leyebrow">${esc(site.MOTTO)}</p><h1>${esc(site.HEADLINE)}</h1><p class="llead">${esc(site.LEAD)}</p></div></div></section>`,
+      `<section class="lsec"><div class="lwrap"><h2>${esc(site.FEATURES_TITLE)}</h2><p class="lsub">${esc(site.FEATURES_SUB)}</p><div class="lgrid">${list(site.FEATURES, 'lfeat')}</div></div></section>`,
+      `<section class="lsec lalt"><div class="lwrap"><h2>${esc(site.SECURITY_TITLE)}</h2><p class="lsub">${esc(site.SECURITY_SUB)}</p><div class="lseclist">${list(site.SECURITY, 'lsecitem')}</div></div></section>`,
+      `<section class="lsec"><div class="lwrap"><h2>${esc(site.WHY_TITLE)}</h2><div class="lwhy">${list(site.WHY, 'lfeat')}</div></div></section>`,
+      `<section class="lsec lalt"><div class="lwrap"><h2>${esc(site.MADE_TITLE)}</h2><p>${esc(site.MADE_TEXT)}</p></div></section>`,
+      site.OPEN ? `<section class="lsec lalt"><div class="lwrap"><p>CapeTown is open source under the ${esc(site.LICENSE)} license. <a href="${esc(site.SOURCE_URL)}">Source code</a></p></div></section>` : '',
+      `</div>`,
+    ].join('');
+    return html.replace('<title>CapeTown</title>', `<title>${esc(site.SEO_TITLE)}</title>`).replace('<!--seo-head-->', head).replace('<!--seo-body-->', body);
+  },
 });
 
 /**
@@ -77,7 +129,7 @@ const versionFile = (): Plugin => ({
 });
 
 export default defineConfig({
-  plugins: [react(), versionFile(), htmlTitle(), mediapipeFiles()],
+  plugins: [react(), versionFile(), seoHtml(), mediapipeFiles()],
   define: { __BUILD__: JSON.stringify(BUILD), __VERSION__: JSON.stringify(VERSION), __RELEASES__: JSON.stringify(RELEASES) },
   worker: { format: 'es' },
   build: { target: 'es2022', sourcemap: true },
