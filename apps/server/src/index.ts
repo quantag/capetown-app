@@ -3,9 +3,10 @@
 
 import { buildApp } from './app.js';
 import { config } from './config.js';
-import { migrate, pool } from './db.js';
+import { dbAccount, migrate, pool } from './db.js';
 import { sendDueWakeups } from './push.js';
-import { tidyReports } from './mod.js';
+import { OPEN_EVIDENCE_DAYS, tidyReports } from './mod.js';
+import { schedule } from './jobs.js';
 import { startHub } from './hub.js';
 import { readMeta, removeAttachment } from './api.js';
 import { readdir, stat, unlink } from 'node:fs/promises';
@@ -28,29 +29,58 @@ await startHub();
 app = await buildApp();
 await app.listen({ port: config.port, host: config.host });
 
-// Reminders of scheduled calls: wake the devices that asked for this moment.
-setInterval(() => { sendDueWakeups().catch(() => {}); }, 20_000);
-setInterval(() => { tidyReports().catch(() => {}); }, 3_600_000).unref();
+// The API should not hold database rights beyond its own tables. A new install starts on the administrative
+// account for a moment (it creates the tables), and deploy/server-setup.sh then moves it to the limited one. With
+// REQUIRE_LIMITED_DB=1 (set by that script once the move is done) the API refuses to run on anything else.
+const account = await dbAccount();
+if (!account.limited) {
+  if (process.env.REQUIRE_LIMITED_DB === '1') {
+    app.log.error({ account: account.name }, 'the database account has administrative rights and REQUIRE_LIMITED_DB=1 is set: stopping');
+    process.exit(1);
+  }
+  if (process.env.NODE_ENV === 'production') app.log.error({ account: account.name }, 'ALERT the API runs on a database account with administrative rights: run deploy/db-roles.sh apply');
+}
 
-// Housekeeping: undelivered ciphertext and expired sessions are dropped after 30 days.
-setInterval(() => {
-  pool.query(`DELETE FROM inbox WHERE created_at < now() - interval '30 days'`).catch(() => {});
-  pool.query(`DELETE FROM conversation_commits WHERE created_at < now() - interval '30 days'`).catch(() => {});
-  pool.query(`DELETE FROM sessions WHERE expires_at < now()`).catch(() => {});
-  readdir(config.attachmentsDir)
-    .then((files) => Promise.all(files.map(async (f) => {
-      const p = join(config.attachmentsDir, f);
-      const st = await stat(p).catch(() => null);
-      if (!st) return;
-      // Files kept for Saved Messages stay until their owner deletes them or the account.
-      if ((await readMeta(f.endsWith('.meta') ? f.slice(0, -5) : f))?.keep) return;
-      if (Date.now() - st.mtimeMs > 30 * 24 * 3600 * 1000) return unlink(p).catch(() => {});
-      // Blobs with a ttl (stories) go as soon as it has passed.
-      if (f.endsWith('.meta')) {
-        const id = f.slice(0, -5);
-        const meta = await readMeta(id);
-        if (meta?.exp && meta.exp < Date.now()) await removeAttachment(id);
-      }
-    })))
-    .catch(() => {});
-}, 60 * 60 * 1000).unref();
+// Reminders of scheduled calls: wake the devices that asked for this moment.
+setInterval(() => { sendDueWakeups().catch((e) => app.log.warn({ err: String(e?.code ?? e?.name ?? 'error') }, 'could not send due reminders')); }, 20_000);
+
+// Housekeeping. Each job is recorded (jobs.ts): a failure is logged and retried, a missed deadline is an ALERT
+// line and shows as "cleanup: late" on /health. Every job returns how many items are still past their deadline.
+const HOUR = 3_600_000;
+const count = async (sql: string, args: unknown[] = []) => Number((await pool.query(sql, args)).rows[0].n);
+
+schedule('reports', HOUR, async () => {
+  await tidyReports();
+  return count(`SELECT count(*)::int AS n FROM reports WHERE (reporter IS NOT NULL AND closed_at < now() - interval '30 days')
+                   OR (closed_at IS NULL AND (evidence IS NOT NULL OR note IS NOT NULL) AND created_at < now() - make_interval(days => $1))`, [OPEN_EVIDENCE_DAYS]);
+}, app.log);
+
+// Undelivered ciphertext is dropped after 30 days.
+schedule('queues', HOUR, async () => {
+  await pool.query(`DELETE FROM inbox WHERE created_at < now() - interval '30 days'`);
+  await pool.query(`DELETE FROM conversation_commits WHERE created_at < now() - interval '30 days'`);
+  return (await count(`SELECT count(*)::int AS n FROM inbox WHERE created_at < now() - interval '30 days'`))
+    + (await count(`SELECT count(*)::int AS n FROM conversation_commits WHERE created_at < now() - interval '30 days'`));
+}, app.log);
+
+schedule('sessions', HOUR, async () => {
+  await pool.query(`DELETE FROM sessions WHERE expires_at < now()`);
+  return count(`SELECT count(*)::int AS n FROM sessions WHERE expires_at < now()`);
+}, app.log);
+
+// Encrypted files: gone 30 days after upload, or as soon as their own time has passed (stories). Files kept for
+// Saved Messages have no deadline: they stay until their owner deletes them or the account.
+schedule('attachments', HOUR, async () => {
+  let overdue = 0;
+  for (const f of await readdir(config.attachmentsDir)) {
+    const p = join(config.attachmentsDir, f);
+    const st = await stat(p).catch(() => null);
+    if (!st) continue;
+    const id = f.endsWith('.meta') ? f.slice(0, -5) : f;
+    const meta = await readMeta(id);
+    if (meta?.keep) continue;
+    if (Date.now() - st.mtimeMs > 30 * 24 * 3600 * 1000) { await unlink(p).catch(() => { overdue++; }); continue; }
+    if (f.endsWith('.meta') && meta?.exp && meta.exp < Date.now()) await removeAttachment(id).catch(() => { overdue++; });
+  }
+  return overdue;
+}, app.log);

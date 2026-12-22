@@ -20,7 +20,7 @@ import { hasPasskeys, passkeyRoutes, passkeyTicket, requireFresh } from './passk
 import { activeRole, logAction, modRoutes } from './mod.js';
 import { sha256 } from './crypto.js';
 import { isPushEndpoint, pushWake, vapidPublicKey } from './push.js';
-import { kickFromCalls } from './calls.js';
+import { kickUntilGone } from './calls.js';
 import { cancelReset, pendingReset, resetGate } from './resets.js';
 import { notOfficial, officialMessageAllowed, officialRoutes, reservedUsername } from './official.js';
 
@@ -150,14 +150,39 @@ async function userInfo(userId: string) {
   };
 }
 
+// Relay budget: what one account may put into other devices' queues per hour, as bytes times recipients. Without
+// it one signed-in account could fill the database's disk with large messages in minutes. In memory, like the
+// upload quota. An ordinary message is a few kilobytes, so nobody meets this limit by writing.
+const relayed = new Map<string, { start: number; bytes: number }>();
+function takeRelayBudget(userId: string, bytes: number, now = Date.now()): boolean {
+  let b = relayed.get(userId);
+  if (!b || now - b.start > 3_600_000) relayed.set(userId, (b = { start: now, bytes: 0 }));
+  if (b.bytes + bytes > config.relayBytesPerHour) return false;
+  b.bytes += bytes;
+  if (relayed.size > 50_000) for (const [k, v] of relayed) if (now - v.start > 3_600_000) relayed.delete(k);
+  return true;
+}
+const RELAY_FULL = { error: 'You are sending a lot of data. Please wait a while and try again.', code: 'relay_limit' };
+
+// Key packages are single-use, and anyone signed in may take one of any device (that is how people are added to
+// chats). So that one account cannot empty somebody's supply and make them unreachable, an account gets only a few
+// packages of the same device per hour; the owner's app tops the supply up after every one taken.
+const CLAIMS_PER_DEVICE_PER_HOUR = 10;
+const claimed = new Map<string, { start: number; n: number }>();
+function mayClaim(userId: string, deviceId: string, now = Date.now()): boolean {
+  const k = `${userId}|${deviceId}`;
+  let c = claimed.get(k);
+  if (!c || now - c.start > 3_600_000) claimed.set(k, (c = { start: now, n: 0 }));
+  if (claimed.size > 200_000) for (const [key, v] of claimed) if (now - v.start > 3_600_000) claimed.delete(key);
+  return ++c.n <= CLAIMS_PER_DEVICE_PER_HOUR;
+}
+
 export async function api(app: FastifyInstance) {
-  /** Disconnects devices from running calls, in the background: a call server that is down must not fail the request. */
-  const leaveCalls = (identities: string[], conversationId?: string) => {
-    kickFromCalls(identities, conversationId).then(
-      (n) => n && app.log.info({ removed: n }, 'removed devices from running calls'),
-      (e) => app.log.warn({ err: String(e?.message ?? e) }, 'could not remove devices from running calls'),
-    );
-  };
+  /**
+   * Disconnects devices from running calls, in the background: a call server that is down must not fail the
+   * request. Retried and checked again until the old join tokens have run out; the outcome is logged (calls.ts).
+   */
+  const leaveCalls = (identities: string[], conversationId?: string) => kickUntilGone(identities, conversationId, app.log);
 
   // ---------- auth ----------
   app.post('/auth/google', async (req, reply) => {
@@ -426,7 +451,8 @@ export async function api(app: FastifyInstance) {
   app.post('/key-packages/claim', { preHandler: requireDevice }, async (req) => {
     const { deviceIds, suite } = z.object({ deviceIds: z.array(UUID).max(500), suite: SUITE }).parse(req.body);
     const out: Record<string, string | null> = {};
-    for (const d of suite === 'pq' && !config.pq ? [] : deviceIds) {
+    for (const d of suite === 'pq' && !config.pq ? [] : [...new Set(deviceIds)]) {
+      if (!mayClaim(req.session!.userId, d)) { out[d] = null; continue; }
       const { rows } = await pool.query(
         `DELETE FROM key_packages WHERE id = (SELECT id FROM key_packages WHERE device_id=$1 AND suite=$2 ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING data`,
         [d, suite],
@@ -689,6 +715,12 @@ export async function api(app: FastifyInstance) {
     const s = req.session!;
     // Checked before anything is written: an error object returned from tx() would still commit.
     if (body.addDevices.length && !body.welcome) return reply.code(400).send({ error: 'welcome required when adding devices' });
+    // Counted against the sender's relay budget before anything is stored: the commit goes to every member device,
+    // the welcome to every added one.
+    const members = (await pool.query('SELECT count(*)::int AS n FROM conversation_devices WHERE conversation_id=$1', [id])).rows[0].n as number;
+    if (!takeRelayBudget(s.userId, Math.ceil(body.commit.length * 0.75) * members + Math.ceil((body.welcome?.length ?? 0) * 0.75) * body.addDevices.length)) {
+      return reply.code(429).header('retry-after', 600).send(RELAY_FULL);
+    }
     const result = await tx(async (c) => {
       const conv = await c.query('SELECT epoch, channel, kind FROM conversations WHERE id=$1 FOR UPDATE', [id]);
       if (!conv.rows[0]) return { code: 404, error: 'no such conversation' };
@@ -762,6 +794,7 @@ export async function api(app: FastifyInstance) {
       return reply.code(429).header('retry-after', 600).send({ error: 'You have sent a lot of messages to support. Please wait a while.' });
     }
     const targets = rows.map((r) => r.device_id as string).filter((d) => d !== s.deviceId);
+    if (!takeRelayBudget(s.userId, data.length * targets.length)) return reply.code(429).header('retry-after', 600).send(RELAY_FULL);
     if (targets.length) {
       await pool.query(
         `INSERT INTO inbox (device_id, conversation_id, kind, sender_device, epoch, payload)

@@ -3,6 +3,7 @@
 
 import { clock, dateTime } from '../lib/time';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { COPY_HISTORY_DEFAULT, CopyHistoryChoice } from './CopyHistory';
 import { type CallMode, engine, type Conversation, type Message, type PendingDevice, type SchedReminder } from '../lib/engine';
 import { useEngine } from './App';
 import { Avatar } from './Avatar';
@@ -822,7 +823,7 @@ function ResetWarning() {
 
 function ApproveDevice({ d }: { d: PendingDevice }) {
   const [code, setCode] = useState('');
-  const [copyHistory, setCopyHistory] = useState(true);
+  const [copyHistory, setCopyHistory] = useState(COPY_HISTORY_DEFAULT);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const run = async (fn: () => Promise<void>) => {
@@ -843,9 +844,9 @@ function ApproveDevice({ d }: { d: PendingDevice }) {
         <div className="body">
           {d.viaCode && <p className="viacode"><b>A sign-in code was used just now.</b> This device came in with a code made on one of your devices. You will confirm with your passkey.</p>}
           <p><b>{d.name || 'A new device'}</b> wants to sign in to your account.</p>
-          <p className="muted small">If this is you, enter the code shown on that device. It gets your chat list and contacts, end-to-end encrypted. If it isn't you, deny it: it will get no access to your chats.</p>
+          <p className="muted small">If this is you, enter the code shown on that device. If it isn't you, deny it: it will get no access to your chats.</p>
           <input placeholder="Code shown on the new device" value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" autoCorrect="off" spellCheck={false} autoFocus />
-          <label className="check small"><input type="checkbox" name="copyHistory" checked={copyHistory} onChange={(e) => setCopyHistory(e.target.checked)} /> Also copy my old messages to it</label>
+          <CopyHistoryChoice device={d.name} value={copyHistory} onChange={setCopyHistory} />
           <div className="row">
             <button type="button" className="danger" disabled={busy} onClick={() => run(() => engine.denyDevice(d.id))}>Deny</button>
             <button disabled={busy || !code.trim()}>Approve</button>

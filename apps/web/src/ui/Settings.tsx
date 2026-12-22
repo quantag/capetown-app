@@ -3,6 +3,7 @@
 
 import { dateTime } from '../lib/time';
 import { Help } from './Help';
+import { COPY_HISTORY_DEFAULT, CopyHistoryChoice } from './CopyHistory';
 import { ABOUT_HASH, SOURCE_URL } from './Landing';
 import { getTheme, setTheme } from '../lib/theme';
 import { animWanted, setAnimWanted } from '../lib/animEmoji';
@@ -42,6 +43,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
   const [blockQ, setBlockQ] = useState('');
   const [devices, setDevices] = useState<Device[]>([]);
   const [codes, setCodes] = useState<Record<string, string>>({});
+  const [copy, setCopy] = useState<Record<string, boolean>>({});
   const [error, setError] = useState<string | null>(null);
   const [nick, setNick] = useState(engine.me!.username ?? '');
   const [nickMsg, setNickMsg] = useState<string | null>(null);
@@ -61,7 +63,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
   const approve = async (d: Device) => {
     setError(null);
     try {
-      await engine.approveDevice(d.id, d.signatureKey, (codes[d.id] ?? '').trim());
+      await engine.approveDevice(d.id, d.signatureKey, (codes[d.id] ?? '').trim(), copy[d.id] ?? COPY_HISTORY_DEFAULT);
       await load();
     } catch (e: any) {
       setError(e.message);
@@ -153,17 +155,20 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
               <div className="muted small">last seen {dateTime(d.lastSeen)}</div>
               {d.approved && d.approvedBy && <div className="muted small">approved by {devices.find((x) => x.id === d.approvedBy)?.name ?? 'a device that was removed since'}</div>}
               {!d.approved && engine.session!.approved && d.id !== engine.session!.deviceId && (
-                <div className="row">
-                  <input placeholder="code shown on it" inputMode="numeric" autoCorrect="off" autoComplete="off" spellCheck={false} value={codes[d.id] ?? ''} onChange={(e) => setCodes({ ...codes, [d.id]: e.target.value })} size={8} />
-                  <button onClick={() => approve(d)}>Approve</button>
-                </div>
+                <>
+                  <div className="row">
+                    <input placeholder="code shown on it" inputMode="numeric" autoCorrect="off" autoComplete="off" spellCheck={false} value={codes[d.id] ?? ''} onChange={(e) => setCodes({ ...codes, [d.id]: e.target.value })} size={8} />
+                    <button onClick={() => approve(d)}>Approve</button>
+                  </div>
+                  <CopyHistoryChoice device={d.name} value={copy[d.id] ?? COPY_HISTORY_DEFAULT} onChange={(v) => setCopy({ ...copy, [d.id]: v })} />
+                </>
               )}
             </div>
             {d.id !== engine.session!.deviceId && <button className="link danger" onClick={() => remove(d)}>Sign out</button>}
           </div>
         ))}
       </div>
-      <p className="groupnote">New devices are approved from any device that is already approved, with the code the new one shows. Your chats and history move to it, end-to-end encrypted.</p>
+      <p className="groupnote">New devices are approved from any device that is already approved, with the code the new one shows. Your chat list and contacts move to it end-to-end encrypted, and your old messages too if you leave that ticked.</p>
       {engine.me?.official && engine.session!.approved && <LinkCode />}
     </>
   ));

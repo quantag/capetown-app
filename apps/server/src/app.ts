@@ -1,6 +1,8 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { cleanupState } from './jobs.js';
+import { sessionFromToken } from './auth.js';
 import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
@@ -29,15 +31,36 @@ export async function buildApp() {
   });
   await app.register(cors, { origin: config.corsOrigins, credentials: false, methods: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE'] });
   await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
-  app.setErrorHandler((err: any, _req, reply) => {
-    if (err instanceof ZodError) return reply.code(400).send({ error: 'bad request', issues: err.issues });
-    app.log.error(err);
-    return reply.code((err as any).statusCode ?? 500).send({ error: (err as any).statusCode ? err.message : 'internal error' });
+  // PostgreSQL's ways of saying "this value cannot be stored or compared": a zero byte in text, text that is not a
+  // number, date or id, a value out of range or too long. That is the caller's mistake, not the server's.
+  const BAD_VALUE = new Set(['22021', '22P02', '22P05', '22001', '22003', '22007', '22008', '22023', '54000', '54001']);
+  app.setErrorHandler((err: any, req, reply) => {
+    if (err instanceof ZodError) return reply.code(400).send({ error: 'bad request', issues: err.issues.slice(0, 20).map((i) => ({ path: i.path, message: i.message })) });
+    if (typeof err?.code === 'string' && BAD_VALUE.has(err.code)) return reply.code(400).send({ error: 'bad request' });
+    const status = Number(err?.statusCode) || 500;
+    // The caller's mistakes (bad JSON, too large, refused) are not errors of the server: one short line at most,
+    // so that nobody can fill the log by sending rubbish. A real server error is logged without the request's
+    // content: the kind of error and where it happened.
+    if (status >= 500) req.log.error({ err: String(err?.code ?? err?.name ?? 'error'), at: String(err?.stack ?? '').split('\n').slice(1, 4).map((l: string) => l.trim()).join(' | ') }, 'request failed');
+    return reply.code(status).send({ error: status < 500 ? String(err?.message ?? 'bad request').slice(0, 200) : 'internal error' });
+  });
+  // Bodies are read and parsed before a route can check who is asking. So a large body is only accepted from a
+  // caller whose session is real (one lookup, before a byte of the body is read); everyone else may send a small
+  // one, which is all that signing in needs. File uploads carry their own signed link and are checked there.
+  const UNSIGNED_BODY_MAX = 64 * 1024;
+  app.addHook('onRequest', async (req, reply) => {
+    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || req.url.startsWith('/attachments/')) return;
+    const len = Number(req.headers['content-length'] ?? 0);
+    if (!(len > UNSIGNED_BODY_MAX) && !req.headers['transfer-encoding']) return;
+    const h = req.headers.authorization;
+    const known = h?.startsWith('Bearer ') ? await sessionFromToken(h.slice(7)).catch(() => null) : null;
+    if (!known) return reply.code(413).send({ error: 'too large' });
   });
   rateLimit(app);
+  // "cleanup" says only whether the housekeeping jobs keep their deadlines (jobs.ts); no details.
   // "since" is when this process started: the monitor tells a restart loop by it (monitor-core.ts).
   const since = Date.now();
-  app.get('/health', async () => ({ ok: true, since }));
+  app.get('/health', async () => ({ ok: true, since, cleanup: cleanupState() }));
   // Alerts the monitor prepared for the check from outside (monitor.ts, "sealed"): finished push requests that say
   // "the server cannot be reached" and nothing else. Whoever holds them can send exactly those, for some hours.
   // Only the holder of MONITOR_TOKEN gets them; to everybody else the address does not exist.

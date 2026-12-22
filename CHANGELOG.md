@@ -3,6 +3,11 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.44.4 (2026-12-22)
+- Approving a new device from Settings, Devices now asks the same question as the "New sign-in" prompt: whether your old messages are copied to it. Before, Settings copied them without asking. Both places say what goes either way (chat list, contacts, profile) and that view-once and expired messages are never copied.
+- Server hardening after a friendly attack test (takes effect with the next server update). Every route was sent thousands of broken requests and answers them as the sender's mistake; none can stop the server. One account can no longer fill the server's disk with very large messages (an hourly budget of data it may queue for others), empty another person's supply of the keys needed to add them to chats, or make the server read a large request without being signed in.
+- Also on the server: removing a device from a running call is retried and checked until its old call pass has run out, and a removal that cannot be confirmed is reported in the log. Cleanup jobs (old undelivered messages, expired sessions, expired files, reports) run right after a restart, record every failure and report a missed deadline. A report that stays open loses its note and disclosed messages after 30 days. A new install moves the API to a limited database account by itself.
+
 ## 1.44.3 (2026-12-22)
 - Server monitoring. A monitor on the server checks the API, the website, the database, calls, disk space and the certificates every 30 seconds. When a part stops working, the support account's devices get a notification that names it, and another one when it works again. One outage is one notification, with a reminder later while it lasts. Needs a server update.
 - A second check runs from outside the server twice an hour and sends the same kind of notification when the whole server cannot be reached. It needs a one-time set-up after the server update (see Monitoring in deploy/README.md).

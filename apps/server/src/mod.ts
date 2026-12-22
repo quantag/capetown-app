@@ -6,7 +6,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type pg from 'pg';
 import { requireDevice, requireUser } from './auth.js';
-import { kickFromCalls } from './calls.js';
+import { kickUntilGone, type KickLog } from './calls.js';
 import { pool, tx } from './db.js';
 import { notify } from './hub.js';
 import { hasPasskeys } from './passkeys.js';
@@ -82,10 +82,10 @@ export async function verifyLog(): Promise<{ rows: number; badAt: number | null;
 }
 
 /** Ends everything a suspended account has running, at once: sockets, calls. Its chats and waiting messages stay. */
-async function cutLive(userId: string) {
+async function cutLive(userId: string, log: KickLog) {
   const { rows } = await pool.query('SELECT id FROM devices WHERE user_id=$1 AND revoked_at IS NULL', [userId]);
   for (const d of rows) notify(d.id, { t: 'suspended' });
-  kickFromCalls(rows.map((d) => `${userId}:${d.id}`)).catch(() => {});
+  kickUntilGone(rows.map((d) => `${userId}:${d.id}`), undefined, log);
 }
 
 const days = (n: number | null) => (n === null ? 'until lifted' : `${n} day${n === 1 ? '' : 's'}`);
@@ -198,7 +198,7 @@ export async function modRoutes(app: FastifyInstance) {
       return 'ok';
     });
     if (res !== 'ok') return reply.code(404).send({ error: 'not found' });
-    if (body.action === 'suspend') await cutLive(body.target);
+    if (body.action === 'suspend') await cutLive(body.target, app.log);
     return { ok: true };
   });
 
@@ -281,8 +281,16 @@ export async function modRoutes(app: FastifyInstance) {
   });
 }
 
-/** Housekeeping: who reported is forgotten 30 days after a report is closed; old closed reports go after a year. */
+/** How long a report may stay open with readable text in it. After that the text goes; the report stays in the queue. */
+export const OPEN_EVIDENCE_DAYS = 30;
+
+/**
+ * Housekeeping. Who reported is forgotten 30 days after a report is closed; old closed reports go after a year.
+ * A report nobody closed does not keep its readable text for ever either: the note and the disclosed messages
+ * are erased after OPEN_EVIDENCE_DAYS, the report itself (reason, date) stays for the moderators.
+ */
 export async function tidyReports(): Promise<void> {
   await pool.query(`UPDATE reports SET reporter=NULL WHERE reporter IS NOT NULL AND closed_at < now() - interval '30 days'`);
   await pool.query(`DELETE FROM reports WHERE closed_at < now() - interval '1 year'`);
+  await pool.query(`UPDATE reports SET evidence=NULL, note=NULL WHERE closed_at IS NULL AND (evidence IS NOT NULL OR note IS NOT NULL) AND created_at < now() - make_interval(days => $1)`, [OPEN_EVIDENCE_DAYS]);
 }

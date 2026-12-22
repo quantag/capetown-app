@@ -36,6 +36,8 @@ const rules: Rule[] = [
   { name: 'services', match: (m, p) => m === 'POST' && p === '/me/services', max: 30, windowMs: 60 * MIN },
   { name: 'quiet-chats', match: (m, p) => m === 'PUT' && p === '/me/quiet-chats', max: 30, windowMs: 60 * MIN },
   { name: 'push-test', match: (m, p) => m === 'POST' && p === '/push/test', max: 10, windowMs: 10 * MIN },
+  // Taking other devices' key packages: adding people to chats needs a few, emptying someone's supply needs many.
+  { name: 'claim', match: (m, p) => m === 'POST' && p === '/key-packages/claim', max: 120, windowMs: MIN },
   { name: 'calls', match: (m, p) => m === 'POST' && p === '/calls/token', max: 60, windowMs: MIN },
 ];
 const general: Rule = { name: 'all', match: () => true, max: config.rateLimitPerMinute, windowMs: MIN };

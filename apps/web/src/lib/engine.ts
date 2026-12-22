@@ -795,8 +795,8 @@ export class Engine {
   }
 
   /** Approves a pending device of mine, from any approved device. */
-  /** `copyHistory` false: the new device gets the chat list and contacts, but no old messages. */
-  async approveDevice(deviceId: string, signatureKey: string, linkCode: string, copyHistory = true): Promise<void> {
+  /** `copyHistory` is the owner's choice at this approval (no default). False: the new device gets the chat list, contacts and profile, but no old messages and no previews. */
+  async approveDevice(deviceId: string, signatureKey: string, linkCode: string, copyHistory: boolean): Promise<void> {
     const idk = await kvGet<{ privateKey: CryptoKey; publicKey: Uint8Array }>('identity');
     let cert: Uint8Array;
     if (idk) cert = await signDeviceCert(idk.privateKey, this.session!.user.id, unb64(signatureKey));
@@ -1812,8 +1812,8 @@ export class Engine {
       if (!members.includes(`${this.me!.id}:${target}`)) return; // its key packages aren't up yet; retried on the next device change
       this.setSyncNote('Sending chat history to your new device…');
       const convs = [...this.conversations.values()].filter((c) => !c.hidden && !c.left);
-      // The owner chose at approval whether old messages go along (yes unless they said no).
-      const old = (await kvGet<boolean>('historyOld')) !== false;
+      // The owner chose at approval whether old messages go along. Without a recorded yes, none do.
+      const old = (await kvGet<boolean>('historyOld')) === true;
       const messages: Message[] = [];
       // A view-once message is never copied: the new device gets the empty shell, as if it had been opened.
       if (old) for (const c of convs) messages.push(...(await listMessages<Message>(c.id)).filter((m) => !m.expires || m.expires > this.now()).map(withoutOnceContent));

@@ -26,6 +26,8 @@ export LIVEKIT_API_KEY=${LIVEKIT_API_KEY:-devkey} LIVEKIT_API_SECRET=${LIVEKIT_A
 export DEV_LOGIN=1 NODE_ENV=test PQ_KEY_PACKAGES=1
 # The identity reset waits 24 hours in production; reset-delay.mjs needs it short.
 export RESET_DELAY_SECONDS=${RESET_DELAY_SECONDS:-15}
+# One account's hourly budget for filling other devices' queues is 1 GB in production; limits.mjs needs to reach it.
+export RELAY_BYTES_PER_HOUR=${RELAY_BYTES_PER_HOUR:-67108864}
 
 # Small fixtures the tests upload.
 node -e '

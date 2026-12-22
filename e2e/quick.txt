@@ -11,6 +11,20 @@ official
 moderation
 contact-photo
 ws-hostile
+api-hostile
+limits
 
 # For the fix being released (replace these with the tests for what the next fix touches):
+history-choice
+once-history
+housekeeping
+key-change
+reset-delay
+channel
+group-info-fit
+list-time
+archive
+sched
+later
+privacy
 alerts

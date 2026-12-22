@@ -21,9 +21,12 @@ services:
     depends_on: [postgres, redis]
     ports: ["127.0.0.1:${API_PORT:-8380}:8080"]
     environment:
-      # The API signs in as the limited account once deploy/db-roles.sh has created it (DB_APP_* in .env);
-      # until then as "capetown", which the postgres image makes a superuser.
+      # The API signs in as the limited account that deploy/db-roles.sh creates (DB_APP_* in .env). Only a brand
+      # new install runs as "capetown" (which the postgres image makes a superuser), for the minute until
+      # server-setup.sh has run db-roles.sh. Once a limited account is set, the API refuses to start on an
+      # account that has administrative rights.
       DATABASE_URL: postgres://${DB_APP_USER:-capetown}:${DB_APP_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/capetown
+      REQUIRE_LIMITED_DB: ${DB_APP_USER:+1}
       REDIS_URL: redis://redis:6379
       CORS_ORIGINS: https://${DOMAIN},https://www.${DOMAIN}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}

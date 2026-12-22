@@ -11,7 +11,8 @@ Short version of the architecture:
   `MLS-Exporter("call", call_id, 32)` fed into LiveKit E2EE, so the SFU only
   forwards frames it cannot decrypt.
 - **Server** (`apps/server`) is a thin blind relay: Fastify + WebSocket,
-  PostgreSQL, Redis. It stores only public keys, KeyPackages and ciphertext.
+  PostgreSQL, Redis. It never has message content or keys that could decrypt it: what it stores of chats is
+  public keys, KeyPackages and ciphertext. It also holds account data, listed under "What the server stores".
 - **Client** (`apps/web`) is a Vite + React PWA. Keys and history live in IndexedDB.
 
 ## Layout
@@ -38,25 +39,45 @@ shared core first.
 
 See `docs/DEVELOPMENT.md` for running locally and `deploy/README.md` for production.
 
-## v1 status and known limits
+## What the server stores
 
-Built and tested in Chromium (two- and three-browser tests in `e2e/`): 1:1 and
-group chat, replies, reactions, read receipts, typing, encrypted attachments,
-second-device linking, safety numbers with QR, identity-change warnings, and
-E2EE voice/video calls (1:1 and group, up to 25) through LiveKit.
+- Never: message text, files, call media or any key that decrypts them. Chats, files and calls are end-to-end
+  encrypted; the server relays ciphertext and deletes undelivered ciphertext after 30 days.
+- Account data it does hold: the Google account id, email and name of each account, its @username and public
+  profile if the owner made one (public photo, services offered and needed), the list of devices with their public
+  keys and last-seen time, which devices are members of which conversation (needed to route ciphertext), passkey
+  public keys, hashed recovery codes, sessions, push subscriptions, and a hash that lets contacts see "online".
+- One exception with readable text: a report. When someone reports an account they may add a note and up to five
+  messages they choose to disclose, and the app says before sending that the moderators will be able to read them.
+  Moderators see only that, the reported account's public details and the reasons, never who reported. The note and
+  the disclosed messages are erased when the report is closed, and after 30 days if it is still open. Who reported
+  is erased 30 days after closing, the closed report itself after a year. Database backups made by
+  `deploy/db-roles.sh` are a copy of all of the above at that moment: delete old ones in `deploy/backups`.
+- Staff actions (suspensions, removals from Browse, role changes) are kept in a chained log.
 
-Choices and gaps versus the architecture doc:
+## Status and known limits
 
-- Google sign-in uses Google Identity Services (ID token verified by the API)
-  rather than a server-side code flow. Passkeys as a second factor are not built yet.
-- A linked device is certified by the identity key, but only the first device holds
-  that key, so new devices must be approved from it.
-- When a device you already use approves a new one, it sends your chats, contacts and message
-  history to it, end-to-end encrypted through your own devices' private group. Group titles are re-sent to new members.
-- The local store is encrypted with a non-extractable browser key; an optional
-  passphrase/passkey lock is not built yet.
+Tested in Chromium with the browser tests in `e2e/` (run by `e2e/run-all.sh`, which the site deploy uses as its
+gate): chats, groups and channels, calls, devices, passkeys, moderation and the rest of what the app does.
+
+- Sign-in is Google Identity Services (the API verifies the ID token). Passkeys are built as a second step: an
+  account that has one needs it at sign-in and again, recently, for sensitive changes; recovery codes replace a
+  lost passkey. Passkeys are optional for ordinary accounts and required for staff roles.
+- A new device is approved from any device that is already approved, with the code the new one shows. The
+  approving device vouches with its own key and its own certificate goes along, so everyone can follow the chain
+  back to the account's identity key, which never leaves the first device.
+- At approval the owner chooses whether old messages are copied to the new device. Chat list, contacts and profile
+  go either way, end-to-end encrypted through the private group of the owner's own devices. View-once and expired
+  messages are never copied.
+- Replacing the identity key ("reset", for someone who lost every device) waits 24 hours with a warning on the
+  remaining devices and can be cancelled there; it is immediate only after a passkey confirmation.
+- The local store is encrypted with a non-extractable browser key. App Lock adds a passcode on the device.
 - Images are shown after download and decryption; there are no separate encrypted thumbnails.
-- Reproducible builds, SRI and published build hashes are still to do (milestone 5).
+- Request limits and the daily upload allowance are counted in the memory of the one API process: they start
+  again when it restarts and would not be shared between several processes.
+- Not built: reproducible builds and a signed list of published file hashes, so that anyone could check that the
+  site serves exactly this code. The default branch is not protected by GitHub rules; the site deploy runs the
+  browser tests as its gate instead.
 
 ## Feedback
 

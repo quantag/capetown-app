@@ -64,6 +64,8 @@ export const config = {
   /** Lifetime of a call join token. LiveKit renews it for people who are in the call. */
   callTokenSeconds: Number(env('CALL_TOKEN_SECONDS', '600')),
   /** Upload links one user may request in 24 hours. */
+  /** Ciphertext one account may put into other devices' queues per hour, counted as bytes times recipients. */
+  relayBytesPerHour: Number(env('RELAY_BYTES_PER_HOUR', String(1024 ** 3))),
   maxUploadsPerDay: Number(env('MAX_UPLOADS_PER_DAY', '3000')),
   /** Total attachment bytes one user may upload in 24 hours. */
   maxUploadBytesPerDay: Number(env('MAX_UPLOAD_BYTES_PER_DAY', String(2 * 1024 * 1024 * 1024))),
