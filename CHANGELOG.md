@@ -3,6 +3,10 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.43.4 (2026-12-22)
+- The home page's security part has a new point, Post-quantum ready: hybrid post-quantum encryption is built in and tested, and will be switched on once its standard is final.
+- The open source block on the home page has a new heading: "An opened window cannot be broken".
+
 ## 1.43.3 (2026-12-22)
 - A changed security key no longer stops a chat. When someone starts a new identity (for example after losing their devices), your chats with them simply go on, and a line in the chat says that their security key changed. Their profile shows the date of the change, and the safety number can be compared there as before.
 - Only for a contact whose safety number you had marked as verified does sending stop, with an "Accept new key" button right in the chat and in their profile. Before, every chat stopped and the button was hard to find.

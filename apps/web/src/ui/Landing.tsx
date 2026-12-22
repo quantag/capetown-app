@@ -8,7 +8,7 @@ import { VERSION } from '../lib/update';
 import { hasInvite } from '../lib/invite';
 import { Help } from './Help';
 import { Modal } from './Modal';
-import { COPYRIGHT, DISCUSSIONS_URL, FEATURES, FEATURES_SUB, FEATURES_TITLE, HEADLINE, LEAD, LICENSE, MADE_TEXT, MADE_TITLE, MOTTO, OPEN, SECURITY, SECURITY_SUB, SECURITY_TITLE, SOURCE_URL, WHY, WHY_TITLE } from '../lib/site';
+import { COPYRIGHT, DISCUSSIONS_URL, FEATURES, FEATURES_SUB, FEATURES_TITLE, HEADLINE, LEAD, LICENSE, MADE_TEXT, MADE_TITLE, MOTTO, OPEN, OPEN_TEXT, OPEN_TITLE, SECURITY, SECURITY_SUB, SECURITY_TITLE, SOURCE_URL, WHY, WHY_TITLE } from '../lib/site';
 
 export { SOURCE_URL, DISCUSSIONS_URL };
 
@@ -127,8 +127,8 @@ export function Landing({ back }: { back?: () => void } = {}) {
           {open && (
             <div className="lbox">
               <p className="leyebrow">Open source</p>
-              <h2>Don't take our word for it</h2>
-              <p>The whole messenger is open under the {LICENSE} license: the app, the server and the encryption layer. Read it, check it, or run your own. Feel free to explore.</p>
+              <h2>{OPEN_TITLE}</h2>
+              <p>{OPEN_TEXT}</p>
               <div className="lsrc">
                 <a className="lbtn ghost" href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Read the code</a>
                 {DISCUSSIONS_URL !== ''

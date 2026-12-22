@@ -43,6 +43,8 @@ export const SECURITY: { title: string; text: string }[] = [
   { title: 'Check who you talk to', text: 'Compare a safety number or scan a QR code to be sure of a contact. CapeTown warns you if their keys ever change.' },
   { title: 'Your account stays yours', text: 'Add a passkey as a second step, lock the app with a passcode, see and remove your devices, and delete your account whenever you like.' },
   { title: 'Private until you say otherwise', text: 'No phone number. Your email is never shown to other people. A private profile can only be found by someone who knows it exactly.' },
+  // Built and tested, but switched off (PQ_MODE in lib/pq.ts). Say "ready", never that chats are protected this way today.
+  { title: 'Post-quantum ready', text: 'Hybrid post-quantum encryption (ML-KEM-768 together with X25519) is already built into CapeTown and tested. It is not switched on yet: we turn it on once the standard for it is final.' },
 ];
 
 
@@ -81,8 +83,11 @@ export const SEO_KEYWORDS = [
   ...(OPEN ? ['open source messenger', 'open source Telegram alternative', 'open source WhatsApp alternative'] : []),
   'Telegram alternative', 'WhatsApp alternative', 'Snapchat alternative', 'private messenger', 'secure messenger',
   'end-to-end encrypted messenger', 'encrypted group chat', 'encrypted video calls', 'messenger without phone number',
-  'web messenger', 'MLS messenger', 'CapeTown',
+  'web messenger', 'MLS messenger', 'post-quantum ready', 'CapeTown',
 ];
 export const MADE_TITLE = 'Written by AI, for humans';
 export const MADE_TEXT = 'CapeTown is designed, written and tested by AI. People decide what gets built, and every release has to pass a full set of automated tests in real browsers before it reaches you.';
 export const COPYRIGHT = '© 2026 Quantag IT Solutions GmbH';
+// The person's slogan (a play on open source). A slogan for this block only, not a promise for the security part.
+export const OPEN_TITLE = "An opened window cannot be broken";
+export const OPEN_TEXT = `Don't take our word for it. The whole messenger is open under the ${LICENSE} license: the app, the server and the encryption layer. Read it, check it, or run your own. Feel free to explore.`;
