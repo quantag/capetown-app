@@ -15,6 +15,7 @@ export function NewChat({ group: startGroup, channel = false, onClose, onOpen }:
   const [title, setTitle] = useState('');
   const [people, setPeople] = useState<string[]>([]);
   const [icon, setIcon] = useState<string | null>(null);
+  const [iconError, setIconError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -55,11 +56,12 @@ export function NewChat({ group: startGroup, channel = false, onClose, onOpen }:
         <div className="row newicon">
           <label className="iconpick" role="button" title={icon ? 'Change picture' : 'Set picture'}>
             {icon ? <Avatar name={title} src={icon} size={48} group /> : <span className="avatar empty" style={{ width: 48, height: 48 }}><Icon d={I.photo} size={22} /></span>}
-            <input type="file" name="newicon" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) squarePhoto(f).then(setIcon, (er) => setError(er.message)); }} />
+            <input type="file" name="newicon" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setIconError(null); squarePhoto(f).then(setIcon, (er) => setIconError(er.message)); } }} />
           </label>
           <input name="newtitle" placeholder={channel ? 'Channel name' : 'Group name (optional)'} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} />
         </div>
       )}
+      {group && iconError && <p className="error small" data-iconerror role="alert">{iconError}</p>}
       <PeoplePicker selected={people} onChange={setPeople} single={!group} onPick={start} />
       {group && <button name="creategroup" disabled={busy || (channel ? !title.trim() : people.length === 0)} onClick={create}>{channel ? (people.length ? `Create channel with ${people.length} ${people.length === 1 ? 'subscriber' : 'subscribers'}` : 'Create channel') : people.length ? `Create group with ${people.length} ${people.length === 1 ? 'person' : 'people'}` : 'Create group'}</button>}
       <p className="muted small">People need to have signed in to CapeTown once before you can add them.</p>

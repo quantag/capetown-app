@@ -18,5 +18,4 @@ limits
 group-icon
 channel
 group-info-fit
-long-names
-live-location
+avatar

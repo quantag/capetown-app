@@ -104,6 +104,31 @@ try {
   await C.setInputFiles('.modal input[name=groupicon]', await drawn(C, '#8250df'));
   await C.waitForSelector('.modal .groupicon img.avatar');
   check('a member sets the group picture and the other member sees it', (await hasIcon(A, GR)) && (await rowImg(A, GR)) && (await A.$eval('.chathead .avatar', (e) => e.tagName === 'IMG')));
+  // Files a browser does not read the direct way, and files that are no picture at all
+  const svg = { name: 'logo.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="#ff6600"/><path d="M2 2l3 4 3-4" stroke="#fff" fill="none"/></svg>') };
+  check('this browser refuses an SVG logo the direct way (the case being tested)', await C.evaluate((t) => createImageBitmap(new Blob([t], { type: 'image/svg+xml' })).then((b) => !b.width, () => true), svg.buffer.toString()));
+  const before = (await conv(C, GR)).icon;
+  await C.setInputFiles('.modal input[name=groupicon]', svg);
+  check('an SVG logo becomes the picture all the same', (await hasIcon(C, GR, before)) && (await hasIcon(A, GR, before)) && (await conv(C, GR)).icon.startsWith('data:image/jpeg;base64,'));
+  const orange = await C.evaluate(async (src) => { const i = new Image(); i.src = src; await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 192; const g = c.getContext('2d'); g.drawImage(i, 0, 0); const d = g.getImageData(8, 180, 1, 1).data; return d[0] > 200 && d[1] > 60 && d[1] < 140 && d[2] < 60; }, (await conv(C, GR)).icon);
+  check('and it shows the drawing, not an empty square', orange);
+  const svgIcon = (await conv(C, GR)).icon;
+  await C.setInputFiles('.modal input[name=groupicon]', await drawn(C, '#0a7ea4', 5000, 3600));
+  check('a large photo (5000 x 3600) is taken', await hasIcon(C, GR, svgIcon));
+  const large = (await conv(C, GR)).icon;
+  await C.setInputFiles('.modal input[name=groupicon]', { name: 'holiday.heic', mimeType: 'image/heic', buffer: Buffer.from('this is not a picture') });
+  await C.waitForSelector('.modal [data-iconerror]');
+  check('a file that is no picture says so next to the picture, in view', /could not be read/.test(await C.textContent('.modal [data-iconerror]')) && (await C.$eval('.modal [data-iconerror]', (e) => { const r = e.getBoundingClientRect(), m = e.closest('.modal').getBoundingClientRect(); return r.top >= m.top && r.bottom <= m.bottom && r.bottom <= innerHeight; })));
+  check('and the picture stays as it was', (await conv(C, GR)).icon === large && /Change picture/.test(await C.textContent('.modal .groupicon')));
+  // No connection: the reason is shown, and the button comes back
+  await C.context().setOffline(true);
+  await C.setInputFiles('.modal input[name=groupicon]', await drawn(C, '#444444', 400, 400));
+  await C.waitForSelector('.modal [data-iconerror]');
+  check('a failed send is said next to the picture too', (await conv(C, GR)).icon === large && /Change picture/.test(await C.textContent('.modal .groupicon')));
+  await C.context().setOffline(false);
+  await C.waitForFunction(() => globalThis.capetown.status === 'online', null, { timeout: 30000 });
+  await C.setInputFiles('.modal input[name=groupicon]', await drawn(C, '#8250df'));
+  check('after that a new picture goes through and the message is gone', (await hasIcon(C, GR, large)) && (await hasIcon(A, GR, large)) && !(await C.$('.modal [data-iconerror]')));
   await C.click('.modal button[aria-label="Close"]');
   // Two people change it at the same moment: both end with the same one
   const pics = await Promise.all([A, C].map((p, i) => p.evaluate(async (col) => { const c = document.createElement('canvas'); c.width = c.height = 192; const g = c.getContext('2d'); g.fillStyle = col; g.fillRect(0, 0, 192, 192); return c.toDataURL('image/jpeg', 0.8); }, i ? '#cf222e' : '#0969da')));

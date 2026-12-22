@@ -33,6 +33,13 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
   }, [conv.id]);
 
   const run = (fn: () => Promise<unknown>) => fn().catch((e) => setError(e.message));
+  // The picture: what goes wrong is said next to it, not at the end of a long window where nobody looks.
+  const [iconBusy, setIconBusy] = useState(false);
+  const [iconError, setIconError] = useState<string | null>(null);
+  const pickIcon = async (f: File) => {
+    setIconError(null); setIconBusy(true);
+    try { await engine.setIcon(conv.id, await squarePhoto(f)); } catch (e: any) { setIconError(e?.message || 'The picture could not be set.'); } finally { setIconBusy(false); }
+  };
 
   if (verify) return <Verify userId={verify} onClose={() => setVerify(null)} />;
 
@@ -59,11 +66,12 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
           <Avatar name={convTitle(conv)} src={icon} size={72} group />
           {!conv.left && iPost && (
             <div className="iconbtns">
-              <label className="link" role="button">
-                {icon ? 'Change picture' : 'Set picture'}
-                <input type="file" name="groupicon" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setError(null); run(async () => engine.setIcon(conv.id, await squarePhoto(f))); } }} />
+              <label className="link" role="button" aria-disabled={iconBusy}>
+                {iconBusy ? 'Setting picture…' : icon ? 'Change picture' : 'Set picture'}
+                <input type="file" name="groupicon" accept="image/*" hidden disabled={iconBusy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) pickIcon(f); }} />
               </label>
-              {icon && <button className="link danger" name="removeicon" onClick={() => run(() => engine.setIcon(conv.id, null))}>Remove picture</button>}
+              {icon && !iconBusy && <button className="link danger" name="removeicon" onClick={() => { setIconError(null); engine.setIcon(conv.id, null).catch((er) => setIconError(er.message)); }}>Remove picture</button>}
+              {iconError && <span className="error small" data-iconerror role="alert">{iconError}</span>}
               <span className="muted small">{ch ? 'Subscribers see it. ' : 'Everyone in the group sees it. '}End-to-end encrypted.</span>
             </div>
           )}

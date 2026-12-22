@@ -1,20 +1,51 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+/** What squarePhoto says when no way of reading the file worked. */
+export const PHOTO_UNREADABLE = 'This file could not be read as a picture. Try a JPEG or PNG.';
+
+/**
+ * Reads a picture file for drawing. First the direct way; if the browser refuses the file that way (an SVG logo,
+ * a very large photo on a phone, a format only its picture viewer knows), the way a page shows a picture.
+ * Both happen on the device, and the result is only ever drawn onto a canvas: nothing in the file is run.
+ */
+async function readPicture(file: Blob): Promise<{ src: CanvasImageSource; w: number; h: number; done: () => void }> {
+  try {
+    const bmp = await createImageBitmap(file);
+    if (bmp.width && bmp.height) return { src: bmp, w: bmp.width, h: bmp.height, done: () => bmp.close() };
+    bmp.close();
+  } catch { /* the second way follows */ }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    await new Promise<void>((ok, no) => { img.onload = () => ok(); img.onerror = () => no(new Error(PHOTO_UNREADABLE)); img.src = url; });
+    // A drawing without a size of its own (some SVG files) is given a square one.
+    const w = img.naturalWidth || 512, h = img.naturalHeight || 512;
+    if (!img.naturalWidth || !img.naturalHeight) { img.width = w; img.height = h; }
+    return { src: img, w, h, done: () => URL.revokeObjectURL(url) };
+  } catch {
+    URL.revokeObjectURL(url);
+    throw new Error(PHOTO_UNREADABLE);
+  }
+}
+
 /** Crops the centre square of a photo and scales it to 192 px JPEG (about 10 KB) as a data URL. Done on the device. */
-export async function squarePhoto(file: File): Promise<string> {
-  const bmp = await createImageBitmap(file).catch(() => {
-    throw new Error('Could not read this image.');
-  });
-  const side = Math.min(bmp.width, bmp.height);
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 192;
-  const g = canvas.getContext('2d')!;
-  // A see-through picture (a logo) gets a white ground: JPEG has no transparency and would turn it black.
-  g.fillStyle = '#fff'; g.fillRect(0, 0, 192, 192);
-  g.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 192, 192);
-  bmp.close();
-  return canvas.toDataURL('image/jpeg', 0.82);
+export async function squarePhoto(file: Blob): Promise<string> {
+  const pic = await readPicture(file);
+  try {
+    const side = Math.min(pic.w, pic.h);
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 192;
+    const g = canvas.getContext('2d');
+    if (!g) throw new Error(PHOTO_UNREADABLE);
+    // A see-through picture (a logo) gets a white ground: JPEG has no transparency and would turn it black.
+    g.fillStyle = '#fff'; g.fillRect(0, 0, 192, 192);
+    g.drawImage(pic.src, (pic.w - side) / 2, (pic.h - side) / 2, side, side, 0, 0, 192, 192);
+    const out = canvas.toDataURL('image/jpeg', 0.82);
+    // A browser that could not make the JPEG answers with something else; say so here, not as a silent nothing.
+    if (!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(out)) throw new Error(PHOTO_UNREADABLE);
+    return out;
+  } finally { pic.done(); }
 }
 
 /** The longest a preview may be as text. Checked on the sending and on the receiving device. */

@@ -3,6 +3,10 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.47.1 (2026-12-22)
+- Fixed: choosing a picture for a channel or group could do nothing. Some files were not read, an SVG logo for one. The reason was written at the very end of the window, out of sight. Pictures are now read a second way when the first fails, so such files work, also as a profile photo and as your own photo for a contact.
+- While the picture is being set the button says "Setting picture…". If it cannot be set (the file is no picture, no connection), the reason is shown right next to the picture.
+
 ## 1.47.0 (2026-12-22)
 - Apps. A new tab (and a row in the menu) for CapeTown's own built-in apps. First section: Games, with Chess and Checkers.
 - You play with one person, inside your chat with them: pick the game, your colour and the chat. The game is a card in the chat; "Open the board" shows it. The Apps tab lists your running and finished games.
