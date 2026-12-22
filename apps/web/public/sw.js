@@ -53,13 +53,45 @@ async function takeShare(request) {
 // The push payload never contains message content. Show a generic notice unless the app is focused.
 // iOS revokes the subscription if a push shows no notification, so there it is always shown.
 const IOS = /iPhone|iPad|iPod/.test(self.navigator.userAgent) || (/Macintosh/.test(self.navigator.userAgent) && self.navigator.maxTouchPoints > 1);
+
+// Server alerts for the support account (apps/server/src/monitor.ts; "server" and "watch" come from the check
+// outside the server). The push names parts of the service by code only; every word shown comes from this list,
+// so a push can never put a text of its own on the screen. Each part: what is wrong, and what it says when fixed.
+const ALERT_PARTS = {
+  api: ['the API does not answer (messages and sign-in)', 'the API answers again'],
+  loop: ['the API keeps restarting', 'the API no longer restarts'],
+  gate: ['the API cannot be reached from the internet', 'the API can be reached from the internet again'],
+  site: ['the website does not open', 'the website opens again'],
+  db: ['the database does not answer', 'the database answers again'],
+  redis: ['Redis does not answer (live delivery)', 'Redis answers again'],
+  calls: ['calls do not work (LiveKit)', 'calls work again'],
+  disk: ['the disk is almost full', 'the disk has room again'],
+  cert: ['a certificate is about to run out or is not valid', 'the certificates are fine again'],
+  server: ['the server cannot be reached at all (checked from outside)', 'the server can be reached again (checked from outside)'],
+  watch: ['the monitor on the server is not running (checked from outside)', 'the monitor on the server runs again'],
+};
+function alertNotice(data) {
+  const texts = (list, i) => (Array.isArray(list) ? list : []).filter((c) => typeof c === 'string' && Object.hasOwn(ALERT_PARTS, c)).map((c) => ALERT_PARTS[c][i]);
+  const sentence = (list) => { const t = list.join('; '); return t.charAt(0).toUpperCase() + t.slice(1) + '.'; };
+  // What the check from outside reports does not replace what the monitor on the server reported, and the other way round.
+  const options = { tag: data.out ? 'capetown-server-outside' : 'capetown-server', renotify: true, requireInteraction: true, icon: '/icon-192.png' };
+  if (data.test) return ['CapeTown server', { ...options, tag: 'capetown-server-test', body: 'Test alert. Server alerts arrive on this device.' }];
+  const down = texts(data.d, 0), up = texts(data.u, 1);
+  if (!down.length) return ['CapeTown server: working again', { ...options, body: up.length ? `${sentence(up)} Nothing else is reported.` : 'Everything is reported as working.' }];
+  return ['CapeTown server: problem', { ...options, body: `${sentence(down)}${up.length ? ` Fixed: ${up.join('; ')}.` : ''}` }];
+}
+
 self.addEventListener('push', (e) => {
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clients) => {
       // With the app closed nothing can be decrypted here, so the icon's number goes up by one per wake-up.
       // The app writes the exact count (kept on this device only) whenever it runs.
-      let kind = 'activity';
-      try { kind = e.data?.json()?.t ?? 'activity'; } catch {}
+      let data = {};
+      try { data = e.data?.json() ?? {}; } catch {}
+      if (!data || typeof data !== 'object') data = {};
+      const kind = typeof data.t === 'string' ? data.t : 'activity';
+      // A server alert is shown always, also while the app is open, and stays until it is dismissed.
+      if (kind === 'alert') return self.registration.showNotification(...alertNotice(data));
       if (kind !== 'reminder' && !clients.length && self.navigator.setAppBadge) {
         try {
           const cache = await caches.open(BADGE);

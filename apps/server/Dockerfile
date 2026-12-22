@@ -14,8 +14,8 @@ FROM node:22-slim
 WORKDIR /app
 ENV NODE_ENV=production
 COPY --from=build /out .
-# Encrypted attachment blobs (named volume).
-RUN mkdir -p /data/attachments && chown node:node /data/attachments
+# Encrypted attachment blobs, and what the monitor remembers (named volumes).
+RUN mkdir -p /data/attachments /state && chown node:node /data/attachments /state
 USER node
 EXPOSE 8080
 CMD ["node", "dist/index.js"]

@@ -35,7 +35,37 @@ services:
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
       VAPID_SUBJECT: mailto:${ADMIN_EMAIL}
-    volumes: [attachments:/data/attachments]
+      # The check from outside the server fetches the monitor's sealed alerts with this token (see README, Monitoring).
+      MONITOR_TOKEN: ${MONITOR_TOKEN:-}
+      MONITOR_SEALED: /state/sealed.json
+    volumes: [attachments:/data/attachments, "monitor_state:/state:ro"]
+
+  # Watches the services below and the public addresses, and tells the support account's devices by web push
+  # when one stops working and when it works again (apps/server/src/monitor.ts). A process of its own, so it
+  # still runs when the API does not. It listens on no port and only reads the database.
+  #   docker compose exec monitor node dist/monitor.js status | test
+  monitor:
+    build: { context: .., dockerfile: apps/server/Dockerfile }
+    restart: unless-stopped
+    command: ["node", "dist/monitor.js"]
+    environment:
+      DATABASE_URL: postgres://${DB_APP_USER:-capetown}:${DB_APP_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/capetown
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGINS: https://${DOMAIN}
+      PUBLIC_API_URL: https://api.${DOMAIN}
+      LIVEKIT_URL: wss://livekit.${DOMAIN}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
+      VAPID_SUBJECT: mailto:${ADMIN_EMAIL}
+      MONITOR_API_URL: http://api:8080
+      MONITOR_STATE: /state/monitor.json
+    # The public names lead to the web server on this machine, so the site, the proxy and the certificates are
+    # checked the way a browser meets them (name and certificate included) without leaving the server.
+    extra_hosts:
+      - "${DOMAIN}:host-gateway"
+      - "api.${DOMAIN}:host-gateway"
+      - "livekit.${DOMAIN}:host-gateway"
+    volumes: [monitor_state:/state]
 
   postgres:
     image: postgres:16
@@ -67,3 +97,4 @@ services:
 volumes:
   pg_data:
   attachments:
+  monitor_state:

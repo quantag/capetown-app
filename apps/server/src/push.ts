@@ -8,6 +8,20 @@ import { pool } from './db.js';
 const enabled = Boolean(config.vapid.publicKey && config.vapid.privateKey);
 if (enabled) webpush.setVapidDetails(config.vapid.subject, config.vapid.publicKey, config.vapid.privateKey);
 
+// Web Push endpoints must belong to a browser push service, so the server never posts to other hosts.
+const PUSH_HOSTS = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'push.services.mozilla.com', 'notify.windows.com', 'push.apple.com'];
+export function isPushEndpoint(endpoint: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(endpoint);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'https:' || u.port || u.username || u.password) return false;
+  const h = u.hostname.toLowerCase();
+  return PUSH_HOSTS.some((d) => h === d || h.endsWith('.' + d));
+}
+
 /** Content-free wake-up push. The service worker pulls and decrypts itself. */
 export async function pushWake(deviceId: string, kind: 'activity' | 'reminder' | 'test' = 'activity'): Promise<'sent' | 'off' | 'no-subscription' | 'gone' | 'failed'> {
   if (!enabled) return 'off';

@@ -16,6 +16,8 @@ const MIN = 60_000;
 const rules: Rule[] = [
   // Second sign-in step and confirmations: few tries, so recovery codes and tickets cannot be guessed at speed.
   { name: 'second-step', match: (m, p) => m === 'POST' && (p === '/auth/service-code' || p === '/auth/link-code' || p === '/auth/recovery' || p === '/auth/passkey/verify' || p === '/auth/confirm'), max: 20, windowMs: 10 * MIN, byIp: true },
+  // The outside check asks a few times an hour; guessing its token gets nowhere at this pace.
+  { name: 'sealed', match: (_m, p) => p === '/monitor/sealed', max: 20, windowMs: 10 * MIN, byIp: true },
   // Sign-in: per address, a token does not exist yet.
   { name: 'auth', match: (_m, p) => p.startsWith('/auth/'), max: 60, windowMs: MIN, byIp: true },
   // Finding people: slows down guessing emails and collecting profiles.

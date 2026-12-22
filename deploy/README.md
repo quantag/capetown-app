@@ -1,7 +1,7 @@
 # Running your own CapeTown server
 
-The backend is three Docker services (`docker-compose.yml`): the API, PostgreSQL with Redis, and a LiveKit
-server for calls. A web server in front terminates HTTPS and proxies to them; they listen on `127.0.0.1` only.
+The backend is a handful of Docker services (`docker-compose.yml`): the API, its monitor, PostgreSQL, Redis and a
+LiveKit server for calls. A web server in front terminates HTTPS and proxies to them; they listen on `127.0.0.1` only.
 LiveKit's media and TURN ports are the exception and must be reachable directly.
 
 | Host | Served by |
@@ -21,6 +21,10 @@ Steps:
 5. Build the PWA with `VITE_API_URL=https://api.<domain>` and publish `apps/web/dist`.
 
 `DEV_LOGIN` must never be set in production: it lets anyone sign in as any email.
+
+The service `monitor` checks the other services and the public addresses every 30 seconds and sends a web push to
+the official account's devices when one stops working (`apps/server/src/monitor.ts`;
+`docker compose exec monitor node dist/monitor.js status` shows what it sees, `... test` sends a test alert).
 
 The commands for the person who runs the server (roles, the official support account, the moderation log) are in
 `apps/server/src/cli.ts` and `apps/server/src/official-cli.ts`; run them inside the API container.

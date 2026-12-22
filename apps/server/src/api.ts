@@ -19,7 +19,7 @@ import { notify, isOnline } from './hub.js';
 import { hasPasskeys, passkeyRoutes, passkeyTicket, requireFresh } from './passkeys.js';
 import { activeRole, logAction, modRoutes } from './mod.js';
 import { sha256 } from './crypto.js';
-import { pushWake, vapidPublicKey } from './push.js';
+import { isPushEndpoint, pushWake, vapidPublicKey } from './push.js';
 import { kickFromCalls } from './calls.js';
 import { cancelReset, pendingReset, resetGate } from './resets.js';
 import { notOfficial, officialMessageAllowed, officialRoutes, reservedUsername } from './official.js';
@@ -98,20 +98,6 @@ function takeUploadQuota(userId: string, size: number): boolean {
   list.push({ at: Date.now(), size });
   uploads.set(userId, list);
   return true;
-}
-
-// Web Push endpoints must belong to a browser push service, so the API never posts to other hosts.
-const PUSH_HOSTS = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'push.services.mozilla.com', 'notify.windows.com', 'push.apple.com'];
-function isPushEndpoint(endpoint: string): boolean {
-  let u: URL;
-  try {
-    u = new URL(endpoint);
-  } catch {
-    return false;
-  }
-  if (u.protocol !== 'https:' || u.port || u.username || u.password) return false;
-  const h = u.hostname.toLowerCase();
-  return PUSH_HOSTS.some((d) => h === d || h.endsWith('.' + d));
 }
 
 /**

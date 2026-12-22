@@ -45,6 +45,12 @@ export const config = {
     privateKey: process.env.VAPID_PRIVATE_KEY || '',
     subject: env('VAPID_SUBJECT', 'mailto:admin@capetown-app.site'),
   },
+  /**
+   * The check from outside the server (tools/outside-check.sh) shows this token to fetch the alerts the monitor
+   * prepared for it (GET /monitor/sealed). Empty or shorter than 32 characters: the address does not exist.
+   */
+  monitorToken: process.env.MONITOR_TOKEN || '',
+  monitorSealed: process.env.MONITOR_SEALED || './data/sealed.json',
   maxAttachmentBytes: Number(env('MAX_ATTACHMENT_BYTES', String(100 * 1024 * 1024))),
   /** Requests one caller may make per minute (0 switches all request limits off). */
   rateLimitPerMinute: Number(env('RATE_LIMIT_PER_MINUTE', '1200')),

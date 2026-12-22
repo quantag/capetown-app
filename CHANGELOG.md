@@ -3,6 +3,11 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.44.3 (2026-12-22)
+- Server monitoring. A monitor on the server checks the API, the website, the database, calls, disk space and the certificates every 30 seconds. When a part stops working, the support account's devices get a notification that names it, and another one when it works again. One outage is one notification, with a reminder later while it lasts. Needs a server update.
+- A second check runs from outside the server twice an hour and sends the same kind of notification when the whole server cannot be reached. It needs a one-time set-up after the server update (see Monitoring in deploy/README.md).
+- These notifications are not chat messages and carry no text from the server: the app has its own fixed wording for each part.
+
 ## 1.44.2 (2026-12-22)
 - Times are written the 24-hour way everywhere: 22:31, never 10:31 PM, whatever the device's language. The time field for a scheduled call or message is typed the same way.
 - Fixed: the chat list could show a later time and only one tick for a message that had long been read, as if there were a newer message that the chat did not show. Nothing was missing: a chat that reached a device after its first message was written kept the time it appeared on that device. Lines that are already wrong put themselves right at the next start.

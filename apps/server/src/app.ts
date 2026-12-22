@@ -5,6 +5,8 @@ import Fastify from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
 import { ZodError } from 'zod';
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { config } from './config.js';
 import { api } from './api.js';
 import { ws } from './ws.js';
@@ -33,7 +35,22 @@ export async function buildApp() {
     return reply.code((err as any).statusCode ?? 500).send({ error: (err as any).statusCode ? err.message : 'internal error' });
   });
   rateLimit(app);
-  app.get('/health', async () => ({ ok: true }));
+  // "since" is when this process started: the monitor tells a restart loop by it (monitor-core.ts).
+  const since = Date.now();
+  app.get('/health', async () => ({ ok: true, since }));
+  // Alerts the monitor prepared for the check from outside (monitor.ts, "sealed"): finished push requests that say
+  // "the server cannot be reached" and nothing else. Whoever holds them can send exactly those, for some hours.
+  // Only the holder of MONITOR_TOKEN gets them; to everybody else the address does not exist.
+  app.get('/monitor/sealed', async (req, reply) => {
+    const sha = (v: string) => createHash('sha256').update(v).digest();
+    const got = /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ''))?.[1] ?? '';
+    if (config.monitorToken.length < 32 || !timingSafeEqual(sha(got), sha(config.monitorToken))) return reply.code(404).send({ error: 'not found' });
+    try {
+      return reply.header('cache-control', 'no-store').type('application/json').send(await readFile(config.monitorSealed, 'utf8'));
+    } catch {
+      return reply.code(503).send({ error: 'not ready' });
+    }
+  });
   await app.register(api);
   await app.register(ws);
   return app;
