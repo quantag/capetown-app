@@ -1,0 +1,77 @@
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { createHash } from 'node:crypto';
+import { config } from './config.js';
+
+/**
+ * Request limits per caller, in memory (one API instance). A caller is the session token when
+ * there is one, otherwise the client address. Windows are fixed and one minute long unless stated.
+ * The general limit is generous: it only stops loops and scripts, not people.
+ */
+interface Rule { name: string; match: (method: string, path: string) => boolean; max: number; windowMs: number; byIp?: boolean }
+
+const MIN = 60_000;
+const rules: Rule[] = [
+  // Second sign-in step and confirmations: few tries, so recovery codes and tickets cannot be guessed at speed.
+  { name: 'second-step', match: (m, p) => m === 'POST' && (p === '/auth/service-code' || p === '/auth/link-code' || p === '/auth/recovery' || p === '/auth/passkey/verify' || p === '/auth/confirm'), max: 20, windowMs: 10 * MIN, byIp: true },
+  // Sign-in: per address, a token does not exist yet.
+  { name: 'auth', match: (_m, p) => p.startsWith('/auth/'), max: 60, windowMs: MIN, byIp: true },
+  // Finding people: slows down guessing emails and collecting profiles.
+  { name: 'lookup', match: (_m, p) => p === '/users/lookup', max: 30, windowMs: MIN },
+  { name: 'browse', match: (_m, p) => p === '/users/browse', max: 60, windowMs: MIN },
+  // Identity reset and account deletion are rare by nature.
+  { name: 'reset', match: (m, p) => (m === 'POST' && p === '/identity/reset') || (m === 'DELETE' && p === '/me'), max: 5, windowMs: 60 * MIN },
+  { name: 'devices', match: (m, p) => m === 'POST' && p === '/devices', max: 20, windowMs: 60 * MIN },
+  { name: 'upload', match: (m, p) => m === 'POST' && p === '/attachments', max: 120, windowMs: MIN },
+  // Reports: per address as well as per account (the per-account day limit is in mod.ts).
+  { name: 'report', match: (m, p) => m === 'POST' && p === '/reports', max: 20, windowMs: 60 * MIN, byIp: true },
+  { name: 'report-acct', match: (m, p) => m === 'POST' && p === '/reports', max: 10, windowMs: 60 * MIN },
+  { name: 'appeal', match: (m, p) => m === 'POST' && p === '/me/appeal', max: 5, windowMs: 60 * MIN },
+  // Moderation is done by hand: a low limit costs staff nothing and slows a stolen session.
+  { name: 'mod', match: (_m, p) => p.startsWith('/mod/'), max: 60, windowMs: MIN },
+  { name: 'services', match: (m, p) => m === 'POST' && p === '/me/services', max: 30, windowMs: 60 * MIN },
+  { name: 'push-test', match: (m, p) => m === 'POST' && p === '/push/test', max: 10, windowMs: 10 * MIN },
+  { name: 'calls', match: (m, p) => m === 'POST' && p === '/calls/token', max: 60, windowMs: MIN },
+];
+const general: Rule = { name: 'all', match: () => true, max: config.rateLimitPerMinute, windowMs: MIN };
+
+const hits = new Map<string, { n: number; reset: number }>();
+
+/** For the browser tests only (see the DEV_LOGIN route in api.ts): each test starts with fresh counters. */
+export function resetRateLimits(): void { hits.clear(); }
+
+function take(key: string, rule: Rule, now: number): number {
+  let h = hits.get(key);
+  if (!h || h.reset <= now) hits.set(key, (h = { n: 0, reset: now + rule.windowMs }));
+  h.n++;
+  return h.n > rule.max ? Math.ceil((h.reset - now) / 1000) : 0;
+}
+
+function caller(req: FastifyRequest): { token: string | null; ip: string } {
+  const a = req.headers.authorization;
+  const token = a?.startsWith('Bearer ') ? createHash('sha256').update(a.slice(7)).digest('base64url').slice(0, 22) : null;
+  return { token, ip: req.ip };
+}
+
+export function rateLimit(app: FastifyInstance) {
+  if (config.rateLimitPerMinute <= 0) return;
+  app.addHook('onRequest', async (req, reply) => {
+    if (req.method === 'OPTIONS') return;
+    const path = (req.url ?? '').split('?')[0];
+    if (path === '/health') return;
+    const { token, ip } = caller(req);
+    const now = Date.now();
+    for (const rule of [...rules.filter((r) => r.match(req.method, path)), general]) {
+      // Without a token everything counts per address, and the address limit is wider (people share addresses).
+      const key = `${rule.name}:${rule.byIp || !token ? `ip:${ip}` : `t:${token}`}`;
+      const wait = take(key, rule === general && !token ? { ...rule, max: rule.max * 4 } : rule, now);
+      if (wait) {
+        req.log.warn({ rule: rule.name }, 'rate limited');
+        return reply.code(429).header('retry-after', wait).send({ error: 'Too many requests. Please wait a moment and try again.' });
+      }
+    }
+  });
+  setInterval(() => {
+    const now = Date.now();
+    for (const [k, h] of hits) if (h.reset <= now) hits.delete(k);
+  }, MIN).unref();
+}

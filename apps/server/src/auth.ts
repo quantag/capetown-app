@@ -1,0 +1,133 @@
+import type { FastifyReply, FastifyRequest } from 'fastify';
+import { OAuth2Client } from 'google-auth-library';
+import { config } from './config.js';
+import { pool } from './db.js';
+import { randomToken, sha256 } from './crypto.js';
+import { bareAllowed, linkedAllowed } from './official.js';
+
+export interface Session {
+  userId: string;
+  deviceId: string | null;
+  tokenHash: Buffer;
+  /** The account is suspended: until when (null: until an admin lifts it) and why. */
+  suspended?: { until: string | null; reason: string };
+  /** The service's own account (official.ts). */
+  official: boolean;
+  /** An official account that has no passkey yet: it may only set up its device and add the passkey. */
+  bare: boolean;
+  /** Came from a sign-in code of another device and its device is not approved yet (official.ts). */
+  linked: boolean;
+}
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    session?: Session;
+  }
+}
+
+const google = new OAuth2Client();
+
+/** Verifies a Google ID token (from Google Identity Services) and returns its claims. */
+export async function verifyGoogleIdToken(idToken: string) {
+  if (!config.googleClientId) throw new Error('GOOGLE_CLIENT_ID not configured');
+  const ticket = await google.verifyIdToken({ idToken, audience: config.googleClientId });
+  const p = ticket.getPayload();
+  if (!p?.sub || !p.email || !p.email_verified) throw new Error('unverified Google account');
+  return { sub: p.sub, email: p.email, name: p.name?.trim() || 'CapeTown user', picture: p.picture ?? '' };
+}
+
+export async function upsertUser(sub: string, email: string, name: string, picture: string): Promise<string> {
+  const { rows } = await pool.query(
+    `INSERT INTO users (google_sub, email, name, picture) VALUES ($1,$2,$3,$4)
+     ON CONFLICT (google_sub) DO UPDATE SET email=EXCLUDED.email, name=EXCLUDED.name, picture=EXCLUDED.picture
+       WHERE NOT users.official
+     RETURNING id, (xmax = 0) AS created`,
+    [sub, email, name, picture],
+  );
+  // No sign-in by Google or by the development login can land on the official account.
+  if (!rows[0]) throw new Error('this account cannot sign in this way');
+  if (rows[0].created) {
+    // A new account for a sign-in that deleted itself while suspended: the rest of that suspension applies.
+    await pool.query(`DELETE FROM suspended_signins WHERE until <= now()`);
+    await pool.query(
+      `UPDATE users u SET suspended_until=x.until, suspended_reason=x.reason FROM suspended_signins x
+        WHERE u.id=$1 AND x.sub_hash = sha256(convert_to('capetown-suspended:' || $2::text, 'UTF8'))`, [rows[0].id, sub]);
+  }
+  return rows[0].id;
+}
+
+/** `fresh` false: the session has not proved a strong factor (used for the official account's one-time code). */
+export async function createSession(userId: string, fresh = true): Promise<string> {
+  const token = randomToken();
+  await pool.query(
+    `INSERT INTO sessions (token_hash, user_id, expires_at, fresh_at) VALUES ($1,$2, now() + make_interval(days => $3), CASE WHEN $4 THEN now() END)`,
+    [sha256(token), userId, config.sessionDays, fresh],
+  );
+  return token;
+}
+
+export async function sessionFromToken(token: string | undefined): Promise<Session | null> {
+  if (!token) return null;
+  const h = sha256(token);
+  const { rows } = await pool.query(
+    `SELECT s.user_id, s.device_id, d.revoked_at, u.suspended_until > now() AS suspended, u.official,
+            u.official AND NOT EXISTS (SELECT 1 FROM passkeys p WHERE p.user_id = u.id) AS bare,
+            s.linked_at IS NOT NULL AND d.cert IS NULL AS linked, s.linked_at < now() - interval '15 minutes' AS link_late,
+            CASE WHEN u.suspended_until = 'infinity' THEN NULL ELSE u.suspended_until END AS until, u.suspended_reason
+       FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN devices d ON d.id = s.device_id
+      WHERE s.token_hash=$1 AND s.expires_at > now()`,
+    [h],
+  );
+  const r = rows[0];
+  if (!r || r.revoked_at) return null;
+  if (r.linked && r.link_late) {
+    // Not approved in time: the sign-in from a code ends, and the device it registered goes with it.
+    await pool.query('DELETE FROM sessions WHERE token_hash=$1', [h]);
+    if (r.device_id) await pool.query('UPDATE devices SET revoked_at=now() WHERE id=$1 AND cert IS NULL', [r.device_id]);
+    return null;
+  }
+  return {
+    userId: r.user_id, deviceId: r.device_id, tokenHash: h, official: r.official, bare: r.bare, linked: r.linked,
+    ...(r.suspended ? { suspended: { until: r.until ? new Date(r.until).toISOString() : null, reason: r.suspended_reason ?? 'other' } } : {}),
+  };
+}
+
+/**
+ * What a suspended account can still do: see that it is suspended, appeal once, confirm with its passkey, delete
+ * itself and sign out. Everything else answers 403 with the end date and the reason.
+ */
+const SUSPENDED_MAY = new Set(['GET /me', 'POST /me/appeal', 'DELETE /me', 'POST /auth/logout', 'POST /auth/confirm', 'POST /auth/confirm/options', 'GET /passkeys']);
+function suspendedStop(req: FastifyRequest, reply: FastifyReply, s: Session): boolean {
+  if (!s.suspended || SUSPENDED_MAY.has(`${req.method} ${req.routeOptions.url}`)) return false;
+  reply.code(403).send({ error: 'This account is suspended.', code: 'suspended', until: s.suspended.until, reason: s.suspended.reason });
+  return true;
+}
+
+const PASSKEY_FIRST = { error: 'Add a passkey to this account first.', code: 'passkey_required' };
+
+function bearer(req: FastifyRequest): string | undefined {
+  const h = req.headers.authorization;
+  return h?.startsWith('Bearer ') ? h.slice(7) : undefined;
+}
+
+export async function requireUser(req: FastifyRequest, reply: FastifyReply) {
+  const s = await sessionFromToken(bearer(req));
+  if (!s) return reply.code(401).send({ error: 'unauthorized' });
+  if (suspendedStop(req, reply, s)) return reply;
+  if (s.bare && !bareAllowed(req)) return reply.code(403).send(PASSKEY_FIRST);
+  if (s.linked && !linkedAllowed(req)) return reply.code(403).send({ error: 'This device has to be approved first.', code: 'approval_required' });
+  req.session = s;
+}
+
+/** Requires a registered, approved (certified) device. */
+export async function requireDevice(req: FastifyRequest, reply: FastifyReply) {
+  const s = await sessionFromToken(bearer(req));
+  if (!s) return reply.code(401).send({ error: 'unauthorized' });
+  if (suspendedStop(req, reply, s)) return reply;
+  if (s.bare && !bareAllowed(req)) return reply.code(403).send(PASSKEY_FIRST);
+  if (s.linked && !linkedAllowed(req)) return reply.code(403).send({ error: 'This device has to be approved first.', code: 'approval_required' });
+  if (!s.deviceId) return reply.code(403).send({ error: 'device not registered' });
+  const { rows } = await pool.query('SELECT cert FROM devices WHERE id=$1', [s.deviceId]);
+  if (!rows[0]?.cert) return reply.code(403).send({ error: 'device pending approval' });
+  req.session = s;
+}

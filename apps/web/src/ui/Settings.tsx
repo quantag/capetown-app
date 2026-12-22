@@ -1,0 +1,537 @@
+import { Help } from './Help';
+import { ABOUT_HASH, SOURCE_URL } from './Landing';
+import { getTheme, setTheme } from '../lib/theme';
+import { animWanted, setAnimWanted } from '../lib/animEmoji';
+import { EmojiPicker } from './EmojiPicker';
+import { AppLock } from './AppLock';
+import { lockConfig } from '../lib/applock';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { api, type Privacy as PrivacyT, type Who } from '../lib/api';
+import { ABOUT_MAX, URGENT_PER_HOUR, engine } from '../lib/engine';
+import { fileClear, fileStats } from '../lib/storage';
+
+const fmtBytes = (n: number) => (n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+import { I, Icon, Tile } from './icons';
+import { BUILD, RELEASES, VERSION } from '../lib/update';
+import { Passkeys } from './Passkeys';
+import { ServicesForm } from './Services';
+import { Moderation } from './Moderation';
+import { modMe } from '../lib/moderation';
+import { DevicePicker } from './DevicePicker';
+import { Avatar } from './Avatar';
+import { squarePhoto } from '../lib/photo';
+
+
+interface Device { id: string; name: string; approved: boolean; approvedBy?: string | null; linkCode: string | null; signatureKey: string; lastSeen: string }
+
+export type SettingsTab = 'calls' | 'contacts';
+
+/** The Settings tab: profile header, grouped rows, and sub-pages. */
+export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; start?: 'profile' }) {
+  const [page, setPage] = useState<'home' | 'profile' | 'devices' | 'notifications' | 'privacy' | 'blocked' | 'whatsnew' | 'stories' | 'delete' | 'storage' | 'passkeys' | 'applock' | 'moderation' | 'help'>(start ?? 'home');
+  const [store, setStore] = useState<{ count: number; bytes: number } | null>(null);
+  const [, setAnimTick] = useState(0);
+  useEffect(() => { fileStats().then(setStore).catch(() => {}); }, [page]);
+  // Staff, or someone invited to be a moderator, get a Moderation row. An older server has no such address.
+  const [staffRow, setStaffRow] = useState(engine.role !== 'user');
+  useEffect(() => { if (engine.config.reports) modMe().then((m) => setStaffRow(m.role !== 'user' || m.invited || m.needsPasskey)).catch(() => {}); }, []);
+  const [blockQ, setBlockQ] = useState('');
+  const [devices, setDevices] = useState<Device[]>([]);
+  const [codes, setCodes] = useState<Record<string, string>>({});
+  const [error, setError] = useState<string | null>(null);
+  const [nick, setNick] = useState(engine.me!.username ?? '');
+  const [nickMsg, setNickMsg] = useState<string | null>(null);
+  const [push, setPush] = useState(typeof Notification !== 'undefined' && Notification.permission === 'granted');
+  const [pushNote, setPushNote] = useState('');
+
+  // A sub-page opens at its top, not at the scroll position of the page before it.
+  useEffect(() => {
+    document.querySelector('.sidescroll')?.scrollTo(0, 0);
+  }, [page]);
+  const load = () => api<Device[]>('GET', '/devices').then((d) => { setDevices(d); setError(null); }).catch((e) => setError(e.message));
+  useEffect(() => {
+    load();
+    // Only when a device asks to be linked or is approved, never on every engine update.
+  }, [engine.pendingDevices.map((d) => d.id).join(), engine.session?.approved]);
+
+  const approve = async (d: Device) => {
+    setError(null);
+    try {
+      await engine.approveDevice(d.id, d.signatureKey, (codes[d.id] ?? '').trim());
+      await load();
+    } catch (e: any) {
+      setError(e.message);
+    }
+  };
+  const remove = async (d: Device) => {
+    if (!confirm(`Sign out "${d.name}"? It will be removed from all chats.`)) return;
+    await api('DELETE', `/devices/${d.id}`).catch((e) => setError(e.message));
+    // Devices it let in stay approved; offer to remove them too.
+    const letIn = devices.filter((x) => x.approvedBy === d.id && x.id !== engine.session!.deviceId);
+    if (letIn.length && confirm(`"${d.name}" approved ${letIn.map((x) => `"${x.name}"`).join(', ')}. Sign ${letIn.length > 1 ? 'them' : 'it'} out too?`)) {
+      for (const x of letIn) await api('DELETE', `/devices/${x.id}`).catch((e) => setError(e.message));
+    }
+    await load();
+    engine.reconcileAll().catch(() => {});
+  };
+
+  const photoInput = useRef<HTMLInputElement>(null);
+  const pickPhoto = async (f?: File) => {
+    if (!f) return;
+    try {
+      await engine.setAvatar(await squarePhoto(f));
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+  const me = engine.me!;
+  const sub = (title: string, body: ReactNode) => (
+    <div className="settings">
+      <div className="subhead">
+        <button className="round" onClick={() => setPage('home')} aria-label="Back"><Icon d={I.back} /></button>
+        <b>{title}</b>
+        <span className="round-spacer" />
+      </div>
+      {body}
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+
+  if (page === 'profile') return sub('My Profile', (
+    <>
+      <div className="group pad">
+        <div className="field"><span className="muted small">Name (from Google)</span><b>{me.name}</b></div>
+        <div className="field"><span className="muted small">Email</span><span>{me.email}</span></div>
+      </div>
+      <h5 className="grouptitle">Username</h5>
+      <form className="group pad row" onSubmit={async (e) => {
+        e.preventDefault();
+        setError(null);
+        setNickMsg(null);
+        try {
+          await engine.setUsername(nick.trim().replace(/^@/, '') || null);
+          setNickMsg('Saved.');
+        } catch (err: any) {
+          setError(err.message);
+        }
+      }}>
+        <input placeholder="@username" value={nick} onChange={(e) => setNick(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={33} />
+        <button disabled={nick.trim().replace(/^@/, '') === (me.username ?? '')}>Save</button>
+      </form>
+      <p className="groupnote">{nickMsg ?? '3 to 32 letters, digits or _. With a public profile people can find you by @username; otherwise only by exact email.'}</p>
+      <h5 className="grouptitle">About and status</h5>
+      <AboutForm onError={setError} />
+      <p className="groupnote">A short line about you and one emoji next to your name. They go to the people who may see your photo, end-to-end encrypted.</p>
+      {engine.config.services && (
+        <>
+          <h5 className="grouptitle">Services</h5>
+          <ServicesForm onError={setError} />
+        </>
+      )}
+      <h5 className="grouptitle">Photo</h5>
+      <div className="group">
+        <button className="rowbtn" onClick={() => photoInput.current?.click()}><Tile d={I.camera} color="#3390ec" /><span>Change Profile Photo</span></button>
+        {engine.profile.avatar && <button className="rowbtn danger" onClick={() => engine.setAvatar(null).catch((e) => setError(e.message))}><Tile d={I.close} color="#e5484d" /><span>Remove Photo</span></button>}
+      </div>
+      <p className="groupnote">Your photo goes to the people you chat with, end-to-end encrypted. Who sees it is set in Privacy and Security.</p>
+      <input ref={photoInput} type="file" accept="image/*" hidden onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+    </>
+  ));
+
+  if (page === 'devices') return sub('Devices', (
+    <>
+      <div className="group">
+        {devices.map((d) => (
+          <div key={d.id} className="item">
+            <Tile d={I.devices} color={d.approved ? '#f0a020' : '#8e8e93'} />
+            <div className="grow">
+              <div>{d.name} {d.id === engine.session!.deviceId && <span className="tag">this device</span>} {!d.approved && <span className="tag warn">waiting for approval</span>}</div>
+              <div className="muted small">last seen {new Date(d.lastSeen).toLocaleString()}</div>
+              {d.approved && d.approvedBy && <div className="muted small">approved by {devices.find((x) => x.id === d.approvedBy)?.name ?? 'a device that was removed since'}</div>}
+              {!d.approved && engine.session!.approved && d.id !== engine.session!.deviceId && (
+                <div className="row">
+                  <input placeholder="code shown on it" value={codes[d.id] ?? ''} onChange={(e) => setCodes({ ...codes, [d.id]: e.target.value })} size={8} />
+                  <button onClick={() => approve(d)}>Approve</button>
+                </div>
+              )}
+            </div>
+            {d.id !== engine.session!.deviceId && <button className="link danger" onClick={() => remove(d)}>Sign out</button>}
+          </div>
+        ))}
+      </div>
+      <p className="groupnote">New devices are approved from any device that is already approved, with the code the new one shows. Your chats and history move to it, end-to-end encrypted.</p>
+      {engine.me?.official && engine.session!.approved && <LinkCode />}
+    </>
+  ));
+
+  if (page === 'notifications') return sub('Notifications and Sounds', (
+    <>
+      <h5 className="grouptitle">Notifications</h5>
+      <div className="group pad">
+        {push ? (
+          <>
+            <p className="small">Enabled. Notifications never include message text.</p>
+            {engine.config.pushTest && <button className="secondary" name="testpush" onClick={() => { setPushNote('Sending…'); engine.testPush().then(setPushNote).catch((e) => setPushNote(e.message)); }}>Send test notification</button>}
+            {pushNote && <p className="small" data-pushnote="1">{pushNote}</p>}
+            <p className="small muted">Notifications arrive while CapeTown is closed only if the browser is allowed to run in the background. On Windows the sound is the system's notification sound.</p>
+          </>
+        ) : engine.pushBlocker() === 'ios-install' ? (
+          <p className="small">On iPhone and iPad, notifications work only in the installed app (iOS 16.4 or newer). In Safari or Chrome tap <b>Share</b> → <b>Add to Home Screen</b>, then open CapeTown from the Home Screen icon, sign in there and enable notifications here.</p>
+        ) : engine.pushBlocker() ? (
+          <p className="small muted">{engine.pushBlocker() === 'not-configured' ? 'Notifications are not set up on this server.' : "This browser doesn't support notifications."}</p>
+        ) : (
+          <button onClick={() => engine.enablePush().then(setPush).catch((e) => setError(e.message))}>Enable notifications</button>
+        )}
+      </div>
+      <h5 className="grouptitle">Calls: microphone, camera, speaker</h5>
+      <div className="group pad"><DevicePicker /></div>
+    </>
+  ));
+
+  if (page === 'privacy') return sub('Privacy and Security', (
+    <>
+      <Privacy onError={setError} />
+      <div className="group">
+        <Row icon={<Tile d={I.block} color="#e5484d" />} label="Blocked Users" value={engine.blocked.size || 'None'} onClick={() => setPage('blocked')} />
+        {engine.config.passkeys && <Row icon={<Tile d={I.lock} color="#3d8a5f" />} label="Passkeys" onClick={() => setPage('passkeys')} />}
+        <Row icon={<Tile d={I.lock} color="#5b6cff" />} label="App Lock" value={lockConfig() ? 'On' : 'Off'} onClick={() => setPage('applock')} />
+        <Row icon={<Tile d={I.eye} color="#a695e7" />} label="Hide My Stories From" value={engine.storyHidden.size || 'Nobody'} onClick={() => setPage('stories')} />
+      </div>
+    </>
+  ));
+
+  if (page === 'passkeys') return sub('Passkeys', <Passkeys />);
+  if (page === 'moderation') return sub('Moderation', <Moderation />);
+  if (page === 'applock') return sub('App Lock', <AppLock />);
+
+  if (page === 'stories') {
+    const people = [...new Set([...engine.storyAudience(), ...engine.storyHidden])].filter((u) => !engine.blocked.has(u))
+      .sort((a, b) => engine.nameOf(a).localeCompare(engine.nameOf(b)));
+    return (
+      <div className="settings">
+        <div className="subhead">
+          <button className="round" onClick={() => setPage('privacy')} aria-label="Back"><Icon d={I.back} /></button>
+          <b>Hide My Stories From</b>
+          <span className="round-spacer" />
+        </div>
+        <p className="groupnote" style={{ margin: '0 14px 10px' }}>Your stories go to your contacts, end-to-end encrypted. People you tick here don't get them. Blocked users never do.</p>
+        <div className="group">
+          {people.length === 0 && <p className="muted pad">No contacts yet.</p>}
+          {people.map((u) => (
+            <label className="rowbtn" key={u}>
+              <Avatar name={engine.nameOf(u)} src={engine.avatarOf(u)} size={32} />
+              <span className="grow">{engine.nameOf(u)}</span>
+              <input type="checkbox" className="tick" checked={engine.storyHidden.has(u)} onChange={(e) => engine.setStoryHidden(u, e.target.checked)} />
+            </label>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (page === 'delete') return sub('Delete My Account', <DeleteAccount />);
+
+  if (page === 'help') return sub('Help', <Help />);
+
+  if (page === 'whatsnew') return sub("What's New", (
+    <>
+      {RELEASES.map((r) => (
+        <div key={r.version}>
+          <p className="groupnote center" style={{ margin: "14px 14px 6px", textAlign: "left" }}>CapeTown v{r.version}{r.date && ` · ${r.date}`}</p>
+          <div className="group releasenotes">
+            <ul>{r.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
+          </div>
+        </div>
+      ))}
+      <p className="groupnote center">Emoji: Noto Color Emoji by Google (SIL Open Font License). Animated emoji: Noto Emoji Animation by Google, licensed under CC BY 4.0, unchanged.</p>
+      <p className="groupnote center">Build {BUILD}</p>
+    </>
+  ));
+  if (page === 'storage') return (
+    <div className="settings">
+      <div className="subhead">
+        <button className="icon" aria-label="Back" onClick={() => setPage('home')}><Icon d={I.back} /></button>
+        <b>Storage</b>
+      </div>
+      <div className="pagebody">
+        <p><b>{store ? `${fmtBytes(store.bytes)} in ${store.count} ${store.count === 1 ? 'file' : 'files'}` : '…'}</b></p>
+        <p className="muted small">Photos, voice messages and files you open are kept on this device, encrypted, so they still open after the server removes them (30 days after sending). Up to 500 MB is kept, files up to 50 MB each, and the ones opened longest ago go first. View-once messages, stories and deleted messages are never kept.</p>
+        <button className="secondary" disabled={!store?.count} onClick={() => fileClear().then(fileStats).then(setStore)}>Clear local copies</button>
+        <p className="muted small">Clearing frees space on this device. Files the server still has will download again when opened.</p>
+      </div>
+    </div>
+  );
+  if (page === 'blocked') return (
+    <div className="settings">
+      <div className="subhead">
+        <button className="round" onClick={() => setPage('privacy')} aria-label="Back"><Icon d={I.back} /></button>
+        <b>Blocked Users</b>
+        <span className="round-spacer" />
+      </div>
+      <form className="group pad row" onSubmit={async (e) => {
+        e.preventDefault();
+        setError(null);
+        try {
+          const u = await engine.lookupUser(blockQ.trim());
+          if (u.id === me.id) throw new Error("That's you.");
+          await engine.block(u.id);
+          setBlockQ('');
+        } catch (err: any) {
+          setError(err.message);
+        }
+      }}>
+        <input placeholder="Block by email or @username" value={blockQ} onChange={(e) => setBlockQ(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+        <button disabled={!blockQ.trim()}>Block</button>
+      </form>
+      {engine.blocked.size > 0 ? (
+        <div className="group">
+          {[...engine.blocked].map((u) => (
+            <div key={u} className="item">
+              <Avatar name={engine.nameOf(u)} src={engine.avatarOf(u)} size={38} />
+              <span className="member grow">
+                <b>{engine.nameOf(u)}</b>
+                <span className="muted small">{engine.contacts.get(u)?.username ? `@${engine.contacts.get(u)!.username}` : ""}</span>
+              </span>
+              <button className="link" onClick={() => engine.unblock(u)}>Unblock</button>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <p className="groupnote center">Nobody is blocked.</p>
+      )}
+      <p className="groupnote">Blocked people can't call you, and new chats from them are refused. Your block list syncs to your other devices, end-to-end encrypted.</p>
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+
+  return (
+    <div className="settings">
+      <div className="hero">
+        <button className="heroavatar" onClick={() => photoInput.current?.click()} aria-label="Change profile photo">
+          <Avatar name={me.name} src={engine.avatarOf(me.id)} size={104} />
+        </button>
+        <h2>{me.name}</h2>
+        <div className="muted">{[me.username && `@${me.username}`, me.email].filter(Boolean).join(' · ')}</div>
+      </div>
+      <div className="group">
+        <button className="rowbtn accent" onClick={() => photoInput.current?.click()}><span className="plainicon"><Icon d={I.camera} /></span><span>Change Profile Photo</span></button>
+      </div>
+      <div className="group">
+        <Row icon={<Tile d={I.user} color="#e5484d" />} label="My Profile" onClick={() => setPage('profile')} />
+      </div>
+      <div className="group">
+        <Row icon={<Tile d={I.phoneFill} color="#30a46c" />} label="Recent Calls" onClick={() => onTab?.('calls')} />
+        <Row icon={<Tile d={I.devices} color="#f0a020" />} label="Devices" value={devices.length || undefined} onClick={() => setPage('devices')} />
+        <Row icon={<Tile d={I.group} color="#3390ec" />} label="Contacts" onClick={() => onTab?.('contacts')} />
+      </div>
+      <div className="group">
+        <Row icon={<Tile d={I.bell} color="#e5484d" />} label="Notifications and Sounds" onClick={() => setPage('notifications')} />
+        <Row icon={<Tile d={I.smile} color="#f0a020" />} label="Animated Emoji" value={animWanted() ? 'On' : 'Off'} onClick={() => { setAnimWanted(!animWanted()); setAnimTick((x) => x + 1); }} />
+        <Row icon={<Tile d={I.moon} color="#4a5a8c" />} label="Night Mode" value={getTheme() === 'dark' ? 'On' : 'Off'} onClick={() => { setTheme(getTheme() === 'dark' ? 'light' : 'dark'); setAnimTick((x) => x + 1); }} />
+        <Row icon={<Tile d={I.file} color="#3d8a5f" />} label="Storage" value={store ? fmtBytes(store.bytes) : ''} onClick={() => setPage('storage')} />
+        <Row icon={<Tile d={I.lock} color="#8e8e93" />} label="Privacy and Security" value={me.public ? 'Public' : 'Private'} onClick={() => setPage('privacy')} />
+        {staffRow && <Row icon={<Tile d={I.shield} color="#c2410c" />} label="Moderation" onClick={() => setPage('moderation')} />}
+      </div>
+      <div className="group">
+        <Row icon={<Tile d={I.info} color="#3390ec" />} label="Help" onClick={() => setPage('help')} />
+        <Row icon={<Tile d={I.chats} color="#0f6e8c" />} label="About CapeTown" onClick={() => { location.hash = ABOUT_HASH; }} />
+      </div>
+      <div className="group">
+        <button className="rowbtn danger" onClick={() => confirm('Sign out of this device? Its keys and history are deleted.') && engine.logout()}>
+          <Tile d={I.logout} color="#e5484d" /><span>Sign Out of This Device</span>
+        </button>
+        <button className="rowbtn danger" onClick={() => setPage('delete')}>
+          <Tile d={I.trash} color="#e5484d" /><span>Delete My Account</span>
+        </button>
+      </div>
+      <button className="groupnote center versionline" onClick={() => setPage('whatsnew')}>
+        CapeTown v{VERSION} <span className="build">({BUILD.split('-')[0]})</span> · What's new<br />End-to-end encrypted with MLS
+      </button>
+      {SOURCE_URL !== '' && <a className="groupnote center sourceline" href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Open source, Apache 2.0 · Source code</a>}
+      <input ref={photoInput} type="file" accept="image/*" hidden onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
+      {error && <p className="error">{error}</p>}
+    </div>
+  );
+}
+
+function Row({ icon, label, value, onClick }: { icon: ReactNode; label: string; value?: ReactNode; onClick: () => void }) {
+  return (
+    <button className="rowbtn" onClick={onClick}>
+      {icon}
+      <span className="grow">{label}</span>
+      {value !== undefined && <span className="muted">{value}</span>}
+      <span className="chev"><Icon d={I.chevron} size={18} /></span>
+    </button>
+  );
+}
+
+const WHO: { value: Who; label: string }[] = [
+  { value: 'everyone', label: 'Everyone' },
+  { value: 'contacts', label: 'My contacts' },
+  { value: 'nobody', label: 'Nobody' },
+];
+
+/** Privacy choices. They are enforced by my own devices: the server can't read calls, photos or messages. */
+function Privacy({ onError }: { onError: (e: string) => void }) {
+  const p = engine.privacy;
+  const set = (patch: Partial<PrivacyT>) => engine.setPrivacy({ ...p, ...patch }).catch((e) => onError(e.message));
+  return (
+    <section className="privacy group pad">
+      <label>
+        Profile
+        <select name="profile" value={engine.me!.public ? 'public' : 'private'} disabled={!engine.me!.username && !engine.me!.public}
+          onChange={(e) => engine.setPublic(e.target.value === 'public').catch((err) => onError(err.message))}>
+          <option value="private">Private</option>
+          <option value="public">Public</option>
+        </select>
+      </label>
+      <div className="muted small">
+        {engine.me!.public
+          ? `Public: listed in Browse with your name, @username and ${engine.profile.avatar ? (p.photo === 'everyone' ? 'your photo (shown there without end-to-end encryption)' : 'initials instead of a photo') : 'Google photo'}, never your email. Anyone can message you directly.`
+          : 'Private: only people who know your exact email can find you, and a first message from someone who is not your contact arrives as a request you can accept or decline.'}
+        {!engine.me!.username && ' Set a username to be able to go public.'}
+      </div>
+      <label className="checkrow">
+        Allow urgent calls
+        <input type="checkbox" className="tick" name="urgent" checked={engine.allowUrgent} onChange={(e) => engine.setAllowUrgent(e.target.checked)} />
+      </label>
+      <div className="muted small">A contact can mark a call as urgent, so it rings more insistently, up to {URGENT_PER_HOUR} times an hour per person. Turned off, such calls ring like any other. This choice is kept on this device.</div>
+      <label>
+        Last seen and online
+        <select name="lastSeen" value={engine.lastSeenPolicy} onChange={(e) => set({ lastSeen: e.target.value as Who })}>
+          {WHO.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
+        </select>
+      </label>
+      <div className="muted small">{engine.lastSeenPolicy === 'nobody' ? "Nobody sees when you're online. You see only \"last seen recently\" for others." : "Only people you share a chat with can see it, never anyone you blocked."}</div>
+      <label>
+        Who can call me
+        <select name="calls" value={p.calls} onChange={(e) => set({ calls: e.target.value as Who })}>
+          {WHO.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
+        </select>
+      </label>
+      <label>
+        Who can see my photo
+        <select name="photo" value={p.photo} onChange={(e) => set({ photo: e.target.value as Who })}>
+          {WHO.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
+        </select>
+      </label>
+      <label>
+        Who can add me to groups
+        <select name="groups" value={p.groups} onChange={(e) => set({ groups: e.target.value as 'everyone' | 'contacts' })}>
+          {WHO.slice(0, 2).map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
+        </select>
+      </label>
+      <div className="muted small">"My contacts" means the people in your Contacts list. Group invitations from others arrive as requests.</div>
+    </section>
+  );
+}
+
+function DeleteAccount() {
+  const [typed, setTyped] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const go = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await engine.deleteAccount();
+    } catch (e: any) {
+      setError(e.message);
+      setBusy(false);
+    }
+  };
+  return (
+    <>
+      <div className="group pad deletenote">
+        <p><b>This permanently deletes your CapeTown account.</b></p>
+        <ul>
+          <li>Your profile, email, @username, photo, contacts list, devices and stories are removed from the server, with every file you uploaded.</li>
+          <li>All your devices are signed out and their keys and chat history are erased.</li>
+          <li>You leave all your chats and groups.</li>
+          <li>Messages you already sent stay on the other people's devices.</li>
+          <li>Signing in again with the same Google account starts a new, empty account.</li>
+        </ul>
+      </div>
+      <div className="group pad">
+        <p className="muted small" style={{ marginTop: 0 }}>Type DELETE to confirm.</p>
+        <input value={typed} onChange={(e) => setTyped(e.target.value)} placeholder="DELETE" autoCapitalize="characters" autoCorrect="off" spellCheck={false} />
+        <button className="dangerbtn" disabled={typed.trim() !== 'DELETE' || busy} onClick={go}>{busy ? 'Deleting…' : 'Delete My Account'}</button>
+        {error && <p className="error">{error}</p>}
+      </div>
+    </>
+  );
+}
+
+/** "About" line and emoji status in My Profile. */
+function AboutForm({ onError }: { onError: (e: string | null) => void }) {
+  const [about, setAbout] = useState(engine.profile.about ?? '');
+  const [status, setStatus] = useState(engine.profile.status ?? '');
+  const [pick, setPick] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const changed = about.trim() !== (engine.profile.about ?? '') || status !== (engine.profile.status ?? '');
+  return (
+    <form className="group pad aboutform" onSubmit={async (e) => {
+      e.preventDefault();
+      onError(null);
+      try { await engine.setAbout(about, status || null); setAbout(engine.profile.about ?? ''); setSaved(true); } catch (err: any) { onError(err.message); }
+    }}>
+      <div className="row">
+        <button type="button" className="statusbtn" name="status" title="Emoji status" aria-label="Choose an emoji status" onClick={() => setPick(!pick)}>{status || '🙂'}</button>
+        <input name="about" placeholder="About (optional)" value={about} maxLength={ABOUT_MAX} onChange={(e) => { setAbout(e.target.value); setSaved(false); }} />
+      </div>
+      {pick && <EmojiPicker onPick={(em) => { setStatus(em); setPick(false); setSaved(false); }} onClose={() => setPick(false)} />}
+      <div className="row between">
+        <span className="muted small">{status ? <button type="button" className="link" onClick={() => { setStatus(''); setSaved(false); }}>Remove status</button> : 'No status'} · {about.length}/{ABOUT_MAX}</span>
+        <button disabled={!changed}>{saved && !changed ? 'Saved' : 'Save'}</button>
+      </div>
+    </form>
+  );
+}
+
+/**
+ * The official account on one more device, without moving a passkey there: this device confirms with its passkey
+ * and shows a short code. Entered on the other device, it lets that device ask for approval here.
+ */
+function LinkCode() {
+  const [code, setCode] = useState<{ code: string; until: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!code) return;
+    const t = setInterval(() => { if (Date.now() >= code.until) setCode(null); else tick((n) => n + 1); }, 1000);
+    return () => clearInterval(t);
+  }, [code]);
+  const make = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await engine.newLinkCode();
+      setCode({ code: r.code, until: Date.now() + r.minutes * 60_000 });
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  // Used on another device: it is worth nothing now, so it leaves the screen.
+  const used = engine.linkUsedAt;
+  useEffect(() => { if (used) setCode(null); }, [used]);
+  const left = code ? Math.max(0, Math.ceil((code.until - Date.now()) / 1000)) : 0;
+  return (
+    <div className="group linkcodebox">
+      <div className="item">
+        <div className="grow">
+          <div>Add a device with a code</div>
+          <div className="muted small">For this account on a phone or another computer. On that device open CapeTown, choose <b>Have a code?</b> on the first screen and enter the code. Then approve it here.</div>
+          {code && <>
+            <div className="linkcode">{code.code}</div>
+            <div className="muted small">Works once, for {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')} more. Tell it to nobody.</div>
+          </>}
+          <div className="row"><button disabled={busy} onClick={make}>{code ? 'New code' : 'Get a code'}</button></div>
+          {error && <p className="error">{error}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}

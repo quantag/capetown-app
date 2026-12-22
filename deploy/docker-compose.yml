@@ -1,0 +1,66 @@
+# CapeTown backend, on the same server as the website, behind Apache ProxyPass.
+# Everything listens on 127.0.0.1 only, except LiveKit's media/TURN ports, which
+# must be reachable directly (UDP cannot go through ProxyPass).
+#
+#   cp .env.example .env   # then fill it in
+#   docker compose up -d --build
+#
+# Local ports used:
+#   127.0.0.1:8380  API + WebSocket        -> api.capetown-app.site (8080 is taken on the server)
+#   7880            LiveKit signalling      -> livekit.capetown-app.site (host network)
+# Public ports (firewall must allow):
+#   TCP 7881, UDP 50000-60000   LiveKit media
+#   UDP 3478, TCP 5349          LiveKit TURN (turn.capetown-app.site)
+services:
+  api:
+    build: { context: .., dockerfile: apps/server/Dockerfile }
+    restart: unless-stopped
+    depends_on: [postgres, redis]
+    ports: ["127.0.0.1:${API_PORT:-8380}:8080"]
+    environment:
+      # The API signs in as the limited account once deploy/db-roles.sh has created it (DB_APP_* in .env);
+      # until then as "capetown", which the postgres image makes a superuser.
+      DATABASE_URL: postgres://${DB_APP_USER:-capetown}:${DB_APP_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/capetown
+      REDIS_URL: redis://redis:6379
+      CORS_ORIGINS: https://${DOMAIN},https://www.${DOMAIN}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      LIVEKIT_URL: wss://livekit.${DOMAIN}
+      LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
+      LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
+      PUBLIC_API_URL: https://api.${DOMAIN}
+      ATTACHMENTS_DIR: /data/attachments
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
+      VAPID_SUBJECT: mailto:${ADMIN_EMAIL}
+    volumes: [attachments:/data/attachments]
+
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: capetown
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: capetown
+    volumes: [pg_data:/var/lib/postgresql/data]
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+
+  livekit:
+    image: livekit/livekit-server:latest
+    restart: unless-stopped
+    network_mode: host
+    command: ["--config", "/etc/livekit.yaml"]
+    volumes:
+      - ${LIVEKIT_CONFIG:-./livekit.yaml}:/etc/livekit.yaml:ro
+      # TURN/TLS uses the Let's Encrypt certificate certbot made for turn.${DOMAIN}. server-setup.sh copies just
+      # that certificate and key into ./turn-tls (and again after each renewal), so LiveKit sees no other site's keys.
+      - ./turn-tls:/etc/letsencrypt/live/turn.${DOMAIN}:ro
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+
+volumes:
+  pg_data:
+  attachments:

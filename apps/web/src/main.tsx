@@ -1,0 +1,80 @@
+import { applyTheme } from './lib/theme';
+import { createRoot } from 'react-dom/client';
+import { App } from './ui/App';
+import './styles.css';
+import './emoji-font.css';
+import { APPLE } from './lib/emoji';
+import { captureInvite } from './lib/invite';
+
+import { activeSlot, isBackground } from './lib/accounts';
+import { runBackground } from './lib/background';
+import { startLockTimer } from './lib/applock';
+
+if (!isBackground) captureInvite();
+import { unlockAudioOnGesture } from './lib/tones';
+import { startAudioSession } from './lib/audioSession';
+import { startUpdateChecks } from './lib/update';
+import { watchInstall } from './lib/install';
+
+if (!APPLE) document.documentElement.classList.add('emoji-noto');
+if (!isBackground) { startAudioSession(); unlockAudioOnGesture(); }
+
+// A file dropped anywhere outside a chat must not replace the app with the file (the browser's default).
+for (const ev of ['dragover', 'drop'] as const) {
+  window.addEventListener(ev, (e) => {
+    if ([...(e.dataTransfer?.types ?? [])].some((t) => t === 'Files' || t === 'text/uri-list')) e.preventDefault();
+  });
+}
+if (!isBackground) startUpdateChecks();
+if (!isBackground) watchInstall();
+
+if (!isBackground && 'serviceWorker' in navigator && import.meta.env.PROD) {
+  navigator.serviceWorker.register('/sw.js').catch(console.error);
+}
+
+// Fit the app to the visible area so the composer stays above the on-screen keyboard (iOS).
+// Pin the app to the *visible* part of the screen. When the iOS keyboard opens, the visual viewport shrinks and
+// iOS may also scroll the page to the focused field; following both height and offsetTop keeps the header at the
+// top and the composer right above the keyboard (no double compensation, no gap).
+const vv = window.visualViewport;
+if (vv) {
+  let fullHeight = vv.height;
+  let lastHeight = 0;
+  const root = document.documentElement;
+  const fit = () => {
+    fullHeight = Math.max(fullHeight, vv.height);
+    root.style.setProperty('--app-height', `${Math.round(vv.height)}px`);
+    root.style.setProperty('--app-top', `${Math.round(vv.offsetTop)}px`);
+    root.classList.toggle('kb-open', vv.height < fullHeight * 0.8);
+    if (Math.abs(vv.height - lastHeight) > 1) {
+      lastHeight = vv.height;
+      // Keep the latest messages in view when the keyboard opens or closes.
+      requestAnimationFrame(() => {
+        const m = document.querySelector('.messages');
+        if (m) m.scrollTop = m.scrollHeight;
+      });
+    }
+  };
+  vv.addEventListener('resize', fit);
+  vv.addEventListener('scroll', fit);
+  window.addEventListener('orientationchange', () => {
+    fullHeight = 0;
+    setTimeout(fit, 300);
+  });
+  fit();
+}
+
+// Title bar / status bar colour follows the theme: blue-grey on wide screens, black on phones (see styles.css).
+applyTheme();
+window.matchMedia('(max-width: 760px)').addEventListener('change', applyTheme);
+window.addEventListener('storage', (e) => { if (e.key === 'capetown.theme') applyTheme(); });
+
+if (isBackground) {
+  // Another account of this device, kept up to date inside a hidden frame of the open app. It shows nothing.
+  runBackground();
+} else {
+  // This window now runs the account: a hidden frame that was keeping it up to date steps aside.
+  navigator.locks?.request(`capetown-run-${activeSlot}`, { steal: true }, () => new Promise(() => {})).catch(() => {});
+  startLockTimer();
+  createRoot(document.getElementById('root')!).render(<App />);
+}

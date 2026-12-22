@@ -1,0 +1,11 @@
+node_modules/
+dist/
+target/
+pkg/
+.env
+*.log
+.DS_Store
+deploy/livekit.generated.yaml
+deploy/turn-tls/
+dump.rdb
+apps/web/public/mediapipe/wasm/

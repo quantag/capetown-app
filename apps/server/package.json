@@ -1,0 +1,33 @@
+{
+  "name": "@capetown/server",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "build": "tsc -p . && cp src/schema.sql dist/",
+    "start": "node dist/index.js",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/websocket": "^11.3.8",
+    "@simplewebauthn/server": "^14.2.1",
+    "fastify": "^5.12.10",
+    "google-auth-library": "^11.4.1",
+    "ioredis": "^6.2.0",
+    "livekit-server-sdk": "^2.21.0",
+    "pg": "^8.23.1",
+    "web-push": "^4.0.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
+    "@types/web-push": "^3.6.4",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

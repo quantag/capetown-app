@@ -1,0 +1,18 @@
+FROM node:22-slim AS build
+WORKDIR /app
+RUN corepack enable
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/server/package.json apps/server/
+RUN pnpm install --frozen-lockfile --filter @capetown/server
+COPY apps/server apps/server
+RUN pnpm --filter @capetown/server build && pnpm deploy --filter @capetown/server --prod --legacy /out
+
+FROM node:22-slim
+WORKDIR /app
+ENV NODE_ENV=production
+COPY --from=build /out .
+# Encrypted attachment blobs (named volume).
+RUN mkdir -p /data/attachments && chown node:node /data/attachments
+USER node
+EXPOSE 8080
+CMD ["node", "dist/index.js"]

@@ -1,0 +1,13 @@
+{
+  "name": "capetown",
+  "private": true,
+  "license": "Apache-2.0",
+  "packageManager": "pnpm@10.28.0",
+  "scripts": {
+    "build:mls": "bash crates/mls-wasm/build.sh",
+    "dev:server": "pnpm --filter @capetown/server dev",
+    "dev:web": "pnpm --filter @capetown/web dev",
+    "build": "pnpm -r build",
+    "test": "pnpm -r test"
+  }
+}

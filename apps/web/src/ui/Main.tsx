@@ -1,0 +1,940 @@
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { type CallMode, engine, type Conversation, type Message, type PendingDevice, type SchedReminder } from '../lib/engine';
+import { useEngine } from './App';
+import { Avatar } from './Avatar';
+import { StoriesBar, StoryViewer } from './Stories';
+import { ChatView } from './ChatView';
+import { NewChat } from './NewChat';
+import { Browse } from './Browse';
+import { Contacts } from './Contacts';
+import { Calls } from './Calls';
+import { I, Icon } from './icons';
+import { InlinePage } from './Modal';
+import { Settings } from './Settings';
+import { Profile } from './Profile';
+import { onBackground, onProfile, onReport, onForward, FORWARD_DRAG } from './profileBus';
+import { ReportDialog } from './Report';
+import { MAX_ACCOUNTS, accounts, addAccount, answerOn, otherAccounts, otherUnread, rememberActive, switchTo, takeAnswer, type BackgroundCall } from '../lib/accounts';
+import { takeInvite } from '../lib/invite';
+import { applyUpdate, onUpdateChange, setCallCheck, updateAvailable } from '../lib/update';
+import { CallView } from './CallView';
+import { FolderDialog, FolderTabs } from './Folders';
+import { takeShared, type Shared } from '../lib/share';
+import { getTheme, setTheme } from '../lib/theme';
+import { ChatBackgroundPicker } from './ChatBackground';
+import { setLockBusyCheck } from '../lib/applock';
+import { joinCall, leaveCall, refreshPeople, type CallState } from '../lib/call';
+import { playTone, stopTone } from '../lib/tones';
+
+const RING_MS = 45_000;
+
+export function convTitle(c: Conversation): string {
+  if (c.saved) return 'Saved Messages';
+  if (c.title) return c.title;
+  const others = c.userIds.filter((u) => u !== engine.me?.id);
+  if (!others.length) return c.kind === 'direct' ? 'Waiting for contact…' : 'Just you';
+  return others.map((u) => engine.nameOf(u)).join(', ');
+}
+
+/** The photo for a chat: the other person's in a 1:1 chat, none (initials) for groups. */
+export function convAvatar(c: Conversation): string | undefined {
+  if (c.kind !== 'direct') return undefined;
+  const other = c.userIds.find((u) => u !== engine.me?.id);
+  return other ? engine.avatarOf(other) : undefined;
+}
+
+/** A group that so far holds only me, has no name and no messages: my device-sync group before it is marked. */
+function isEmptySelfGroup(c: Conversation): boolean {
+  return c.kind === 'group' && !c.title && !c.lastText && c.userIds.every((u) => u === engine.me?.id);
+}
+
+type Tab = 'contacts' | 'calls' | 'chats' | 'settings';
+const TAB_TITLES: Record<Tab, string> = { contacts: 'Contacts', calls: 'Calls', chats: 'Chats', settings: 'Settings' };
+const TAB_ICONS: Record<Tab, ReactNode> = { contacts: I.user, calls: I.phone, chats: I.chats, settings: I.settings };
+
+export function Main() {
+  const [storyOwner, setStoryOwner] = useState<string | null>(null);
+  useEngine();
+  const [open, setOpen] = useState<string | null>(null);
+  const [modal, setModal] = useState<'new' | 'group' | 'channel' | 'browse' | null>(null);
+  const [call, setCall] = useState<CallState | null>(null);
+  const [, force] = useState(0);
+  const [callError, setCallError] = useState<string | null>(null);
+  const [addToCall, setAddToCall] = useState(false);
+  const [dismissed, setDismissed] = useState<Set<string>>(new Set());
+  /** The call that last rang here, to say what became of it when another device of mine dealt with it. */
+  const rang = useRef<string | null>(null);
+  const [tab, setTab] = useState<Tab>('chats');
+  const [menu, setMenu] = useState(false);
+  const [search, setSearch] = useState('');
+  const [found, setFound] = useState<Message[]>([]);
+  const [archivedView, setArchivedView] = useState(false);
+  const [folder, setFolder] = useState<string | null>(null);
+  const [folderDlg, setFolderDlg] = useState<{ conv?: string } | null>(null);
+  const [acctOpen, setAcctOpen] = useState(true);
+  // Something shared to CapeTown from another app: first choose the chat, then the usual preview before sending.
+  const [shared, setShared] = useState<Shared | null>(null);
+  const [shareFor, setShareFor] = useState<{ id: string; shared: Shared } | null>(null);
+  const [shareQ, setShareQ] = useState('');
+  // A scheduled call is near: a notice and one soft chime, never a ring.
+  const [schedNote, setSchedNote] = useState<SchedReminder | null>(null);
+  useEffect(() => engine.onSchedReminder((r) => { setSchedNote(r); if (!call) playTone('ring-quiet'); }), [!!call]);
+  useEffect(() => { if (!schedNote) return; const t = setTimeout(() => setSchedNote(null), 5 * 60_000); return () => clearTimeout(t); }, [schedNote]);
+  useEffect(() => { takeShared().then((s) => s && setShared(s)); }, []);
+  const [settingsStart, setSettingsStart] = useState<'profile' | undefined>();
+  const [bgChat, setBgChat] = useState<string | null>(null);
+  useEffect(() => onBackground(setBgChat), []);
+  const [reporting, setReporting] = useState<{ userId: string; messageId?: string } | null>(null);
+  useEffect(() => onReport(setReporting), []);
+  // Forward: chosen in the picker or dropped on a chat row. Nothing is sent for a few seconds, so a wrong drop can be undone.
+  const [forwarding, setForwarding] = useState<string | null>(null);
+  const [fwdQ, setFwdQ] = useState('');
+  const [fwdWait, setFwdWait] = useState<{ msg: string; to: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const [dropOn, setDropOn] = useState<string | null>(null);
+  useEffect(() => onForward(setForwarding), []);
+  const fwdRef = useRef<typeof fwdWait>(null);
+  const forwardTo = (msg: string, to: string) => {
+    // A second forward while the first still waits: the first one goes now.
+    const w = fwdRef.current;
+    if (w) { clearTimeout(w.timer); engine.forwardMessage(w.msg, w.to).catch((e) => setCallError(e.message)); }
+    const timer = setTimeout(() => { fwdRef.current = null; setFwdWait(null); engine.forwardMessage(msg, to).catch((e) => setCallError(e.message)); }, 4000);
+    fwdRef.current = { msg, to, timer };
+    setFwdWait(fwdRef.current);
+  };
+  const dragsMessage = (e: React.DragEvent) => [...e.dataTransfer.types].includes(FORWARD_DRAG);
+  const [rowMenu, setRowMenu] = useState<{ id: string; x: number; y: number } | null>(null);
+  const [blockAsk, setBlockAsk] = useState<string | null>(null);
+  const [jumpTo, setJumpTo] = useState<{ id: string; n: number } | null>(null);
+  // Message search runs on this device over the local history; the query is never sent anywhere.
+  useEffect(() => {
+    if (search.trim().length < 2) return setFound([]);
+    let live = true;
+    const t = setTimeout(() => engine.searchMessages(search).then((r) => live && setFound(r)), 200);
+    return () => { live = false; clearTimeout(t); };
+  }, [search, engine.version]);
+  const [profile, setProfile] = useState<string | null>(null);
+  useEffect(() => onProfile(setProfile), []);
+  // Arrived through someone's invite link: open their profile so the two can start a chat.
+  useEffect(() => {
+    const inviter = takeInvite();
+    if (!inviter || inviter === engine.me?.id) return;
+    engine.directory([inviter]).then((d) => d.has(inviter) && setProfile(inviter)).catch(() => {});
+  }, []);
+  const [newVersion, setNewVersion] = useState(updateAvailable());
+  useEffect(() => onUpdateChange(() => setNewVersion(updateAvailable())), []);
+  useEffect(() => setCallCheck(() => !!call), [call]);
+  useEffect(() => { setLockBusyCheck(() => !!call); }, [call]);
+
+  // The other accounts of this device run in hidden frames while the app is open: their unread counts arrive
+  // through the accounts list, and a call ringing there is announced here.
+  const others = otherAccounts().map((a) => a.slot).join(',');
+  const [framesOn, setFramesOn] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setFramesOn(true), 2500); return () => clearTimeout(t); }, []);
+  const [otherCall, setOtherCall] = useState<BackgroundCall | null>(null);
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => { if (e.key === 'capetown.accounts') force((x) => x + 1); };
+    const onMessage = (e: MessageEvent) => {
+      const d = e.data;
+      if (e.origin !== location.origin || d?.t !== 'capetown-bg' || !otherAccounts().some((a) => a.slot === d.slot)) return;
+      const frame = document.querySelector<HTMLIFrameElement>(`iframe.bgaccount[data-slot="${d.slot}"]`);
+      if (!frame || e.source !== frame.contentWindow) return;
+      setOtherCall((cur) => (d.call ? { ...d.call, slot: d.slot } : cur?.slot === d.slot ? null : cur));
+    };
+    window.addEventListener('storage', onStorage);
+    window.addEventListener('message', onMessage);
+    return () => { window.removeEventListener('storage', onStorage); window.removeEventListener('message', onMessage); };
+  }, []);
+  // A call of this account that was answered from another account's window.
+  useEffect(() => {
+    const a = takeAnswer();
+    if (a && engine.conversations.has(a.convId)) { setOpen(a.convId); startCall(a.convId, a.video, a.callId); }
+  }, []);
+  const otherRinging = !call && otherCall && !dismissed.has(otherCall.callId) ? otherCall : null;
+
+  // Incoming call: someone else's recent invite that we haven't joined or declined.
+  const incoming = call
+    ? null
+    : [...engine.conversations.values()].find(
+        (c) => !c.left && c.activeCall && c.activeCall.from !== engine.me?.id && Date.now() - c.activeCall.at < RING_MS && !dismissed.has(c.activeCall.callId) && !engine.callsElsewhere.has(c.activeCall.callId),
+      ) ?? null;
+  if (incoming?.activeCall) rang.current = incoming.activeCall.callId;
+  const waitingForAnswer = !!call && call.room.remoteParticipants.size === 0 && Date.now() - (call as any).startedAt < RING_MS && (call as any).outgoing;
+
+  useEffect(() => {
+    const mode = incoming ? incoming.activeCall?.mode : otherRinging?.mode;
+    if (incoming || otherRinging) playTone(mode === 'urgent' ? 'ring-urgent' : mode === 'quiet' ? 'ring-quiet' : 'ring');
+    else if (waitingForAnswer) playTone('ringback');
+    else stopTone();
+  }, [incoming?.activeCall?.callId, otherRinging?.callId, waitingForAnswer]);
+  useEffect(() => () => stopTone(), []);
+  // Re-check timeouts once a second while ringing.
+  useEffect(() => {
+    if (!incoming && !waitingForAnswer) return;
+    const t = setInterval(() => force((x) => x + 1), 1000);
+    return () => clearInterval(t);
+  }, [!!incoming, waitingForAnswer]);
+
+  useEffect(() => {
+    engine.setOpenConversation(open);
+    if (open) engine.markRead(open);
+  }, [open, engine.version]);
+
+  const convs = [...engine.conversations.values()].filter((c) => !c.hidden && !isEmptySelfGroup(c) && !engine.isSpareSaved(c) && (!c.left || c.id === open)).sort((a, b) => b.lastAt - a.lastAt);
+  const q = search.trim().toLowerCase();
+  const archived = convs.filter((c) => c.archived);
+  const inArchive = archivedView && archived.length > 0;
+  // Search looks through archived chats too; otherwise the list shows one side or the other.
+  // A folder that was deleted (here or on another device) falls back to All.
+  const inFolder = !q && !inArchive ? engine.folders.find((f) => f.id === folder) : undefined;
+  const shown = q ? convs.filter((c) => convTitle(c).toLowerCase().includes(q) || (c.lastText ?? '').toLowerCase().includes(q)) : convs.filter((c) => !!c.archived === inArchive && (!inFolder || inFolder.chats.includes(c.id)));
+  const unreadTotal = convs.reduce((n, c) => n + (c.archived ? 0 : c.request ? 1 : c.unread), 0);
+  // The number on the app's icon (taskbar, home screen). It is computed and kept on this device only.
+  useEffect(() => {
+    const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
+    // With several accounts the icon shows the total; the other accounts' counts are as they last saw them.
+    const all = unreadTotal + otherUnread();
+    (all ? nav.setAppBadge?.(all) : nav.clearAppBadge?.())?.catch(() => {});
+    if ('caches' in window) caches.open('capetown-badge').then((c) => c.put('/n', new Response(String(all)))).catch(() => {});
+    document.title = document.title.replace(/^\(\d+\) /, '');
+    if (unreadTotal) document.title = `(${unreadTotal}) ${document.title}`;
+  }, [unreadTotal]);
+  // "Message" on a shared contact card.
+  useEffect(() => {
+    const h = (e: Event) => { setTab('chats'); setOpen((e as CustomEvent<string>).detail); };
+    window.addEventListener('capetown-open-chat', h);
+    return () => window.removeEventListener('capetown-open-chat', h);
+  }, []);
+  // Keep this account's entry for the account switcher up to date.
+  const myPhoto = engine.me ? engine.avatarOf(engine.me.id) : undefined;
+  useEffect(() => {
+    if (engine.me) rememberActive({ id: engine.me.id, name: engine.me.name, username: engine.me.username ?? undefined, avatar: myPhoto?.startsWith('data:') ? myPhoto : undefined, unread: unreadTotal });
+  }, [engine.me?.id, engine.me?.name, engine.me?.username, myPhoto, unreadTotal]);
+  // One quiet line while the connection is down, and only after it has lasted a few seconds.
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    if (engine.status === 'online') return setWaiting(false);
+    const t = setTimeout(() => setWaiting(true), 3000);
+    return () => clearTimeout(t);
+  }, [engine.status === 'online']);
+  const otherOf = (c: Conversation) => (c.kind === 'direct' ? c.userIds.find((u) => u !== engine.me?.id) : undefined);
+  const rowActions = (c: Conversation) => {
+    const other = otherOf(c);
+    return [
+      ...(other && !engine.blocked.has(other) ? [{ label: 'Block', icon: I.block, cls: 'block', run: () => setBlockAsk(other) }] : []),
+      { label: c.archived ? 'Unarchive' : 'Archive', icon: I.archive, cls: 'archive', run: () => { engine.setArchived(c.id, !c.archived); } },
+    ];
+  };
+
+  const startCall = async (convId: string, video: boolean, existing?: string, mode?: CallMode) => {
+    if (call) return;
+    setCallError(null);
+    try {
+      const callId = existing ?? (await engine.callInvite(convId, video, undefined, mode));
+      setDismissed((d) => new Set(d).add(callId));
+      const st = await joinCall(convId, callId, video, () => force((x) => x + 1));
+      Object.assign(st, { startedAt: Date.now(), outgoing: !existing });
+      setCall(st);
+    } catch (e: any) {
+      setCallError(e.message);
+    }
+  };
+  /** Leaves the current call and joins another one (used when a call moves to a group). */
+  const switchCall = async (to: string, toCallId: string, video: boolean) => {
+    const old = call;
+    setDismissed((d) => new Set(d).add(toCallId));
+    if (old) await leaveCall(old).catch(() => {});
+    setCall(null);
+    try {
+      const st = await joinCall(to, toCallId, video, () => force((x) => x + 1));
+      Object.assign(st, { startedAt: Date.now(), outgoing: false });
+      setCall(st);
+      setOpen(to);
+    } catch (e: any) {
+      setCallError(e.message);
+    }
+  };
+
+  // ---- Calls across my own devices ----
+  // While this device is in a call it tells my other devices so, every 20 s; they stop ringing and offer "Move here".
+  useEffect(() => {
+    if (!call || call.handover) return;
+    const { convId, callId, video } = call;
+    engine.sendCallState(convId, callId, 'active', video);
+    const t = setInterval(() => engine.sendCallState(convId, callId, 'active', video), 20_000);
+    return () => { clearInterval(t); engine.sendCallState(convId, callId, 'ended', video); };
+  }, [call?.callId, call?.handover]);
+  // It was ringing here and was answered or declined on another device.
+  useEffect(() => {
+    const was = rang.current, how = was ? engine.callsElsewhere.get(was) : undefined;
+    if (was && how && !call) { setCallError(how === 'answered' ? 'Answered on another device' : 'Declined on another device'); rang.current = null; }
+  }, [engine.version]);
+  const [moving, setMoving] = useState<string | null>(null);
+  const [moved, setMoved] = useState<{ conv: string; callId: string; video: boolean; name: string } | null>(null);
+  const [askFrom, setAskFrom] = useState<{ conv: string; callId: string; name: string } | null>(null);
+  const [movePick, setMovePick] = useState<{ id: string; name: string }[] | null>(null);
+  const released = useRef<string | null>(null);
+  const onReleased = useRef<(() => void) | null>(null);
+  const elsewhere = !call && !moving ? engine.callElsewhere() : undefined;
+  useEffect(() => {
+    if (!elsewhere) return;
+    const t = setInterval(() => force((x) => x + 1), 5000);
+    return () => clearInterval(t);
+  }, [!!elsewhere]);
+  /**
+   * Takes a running call over from another device of mine. This device joins listening only; once it hears the
+   * others it asks the old device to let go, and only then switches its microphone on. The camera stays off until
+   * pressed here. If it fails before that, the call stays where it was.
+   */
+  const takeCall = async (x: { conv: string; callId: string }) => {
+    if (call || moving) return;
+    setMoving('Moving the call here…'); setMoved(null); setAskFrom(null);
+    let st: CallState | undefined;
+    try {
+      st = await joinCall(x.conv, x.callId, false, () => force((n) => n + 1), { listenOnly: true });
+      const room = st.room, mine = engine.me!.id;
+      const hears = () => [...room.remoteParticipants.values()].some((p) => p.identity.split(':')[0] !== mine && [...p.trackPublications.values()].some((t) => t.kind === 'audio' && t.track));
+      // At least a moment in the room, so that the others' apps know this device before the old one goes:
+      // otherwise they would see the person leave and come back.
+      await new Promise((r) => setTimeout(r, 1500));
+      for (let i = 0; i < 100 && !hears(); i++) await new Promise((r) => setTimeout(r, 100));
+      if (!hears()) throw new Error('The call could not be moved here. It stays where it was.');
+      const ownOther = () => [...room.remoteParticipants.values()].some((p) => p.identity.split(':')[0] === mine);
+      const letGo = () => new Promise<boolean>((res) => { onReleased.current = () => res(true); setTimeout(() => res(false), 3000); });
+      let wait = letGo();
+      await engine.sendCallMove(x.conv, x.callId, 'take');
+      let free = await wait;
+      await room.localParticipant.setMicrophoneEnabled(true);
+      Object.assign(st, { startedAt: Date.now(), outgoing: false });
+      setDismissed((d) => new Set(d).add(x.callId));
+      const taken = st;
+      setCall(taken); setOpen(x.conv);
+      // The old device did not answer: it may still have a live microphone, so keep asking while it is in the call.
+      (async () => {
+        for (let i = 0; i < 10 && !free && ownOther() && room.state !== 'disconnected'; i++) { wait = letGo(); await engine.sendCallMove(x.conv, x.callId, 'take').catch(() => {}); free = await wait; }
+        taken.handover = false; refreshPeople(taken); force((n) => n + 1);
+      })();
+    } catch (e: any) {
+      if (st) await leaveCall(st).catch(() => {});
+      setCallError(e.message);
+    } finally {
+      setMoving(null);
+    }
+  };
+  useEffect(() => {
+    const on = (m: { conv: string; callId: string; step: 'ask' | 'take' | 'released' | 'refused'; device: string; name: string }) => {
+      if (m.step === 'released') return onReleased.current?.();
+      if (m.step === 'refused') return setCallError(`Not moved: declined on ${m.name}.`);
+      if (m.step === 'ask') { if (!call && !moving && engine.conversations.has(m.conv)) setAskFrom({ conv: m.conv, callId: m.callId, name: m.name }); return; }
+      // "take": honoured only by the device that is in that call. Microphone and camera off first, then leave, then say so.
+      if (call && call.callId === m.callId && call.convId === m.conv && !call.handover) {
+        const st = call;
+        st.handover = true;
+        (async () => {
+          await st.room.localParticipant.setMicrophoneEnabled(false).catch(() => {});
+          await st.room.localParticipant.setCameraEnabled(false).catch(() => {});
+          setCall(null);
+          await leaveCall(st).catch(() => {});
+          released.current = m.callId;
+          await engine.sendCallMove(m.conv, m.callId, 'released').catch(() => {});
+          setMoved({ conv: m.conv, callId: m.callId, video: st.video, name: m.name });
+          engine.noteLocally(m.conv, `Call moved to ${m.name}`).catch(() => {});
+        })();
+      } else if (released.current === m.callId) engine.sendCallMove(m.conv, m.callId, 'released').catch(() => {});
+    };
+    engine.callMoveStepListeners.add(on);
+    return () => { engine.callMoveStepListeners.delete(on); };
+  }, [call, moving]);
+  useEffect(() => { if (!moved) return; const t = setTimeout(() => setMoved(null), 30_000); return () => clearTimeout(t); }, [moved]);
+  useEffect(() => { if (!askFrom) return; const t = setTimeout(() => setAskFrom(null), 40_000); return () => clearTimeout(t); }, [askFrom]);
+
+  // Close the on-screen keyboard when a call screen opens.
+  useEffect(() => {
+    if (call) (document.activeElement as HTMLElement | null)?.blur?.();
+  }, [call?.callId]);
+
+  useEffect(() => {
+    const onMove = (m: { from: string; callId: string; to: string; toCallId: string; video: boolean }) => {
+      if (call && call.convId === m.from && call.callId === m.callId) switchCall(m.to, m.toCallId, call.video);
+    };
+    engine.callMoveListeners.add(onMove);
+    return () => {
+      engine.callMoveListeners.delete(onMove);
+    };
+  }, [call]);
+
+  const endCall = async () => {
+    if (!call) return;
+    const st = call;
+    // Counted before leaving: after it the list is empty whoever is still there, and the call would be marked as
+    // ended for everyone while it goes on.
+    const othersThere = st.room.remoteParticipants.size;
+    setCall(null);
+    await leaveCall(st);
+    // Last one out marks the call as ended for everyone.
+    if (othersThere === 0) await engine.callEnd(st.convId, st.callId, st.video);
+  };
+
+  return (
+    <div className={`layout ${open ? 'has-open' : ''}`}>
+      <aside className="sidebar">
+        <SideResizer />
+        {tab === 'chats' ? (
+          <header className="sidehead">
+            <div className="menuwrap">
+              <button className="round flat" title="Menu" aria-label="Menu" onClick={() => setMenu(!menu)}><Icon d={I.menu} />{otherUnread() > 0 && <span className="menudot" title="New messages on another account" />}</button>
+              {menu && (
+                <>
+                  <div className="menuback" onClick={() => setMenu(false)} />
+                  <div className="menu" onClick={() => setMenu(false)}>
+                    <div className="menuhead" onClick={(e) => e.stopPropagation()}>
+                      <Avatar name={engine.me!.name} src={engine.avatarOf(engine.me!.id)} size={48} />
+                      <div className="grow"><b>{engine.me!.name}</b>{engine.profile.status && <span className="emojistatus">{engine.profile.status}</span>}<div className="muted small">{engine.me!.username ? `@${engine.me!.username}` : engine.me!.email}</div></div>
+                      <button className={`acctarrow ${acctOpen ? 'open' : ''}`} aria-label="Accounts" aria-expanded={acctOpen} onClick={(e) => { e.stopPropagation(); setAcctOpen((v) => !v); }}><Icon d={I.chevron} size={18} /></button>
+                    </div>
+                    {/* Folded away by the arrow: a line still says that the other accounts are there. */}
+                    {!acctOpen && otherAccounts().length > 0 && (
+                      <button className="acct more" name="showaccounts" onClick={(e) => { e.stopPropagation(); setAcctOpen(true); }}>
+                        <span className="grow muted">{otherAccounts().length === 1 ? `1 more account: ${otherAccounts()[0].name}` : `${otherAccounts().length} more accounts`}</span>
+                        {otherUnread() > 0 && <span className="badge">{otherUnread()}</span>}
+                      </button>
+                    )}
+                    {acctOpen && otherAccounts().map((a) => (
+                      <button key={a.slot} className="acct" onClick={() => switchTo(a.slot)}>
+                        <Avatar name={a.name} src={a.avatar} size={28} />
+                        <span className="grow">{a.name}</span>
+                        {a.unread > 0 && <span className="badge">{a.unread}</span>}
+                      </button>
+                    ))}
+                    {acctOpen && accounts().length < MAX_ACCOUNTS && <button className="acct add" onClick={() => addAccount()}><Icon d={I.plus} /> Add Account</button>}
+                    {acctOpen && <div className="menusep" />}
+                    <button onClick={() => { setSettingsStart('profile'); setTab('settings'); }}><Icon d={I.profile} /> My Profile</button>
+                    <div className="menusep" />
+                    <button onClick={() => setModal('group')}><Icon d={I.group} /> New Group</button>
+                    {engine.config.channels && <button onClick={() => setModal('channel')}><Icon d={I.megaphone} /> New Channel</button>}
+                    <button onClick={() => setTab('contacts')}><Icon d={I.contacts} /> Contacts</button>
+                    <button onClick={() => setTab('calls')}><Icon d={I.phone} /> Calls</button>
+                    <button onClick={() => { setSettingsStart(undefined); setTab('settings'); }}><Icon d={I.settings} /> Settings</button>
+                    <button className="nightrow" role="switch" aria-checked={getTheme() === 'dark'} name="night" onClick={(e) => { e.stopPropagation(); setTheme(getTheme() === 'dark' ? 'light' : 'dark'); force((x) => x + 1); }}>
+                      <Icon d={I.moon} /> <span className="grow">Night Mode</span><span className={`switch ${getTheme() === 'dark' ? 'on' : ''}`} />
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+            <label className="search">
+              <Icon d={I.search} size={18} />
+              <input placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} />
+            </label>
+            <button className="round flat" title="New chat" aria-label="New chat" onClick={() => setModal('new')}><Icon d={I.compose} /></button>
+          </header>
+        ) : (
+          <header className="sidehead tabhead">
+            <button className="round flat desktop-only" onClick={() => setTab('chats')} aria-label="Back to chats"><Icon d={I.back} /></button>
+            <h1>{TAB_TITLES[tab]}</h1>
+            {tab === 'contacts' && <button className="round flat" title="Browse people" onClick={() => setModal('browse')}><Icon d={I.search} /></button>}
+          </header>
+        )}
+        {waiting && <div className="netline" role="status"><span className="spinner tiny" /> Waiting for network…</div>}
+        {engine.syncNote && <div className="syncnote">{engine.syncNote}</div>}
+        {schedNote && engine.conversations.get(schedNote.conv) && (
+          <div className="syncnote schedbar" role="status">
+            <button className="grow" name="schednote" onClick={() => { setTab('chats'); setOpen(schedNote.conv); setJumpTo({ id: schedNote.id, n: Date.now() }); setSchedNote(null); }}>
+              <Icon d={I.clock} size={18} /> Scheduled call with {convTitle(engine.conversations.get(schedNote.conv)!)} {schedNote.kind === 'now' ? 'starts now' : 'in 10 minutes'}
+            </button>
+            <button aria-label="Dismiss" onClick={() => setSchedNote(null)}><Icon d={I.close} size={16} /></button>
+          </div>
+        )}
+        {newVersion && !call && <button className="syncnote updatebar" onClick={applyUpdate}>A new version of CapeTown is available. Tap to update.</button>}
+        <div className="sidescroll">
+          {tab === 'chats' && !search && !inArchive && <StoriesBar onView={setStoryOwner} />}
+          {tab === 'chats' && !search && !inArchive && <FolderTabs active={inFolder?.id ?? null} onPick={setFolder} onManage={() => setFolderDlg({})} allUnread={convs.filter((c) => !c.archived).reduce((n, c) => n + c.unread, 0)} />}
+          {tab === 'chats' && (
+            <ul className="convlist">
+              {shown.length === 0 && found.length === 0 && <li className="empty muted">{search ? 'Nothing found.' : 'No chats yet. Start one with the pencil button.'}</li>}
+              {!q && inArchive && (
+                <li className="archback" onClick={() => setArchivedView(false)}>
+                  <span className="archicon"><Icon d={I.back} size={22} /></span>
+                  <div className="meta"><span className="title">Archived</span><span className="preview">Back to all chats</span></div>
+                </li>
+              )}
+              {!q && !inArchive && !inFolder && archived.length > 0 && (
+                <li className="archrow" onClick={() => setArchivedView(true)}>
+                  <span className="archicon"><Icon d={I.archive} size={22} /></span>
+                  <div className="meta">
+                    <div className="row"><span className="title">Archived</span><span className="time">{archived.length}</span></div>
+                    <div className="row"><span className="preview">{archived.map((c) => convTitle(c)).join(', ')}</span></div>
+                  </div>
+                </li>
+              )}
+              {shown.map((c) => (
+                <SwipeRow key={c.id} className={`${c.id === open ? 'active' : ''} ${dropOn === c.id ? 'droptarget' : ''}`}
+                  drop={c.id !== open && engine.canForwardTo(c) ? {
+                    over: (e) => { if (!dragsMessage(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (dropOn !== c.id) setDropOn(c.id); },
+                    leave: () => setDropOn((d) => (d === c.id ? null : d)),
+                    drop: (e) => { if (!dragsMessage(e)) return; e.preventDefault(); setDropOn(null); const id = e.dataTransfer.getData(FORWARD_DRAG); if (id) forwardTo(id, c.id); },
+                  } : undefined}
+                  onClick={() => setOpen(c.id)} actions={rowActions(c)}
+                  onMenu={(x, y) => setRowMenu({ id: c.id, x, y })}>
+                  {c.saved ? <span className="archicon savedicon"><Icon d={I.bookmark} size={24} /></span> : <Avatar name={convTitle(c)} src={convAvatar(c)} size={54} group={c.kind === 'group'} />}
+                  <div className="meta">
+                    <div className="row">
+                      <span className="title">{c.kind === 'group' && !c.saved && <span className="grpicon"><Icon d={c.isChannel ? I.megaphone : I.group} size={15} stroke={2.2} /></span>}<span className="name">{convTitle(c)}</span></span>
+                      <span className="time">
+                        {c.lastMine && !c.request && (() => {
+                          const others = c.userIds.filter((u) => u !== engine.me?.id);
+                          const read = others.length > 0 && others.every((u) => c.lastReadBy?.includes(u));
+                          return <span className={`ticks ${read ? 'read' : ''}`} title={read ? 'Read' : 'Sent'}><Icon d={read ? I.ticks : I.tick} size={16} stroke={2} /></span>;
+                        })()}
+                        {fmtTime(c.lastAt)}
+                      </span>
+                    </div>
+                    <div className="row">
+                      <span className="preview">{c.request ? 'Message request' : c.activeCall ? 'Call in progress' : c.lastText ?? ''}</span>
+                      {c.unread > 0 && <span className="badge">{c.unread}</span>}
+                    </div>
+                  </div>
+                </SwipeRow>
+              ))}
+              {/* Saved Messages is always in the list. Until its first use there is no chat yet: this row makes it. With no
+                  notes it has no date, so it stands below the chats that have one, as any chat would. */}
+              {!q && !inArchive && !inFolder && !engine.savedChat() && (
+                <li className={`savedrow ${dropOn === 'saved' ? 'droptarget' : ''}`}
+                  onDragOver={(e) => { if (!dragsMessage(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (dropOn !== 'saved') setDropOn('saved'); }}
+                  onDragLeave={() => setDropOn((d) => (d === 'saved' ? null : d))}
+                  onDrop={(e) => { if (!dragsMessage(e)) return; e.preventDefault(); setDropOn(null); const id = e.dataTransfer.getData(FORWARD_DRAG); if (id) engine.openSaved().then((to) => forwardTo(id, to)).catch((x) => setCallError(x.message)); }}
+                  onClick={() => engine.openSaved().then((id) => setOpen(id)).catch((e) => setCallError(e.message))}>
+                  <span className="archicon savedicon"><Icon d={I.bookmark} size={24} /></span>
+                  <div className="meta">
+                    <div className="row"><span className="title"><span className="name">Saved Messages</span></span></div>
+                    <div className="row"><span className="preview">Notes to yourself, on all your devices</span></div>
+                  </div>
+                </li>
+              )}
+              {q && found.length > 0 && <li className="foundhead muted">Messages</li>}
+              {q && found.map((m) => {
+                const c = engine.conversations.get(m.conv);
+                if (!c) return null;
+                return (
+                  <li key={m.id} className="foundmsg" onClick={() => { setOpen(m.conv); setJumpTo({ id: m.id, n: Date.now() }); }}>
+                    <Avatar name={convTitle(c)} src={convAvatar(c)} size={54} group={c.kind === 'group'} />
+                    <div className="meta">
+                      <div className="row">
+                        <span className="title"><span className="name">{convTitle(c)}</span></span>
+                        <span className="time">{fmtTime(m.at)}</span>
+                      </div>
+                      <div className="row">
+                        <span className="preview">{m.mine ? 'You: ' : c.kind === 'group' ? `${engine.nameOf(m.from)}: ` : ''}<Marked text={m.text ?? m.file?.name ?? ''} q={q} /></span>
+                      </div>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <InlinePage.Provider value={true}>
+            {tab === 'contacts' && <Contacts onClose={() => setTab('chats')} onOpen={(id) => { setTab('chats'); setOpen(id); }} onCall={(id, video) => { setOpen(id); startCall(id, video); }} />}
+            {tab === 'calls' && <Calls onCall={(id, video) => { setOpen(id); startCall(id, video, engine.conversations.get(id)?.activeCall?.callId); }} onOpen={(id, msg) => { setTab('chats'); setOpen(id); setJumpTo({ id: msg, n: Date.now() }); }} />}
+            {tab === 'settings' && <Settings key={settingsStart ?? 'home'} start={settingsStart} onTab={setTab} />}
+          </InlinePage.Provider>
+        </div>
+        <nav className="tabbar">
+          {(['contacts', 'calls', 'chats', 'settings'] as Tab[]).map((t) => (
+            <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
+              <Icon d={TAB_ICONS[t]} size={26} />
+              <span>{TAB_TITLES[t]}</span>
+              {t === 'chats' && unreadTotal > 0 && <span className="badge">{unreadTotal}</span>}
+            </button>
+          ))}
+        </nav>
+      </aside>
+      <main className="chat">
+        {open && engine.conversations.get(open) ? (
+          <ChatView
+            key={open}
+            conv={engine.conversations.get(open)!}
+            onBack={() => setOpen(null)}
+            onCall={(video, existing, mode) => startCall(open, video, existing, mode)}
+            inCall={!!call}
+            jumpTo={jumpTo}
+            shared={shareFor?.id === open ? shareFor.shared : undefined}
+            onSharedTaken={() => setShareFor(null)}
+            onJump={(convId, id) => { if (engine.conversations.has(convId)) { setOpen(convId); setJumpTo({ id, n: Date.now() }); } }}
+          />
+        ) : (
+          <div className="center muted">Select a chat. Everything here is end-to-end encrypted.</div>
+        )}
+      </main>
+      {folderDlg && <FolderDialog conv={folderDlg.conv ? engine.conversations.get(folderDlg.conv) : undefined} title={folderDlg.conv && engine.conversations.get(folderDlg.conv) ? convTitle(engine.conversations.get(folderDlg.conv)!) : undefined} onClose={() => setFolderDlg(null)} />}
+      {rowMenu && engine.conversations.get(rowMenu.id) && (
+        <div className="backdrop clear" onClick={() => setRowMenu(null)} onContextMenu={(e) => { e.preventDefault(); setRowMenu(null); }}>
+          <div className="menu rowmenu" style={{ left: Math.min(rowMenu.x, innerWidth - 220), top: Math.min(rowMenu.y, innerHeight - 215) }}>
+            <button onClick={() => setBgChat(rowMenu.id)}><Icon d={I.photo} size={20} /> Background</button>
+            <button name="addtofolder" onClick={() => setFolderDlg({ conv: rowMenu.id })}><Icon d={I.folder} size={20} /> Add to Folder</button>
+            {rowActions(engine.conversations.get(rowMenu.id)!).reverse().map((a) => (
+              <button key={a.label} className={a.cls === 'block' ? 'dangertext' : ''} onClick={a.run}><Icon d={a.icon} size={20} /> {a.label}</button>
+            ))}
+          </div>
+        </div>
+      )}
+      {shared && (
+        <div className="backdrop" onClick={() => setShared(null)}>
+          <div className="modal sharepick" onClick={(e) => e.stopPropagation()}>
+            <header><b>Share to…</b><button className="round flat" aria-label="Close" onClick={() => setShared(null)}><Icon d={I.close} /></button></header>
+            <div className="sharewhat muted small">
+              {shared.files.length > 0 && <span>{shared.files.length === 1 ? shared.files[0].name : `${shared.files.length} files`}</span>}
+              {shared.text && <span className="sharetext">{shared.text.slice(0, 140)}</span>}
+            </div>
+            <label className="search"><Icon d={I.search} size={18} /><input name="sharesearch" placeholder="Search chats" autoFocus value={shareQ} onChange={(e) => setShareQ(e.target.value)} /></label>
+            <ul className="convlist body">
+              {convs.filter((c) => !c.left && !c.request && convTitle(c).toLowerCase().includes(shareQ.trim().toLowerCase())).map((c) => (
+                <li key={c.id} onClick={() => { setShareFor({ id: c.id, shared }); setShared(null); setShareQ(''); setTab('chats'); setOpen(c.id); }}>
+                  {c.saved ? <span className="archicon savedicon"><Icon d={I.bookmark} size={22} /></span> : <Avatar name={convTitle(c)} src={convAvatar(c)} size={44} group={c.kind === 'group'} />}
+                  <div className="meta"><span className="title">{convTitle(c)}</span></div>
+                </li>
+              ))}
+              {convs.length === 0 && <li className="empty muted">No chats yet. Start one first, then share again.</li>}
+            </ul>
+            <p className="groupnote">Nothing is sent until you press Send in the chat. It goes end-to-end encrypted, like every message.</p>
+          </div>
+        </div>
+      )}
+      {reporting && <ReportDialog userId={reporting.userId} messageId={reporting.messageId} onClose={() => setReporting(null)} />}
+      {bgChat && engine.conversations.get(bgChat) && (
+        <div className="backdrop" onClick={() => setBgChat(null)}>
+          <div className="modal bgmodal" onClick={(e) => e.stopPropagation()}>
+            <header><b>Chat Background</b><button className="round flat" aria-label="Close" onClick={() => setBgChat(null)}><Icon d={I.close} /></button></header>
+            <ChatBackgroundPicker scope={bgChat} />
+          </div>
+        </div>
+      )}
+      {blockAsk && (
+        <div className="backdrop" onClick={() => setBlockAsk(null)}>
+          <div className="modal confirm" onClick={(e) => e.stopPropagation()}>
+            <b>Block {engine.nameOf(blockAsk)}?</b>
+            <p className="muted small">They won't be able to message or call you. You can unblock them in Settings.</p>
+            <button className="dangerbtn" onClick={() => { const u = blockAsk; setBlockAsk(null); engine.block(u).catch(console.error); }}>Block</button>
+            <button className="link" onClick={() => setBlockAsk(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {storyOwner && <StoryViewer owner={storyOwner} onClose={() => setStoryOwner(null)} onOpenChat={(id) => { setTab('chats'); setOpen(id); }} />}
+      {forwarding && (
+        <div className="backdrop" onClick={() => setForwarding(null)}>
+          <div className="modal sharepick forwardpick" onClick={(e) => e.stopPropagation()}>
+            <header><b>Forward to…</b><button className="round flat" aria-label="Close" onClick={() => setForwarding(null)}><Icon d={I.close} /></button></header>
+            <label className="search"><Icon d={I.search} size={18} /><input name="forwardsearch" placeholder="Search chats" autoFocus value={fwdQ} onChange={(e) => setFwdQ(e.target.value)} /></label>
+            <ul className="convlist body">
+              {convs.filter((c) => engine.canForwardTo(c) && convTitle(c).toLowerCase().includes(fwdQ.trim().toLowerCase())).map((c) => (
+                <li key={c.id} onClick={() => { forwardTo(forwarding, c.id); setForwarding(null); setFwdQ(''); }}>
+                  {c.saved ? <span className="archicon savedicon"><Icon d={I.bookmark} size={22} /></span> : <Avatar name={convTitle(c)} src={convAvatar(c)} size={44} group={c.kind === 'group'} />}
+                  <div className="meta"><span className="title">{convTitle(c)}</span></div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+      {fwdWait && (
+        <div className="toast undo" role="status">
+          <span>Forwarding to {engine.conversations.get(fwdWait.to) ? convTitle(engine.conversations.get(fwdWait.to)!) : 'chat'}…</span>
+          <button name="undoforward" onClick={() => { clearTimeout(fwdWait.timer); fwdRef.current = null; setFwdWait(null); }}>Undo</button>
+        </div>
+      )}
+      {elsewhere && !incoming && !askFrom && !moved && (
+        <div className="incoming elsewhere">
+          <div className="who"><b>On a call on {elsewhere.name}</b><span className="muted small">{convTitle(engine.conversations.get(elsewhere.conv)!)}</span></div>
+          <button className="accept" name="movehere" onClick={() => takeCall(elsewhere)}>Move here</button>
+        </div>
+      )}
+      {askFrom && !call && (
+        <div className="incoming elsewhere">
+          <div className="who"><b>Move the call here?</b><span className="muted small">From {askFrom.name}. The microphone switches on here, the camera stays off.</span></div>
+          <button className="danger" onClick={() => { engine.sendCallMove(askFrom.conv, askFrom.callId, 'refused').catch(() => {}); setAskFrom(null); }}>Not now</button>
+          <button className="accept" name="movehere" onClick={() => takeCall(askFrom)}>Move here</button>
+        </div>
+      )}
+      {moved && !call && (
+        <div className="incoming elsewhere">
+          <div className="who"><b>Call moved to {moved.name}</b><span className="muted small">If that was not you, take it back and check your devices in Settings.</span></div>
+          <button className="accept" name="takeback" onClick={() => takeCall(moved)}>Take back</button>
+        </div>
+      )}
+      {moving && <div className="toast" role="status">{moving}</div>}
+      {call && movePick && (
+        <div className="backdrop" style={{ zIndex: 60 }} onClick={() => setMovePick(null)}>
+          <div className="modal movepick" onClick={(e) => e.stopPropagation()}>
+            <header><b>Move the call to…</b><button className="round flat" aria-label="Close" onClick={() => setMovePick(null)}><Icon d={I.close} /></button></header>
+            <p className="small muted">CapeTown must be open on that device. It asks there before the call moves.</p>
+            <ul className="convlist body">
+              {movePick.map((d) => (
+                <li key={d.id} onClick={() => { engine.sendCallMove(call.convId, call.callId, 'ask', d.id).then(() => setCallError(`Asked ${d.name}. Confirm it there.`)).catch((e) => setCallError(e.message)); setMovePick(null); }}>
+                  <div className="meta"><span className="title">{d.name}</span></div>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      )}
+      {callError && <div className="toast" onClick={() => setCallError(null)}>{callError}</div>}
+      {engine.pendingDevices[0] && !call && <ApproveDevice key={engine.pendingDevices[0].id} d={engine.pendingDevices[0]} />}
+      {engine.resetPending && !engine.pendingDevices[0] && !call && <ResetWarning />}
+      {engine.linkUsedAt > 0 && !engine.pendingDevices[0] && !call && (
+        <div className="backdrop top">
+          <div className="modal approve linkused">
+            <header><b>Sign-in code used</b></header>
+            <div className="body">
+              <p>A sign-in code was used just now on another device.</p>
+              <p className="muted small">That device will ask for approval here. If it isn't you, deny it: it gets no access to your chats.</p>
+              <div className="row"><button onClick={() => { engine.linkUsedAt = 0; engine.checkPendingDevices().catch(() => {}); }}>OK</button></div>
+            </div>
+          </div>
+        </div>
+      )}
+      {incoming && (
+        <div className={`incoming ${incoming.activeCall!.mode ?? ''}`}>
+          <div className="pulse">{incoming.activeCall!.video ? '🎥' : '📞'}</div>
+          <div className="who">
+            <b>{engine.nameOf(incoming.activeCall!.from)}</b>
+            <span className="muted small">{incoming.kind === 'group' ? `${convTitle(incoming)} · ` : ''}{incoming.activeCall!.mode === 'urgent' ? <b className="urgenttag">Urgent</b> : incoming.activeCall!.mode === 'quiet' ? 'quiet' : 'incoming'} {incoming.activeCall!.video ? 'video' : 'voice'} call</span>
+          </div>
+          <button className="danger" onClick={() => { const ac = incoming.activeCall; if (!ac) return; setDismissed((d) => new Set(d).add(ac.callId)); engine.sendCallState(incoming.id, ac.callId, 'declined', ac.video); }}>Decline</button>
+          <button className="accept" onClick={() => { const ac = incoming.activeCall; if (!ac) return; setOpen(incoming.id); startCall(incoming.id, ac.video, ac.callId); }}>Answer</button>
+        </div>
+      )}
+      {otherRinging && !incoming && (
+        <div className={`incoming ${otherRinging.mode ?? ''}`}>
+          <div className="pulse">{otherRinging.video ? '🎥' : '📞'}</div>
+          <div className="who">
+            <b>{otherRinging.from}</b>
+            <span className="muted small">{otherRinging.group ? `${otherRinging.group} · ` : ''}{otherRinging.mode === 'urgent' ? <b className="urgenttag">Urgent</b> : otherRinging.mode === 'quiet' ? 'quiet' : 'incoming'} {otherRinging.video ? 'video' : 'voice'} call
+              {' '}for <b>{accounts().find((a) => a.slot === otherRinging.slot)?.name ?? 'your other account'}</b></span>
+          </div>
+          <button className="danger" onClick={() => setDismissed((d) => new Set(d).add(otherRinging.callId))}>Decline</button>
+          <button className="accept" onClick={() => answerOn(otherRinging)}>Answer</button>
+        </div>
+      )}
+      {framesOn && others && others.split(',').map((slot) => (
+        <iframe key={slot} className="bgaccount" data-slot={slot} src={`/#bg=${slot}`} title="" aria-hidden="true" tabIndex={-1} style={{ display: 'none' }} />
+      ))}
+      {call && (
+        <CallView
+          state={call}
+          onLeave={endCall}
+          title={convTitle(engine.conversations.get(call.convId)!)}
+          group={engine.conversations.get(call.convId)?.kind === 'group'}
+          onAdd={() => setAddToCall(true)}
+          onMoveAway={() => engine.otherDevices().then((l) => (l.length ? setMovePick(l) : setCallError('No other device of yours is signed in.'))).catch((e) => setCallError(e.message))}
+        />
+      )}
+      {call && addToCall && <AddToCall call={call} onClose={() => setAddToCall(false)} onMoved={(to, id) => switchCall(to, id, call.video)} />}
+      {(modal === 'new' || modal === 'group' || modal === 'channel') && <NewChat key={modal} group={modal !== 'new'} channel={modal === 'channel'} onClose={() => setModal(null)} onOpen={(id) => { setModal(null); setOpen(id); }} />}
+      {profile && (
+        <Profile userId={profile} onClose={() => setProfile(null)}
+          onOpenChat={(id) => { setProfile(null); setTab('chats'); setOpen(id); }}
+          onCall={(id, video) => { setProfile(null); setOpen(id); startCall(id, video); }} />
+      )}
+      {modal === 'browse' && <Browse onClose={() => setModal(null)} onOpen={(id) => { setModal(null); setOpen(id); }} />}
+    </div>
+  );
+}
+
+export function fmtTime(ms: number): string {
+  const d = new Date(ms);
+  const now = new Date();
+  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
+}
+
+/**
+ * Adds someone during a call. In a group they are added to the group and the call is re-announced.
+ * In a 1:1 call a new group with all three is created and the call moves there.
+ */
+function AddToCall({ call, onClose, onMoved }: { call: CallState; onClose: () => void; onMoved: (to: string, callId: string) => void }) {
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const conv = engine.conversations.get(call.convId)!;
+  return (
+    <div className="backdrop top" onClick={onClose}>
+      <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        try {
+          const u = await engine.lookupUser(email.trim());
+          if (conv.userIds.includes(u.id)) throw new Error('They are already in this chat.');
+          if (conv.kind === 'group') {
+            await engine.addUsers(conv.id, [u.id]);
+            await engine.callReinvite(conv.id, call.callId, call.video);
+          } else {
+            const moved = await engine.moveCallToGroup(conv.id, call.callId, call.video, u.id);
+            onMoved(moved.groupId, moved.callId);
+          }
+          onClose();
+        } catch (err: any) {
+          setError(err.message);
+        } finally {
+          setBusy(false);
+        }
+      }}>
+        <header><b>Add to call</b><button type="button" className="icon" onClick={onClose}>✕</button></header>
+        <div className="body">
+          <input type="text" name="who" autoCapitalize="none" autoCorrect="off" spellCheck={false} inputMode="email" placeholder="Email or @username" value={email} onChange={(e) => setEmail(e.target.value)} required autoFocus />
+          {conv.kind === 'direct' && <p className="muted small">The call continues in a new group with all three of you, with new encryption keys.</p>}
+          <button disabled={busy}>{busy ? 'Adding…' : 'Add'}</button>
+          {error && <p className="error">{error}</p>}
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** Shown on a device that holds the identity key when a new device of mine asks to be approved. */
+/** Shown on every signed-in device while an identity reset of the account is waiting for its time. */
+function ResetWarning() {
+  const r = engine.resetPending!;
+  const [busy, setBusy] = useState(false);
+  const [later, setLater] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (later) return null;
+  return (
+    <div className="backdrop top">
+      <div className="modal approve resetwarn">
+        <header><b>Account reset requested</b></header>
+        <div className="body">
+          <p>Someone signed in with your Google account on a new browser and asked to <b>start a new identity</b>.</p>
+          <p className="muted small">On {new Date(r.effectiveAt).toLocaleString()} this would sign out this device and all your others. If that was you and you still have this device, cancel it and link the new browser instead. If it wasn't you, cancel it and change your Google password.</p>
+          <div className="row">
+            <button type="button" className="secondary" disabled={busy} onClick={() => setLater(true)}>Decide later</button>
+            <button type="button" className="danger" disabled={busy} onClick={() => { setBusy(true); engine.cancelReset().catch((e) => { setError(e.message); setBusy(false); }); }}>Cancel the reset</button>
+          </div>
+          {error && <p className="error">{error}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ApproveDevice({ d }: { d: PendingDevice }) {
+  const [code, setCode] = useState('');
+  const [copyHistory, setCopyHistory] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="backdrop top">
+      <form className="modal approve" onSubmit={(e) => { e.preventDefault(); run(() => engine.approveDevice(d.id, d.signatureKey, code.trim(), copyHistory)); }}>
+        <header><b>New sign-in</b></header>
+        <div className="body">
+          {d.viaCode && <p className="viacode"><b>A sign-in code was used just now.</b> This device came in with a code made on one of your devices. You will confirm with your passkey.</p>}
+          <p><b>{d.name || 'A new device'}</b> wants to sign in to your account.</p>
+          <p className="muted small">If this is you, enter the code shown on that device. It gets your chat list and contacts, end-to-end encrypted. If it isn't you, deny it: it will get no access to your chats.</p>
+          <input placeholder="Code shown on the new device" value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" autoFocus />
+          <label className="check small"><input type="checkbox" name="copyHistory" checked={copyHistory} onChange={(e) => setCopyHistory(e.target.checked)} /> Also copy my old messages to it</label>
+          <div className="row">
+            <button type="button" className="danger" disabled={busy} onClick={() => run(() => engine.denyDevice(d.id))}>Deny</button>
+            <button disabled={busy || !code.trim()}>Approve</button>
+          </div>
+          {error && <p className="error">{error}</p>}
+        </div>
+      </form>
+    </div>
+  );
+}
+
+const SIDE_KEY = 'capetown.sidebar';
+const SIDE_DEFAULT = 340;
+const clampSide = (w: number) => Math.round(Math.max(260, Math.min(w, 620, window.innerWidth * 0.6)));
+const applySide = (w: number) => document.documentElement.style.setProperty('--side', `${w}px`);
+{
+  const saved = Number(localStorage.getItem(SIDE_KEY));
+  if (saved) applySide(clampSide(saved));
+}
+
+/** Drag the border between the chat list and the chat to resize the list; double-click resets it. */
+function SideResizer() {
+  const drag = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const el = e.currentTarget as HTMLElement;
+    el.setPointerCapture(e.pointerId);
+    el.classList.add('dragging');
+    let w = SIDE_DEFAULT;
+    const move = (ev: PointerEvent) => { w = clampSide(ev.clientX); applySide(w); };
+    const up = () => {
+      el.classList.remove('dragging');
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+      localStorage.setItem(SIDE_KEY, String(w));
+    };
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  };
+  const reset = () => { applySide(SIDE_DEFAULT); localStorage.removeItem(SIDE_KEY); };
+  return <div className="sideresizer" role="separator" aria-orientation="vertical" title="Drag to resize. Double-click to reset." onPointerDown={drag} onDoubleClick={reset} />;
+}
+
+/** A one-line excerpt around the first match, with the match highlighted. */
+function Marked({ text, q }: { text: string; q: string }) {
+  const i = text.toLowerCase().indexOf(q);
+  if (i < 0) return <>{text.slice(0, 120)}</>;
+  const from = Math.max(0, i - 24);
+  return <>{from > 0 ? '…' : ''}{text.slice(from, i)}<mark>{text.slice(i, i + q.length)}</mark>{text.slice(i + q.length, i + q.length + 90)}</>;
+}
+
+/** A chat row: swipe left on a touch screen to reveal its actions, right-click on a computer for the same menu. */
+function SwipeRow({ className, onClick, onMenu, actions, children, drop }: {
+  drop?: { over: (e: React.DragEvent) => void; leave: () => void; drop: (e: React.DragEvent) => void };
+  className: string; onClick: () => void; onMenu: (x: number, y: number) => void;
+  actions: { label: string; icon: ReactNode; cls: string; run: () => void }[]; children: ReactNode;
+}) {
+  const W = actions.length * 76;
+  const [dx, setDx] = useState(0);
+  const [drag, setDrag] = useState(false);
+  const cur = useRef(0);
+  const start = useRef<{ x: number; y: number; from: number; horiz: boolean | null } | null>(null);
+  // Holding a row on a touch screen opens the same menu as a right-click.
+  const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const held = useRef(false);
+  return (
+    <li className={`swiperow ${className} ${dx ? 'swiped' : ''}`}
+      onDragOver={drop?.over} onDragLeave={drop && ((e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) drop.leave(); })} onDrop={drop?.drop}
+      onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
+      onClick={() => { if (held.current) { held.current = false; return; } dx ? setDx(0) : onClick(); }}
+      onTouchStart={(e) => {
+        const t = e.touches[0]; start.current = { x: t.clientX, y: t.clientY, from: dx, horiz: null };
+        held.current = false; clearTimeout(hold.current);
+        const { clientX, clientY } = t;
+        hold.current = setTimeout(() => { if (start.current && start.current.horiz === null) { held.current = true; onMenu(clientX, clientY); } }, 550);
+      }}
+      onTouchMove={(e) => {
+        const s = start.current; if (!s) return;
+        const t = e.touches[0]; const mx = t.clientX - s.x, my = t.clientY - s.y;
+        if (s.horiz === null && Math.abs(mx) + Math.abs(my) > 8) s.horiz = Math.abs(mx) > Math.abs(my);
+        if (s.horiz !== null) clearTimeout(hold.current);
+        if (!s.horiz) return;
+        setDrag(true);
+        cur.current = Math.max(-W, Math.min(0, s.from + mx));
+        setDx(cur.current);
+      }}
+      onTouchEnd={(e) => { clearTimeout(hold.current); if (held.current) { e.preventDefault(); setTimeout(() => { held.current = false; }, 400); } if (start.current?.horiz) setDx(cur.current < -W / 2 ? -W : 0); setDrag(false); start.current = null; }}>
+      <div className="swipebody" style={{ transform: `translateX(${dx}px)`, transition: drag ? 'none' : 'transform .18s' }}>{children}</div>
+      <div className="swipeacts" style={{ width: W }} aria-hidden={dx === 0}>
+        {actions.map((a) => (
+          <button key={a.label} className={a.cls} tabIndex={dx ? 0 : -1} onClick={(e) => { e.stopPropagation(); setDx(0); a.run(); }}><Icon d={a.icon} size={22} />{a.label}</button>
+        ))}
+      </div>
+    </li>
+  );
+}

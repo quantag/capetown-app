@@ -1,0 +1,66 @@
+function env(name: string, fallback?: string): string {
+  const v = process.env[name] ?? fallback;
+  if (v === undefined) throw new Error(`missing env ${name}`);
+  return v;
+}
+
+export const config = {
+  port: Number(env('PORT', '8080')),
+  /**
+   * Accept and hand out post-quantum key packages (PQ_KEY_PACKAGES=1). Off until the app ships the final
+   * ciphersuite: without key packages on the server no app can create a post-quantum group, whatever it is told.
+   */
+  pq: env('PQ_KEY_PACKAGES', '0') === '1',
+  host: env('HOST', '0.0.0.0'),
+  databaseUrl: env('DATABASE_URL', 'postgres://capetown:capetown@localhost:5432/capetown'),
+  redisUrl: process.env.REDIS_URL || '',
+  corsOrigins: env('CORS_ORIGINS', 'http://localhost:5173').split(',').map((s) => s.trim()),
+  /**
+   * Passkeys are bound to this domain for good: changing it later makes every stored passkey unusable.
+   * Default: the host of the first allowed web origin (capetown-app.site in production).
+   */
+  /** Files kept for Saved Messages (no 30-day cleanup): limit per account and for the whole server. */
+  keepBytesPerUser: Number(env('KEEP_BYTES_PER_USER', String(1024 ** 3))),
+  keepBytesTotal: Number(env('KEEP_BYTES_TOTAL', String(10 * 1024 ** 3))),
+  webauthn: { rpId: process.env.WEBAUTHN_RP_ID || new URL(env('CORS_ORIGINS', 'http://localhost:5173').split(',')[0].trim()).hostname },
+  googleClientId: env('GOOGLE_CLIENT_ID', '22941756719-ubgt39t5odj6v83n5gkpuh53vrvgmgio.apps.googleusercontent.com'),
+  /** Allows POST /auth/dev with just an email. Never enable in production. */
+  devLogin: env('DEV_LOGIN', '0') === '1',
+  sessionDays: Number(env('SESSION_DAYS', '30')),
+  livekit: {
+    url: env('LIVEKIT_URL', 'ws://localhost:7880'),
+    /** Where the API reaches LiveKit's room API; empty = LIVEKIT_URL with http(s). */
+    apiUrl: process.env.LIVEKIT_API_URL || '',
+    apiKey: env('LIVEKIT_API_KEY', 'devkey'),
+    apiSecret: env('LIVEKIT_API_SECRET', 'devsecret_devsecret_devsecret_dev'),
+  },
+  /** Public base URL of this API, used in signed attachment URLs. */
+  publicUrl: env('PUBLIC_API_URL', 'http://localhost:8080'),
+  attachmentsDir: env('ATTACHMENTS_DIR', './data/attachments'),
+  vapid: {
+    publicKey: process.env.VAPID_PUBLIC_KEY || '',
+    privateKey: process.env.VAPID_PRIVATE_KEY || '',
+    subject: env('VAPID_SUBJECT', 'mailto:admin@capetown-app.site'),
+  },
+  maxAttachmentBytes: Number(env('MAX_ATTACHMENT_BYTES', String(100 * 1024 * 1024))),
+  /** Requests one caller may make per minute (0 switches all request limits off). */
+  rateLimitPerMinute: Number(env('RATE_LIMIT_PER_MINUTE', '1200')),
+  /**
+   * How many proxies in front of the API set X-Forwarded-For (Apache = 1). Only that many
+   * entries are believed, so a client cannot fake its address with its own header.
+   */
+  trustProxyHops: Number(env('TRUST_PROXY_HOPS', '1')),
+  /** Waiting period before an identity reset takes effect while the account still has devices (0 = none). */
+  resetDelaySeconds: Number(env('RESET_DELAY_SECONDS', String(24 * 3600))),
+  /** Lifetime of a call join token. LiveKit renews it for people who are in the call. */
+  callTokenSeconds: Number(env('CALL_TOKEN_SECONDS', '600')),
+  /** Upload links one user may request in 24 hours. */
+  maxUploadsPerDay: Number(env('MAX_UPLOADS_PER_DAY', '3000')),
+  /** Total attachment bytes one user may upload in 24 hours. */
+  maxUploadBytesPerDay: Number(env('MAX_UPLOAD_BYTES_PER_DAY', String(2 * 1024 * 1024 * 1024))),
+};
+
+// The test login must never run in the production image (NODE_ENV=production in the Dockerfile).
+if (config.devLogin && process.env.NODE_ENV === 'production') {
+  throw new Error('DEV_LOGIN=1 is not allowed with NODE_ENV=production');
+}

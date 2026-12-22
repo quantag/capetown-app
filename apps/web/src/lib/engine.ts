@@ -1,0 +1,3450 @@
+/**
+ * Client engine: session, device registration, MLS groups, inbox sync and messaging.
+ * The server only ever sees ciphertext; every conversation (1:1 included) is an MLS group
+ * whose members are devices with credential identity "userId:deviceId".
+ */
+import { forgetPositions } from './scrollpos';
+import { dropShared } from './share';
+import { activeSlot, dbName, forgetActive, isBackground } from './accounts';
+import { confirmWithPasskey, passkeyAssertion, withConfirm } from './passkeys';
+import { isLocked } from './applock';
+import type { SasWire } from './sas';
+import { NetworkError, api, ApiError, API_URL, setToken, onSuspendedAnswer, type Suspension, type DirectoryUser, type InboxItem, type Privacy, type ServerConfig, type UserInfo } from './api';
+import { b64, dec, enc, equal, pad, randomId, unb64, unpad, uuid } from './bytes';
+import { generateIdentityKey, makeChainCert, signDeviceCert, verifyDeviceChain } from './identity';
+import { loadMls, MlsClient, parseIdentity, type Member, type ProcessResult } from './mls';
+import { ChatMls, isSuccessorOf, OLD_GROUP_DAYS, PQ_KEY_PACKAGE_LOW, PQ_KEY_PACKAGE_TARGET, PQ_RETRY_MS, pqMode, successorId } from './pq';
+import { downloadAndDecrypt, encryptAndUpload } from './attachments';
+import { kvGet, kvSet, listMessages, putMessage, getMessage, deleteMessage, fileDelete, secureGet, secureGetBytes, secureSet, secureSetBytes, wipeAll } from './storage';
+
+const KEY_PACKAGE_TARGET = 60;
+const KEY_PACKAGE_LOW = 20;
+const SELF_UPDATE_MS = 7 * 24 * 3600 * 1000;
+const SELF_UPDATE_MESSAGES = 500;
+
+/** A scheduled call. `when` is an instant (UTC milliseconds); every reader sees it in their own time zone. */
+export interface Sched { when: number; video: boolean; topic?: string; cancelled?: boolean; changed?: number; rsvp: Record<string, boolean> }
+export const SCHED_TOPIC_MAX = 120;
+/** Join is offered from 5 minutes before the time until an hour after it. */
+export const schedJoinable = (sc: Sched, now = Date.now()) => !sc.cancelled && now >= sc.when - 5 * 60_000 && now <= sc.when + 60 * 60_000;
+export const schedUpcoming = (sc: Sched, now = Date.now()) => !sc.cancelled && now <= sc.when + 60 * 60_000;
+export interface SchedReminder { conv: string; id: string; when: number; video: boolean; topic?: string; kind: 'soon' | 'now' }
+
+/** Who runs a channel: its owner and the admins the owner appointed. Signed by a device of the owner. */
+export interface Charter { owner: string; admins: string[]; v: number; by: string; sig: string; nonce: string }
+/**
+ * A channel's id is made from its owner and a random value, so the id itself says who the owner is and no server
+ * can present somebody else as the owner: SHA-256("capetown-channel-v1:" + owner + ":" + nonce), shaped as a UUID.
+ */
+export async function channelIdFor(owner: string, nonce: string): Promise<string> {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(`capetown-channel-v1:${owner}:${nonce}`))).slice(0, 16);
+  h[6] = (h[6] & 0x0f) | 0x40; h[8] = (h[8] & 0x3f) | 0x80;
+  const x = [...h].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return `${x.slice(0, 8)}-${x.slice(8, 12)}-${x.slice(12, 16)}-${x.slice(16, 20)}-${x.slice(20)}`;
+}
+/** The measured limit of a channel, in devices (about 500 people with two devices each). */
+export const CHANNEL_MAX_DEVICES = 1000;
+const charterText = (convId: string, ch: { owner: string; admins: string[]; v: number }) => `${convId}:${ch.owner}:${ch.v}:${[...ch.admins].sort().join(',')}`;
+
+export const PINS_MAX = 20;
+/** A message written now and sent later, by this device. It exists only here until it is sent. */
+export interface LaterMsg { id: string; conv: string; text: string; when: number; missed?: boolean; error?: string; /** Being sent since this moment. */ sending?: number }
+/** A scheduled message that is more than this late (the app was closed) is not sent by itself any more. */
+export const LATER_GRACE_MS = 30 * 60_000;
+
+/** Disappearing messages: the shortest and longest time a chat's timer can be set to, in seconds. */
+export const TIMER_MIN = 5;
+export const TIMER_MAX = 31 * 86_400;
+export const TIMER_CHOICES: { secs: number; label: string }[] = [
+  { secs: 0, label: 'Off' }, { secs: 3600, label: '1 hour' }, { secs: 86_400, label: '1 day' }, { secs: 7 * 86_400, label: '7 days' }, { secs: 30 * 86_400, label: '30 days' },
+];
+export function timerLabel(secs: number): string {
+  const c = TIMER_CHOICES.find((x) => x.secs === secs);
+  if (c) return c.label.toLowerCase();
+  if (secs % 86_400 === 0) return `${secs / 86_400} days`;
+  if (secs % 3600 === 0) return `${secs / 3600} hours`;
+  if (secs % 60 === 0) return `${secs / 60} minutes`;
+  return `${secs} seconds`;
+}
+const SEEN_AHEAD_MAX = 24 * 3_600_000;
+const validTtl = (x: unknown): x is number => typeof x === 'number' && Number.isInteger(x) && x >= TIMER_MIN && x <= TIMER_MAX;
+
+export interface Conversation {
+  /** Disappearing messages: new messages in this chat are deleted from every device this many seconds after sending. */
+  timer?: { secs: number; by: string; at: number };
+  /** The earliest moment a message of this chat disappears, so the sweep doesn't have to read every chat. */
+  nextExpiry?: number;
+  /** Pinned messages, oldest first, with a short excerpt for the bar on top of the chat. */
+  pins?: { id: string; by: string; at: number; text: string }[];
+  /** A channel: only its owner and admins post. Set by the server's mark at first, then by a valid owner-signed list. */
+  isChannel?: boolean;
+  /** The owner, once the owner-signed list has been checked against the channel's id. */
+  channelOwner?: string;
+  /** The owner-signed list of who may post. Until it has arrived and checks out, nobody's posts are shown. */
+  channel?: Charter;
+  /** Upcoming scheduled calls of this chat (message ids), so reminders don't have to search the history. */
+  sched?: { id: string; when: number }[];
+  id: string;
+  kind: 'direct' | 'group';
+  title?: string;
+  userIds: string[];
+  lastAt: number;
+  lastText?: string;
+  unread: number;
+  left?: boolean;
+  lastUpdate?: number;
+  sentSinceUpdate?: number;
+  activeCall?: { callId: string; video: boolean; from: string; at: number; mode?: CallMode } | null;
+  /** Which presence token (or its withdrawal) this chat's members have received. */
+  presenceSent?: string;
+  /** Which version of my profile photo was sent to which member list, so it is re-sent when members change. */
+  profileSent?: string;
+  /** My private group with only my own devices, used to hand chat history to a new device. Never listed. */
+  hidden?: boolean;
+  /** My Saved Messages: a group that holds only my own devices. */
+  saved?: boolean;
+  /** Moved to the Archived list: stays there and stays quiet when new messages arrive. */
+  archived?: boolean;
+  /** Started by someone who isn't my contact while my profile is private (or a group invite I must accept). */
+  request?: boolean;
+  requestFrom?: string;
+  /** The last message's sender was me, and who has read it (for ticks in the chat list). */
+  lastMine?: boolean;
+  lastReadBy?: string[];
+  /** The chat's MLS group, once it has moved to a post-quantum group (see lib/pq.ts). Unset: the group id is the chat id. */
+  group?: string;
+  /** The server counts a chat's commits across its groups; a new group counts from 0. Server epoch = this + MLS epoch. */
+  epochBase?: number;
+  /** Earlier groups of this chat, kept until `until` so that messages still on their way to them can be read. */
+  oldGroups?: { id: string; until: number }[];
+  /** The chat's group uses the hybrid post-quantum ciphersuite. */
+  pq?: boolean;
+}
+
+export interface Contact {
+  id: string;
+  name: string;
+  email: string;
+  picture: string;
+  username?: string | null;
+  /** Pinned identity key (base64), trust on first use. */
+  identityKey: string;
+  verified: boolean;
+  /** Set when the server reports a different identity key than the pinned one. */
+  changedKey?: string;
+  /** Their "about" line and emoji status, as they shared them with me. */
+  about?: string;
+  status?: string;
+  /** Profile photo the contact shared over MLS (data URL), and its version. null = they removed it. */
+  avatar?: string | null;
+  avatarV?: number;
+  /** The token they gave me to ask the server for their online status (see sharePresence). */
+  presenceToken?: string;
+  /** In my contact list (synced across my devices). */
+  saved?: boolean;
+  /** My own name for them, shown instead of their Google name. */
+  alias?: string;
+  /** A photo I chose for them myself (data URL). Only I see it; it stays on my devices. Wins over their own photo. */
+  myPhoto?: string;
+  myPhotoV?: number;
+}
+
+/** My own profile photo, kept encrypted locally and shared only inside MLS groups. */
+export interface Profile {
+  avatar: string | null;
+  v: number;
+  /** A short line about me, and one emoji as my status. Both travel with the photo, end-to-end encrypted. */
+  about?: string;
+  status?: string;
+}
+export const ABOUT_MAX = 100;
+/** One emoji (it may be made of several code points), nothing else. */
+export const isOneEmoji = (s: unknown): s is string => {
+  if (typeof s !== 'string' || !s || s.length > 24 || !/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(s) || /[\p{L}\p{N}\s]/u.test(s.replace(/[\u{E0020}-\u{E007F}]|[0-9#*]\uFE0F?\u20E3/gu, ''))) return false;
+  const seg = typeof Intl !== 'undefined' && (Intl as any).Segmenter ? [...new (Intl as any).Segmenter().segment(s)].length : 1;
+  return seg === 1;
+};
+const cleanAbout = (a: unknown): string | undefined => (typeof a === 'string' && a.trim() ? a.replace(/\s+/g, ' ').trim().slice(0, ABOUT_MAX) : undefined);
+
+export interface PendingDevice {
+  id: string;
+  name: string;
+  approved: boolean;
+  signatureKey: string;
+  lastSeen: string;
+  /** It signed in with a code made on another device of this account (official account only). */
+  viaCode?: boolean;
+}
+
+export interface FileRef {
+  id: string;
+  name: string;
+  mime: string;
+  size: number;
+  key: string;
+  nonce: string;
+  chunk: number;
+  sha256: string;
+}
+
+export interface Place { lat: number; lon: number; acc?: number }
+/** Where a saved message came from. */
+/** How a call asks for attention, chosen by the caller: urgent rings insistently, quiet plays one soft chime. No value: a normal call. */
+export type CallMode = 'urgent' | 'quiet';
+export const URGENT_PER_HOUR = 3;
+/** A folder of chats: my own way of sorting the list. Kept on my devices only, synced between them encrypted. */
+export interface Folder { id: string; name: string; chats: string[] }
+export const FOLDERS_MAX = 20, FOLDER_NAME_MAX = 24;
+/** A small picture made on this device: a JPEG, PNG or WebP data URL of at most about 150 KB. */
+const validOwnPhoto = (p: unknown): p is string => typeof p === 'string' && p.length <= 200_000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p);
+function cleanFolders(list: unknown): Folder[] {
+  if (!Array.isArray(list)) return [];
+  const out: Folder[] = [], ids = new Set<string>();
+  for (const f of list.slice(0, FOLDERS_MAX)) {
+    const name = typeof f?.name === 'string' ? f.name.replace(/\s+/g, ' ').trim().slice(0, FOLDER_NAME_MAX) : '';
+    if (!name || typeof f?.id !== 'string' || !/^[\w-]{1,40}$/.test(f.id) || ids.has(f.id)) continue;
+    ids.add(f.id);
+    out.push({ id: f.id, name, chats: [...new Set((Array.isArray(f.chats) ? f.chats : []).filter((c: unknown) => typeof c === 'string' && c.length <= 80))].slice(0, 500) as string[] });
+  }
+  return out;
+}
+export interface Fwd { conv: string; id: string; from: string }
+export interface Card { id: string; name: string; username?: string }
+
+export interface Message {
+  id: string;
+  conv: string;
+  at: number;
+  from: string;
+  fromDevice: string;
+  type: 'text' | 'file' | 'call' | 'system';
+  text?: string;
+  file?: FileRef;
+  replyTo?: string;
+  call?: { action: 'invite' | 'end' | 'move'; callId: string; video: boolean; to?: string; toCallId?: string; mode?: CallMode };
+  reactions: Record<string, string[]>;
+  readBy: string[];
+  mine: boolean;
+  /** A reply to a story: what the story showed (its caption, or "Photo"/"Video"). */
+  story?: string;
+  /** Written offline and not sent yet. */
+  pending?: boolean;
+  /** A queued message the server refused when the connection came back. */
+  failed?: boolean;
+  /** In Saved Messages: the original message this is a copy of. */
+  fwd?: Fwd;
+  /** Forwarded from another chat: the name of who wrote it, as the forwarding person's app gave it. */
+  fwdFrom?: string;
+  /** A place shared once (not live). */
+  loc?: Place;
+  /** A shared contact. Never holds an email or a photo. */
+  card?: Card;
+  /** One of CapeTown's own stickers, by name. */
+  sticker?: string;
+  /** A call planned for later. `rsvp` holds who said Going (true) or Can't (false). */
+  sched?: Sched;
+  /** When its author last edited the text. */
+  edited?: number;
+  /** A voice message: length in seconds and waveform bars (0..31). */
+  voice?: { dur: number; wave: number[] };
+  /** A round video message: length in seconds. */
+  round?: { dur: number };
+  /** View-once: the recipient can open it one time; then the content is erased on their devices. */
+  /** Disappearing: the moment this device deletes it (send time plus the chat's timer). */
+  expires?: number;
+  once?: boolean;
+  onceKind?: 'message' | 'photo' | 'video' | 'file';
+  /** Recipient side: I opened it (content is gone). */
+  opened?: boolean;
+  /** Sender side: who opened it, and the uploaded file's id so it can be deleted from the server. */
+  openedBy?: string[];
+  onceFile?: string;
+}
+
+/** A photo or video story: visible to my contacts for 24 hours. The file is encrypted; its key travels over MLS. */
+export interface Story {
+  id: string;
+  owner: string;
+  at: number;
+  exp: number;
+  file: FileRef;
+  caption?: string;
+  /** Someone else's story: I opened it. */
+  seen?: boolean;
+  /** My story: who opened it and when. */
+  seenBy?: { id: string; at: number }[];
+}
+export const STORY_HOURS = 24;
+export const STORY_MAX_BYTES = 50 * 1024 * 1024;
+
+/** Payload inside an MLS application message. Sender identity comes from the MLS credential, never from here. */
+type Wire =
+  | { t: 'text'; id: string; at: number; text: string; replyTo?: string; story?: string; once?: boolean; loc?: Place; card?: Card; fwd?: Fwd; fwdFrom?: string; sticker?: string; sched?: { when: number; video: boolean; topic?: string }; ttl?: number }
+  | { t: 'sched-change'; target: string; at: number; when?: number; video?: boolean; topic?: string | null; cancel?: boolean }
+  | { t: 'sched-rsvp'; target: string; going: boolean }
+  | { t: 'pin'; target: string; on: boolean; at: number }
+  | { t: 'channel'; owner: string; admins: string[]; v: number; by: string; sig: string; nonce: string }
+  | { t: 'file'; id: string; at: number; file: FileRef; text?: string; replyTo?: string; once?: boolean; voice?: { dur: number; wave: number[] }; round?: { dur: number }; fwd?: Fwd; fwdFrom?: string; ttl?: number }
+  | { t: 'timer'; secs: number }
+  | { t: 'edit'; target: string; text: string; at: number }
+  | { t: 'delete'; target: string }
+  | { t: 'hide'; targets: string[] }
+  | { t: 'opened'; target: string }
+  | { t: 'presence'; token: string | null; v: number }
+  | { t: 'reaction'; target: string; emoji: string; on: boolean }
+  | { t: 'read'; upTo: number }
+  | { t: 'meta'; title: string }
+  | { t: 'call'; id: string; at: number; action: 'invite' | 'end' | 'move'; callId: string; video: boolean; to?: string; toCallId?: string; mode?: CallMode }
+  | { t: 'profile'; avatar: string | null; v: number; about?: string | null; status?: string | null }
+  | { t: 'history'; for: string; file: FileRef }
+  | { t: 'archive'; v: number; ids: string[] }
+  /** To my own devices only: the photo I chose for a contact (null: removed). */
+  | { t: 'contactphoto'; id: string; v: number; photo: string | null }
+  /** To my own devices only: my folders of chats. */
+  | { t: 'folders'; v: number; list: Folder[] }
+  /** To my own devices only: what this device does with a call (answered, declined, in it, left it). */
+  | { t: 'callstate'; conv: string; callId: string; state: 'answered' | 'declined' | 'active' | 'ended'; video: boolean; at: number; name: string }
+  /** To my own devices only: the steps of moving a running call from one of my devices to another. */
+  | { t: 'callmove'; conv: string; callId: string; step: 'ask' | 'take' | 'released' | 'refused'; to?: string; at: number; name: string }
+  | { t: 'saved' }
+  | SasWire
+  | { t: 'contacts'; v: number; list: { id: string; saved: boolean; alias?: string }[]; blocked: string[] }
+  | { t: 'story'; id: string; at: number; file: FileRef; caption?: string }
+  | { t: 'story-del'; id: string }
+  | { t: 'story-seen'; id: string }
+  | { t: 'leave' };
+
+interface Session {
+  token: string;
+  user: UserInfo;
+  deviceId?: string;
+  approved?: boolean;
+  linkCode?: string | null;
+  /** This device joined with a code from another device and may save its own passkey now (official account). */
+  passkeyOffer?: boolean;
+}
+
+type Listener = () => void;
+
+class Mutex {
+  private p: Promise<unknown> = Promise.resolve();
+  run<T>(fn: () => Promise<T>): Promise<T> {
+    const r = this.p.then(fn, fn);
+    this.p = r.catch(() => {});
+    return r;
+  }
+}
+
+/**
+ * When an incoming call started ringing, in local time. A fresh invite rings from the moment it arrives, so a wrong
+ * phone clock or a late reconnect does not hide it; an invite older than two minutes (by the server) counts as old.
+ */
+function ringStart(serverAt: number): number {
+  return Date.now() - serverAt > 120_000 ? serverAt : Date.now();
+}
+
+export class Engine {
+  config!: ServerConfig;
+  session: Session | null = null;
+  mls: ChatMls | null = null;
+  conversations = new Map<string, Conversation>();
+  contacts = new Map<string, Contact>();
+  typing = new Map<string, { userId: string; until: number }>();
+  status: 'offline' | 'connecting' | 'online' = 'offline';
+  version = 0;
+  epochListeners = new Set<(convId: string) => void>();
+  /** A 1:1 call was moved into a new group call (someone added a third person). */
+  // ---- calls across my own devices ----
+  /** Calls one of my other devices is in right now (it says so every 20 s; forgotten 45 s after the last word). */
+  ownCalls = new Map<string, { conv: string; callId: string; device: string; name: string; video: boolean; seen: number }>();
+  /** Calls answered or declined on another of my devices: this one stops ringing for them. */
+  callsElsewhere = new Map<string, 'answered' | 'declined'>();
+  callMoveStepListeners = new Set<(m: { conv: string; callId: string; step: 'ask' | 'take' | 'released' | 'refused'; device: string; name: string }) => void>();
+  private ownCallSeen = new Set<string>();
+  /** Call ids this device has seen an invitation for, or is in. */
+  private knownCalls = new Set<string>();
+  /** The call another device of mine is in, if it said so in the last 45 s. */
+  callElsewhere(): { conv: string; callId: string; device: string; name: string; video: boolean } | undefined {
+    for (const [id, x] of this.ownCalls) if (Date.now() - x.seen > 45_000) this.ownCalls.delete(id);
+    return [...this.ownCalls.values()].find((x) => this.conversations.has(x.conv));
+  }
+  /** Tells my other devices what this device does with a call. Goes nowhere else. */
+  async sendCallState(conv: string, callId: string, state: 'answered' | 'declined' | 'active' | 'ended', video: boolean): Promise<void> {
+    this.knownCalls.add(callId);
+    const self = this.ownDevicesGroup();
+    if (self) await this.sendWire(self.id, { t: 'callstate', conv, callId, state, video, at: Date.now(), name: deviceName().slice(0, 60) }).catch(() => {});
+  }
+  async sendCallMove(conv: string, callId: string, step: 'ask' | 'take' | 'released' | 'refused', to?: string): Promise<void> {
+    const self = this.ownDevicesGroup();
+    if (!self) throw new Error('No other device of yours is signed in.');
+    await this.sendWire(self.id, { t: 'callmove', conv, callId, step, ...(to ? { to } : {}), at: Date.now(), name: deviceName().slice(0, 60) });
+  }
+  /** My other approved devices, to offer as a place to move a call to. */
+  async otherDevices(): Promise<{ id: string; name: string }[]> {
+    const list = await api<PendingDevice[]>('GET', '/devices');
+    return list.filter((d) => d.approved && d.id !== this.session?.deviceId).map((d) => ({ id: d.id, name: d.name }));
+  }
+  /** A line in the chat on this device only, e.g. "Call moved to …". */
+  async noteLocally(conv: string, text: string): Promise<void> {
+    await putMessage({ id: `note-${uuid()}`, conv, at: Date.now(), from: this.me!.id, fromDevice: this.session!.deviceId!, type: 'system', text, reactions: {}, readBy: [], mine: false } satisfies Message);
+    this.emit();
+  }
+
+  callMoveListeners = new Set<(m: { from: string; callId: string; to: string; toCallId: string; video: boolean }) => void>();
+
+  private listeners = new Set<Listener>();
+  private lock = new Mutex();
+  /** Serializes membership changes so concurrent reconciles don't race each other. */
+  private groupOps = new Mutex();
+  private ws: WebSocket | null = null;
+  private wsRetry = 0;
+  private resumeHooked = false;
+  private cursor = 0;
+  private openConv: string | null = null;
+  /** The group of a chat whose record is still being created (a Welcome just arrived). */
+  private groupHint = new Map<string, string>();
+  /** This device has uploaded post-quantum key packages, so others may move chats it is in. Never unset. */
+  private pqPublished = false;
+  private pqTried = new Map<string, number>();
+  private pqPass = false;
+  /** A move this device submitted and has not finished recording (see resolvePqMove). */
+  private pqMove: { conv: string; gid: string; serverEpoch: number; hash: string } | null = null;
+
+  private chatMls(raw: MlsClient): ChatMls {
+    return new ChatMls(raw, (id) => this.groupHint.get(id) ?? this.conversations.get(id)?.group ?? id);
+  }
+
+  // ---------- reactive plumbing ----------
+  subscribe(l: Listener): () => void {
+    this.listeners.add(l);
+    return () => this.listeners.delete(l);
+  }
+  private emit() {
+    this.version++;
+    for (const l of this.listeners) l();
+  }
+
+  get me(): UserInfo | null {
+    return this.session?.user ?? null;
+  }
+  get myIdentity(): string {
+    return `${this.session!.user.id}:${this.session!.deviceId}`;
+  }
+
+  // ---------- startup and auth ----------
+  async init(): Promise<void> {
+    onSuspendedAnswer((x) => this.noteSuspended(x));
+    // Offline start: the last known server settings are enough to open the chats.
+    const cached = await kvGet<ServerConfig>('config');
+    const fresh = api<ServerConfig>('GET', '/config').then(async (c) => { this.config = c; await kvSet('config', c); return c; });
+    if (cached) {
+      this.config = cached;
+      fresh.then(() => this.emit()).catch(() => {});
+    } else await fresh;
+    const s = await kvGet<Session>('session');
+    if (!s) return;
+    setToken(s.token);
+    try {
+      const me = await api('GET', '/me');
+      this.session = { ...s, user: me.user, deviceId: me.device?.id ?? s.deviceId, approved: me.device?.approved ?? false, linkCode: me.device?.linkCode, passkeyOffer: !!me.passkeyOffer && s.passkeyOffer !== false };
+      this.role = me.role === 'admin' || me.role === 'moderator' ? me.role : 'user';
+      if (me.suspended) {
+        // Suspended: nothing is loaded or connected, and nothing is erased. The screen says until when and why.
+        this.noteSuspended(me.suspended);
+        this.emit();
+        return;
+      }
+      if (s.deviceId && !me.device) {
+        // Device was revoked on the server.
+        await this.wipe();
+        return;
+      }
+      await kvSet('session', this.session);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        await this.wipe();
+        return;
+      }
+      this.session = s; // offline: keep going with what we have
+    }
+    if (this.session.deviceId) await this.loadDevice();
+    this.emit();
+  }
+
+  async loginDev(email: string): Promise<void> {
+    await this.afterFirstStep(await api('POST', '/auth/dev', { email }));
+  }
+
+  async loginGoogle(credential: string): Promise<void> {
+    await this.afterFirstStep(await api('POST', '/auth/google', { credential }));
+  }
+
+  /**
+   * Proves again that the person at this device owns the open account, to remove a forgotten App Lock passcode
+   * without losing data. A sign-in with Google alone is not enough: on the owner's own device that session is
+   * usually still open, so whoever holds the device could do it too. It only counts when the account has
+   * passkeys and the passkey step passed as well. The extra session this creates is closed again at once.
+   */
+  async proveOwner(how: { email: string } | { credential: string }): Promise<boolean> {
+    const first: any = 'email' in how ? await api('POST', '/auth/dev', how) : await api('POST', '/auth/google', how);
+    const close = (token?: string) => token && fetch(`${API_URL}/auth/logout`, { method: 'POST', headers: { authorization: `Bearer ${token}` } }).catch(() => {});
+    if (!first.needsPasskey || !first.ticket) {
+      close(first.token);
+      throw new Error('This account has no passkey, so the passcode cannot be removed this way.');
+    }
+    const r = await passkeyAssertion(first.ticket);
+    close(r.token);
+    return !!r.token && r.user?.id === this.session?.user.id;
+  }
+
+  /** Set when the account has passkeys: Google was accepted, and the passkey (or a recovery code) is still owed. */
+  passkeyTicket: string | null = null;
+  private async afterFirstStep(r: { token?: string; user?: UserInfo; needsPasskey?: boolean; ticket?: string }) {
+    if (r.needsPasskey && r.ticket) {
+      this.passkeyTicket = r.ticket;
+      return this.emit();
+    }
+    await this.startSession(r.token!, r.user!);
+  }
+  /** Second step with the passkey, or (without a ticket) sign-in with the passkey alone. */
+  async loginPasskey(): Promise<void> {
+    const r = await passkeyAssertion(this.passkeyTicket ?? undefined);
+    this.passkeyTicket = null;
+    await this.startSession(r.token, r.user);
+  }
+  /** The official account's one-time code from the server command (see the server's official.ts). */
+  async loginServiceCode(code: string): Promise<void> {
+    const r = await api('POST', '/auth/service-code', { code });
+    await this.startSession(r.token, r.user);
+  }
+  /**
+   * The official account on one more device: a short code made on a device that is already in. The session it
+   * gives can only register this device, which then waits for the usual approval there.
+   */
+  async loginLinkCode(code: string): Promise<void> {
+    const r = await api('POST', '/auth/link-code', { code });
+    await this.startSession(r.token, r.user);
+    if (!this.session?.deviceId) await this.registerDevice();
+  }
+  /** Made on an approved device of the official account, after its passkey. Works once, for a few minutes. */
+  newLinkCode(): Promise<{ code: string; minutes: number }> {
+    return withConfirm(() => api('POST', '/me/link-code'));
+  }
+  /** When a code from this account was used on another device; shown until the device asks for approval. */
+  linkUsedAt = 0;
+  dismissPasskeyOffer() {
+    if (!this.session?.passkeyOffer) return;
+    this.session = { ...this.session, passkeyOffer: false };
+    this.emit();
+  }
+  /** The official account got its first passkey: the server now lets it work, so start up for real. */
+  async passkeyAdded(): Promise<void> {
+    const me = await api('GET', '/me');
+    this.session = { ...this.session!, user: me.user };
+    await kvSet('session', this.session);
+    await this.afterDeviceReady();
+    this.emit();
+  }
+  async loginRecoveryCode(code: string): Promise<void> {
+    const r = await api('POST', '/auth/recovery', { ticket: this.passkeyTicket, code });
+    this.passkeyTicket = null;
+    await this.startSession(r.token, r.user);
+  }
+  cancelPasskeyStep() {
+    this.passkeyTicket = null;
+    this.emit();
+  }
+
+  private async startSession(token: string, user: UserInfo) {
+    setToken(token);
+    this.session = { token, user };
+    await kvSet('session', this.session);
+    // First device of a user registers right away; others wait for a choice in the UI.
+    if (!user.identityKey) await this.registerDevice();
+    this.emit();
+  }
+
+  async logout(): Promise<void> {
+    try {
+      if (this.session?.deviceId) await api('DELETE', `/devices/${this.session.deviceId}`);
+      await api('POST', '/auth/logout');
+    } catch {}
+    await this.wipe();
+    await dropShared();
+    // Start the next sign-in from a fresh page, so nothing of this account stays in memory.
+    if (typeof location !== 'undefined') location.reload();
+  }
+
+  /**
+   * Deletes my account. First tells every chat that I'm leaving (so members remove my devices from the groups)
+   * and withdraws my stories, then the server deletes the account and its files, then this device is wiped.
+   */
+  async deleteAccount(): Promise<void> {
+    for (const st of [...this.stories.values()].filter((x) => x.owner === this.me?.id)) await this.deleteStory(st.id).catch(() => {});
+    for (const c of this.conversations.values()) {
+      if (!c.left && this.mls?.hasGroup(c.id)) await this.sendWire(c.id, { t: 'leave' }).catch(() => {});
+    }
+    await withConfirm(() => api('DELETE', '/me', { confirm: 'DELETE' }));
+    await this.wipe();
+    if (typeof location !== 'undefined') location.reload();
+  }
+
+  /** Run before local data is wiped (sign-out, revoked device, deleted account), e.g. to leave a running call. */
+  wipeListeners = new Set<() => void>();
+  private async wipe() {
+    for (const l of this.wipeListeners) try { l(); } catch {}
+    this.ws?.close();
+    this.ws = null;
+    await wipeAll();
+    forgetPositions();
+    try { localStorage.removeItem(`${dbName()}.pushsent`); } catch { /* private mode */ }
+    // With several accounts: continue in one that is still signed in.
+    if (forgetActive() && typeof location !== 'undefined') return location.reload();
+    this.session = null;
+    this.mls = null;
+    this.pqPublished = false;
+    this.pqMove = null;
+    this.conversations.clear();
+    this.contacts.clear();
+    setToken(null);
+    this.emit();
+  }
+
+  /** True right after a new account's first sign-in, until the welcome step is done. */
+  welcomePending = false;
+
+  async finishWelcome() {
+    this.welcomePending = false;
+    await kvSet('welcomePending', false);
+    this.emit();
+  }
+
+  /** Registers this browser as a device. The first device creates the user's identity key. */
+  async registerDevice(opts: { reset?: boolean } = {}): Promise<void> {
+    await loadMls();
+    const s = this.session!;
+    const deviceId = uuid();
+    const mls = this.chatMls(new MlsClient(`${s.user.id}:${deviceId}`));
+    const sigKey = mls.signaturePublicKey;
+    const name = deviceName();
+    let body: any = { id: deviceId, name, signatureKey: b64(sigKey) };
+    if (!s.user.identityKey && !opts.reset && !s.user.official) {
+      // A brand-new account: ask for profile type and username once it is set up.
+      this.welcomePending = true;
+      await kvSet('welcomePending', true);
+    }
+    if (!s.user.identityKey || opts.reset) {
+      const idk = await generateIdentityKey();
+      await kvSet('identity', idk);
+      body = { ...body, identityKey: b64(idk.publicKey), cert: b64(await signDeviceCert(idk.privateKey, s.user.id, sigKey)) };
+    }
+    const r = await withConfirm(() => api('POST', opts.reset ? '/identity/reset' : '/devices', body));
+    if (r.pending) {
+      // The account still has devices: the reset waits, they are told and can cancel it. Nothing changed yet.
+      this.resetPending = r;
+      this.emit();
+      return;
+    }
+    this.resetPending = null;
+    this.session = { ...s, user: r.user, deviceId: r.device.id, approved: r.device.approved, linkCode: r.device.linkCode };
+    this.mls = mls;
+    await kvSet('mlsMeta', { identity: mls.identity, signaturePublicKey: b64(sigKey) });
+    await kvSet('session', this.session);
+    await this.saveMls();
+    await this.afterDeviceReady();
+    this.emit();
+  }
+
+  private async loadDevice() {
+    await loadMls();
+    const meta = await kvGet<{ identity: string; signaturePublicKey: string }>('mlsMeta');
+    const state = await secureGetBytes('mls');
+    if (!meta || !state) return;
+    this.mls = this.chatMls(MlsClient.restore(state, meta.identity, unb64(meta.signaturePublicKey)));
+    this.pqPublished = !!(await kvGet<boolean>('pqPublished'));
+    this.pqMove = (await kvGet<{ conv: string; gid: string; serverEpoch: number; hash: string }>('pqMove')) ?? null;
+    this.cursor = (await kvGet<number>('cursor')) ?? 0;
+    this.outbox = (await secureGet<typeof this.outbox>('outbox')) ?? [];
+    for (const c of (await secureGet<Conversation[]>('conversations')) ?? []) this.conversations.set(c.id, c);
+    for (const c of (await secureGet<Contact[]>('contacts')) ?? []) this.contacts.set(c.id, c.id === this.session?.user.id ? c : { ...c, email: '' });
+    this.welcomePending = !!(await kvGet<boolean>('welcomePending'));
+    this.profile = (await secureGet<Profile>('profile')) ?? { avatar: null, v: 0 };
+    this.blocked = new Set((await secureGet<string[]>('blocked')) ?? []);
+    this.presenceTok = (await secureGet<{ token: string; v: number }>('presence')) ?? null;
+    this.stories = new Map(((await secureGet<Story[]>('stories')) ?? []).map((x) => [x.id, x]));
+    this.storyHidden = new Set((await secureGet<string[]>('storyHidden')) ?? []);
+    this.pruneStories();
+    await this.sweepExpired().catch(console.error); // before anything is shown
+    await this.afterDeviceReady();
+  }
+
+  /** Called when the page becomes visible again or the network comes back: reconnect now and catch up. */
+  resume() {
+    if (!this.session?.deviceId) return;
+    if (this.ws && this.ws.readyState !== WebSocket.OPEN && this.ws.readyState !== WebSocket.CONNECTING) {
+      this.ws.onclose = null;
+      this.ws = null;
+    }
+    if (!this.ws) {
+      this.wsRetry = 0;
+      this.connect();
+    } else if (this.session.approved) {
+      this.sync().catch(console.error);
+      this.checkPendingDevices().catch(console.error);
+    }
+  }
+
+  private async afterDeviceReady() {
+    // The official account without a passkey: the server refuses everything else, the app shows that step.
+    if (this.session?.user.needsPasskey) return;
+    if (this.session?.approved) this.publishPublicAvatar().catch(() => {});
+    if (!this.resumeHooked) {
+      this.resumeHooked = true;
+      const wake = () => {
+        if (document.visibilityState === 'visible') this.resume();
+      };
+      document.addEventListener('visibilitychange', wake);
+      window.addEventListener('pageshow', wake);
+      window.addEventListener('online', wake);
+      window.addEventListener('focus', wake);
+    }
+    this.connect();
+    this.syncPush().catch(() => {});
+    if (this.session?.approved) {
+      await this.resolvePqMove().catch(console.error);
+      await this.topUpKeyPackages().catch(console.error);
+      await this.sync().catch(console.error);
+      // Chats move to post-quantum groups when they are reconciled, which otherwise happens when a chat is opened
+      // or a device changes. One quiet pass after start-up, so chats nobody opens move as well.
+      if (pqMode() === 'on' && this.pqPublished && !this.pqPass && [...this.conversations.values()].some((c) => !c.left && !c.pq)) {
+        this.pqPass = true;
+        setTimeout(() => this.reconcileAll().catch(console.error), 5000);
+      }
+    }
+  }
+
+  // ---------- roles and suspension ----------
+  /** My role, as the server counts it right now (a role needs a passkey on the account). */
+  role: 'user' | 'moderator' | 'admin' = 'user';
+  /** This account is suspended by a moderator: until when (null: until lifted) and why. Nothing local is erased. */
+  suspended: Suspension | null = null;
+  private suspTimer?: ReturnType<typeof setInterval>;
+  private noteSuspended(x: Suspension) {
+    const was = this.suspended;
+    this.suspended = { until: x.until, reason: x.reason };
+    // Looks again now and then: a suspension ends by itself at its date, or when an admin lifts it.
+    this.suspTimer ??= setInterval(() => this.checkSuspension().catch(() => {}), 60_000);
+    if (!was) this.emit();
+  }
+  async checkSuspension(): Promise<void> {
+    const me = await api('GET', '/me');
+    if (me.suspended) return this.noteSuspended(me.suspended);
+    if (this.suspended && typeof location !== 'undefined') location.reload(); // over: start again normally
+  }
+  async sendAppeal(text: string): Promise<void> { await api('POST', '/me/appeal', { text }); }
+  /**
+   * Reports a person to CapeTown's moderators. `messageIds` are messages from the chat with them that I choose
+   * to disclose: their text is sent readable. Nothing else of the chat leaves this device.
+   */
+  async report(userId: string, reason: string, note: string, messageIds: string[]): Promise<void> {
+    const evidence: { text: string; at: number; mine: boolean }[] = [];
+    for (const id of messageIds.slice(0, 5)) {
+      const m = await getMessage<Message>(id);
+      if (m && (m.from === userId || m.mine) && typeof m.text === 'string' && m.text && !m.once) evidence.push({ text: m.text.slice(0, 1000), at: m.at, mine: m.mine });
+    }
+    await api('POST', '/reports', { target: userId, reason, ...(note.trim() ? { note: note.trim().slice(0, 500) } : {}), ...(evidence.length ? { evidence } : {}) });
+  }
+
+  /** Re-reads /me, e.g. after this pending device was approved elsewhere. */
+  async refreshMe(): Promise<void> {
+    const me = await api('GET', '/me');
+    const wasApproved = this.session?.approved;
+    this.session = { ...this.session!, user: me.user, approved: me.device?.approved ?? false, linkCode: me.device?.linkCode, passkeyOffer: !!me.passkeyOffer && this.session!.passkeyOffer !== false };
+    await kvSet('session', this.session);
+    if (!wasApproved && this.session.approved) await this.afterDeviceReady();
+    this.emit();
+  }
+
+  /** Approves a pending device of mine, from any approved device. */
+  /** `copyHistory` false: the new device gets the chat list and contacts, but no old messages. */
+  async approveDevice(deviceId: string, signatureKey: string, linkCode: string, copyHistory = true): Promise<void> {
+    const idk = await kvGet<{ privateKey: CryptoKey; publicKey: Uint8Array }>('identity');
+    let cert: Uint8Array;
+    if (idk) cert = await signDeviceCert(idk.privateKey, this.session!.user.id, unb64(signatureKey));
+    else {
+      // Any approved device can approve: it vouches with its own key, and its own certificate goes along, so
+      // everyone can follow the chain back to the identity key. The identity key itself is never copied.
+      const myId = this.session!.deviceId!;
+      const mine = (await this.directory([this.me!.id])).get(this.me!.id)?.devices.find((d) => d.id === myId);
+      if (!mine) throw new Error('This device is not approved itself, so it cannot approve another one.');
+      cert = makeChainCert(myId, this.mls!.signaturePublicKey, unb64(mine.cert), this.mls!.signDeviceCert(unb64(signatureKey)));
+    }
+    // A device that came in with a code has no passkey yet. Confirming with this device's passkey right before
+    // the approval is what lets it save one of its own.
+    if (this.pendingDevices.find((d) => d.id === deviceId)?.viaCode) await confirmWithPasskey();
+    await api('POST', `/devices/${deviceId}/approve`, { cert: b64(cert), linkCode });
+    this.linkUsedAt = 0;
+    this.checkPendingDevices().catch(() => {});
+    await kvSet('historyOld', copyHistory);
+    await kvSet('historyFor', deviceId);
+    this.setSyncNote(copyHistory ? 'Waiting for the new device to send chat history…' : 'Waiting for the new device to send your chat list…');
+    this.sendHistory().catch(console.error);
+  }
+
+  /** New devices of mine waiting for approval; only filled on a device that can approve them. */
+  pendingDevices: PendingDevice[] = [];
+
+  /**
+   * An identity reset that is waiting for its time. On a new browser (`mine`): the one this sign-in asked for.
+   * On a device in use: someone signed in with the account and asked to replace all devices; it can be canceled.
+   */
+  resetPending: { pending: true; requestedAt: string; effectiveAt: string; mine: boolean } | null = null;
+
+  async checkPendingReset(): Promise<void> {
+    const r = await api<{ pending: boolean; requestedAt: string; effectiveAt: string; mine: boolean }>('GET', '/identity/reset');
+    const was = this.resetPending;
+    this.resetPending = r.pending ? (r as any) : null;
+    if (this.resetPending && !was && this.session?.approved) notifyLocal('', undefined, 'Someone asked to reset your CapeTown account. Open CapeTown to check.', 'capetown-reset');
+    if (!!was !== !!this.resetPending) this.emit();
+  }
+
+  async cancelReset(): Promise<void> {
+    await api('DELETE', '/identity/reset');
+    this.resetPending = null;
+    this.emit();
+  }
+
+  async checkPendingDevices(): Promise<void> {
+    this.checkPendingReset().catch(() => {});
+    if (!this.session?.approved) return;
+    const list = await api<PendingDevice[]>('GET', '/devices');
+    const pending = list.filter((d) => !d.approved);
+    const known = new Set(this.pendingDevices.map((d) => d.id));
+    const fresh = pending.filter((d) => !known.has(d.id));
+    this.pendingDevices = pending;
+    // The approval screen says the same from here on, so the notice about a used code has done its job.
+    if (pending.some((d) => d.viaCode)) this.linkUsedAt = 0;
+    if (fresh.length) notifyLocal('', undefined, `New sign-in on "${fresh[0].name}". Open CapeTown to approve it.`, 'capetown-device');
+    this.emit();
+  }
+
+  async denyDevice(deviceId: string): Promise<void> {
+    await api('DELETE', `/devices/${deviceId}`);
+    await this.checkPendingDevices();
+  }
+
+  hasIdentityKey(): Promise<boolean> {
+    return kvGet('identity').then(Boolean);
+  }
+
+  // ---------- persistence ----------
+  private async saveMls() {
+    await secureSetBytes('mls', this.mls!.exportState() as Uint8Array<ArrayBuffer>);
+  }
+  private async saveConversations() {
+    await secureSet('conversations', [...this.conversations.values()]);
+  }
+  private async saveContacts() {
+    await secureSet('contacts', [...this.contacts.values()]);
+  }
+
+  // ---------- realtime ----------
+  private connect() {
+    if (this.ws || !this.session?.deviceId) return;
+    this.status = 'connecting';
+    const ws = new WebSocket(API_URL.replace(/^http/, 'ws') + '/ws');
+    this.ws = ws;
+    let ping: ReturnType<typeof setInterval>;
+    ws.onopen = () => ws.send(JSON.stringify({ t: 'auth', token: this.session!.token }));
+    ws.onmessage = (ev) => {
+      const m = JSON.parse(ev.data);
+      if (m.t === 'ready') {
+        this.status = 'online';
+        this.wsRetry = 0;
+        ping = setInterval(() => ws.send(JSON.stringify({ t: 'ping' })), 25_000);
+        this.emit();
+        this.checkPendingDevices().catch(console.error);
+        if (this.session?.approved) this.resolvePqMove().catch(console.error);
+        // Pick up anything that arrived while we were disconnected (e.g. a call invite while iOS had the tab suspended).
+        if (this.session?.approved) this.sync().then(() => this.flushOutbox()).catch(console.error);
+      } else if (m.t === 'inbox') {
+        if (this.session?.approved) this.sync().catch(console.error);
+      } else if (m.t === 'link-used') {
+        this.linkUsedAt = Date.now();
+        notifyLocal('', undefined, 'A sign-in code for this account was used just now. Open CapeTown to check.', 'capetown-device');
+        this.emit();
+        this.checkPendingDevices().catch(console.error);
+      } else if (m.t === 'devices-changed') {
+        this.checkPendingDevices().catch(console.error);
+        this.refreshMe()
+          .then(async () => {
+            if (!this.session?.approved) return;
+            await this.topUpKeyPackages();
+            await this.reconcileAll();
+            await this.sendHistory();
+          })
+          .catch(console.error);
+      } else if (m.t === 'typing') {
+        this.typing.set(m.conversationId, { userId: m.userId, until: Date.now() + 4000 });
+        this.emit();
+      }
+    };
+    ws.onclose = (ev) => {
+      clearInterval(ping);
+      this.ws = null;
+      this.status = 'offline';
+      this.emit();
+      if (ev.code === 4003) {
+        // This device was removed from another device: same as finding it revoked at start-up.
+        this.wipe().catch(console.error);
+        return;
+      }
+      if (ev.code === 4004) { this.checkSuspension().catch(() => {}); return; } // suspended: no reconnecting
+      if (ev.code === 4001 || !this.session) return;
+      const delay = Math.min(30_000, 1000 * 2 ** this.wsRetry++);
+      setTimeout(() => this.connect(), delay);
+    };
+  }
+
+  // ---------- key packages and directory ----------
+  private async topUpKeyPackages() {
+    const { count } = await api('GET', '/key-packages/count');
+    if (count < KEY_PACKAGE_LOW) {
+      await this.lock.run(async () => {
+        const kps = this.mls!.keyPackages(KEY_PACKAGE_TARGET - count) as Uint8Array[];
+        await this.saveMls(); // private keys for these key packages must survive a reload
+        await api('POST', '/key-packages', { packages: kps.map((k) => b64(k)) });
+      });
+    }
+    // Post-quantum key packages, kept apart on the server. Only a server that says it keeps them apart gets any:
+    // an older one would hand them to apps that cannot use them.
+    if (pqMode() === 'off' || !this.config.pq) return;
+    const pq = await api<{ count: number }>('GET', '/key-packages/count?suite=pq');
+    if (pq.count >= PQ_KEY_PACKAGE_LOW) return;
+    await this.lock.run(async () => {
+      const kps = this.mls!.keyPackages(PQ_KEY_PACKAGE_TARGET - pq.count, true);
+      await this.saveMls();
+      // Remembered before the upload: from now on this device has to follow a chat that moves.
+      this.pqPublished = true;
+      await kvSet('pqPublished', true);
+      await api('POST', '/key-packages', { packages: kps.map((k) => b64(k)), suite: 'pq' });
+    });
+  }
+
+  /** Fetches users' devices and checks every device cert against the pinned identity key. */
+  async directory(userIds: string[]): Promise<Map<string, { user: DirectoryUser; devices: DirectoryUser['devices'] }>> {
+    const users = await api<DirectoryUser[]>('POST', '/users/devices', { userIds });
+    const out = new Map<string, { user: DirectoryUser; devices: DirectoryUser['devices'] }>();
+    let changed = false;
+    for (const u of users) {
+      if (!u.identityKey) continue;
+      let c = this.contacts.get(u.id);
+      if (!c) {
+        c = { id: u.id, name: u.name, email: u.id === this.me?.id ? u.email : '', picture: u.picture, username: u.username, identityKey: u.identityKey, verified: u.id === this.me?.id };
+        this.contacts.set(u.id, c);
+        changed = true;
+      } else {
+        if (c.name !== u.name || c.picture !== u.picture) changed = true;
+        c.name = u.name;
+        c.picture = u.picture;
+        if (c.username !== u.username) changed = true;
+        c.username = u.username;
+        // Other people's emails are never kept or shown (only my own).
+        const email = u.id === this.me?.id ? u.email : '';
+        if (c.email !== email) {
+          c.email = email;
+          changed = true;
+        }
+        if (c.identityKey !== u.identityKey && c.changedKey !== u.identityKey) {
+          c.changedKey = u.identityKey;
+          changed = true;
+        }
+      }
+      const pinned = unb64(c.changedKey ? c.identityKey : u.identityKey);
+      const devices: DirectoryUser['devices'] = [];
+      if (!c.changedKey) {
+        for (const d of u.devices) {
+          if (await verifyDeviceChain(pinned, u.id, unb64(d.signatureKey), unb64(d.cert))) devices.push(d);
+        }
+      }
+      out.set(u.id, { user: u, devices });
+    }
+    if (changed) {
+      await this.saveContacts();
+      this.emit();
+    }
+    return out;
+  }
+
+  /** Finds a user by email or @username. */
+  async lookupUser(query: string): Promise<{ id: string; name: string; email: string; username?: string | null }> {
+    const q = encodeURIComponent(query);
+    // `email` too, so an API that predates usernames still answers email lookups.
+    return api('GET', `/users/lookup?q=${q}${query.includes('@') && !query.startsWith('@') ? `&email=${q}` : ''}`);
+  }
+
+  async setPublic(isPublic: boolean): Promise<void> {
+    await api('POST', '/me/public', { public: isPublic });
+    await this.refreshMe();
+    await this.publishPublicAvatar();
+  }
+
+  /** Public profile + photo visible to everyone: show my own photo in Browse (unencrypted, by that choice). */
+  private async publishPublicAvatar() {
+    const show = !!this.me?.public && this.privacy.photo === 'everyone';
+    await api('POST', '/me/public-avatar', { avatar: show ? this.profile.avatar : null, custom: !!this.profile.avatar || this.privacy.photo !== 'everyone' }).catch(console.warn);
+  }
+
+  async setUsername(username: string | null): Promise<void> {
+    await api('POST', '/me/username', { username });
+    await this.refreshMe();
+    this.emit();
+  }
+
+  /** User accepts a contact's new identity key (after a reset). Clears verification. */
+  async acceptKeyChange(userId: string) {
+    const c = this.contacts.get(userId);
+    if (!c?.changedKey) return;
+    c.identityKey = c.changedKey;
+    c.changedKey = undefined;
+    c.verified = false;
+    await this.saveContacts();
+    this.emit();
+    this.reconcileAll().catch(console.error);
+  }
+
+  async setVerified(userId: string, verified: boolean) {
+    const c = this.contacts.get(userId);
+    if (!c) return;
+    c.verified = verified;
+    await this.saveContacts();
+    this.emit();
+  }
+
+  // ---------- inbox sync ----------
+  sync(): Promise<void> {
+    return this.syncInbox().then(() => {
+      this.adoptGooglePhoto().then(() => this.shareProfile()).catch(console.error);
+    });
+  }
+
+  private syncInbox(): Promise<void> {
+    return this.lock.run(async () => {
+      for (;;) {
+        const items = await api<InboxItem[]>('GET', `/inbox?after=${this.cursor}`);
+        if (!items.length) break;
+        for (const it of items) await this.processItem(it);
+        this.cursor = items[items.length - 1].id;
+        await this.saveMls();
+        await this.saveConversations();
+        await kvSet('cursor', this.cursor);
+        await api('POST', '/inbox/ack', { upTo: this.cursor });
+        this.emit();
+        if (items.length < 500) break;
+      }
+    });
+  }
+
+  private async processItem(it: InboxItem) {
+    const mls = this.mls!;
+    const payload = unb64(it.payload);
+    try {
+      if (it.kind === 'welcome') {
+        if (mls.hasGroup(it.conversationId)) {
+          await this.joinSuccessor(it, payload);
+          return;
+        }
+        const have = this.conversations.get(it.conversationId);
+        const gid = mls.join(payload);
+        if (gid !== it.conversationId && !(isSuccessorOf(gid, it.conversationId) && mls.raw.isPq(gid))) {
+          // Filed under a chat it does not belong to. A chat's group is named after the chat.
+          mls.raw.deleteGroup(gid);
+          return;
+        }
+        this.groupHint.set(it.conversationId, gid);
+        try {
+          if (have) this.setGroup(have, gid, it.epoch);
+          const conv = await this.ensureConversation(it.conversationId, !!have);
+          this.setGroup(conv, gid, it.epoch);
+          if (!have) this.screenNewConversation(conv, it.senderDevice);
+        } finally {
+          this.groupHint.delete(it.conversationId);
+        }
+        this.notifyEpoch(it.conversationId);
+        return;
+      }
+      if (!mls.hasGroup(it.conversationId)) return;
+      const gid = MlsClient.groupIdOf(payload);
+      if (gid !== mls.groupId(it.conversationId)) {
+        // Not the chat's current group. From an earlier group of this chat it is a message whose sender had not yet
+        // heard that the chat moved: still read it, but only a message (an old group never changes again), and only
+        // from a device that is in the chat now: someone removed since the move is still in the old group.
+        // Anything else (such as the commit that created a group this device joins through its Welcome) is dropped.
+        if (!this.conversations.get(it.conversationId)?.oldGroups?.some((g) => g.id === gid) || !mls.raw.hasGroup(gid)) return;
+        const old = mls.processApplicationOnly(payload);
+        if (old.kind !== 'application' || !old.data || !old.sender || !old.signatureKey) return;
+        const current = (mls.members(it.conversationId) as Member[]).some((m) => m.identity === old.sender && equal(m.signatureKey, old.signatureKey!));
+        if (current) await this.applyWire(it.conversationId, old.sender, JSON.parse(dec.decode(unpad(old.data))), it.at);
+        return;
+      }
+      const before = (mls.members(it.conversationId) as Member[]).map((m) => m.identity);
+      const r = mls.process(payload) as ProcessResult;
+      if (r.kind === 'commit' && !r.removed) {
+        // Someone left the chat: they must not reach it through an earlier group either.
+        const after = new Set((mls.members(it.conversationId) as Member[]).map((m) => m.identity));
+        const c = this.conversations.get(it.conversationId);
+        if (c?.oldGroups && before.some((i) => !after.has(i))) this.dropOldGroups(c);
+      }
+      if (r.kind === 'commit') {
+        if (r.removed) {
+          mls.deleteGroup(it.conversationId);
+          const c = this.conversations.get(it.conversationId);
+          if (c) this.dropOldGroups(c);
+          if (c) c.left = true;
+          const by = parseIdentity(r.sender).userId;
+          await putMessage({
+            id: `removed-${it.id}`, conv: it.conversationId, at: Date.parse(it.at), from: by, fromDevice: parseIdentity(r.sender).deviceId,
+            type: 'system', text: by === this.me!.id ? 'This device was removed from the chat by your other device.' : `${this.nameOf(by)} removed this device from the chat.`,
+            reactions: {}, readBy: [], mine: false,
+          } satisfies Message);
+        } else {
+          const cc = await this.ensureConversation(it.conversationId, true);
+          // Someone was added to a channel: those who run it send the current list, so that a stale one passed on
+          // by whoever added them does not stand.
+          if (cc.isChannel && cc.channel && this.canPost(cc)) {
+            const had = new Set(before);
+            if ((mls.members(it.conversationId) as Member[]).some((m) => !had.has(m.identity))) this.relayCharterSoon(it.conversationId);
+          }
+        }
+        this.notifyEpoch(it.conversationId);
+      } else if (r.kind === 'application' && r.data) {
+        await this.applyWire(it.conversationId, r.sender, JSON.parse(dec.decode(unpad(r.data))), it.at);
+      }
+    } catch (e) {
+      // The same message a second time: it was read and stored, and the app was closed or reloaded before the server
+      // heard that it had arrived. The key for it is used up, as it should be; there is nothing to do and nothing wrong.
+      if (it.kind === 'application' && /SecretReuseError/.test(String(e))) console.debug('inbox item', it.id, 'was already read');
+      else console.warn('could not process inbox item', it.id, it.kind, e);
+    }
+  }
+
+  /** Records which group a chat uses, from a Welcome that arrived at server epoch `serverEpoch`. */
+  private setGroup(c: Conversation, gid: string, serverEpoch: number | null) {
+    const raw = this.mls!.raw;
+    c.group = gid === c.id ? undefined : gid;
+    const base = (serverEpoch ?? 0) - raw.epoch(gid);
+    c.epochBase = c.group && base > 0 ? base : undefined;
+    c.pq = raw.isPq(gid) || undefined;
+  }
+
+  /**
+   * A Welcome for a chat this device is already in: the chat is moving to a post-quantum group (see lib/pq.ts).
+   * Accepted only as an upgrade (never to a classical group, never twice) and only if it holds exactly the devices
+   * of the chat's current group, with the same signature keys. Without that rule, whoever controls the server could
+   * put a device of its own into an established chat this way, or a member could leave someone's device behind.
+   */
+  private async joinSuccessor(it: InboxItem, payload: Uint8Array) {
+    const mls = this.mls!;
+    const c = this.conversations.get(it.conversationId);
+    // Only a device that has published post-quantum key packages can be asked to move.
+    if (!c || !this.pqPublished) return;
+    let gid: string;
+    try {
+      gid = mls.join(payload);
+    } catch {
+      return;
+    }
+    const now = mls.members(c.id) as Member[];
+    const next = mls.raw.members(gid) as Member[];
+    // The same devices exactly: none added, and none of anybody's devices left behind.
+    const same = next.length === now.length && next.every((n) => now.some((m) => m.identity === n.identity && equal(m.signatureKey, n.signatureKey)));
+    const ok = isSuccessorOf(gid, c.id) && mls.raw.isPq(gid) && !mls.isPq(c.id) && same;
+    if (!ok) {
+      console.warn('refused a second group for chat', c.id);
+      mls.raw.deleteGroup(gid);
+      return;
+    }
+    await this.switchGroup(c, gid, it.epoch ?? 0, Date.parse(it.at) || Date.now());
+    await this.saveMoved();
+  }
+
+  /**
+   * Stores a chat's new group. The chat record goes first: if the app is closed between the two writes, the chat
+   * points at a group that is not stored yet, and the Welcome (not yet acknowledged) is simply read again. The other
+   * order could leave a stored group that no chat points at, with its Welcome already used up.
+   */
+  private async saveMoved() {
+    await this.saveConversations();
+    await this.saveMls();
+  }
+
+  /**
+   * Finishes a move that was submitted when the app was closed or lost the connection before the answer was
+   * recorded. The server keeps the hash of the commit it accepted at each epoch: if the one at this move's epoch
+   * is this device's own commit, the others are already in the new group and this device follows them. In every
+   * other case (nothing accepted, or someone else's commit) the attempt is dropped. A server that lies about the
+   * hash would have to find another commit with the same SHA-256.
+   */
+  private async resolvePqMove() {
+    const pm = this.pqMove;
+    if (!pm || !this.mls) return;
+    const { hash } = await api<{ hash: string | null }>('GET', `/conversations/${pm.conv}/commits/${pm.serverEpoch}`).catch((e) => {
+      if (e instanceof ApiError && (e.status === 403 || e.status === 404)) return { hash: null }; // no longer in the chat
+      throw e;
+    });
+    await this.syncInbox();
+    await this.lock.run(async () => {
+      if (this.pqMove !== pm) return;
+      const mls = this.mls!;
+      const c = this.conversations.get(pm.conv);
+      if (c?.group === pm.gid && mls.raw.hasGroup(pm.gid)) {
+        // The chat record was stored, the group's last step was not.
+        try { mls.raw.mergePending(pm.gid); } catch {}
+      } else if (mls.raw.hasGroup(pm.gid)) {
+        if (hash === pm.hash && c && !c.left && mls.hasGroup(c.id) && !mls.isPq(c.id)) {
+          mls.raw.mergePending(pm.gid);
+          await this.switchGroup(c, pm.gid, pm.serverEpoch + 1, Date.now());
+        } else {
+          mls.raw.deleteGroup(pm.gid);
+        }
+      }
+      await this.saveMoved();
+      this.pqMove = null;
+      await kvSet('pqMove', null);
+    });
+    this.emit();
+  }
+
+  /** Points a chat at its new group. Its id, history, members and settings stay; the old group is kept for late messages. */
+  private async switchGroup(c: Conversation, gid: string, serverEpoch: number, at: number) {
+    c.oldGroups = [...(c.oldGroups ?? []), { id: this.mls!.groupId(c.id), until: Date.now() + OLD_GROUP_DAYS * 86_400_000 }];
+    this.setGroup(c, gid, serverEpoch);
+    c.lastUpdate = Date.now();
+    c.sentSinceUpdate = 0;
+    if (!c.hidden) {
+      await putMessage({
+        id: `pq-${c.id}`, conv: c.id, at, from: this.me!.id, fromDevice: this.session!.deviceId!, type: 'system',
+        text: 'This chat now also uses post-quantum encryption: messages and calls recorded from here on stay private even from future quantum computers.',
+        reactions: {}, readBy: [], mine: false,
+      } satisfies Message);
+    }
+    await this.ensureConversation(c.id, true);
+    this.notifyEpoch(c.id);
+  }
+
+  private dropOldGroups(c: Conversation, onlyExpired = false) {
+    const raw = this.mls!.raw;
+    const drop = (c.oldGroups ?? []).filter((g) => !onlyExpired || g.until < Date.now());
+    for (const g of drop) if (raw.hasGroup(g.id)) raw.deleteGroup(g.id);
+    const keep = (c.oldGroups ?? []).filter((g) => !drop.includes(g));
+    c.oldGroups = keep.length ? keep : undefined;
+  }
+
+  /**
+   * Moves a chat to a post-quantum group once every device in it is able. The new group is submitted through the
+   * chat's commit route with the chat's current epoch, so of two members who try at once, and of a move and any
+   * other membership change, the server accepts one; the other side drops its attempt and follows.
+   */
+  private async moveToPq(c: Conversation, dir: Map<string, { devices: DirectoryUser['devices'] }>) {
+    const mls = this.mls!;
+    if (pqMode() !== 'on' || !this.config.pq || !this.pqPublished || this.pqMove || c.left || c.request || c.activeCall || mls.isPq(c.id)) return;
+    if (Date.now() - (this.pqTried.get(c.id) ?? 0) < PQ_RETRY_MS) return;
+    const members = mls.members(c.id) as Member[];
+    const others = members.filter((m) => m.identity !== this.myIdentity);
+    for (const m of others) {
+      const { userId, deviceId } = parseIdentity(m.identity);
+      if (this.contacts.get(userId)?.changedKey) return;
+      const d = dir.get(userId)?.devices.find((x) => x.id === deviceId);
+      // Every device must be certified and able. Until then the chat simply stays as it is.
+      if (!d || !d.pq || !equal(unb64(d.signatureKey), m.signatureKey)) return;
+    }
+    this.pqTried.set(c.id, Date.now());
+    const kps: Uint8Array[] = [];
+    const deviceIds = others.map((m) => parseIdentity(m.identity).deviceId);
+    if (others.length) {
+      const claimed = await api<Record<string, string | null>>('POST', '/key-packages/claim', { deviceIds, suite: 'pq' });
+      for (const m of others) {
+        const kp = claimed[parseIdentity(m.identity).deviceId];
+        if (!kp) return;
+        const info = mls.inspectKeyPackage(unb64(kp));
+        if (!info.pq || info.identity !== m.identity || !equal(info.signatureKey, m.signatureKey)) return;
+        kps.push(unb64(kp));
+      }
+    }
+    const list = (ms: Member[]) => ms.map((m) => m.identity).sort().join(',');
+    const gid = successorId(c.id, uuid());
+    const moved = await this.lock.run(async () => {
+      // The inbox may have brought a change while the key packages were fetched.
+      if (c.left || !mls.hasGroup(c.id) || mls.isPq(c.id) || list(mls.members(c.id) as Member[]) !== list(members)) return false;
+      const serverEpoch = (c.epochBase ?? 0) + mls.epoch(c.id);
+      mls.raw.createGroup(gid, true);
+      let sent = false;
+      try {
+        if (kps.length) {
+          const r = mls.raw.addMembers(gid, kps) as { commit: Uint8Array; welcome: Uint8Array };
+          // Stored before it is sent: once the server takes it, the others are in the new group, and this device
+          // must be able to follow them even if the app is closed before the answer arrives (see resolvePqMove).
+          await this.saveMls();
+          this.pqMove = { conv: c.id, gid, serverEpoch, hash: b64(new Uint8Array(await crypto.subtle.digest('SHA-256', r.commit as Uint8Array<ArrayBuffer>))) };
+          await kvSet('pqMove', this.pqMove);
+          sent = true;
+          await api('POST', `/conversations/${c.id}/commit`, { epoch: serverEpoch, commit: b64(r.commit), welcome: b64(r.welcome), addDevices: deviceIds, removeDevices: [] });
+          mls.raw.mergePending(gid);
+        }
+      } catch (e) {
+        if (sent && !(e instanceof ApiError)) throw e; // no answer: it may have arrived; resolvePqMove finds out
+        mls.raw.deleteGroup(gid);
+        await this.saveMls();
+        this.pqMove = null;
+        await kvSet('pqMove', null);
+        if (e instanceof ApiError && e.status === 409) return false; // the chat changed first; the next sync brings it
+        throw e;
+      }
+      await this.switchGroup(c, gid, serverEpoch + (kps.length ? 1 : 0), Date.now());
+      await this.saveMoved();
+      this.pqMove = null;
+      await kvSet('pqMove', null);
+      return true;
+    });
+    if (moved) this.emit();
+  }
+
+  private notifyEpoch(convId: string) {
+    for (const l of this.epochListeners) l(convId);
+  }
+
+  /** Creates or refreshes the local record of a conversation from server metadata + MLS members. */
+  private async ensureConversation(id: string, refresh = false) {
+    let c = this.conversations.get(id);
+    if (c && !refresh) return c;
+    const userIds = [...new Set((this.mls!.members(id) as Member[]).map((m) => parseIdentity(m.identity).userId))];
+    if (!c) {
+      const list = await api<{ id: string; kind: 'direct' | 'group'; channel?: boolean }[]>('GET', '/conversations');
+      const meta = list.find((x) => x.id === id);
+      c = { id, kind: meta?.kind ?? 'group', userIds, lastAt: Date.now(), unread: 0, lastUpdate: Date.now(), sentSinceUpdate: 0, ...(meta?.channel ? { isChannel: true } : {}) };
+      this.conversations.set(id, c);
+      await this.directory(this.peersOf(c, userIds)).catch(() => {});
+    } else {
+      const newUsers = this.peersOf(c, userIds).filter((u) => !this.contacts.has(u));
+      c.userIds = userIds;
+      if (newUsers.length) await this.directory(newUsers).catch(() => {});
+    }
+    return c;
+  }
+
+  private async applyWire(convId: string, senderIdentity: string, w: Wire, serverAt: string) {
+    const { userId, deviceId } = parseIdentity(senderIdentity);
+    const c = this.conversations.get(convId) ?? (await this.ensureConversation(convId));
+    const mine = userId === this.me!.id;
+    if (senderIdentity !== this.myIdentity) this.sawServerTime(Date.parse(serverAt));
+    // A channel: what a subscriber's device sends as a post, a change or a call is dropped here, on every device.
+    if (c.isChannel && CHANNEL_POST_WIRES.has(w.t) && !this.canPost(c, userId)) return;
+    switch (w.t) {
+      case 'text':
+      case 'file':
+      case 'call': {
+        const callMode = w.t === 'call' ? this.callModeOf(w, userId, mine, Date.parse(serverAt)) : undefined;
+        const msg: Message = {
+          id: w.id, conv: convId, at: Math.min(w.at, Date.parse(serverAt) + 60_000), from: userId, fromDevice: deviceId,
+          type: w.t, reactions: {}, readBy: [], mine,
+          ...(w.t === 'text' ? { text: w.text, replyTo: w.replyTo, story: typeof w.story === 'string' ? w.story.slice(0, 200) : undefined, ...extras(w) } : {}),
+          ...(w.t === 'file' ? { file: w.file, text: w.text, replyTo: w.replyTo, ...mediaNote(w) } : {}),
+          ...(w.t === 'call' ? { call: { action: w.action, callId: w.callId, video: w.video, to: w.to, toCallId: w.toCallId, ...(callMode ? { mode: callMode } : {}) } } : {}),
+        };
+        if (await getMessage(msg.id)) return;
+        if ((w.t === 'text' || w.t === 'file') && typeof w.fwdFrom === 'string' && w.fwdFrom.trim()) msg.fwdFrom = w.fwdFrom.trim().slice(0, 80);
+        if ((w.t === 'text' || w.t === 'file') && !c.saved && !c.hidden && !msg.sched) {
+          // The sender's app took the time from the chat's timer. Without one in the message, this device applies the chat's.
+          // A number outside the allowed range is pulled into it, so a huge one can't pass as "no timer".
+          const ttl = typeof w.ttl === 'number' && Number.isFinite(w.ttl) && w.ttl > 0 ? Math.min(TIMER_MAX, Math.max(TIMER_MIN, Math.floor(w.ttl))) : c.timer?.secs;
+          if (ttl) {
+            // Counted from the sender's own time inside the encrypted message, and never from later than the server's
+            // time: the server can make a message go sooner by lying about the time, but not keep it longer.
+            msg.expires = Math.min(Date.parse(serverAt), w.at + 5 * 60_000) + ttl * 1000;
+            if (msg.expires <= this.now()) return; // arrived after its time: never stored or shown
+            c.nextExpiry = Math.min(c.nextExpiry ?? Infinity, msg.expires);
+          }
+        }
+        if (mine && c.saved && (w.t === 'text' || w.t === 'file') && w.fwd && typeof w.fwd.conv === 'string' && typeof w.fwd.id === 'string') {
+          msg.fwd = { conv: w.fwd.conv, id: w.fwd.id, from: String(w.fwd.from ?? '').slice(0, 80) };
+        }
+        if ((w.t === 'text' || w.t === 'file') && w.once === true) {
+          msg.once = true;
+          msg.onceKind = w.t === 'text' ? 'message' : w.file.mime?.startsWith('image/') ? 'photo' : w.file.mime?.startsWith('video/') ? 'video' : 'file';
+          if (mine) {
+            // The sender keeps no copy of the content, on any of their devices.
+            msg.onceFile = w.t === 'file' ? w.file.id : undefined;
+            msg.openedBy = [];
+            delete msg.text;
+            delete msg.file;
+          }
+        }
+        await putMessage(msg);
+        if (msg.sched) this.indexSched(c, msg);
+        c.lastAt = Math.max(c.lastAt, msg.at);
+        c.lastText = previewOf(msg, this.nameOf(userId));
+        if (w.t !== 'call') {
+          c.lastMine = mine;
+          c.lastReadBy = [];
+        }
+        if (!mine && w.t !== 'call') c.unread++;
+        if (w.t === 'call') {
+          if (w.action === 'invite') this.knownCalls.add(w.callId);
+          if (w.action === 'invite' && !mine && !this.mayCall(c, userId)) break; // privacy: don't ring
+          c.activeCall = w.action === 'invite' ? { callId: w.callId, video: w.video, from: userId, at: ringStart(Date.parse(serverAt)), ...(callMode ? { mode: callMode } : {}) } : c.activeCall?.callId === w.callId ? null : c.activeCall;
+          if (w.action === 'move' && !mine && w.to && w.toCallId) {
+            for (const l of this.callMoveListeners) l({ from: convId, callId: w.callId, to: w.to, toCallId: w.toCallId, video: w.video });
+          }
+        }
+        if (!mine && c.request) {
+          if (w.t !== 'call') notifyLocal(this.nameOf(userId), undefined, `Message request from ${this.nameOf(userId)}`);
+        } else if (!mine && w.t !== 'call' && !c.archived) notifyLocal(this.nameOf(userId), c.kind === 'group' ? c.title : undefined);
+        if (!mine && w.t === 'call' && w.action === 'invite' && this.mayCall(c, userId)) notifyLocal(this.nameOf(userId), c.kind === 'group' ? c.title : undefined, `Incoming ${w.video ? 'video' : 'voice'} call from ${this.nameOf(userId)}`);
+        break;
+      }
+      case 'edit': {
+        // Only the author can edit, and only the text of a normal message or a caption.
+        const m = await getMessage<Message>(w.target);
+        if (!m || m.conv !== convId || m.from !== userId || m.once || m.voice || m.round || m.loc || m.card || m.sched) return;
+        if (m.type !== 'text' && m.type !== 'file') return;
+        const text = typeof w.text === 'string' ? w.text.slice(0, 16_000) : '';
+        if (m.type === 'text' && !text.trim()) return;
+        if (m.edited && w.at <= m.edited) return;
+        m.text = text || undefined;
+        m.edited = Math.min(typeof w.at === 'number' ? w.at : Date.now(), Date.parse(serverAt) + 60_000);
+        await putMessage(m);
+        const pinned = c.pins?.find((x) => x.id === m.id);
+        if (pinned) pinned.text = pinText(m);
+        if (m.at >= c.lastAt) c.lastText = previewOf(m, this.nameOf(m.from));
+        break;
+      }
+      case 'delete': {
+        // Only the author can delete a message for everyone.
+        const m = await getMessage<Message>(w.target);
+        if (!m || m.conv !== convId || m.from !== userId) return;
+        await this.dropMessage(m);
+        break;
+      }
+      case 'hide': {
+        // "Delete for me" on my other device.
+        if (!mine || !c.hidden || !Array.isArray(w.targets)) return;
+        for (const id of w.targets.slice(0, 500)) {
+          const m = typeof id === 'string' ? await getMessage<Message>(id) : undefined;
+          if (m) await this.dropMessage(m);
+        }
+        break;
+      }
+      case 'presence': {
+        const ok = w.token === null || (typeof w.token === 'string' && w.token.length >= 16 && w.token.length <= 128);
+        if (!ok) break;
+        if (mine) {
+          // My other device made a newer token: use the same one here.
+          if (c.hidden && w.token && w.v > (this.presenceTok?.v ?? 0)) {
+            this.presenceTok = { token: w.token, v: w.v };
+            await secureSet('presence', this.presenceTok);
+          }
+          break;
+        }
+        const ct = this.contacts.get(userId);
+        if (!ct) break;
+        ct.presenceToken = w.token ?? undefined;
+        if (!w.token) this.presence.delete(userId);
+        await this.saveContacts();
+        break;
+      }
+      case 'opened': {
+        const m = await getMessage<Message>(w.target);
+        if (!m || m.conv !== convId || !m.once) return;
+        if (mine) {
+          if (m.mine) return;
+          // Opened on my other device: it is gone here too.
+          m.opened = true;
+          delete m.text;
+          delete m.file;
+        } else if (m.mine && !m.openedBy?.includes(userId)) {
+          m.openedBy = [...(m.openedBy ?? []), userId];
+          const everyone = c.userIds.filter((u) => u !== this.me!.id).every((u) => m.openedBy!.includes(u));
+          if (everyone && m.onceFile) api('DELETE', `/attachments/${m.onceFile}`).catch(() => {});
+        } else return;
+        await putMessage(m);
+        break;
+      }
+      case 'reaction': {
+        const m = await getMessage<Message>(w.target);
+        if (!m || m.conv !== convId) return;
+        const list = new Set(m.reactions[w.emoji] ?? []);
+        w.on ? list.add(userId) : list.delete(userId);
+        m.reactions[w.emoji] = [...list];
+        if (!list.size) delete m.reactions[w.emoji];
+        await putMessage(m);
+        break;
+      }
+      case 'read': {
+        const msgs = await listMessages<Message>(convId);
+        for (const m of msgs) {
+          if (m.from !== userId && m.at <= w.upTo && !m.readBy.includes(userId)) {
+            m.readBy.push(userId);
+            await putMessage(m);
+          }
+        }
+        if (mine) c.unread = 0;
+        else if (c.lastMine && w.upTo >= c.lastAt && !c.lastReadBy?.includes(userId)) c.lastReadBy = [...(c.lastReadBy ?? []), userId];
+        break;
+      }
+      case 'meta':
+        c.title = w.title.slice(0, 100);
+        break;
+      case 'timer': {
+        // Anyone in the chat can set it (in a channel only those who post: the guard above). The last one wins.
+        if (c.saved || c.hidden) return;
+        const secs = w.secs === 0 ? 0 : validTtl(w.secs) ? w.secs : -1;
+        if (secs < 0 || (c.timer?.secs ?? 0) === secs) return; // also what a newcomer's copy of the current value hits
+        const at = Date.parse(serverAt);
+        c.timer = secs ? { secs, by: userId, at } : undefined;
+        const who = mine ? 'You' : this.nameOf(userId);
+        await putMessage({
+          id: `timer-${convId}-${at}-${userId.slice(0, 8)}`, conv: convId, at, from: userId, fromDevice: deviceId, type: 'system',
+          text: secs ? `${who} set messages to disappear ${timerLabel(secs)} after they are sent.` : `${who} turned off disappearing messages.`,
+          reactions: {}, readBy: [], mine: false,
+        } satisfies Message);
+        break;
+      }
+      case 'story':
+      case 'story-del':
+      case 'story-seen':
+        await this.applyStoryWire(c, userId, w, serverAt);
+        break;
+      case 'pin': {
+        // Anyone in the chat can pin (in a channel only those who post). The message must be one this device has.
+        const m = await getMessage<Message>(w.target);
+        if (!m || m.conv !== convId || m.type === 'system' || m.type === 'call' || m.once || (m.expires && w.on === true)) return;
+        const rest = (c.pins ?? []).filter((x) => x.id !== m.id);
+        if (w.on === true) {
+          const at = Math.min(typeof w.at === 'number' ? w.at : Date.now(), Date.parse(serverAt) + 60_000);
+          rest.push({ id: m.id, by: userId, at, text: pinText(m) });
+        }
+        c.pins = rest.length ? rest.slice(-PINS_MAX) : undefined;
+        break;
+      }
+      case 'sched-change': {
+        // Only the author can move or cancel a scheduled call. The newest change wins.
+        const m = await getMessage<Message>(w.target);
+        if (!m || m.conv !== convId || m.from !== userId || !m.sched || m.sched.cancelled) return;
+        const at = Math.min(typeof w.at === 'number' ? w.at : Date.now(), Date.parse(serverAt) + 60_000);
+        if (m.sched.changed && at <= m.sched.changed) return;
+        if (w.cancel === true) m.sched.cancelled = true;
+        else {
+          const moved = validWhen(w.when) && w.when !== m.sched.when;
+          if (validWhen(w.when)) m.sched.when = w.when;
+          if (typeof w.video === 'boolean') m.sched.video = w.video;
+          if (w.topic !== undefined) m.sched.topic = tidyTopic(w.topic);
+          // A new time asks everyone again.
+          if (moved) m.sched.rsvp = {};
+        }
+        m.sched.changed = at;
+        await putMessage(m);
+        this.indexSched(c, m);
+        if (!mine && !c.archived && !c.request) notifyLocal(this.nameOf(userId), c.kind === 'group' ? c.title : undefined, m.sched.cancelled ? `${this.nameOf(userId)} cancelled a scheduled call` : `${this.nameOf(userId)} changed a scheduled call`);
+        break;
+      }
+      case 'sched-rsvp': {
+        const m = await getMessage<Message>(w.target);
+        if (!m || m.conv !== convId || !m.sched || m.sched.cancelled || !c.userIds.includes(userId)) return;
+        m.sched.rsvp = { ...m.sched.rsvp, [userId]: w.going === true };
+        await putMessage(m);
+        break;
+      }
+      case 'channel': {
+        // Anyone may pass the list on. It counts only if the channel's id was made from this owner (so nobody,
+        // the server included, can name another owner) and a certified device of that owner signed it.
+        if (typeof w.owner !== 'string' || typeof w.nonce !== 'string' || w.nonce.length > 64 || typeof w.v !== 'number' || !Number.isFinite(w.v)) return;
+        if (c.channel && w.v <= c.channel.v) {
+          // The current list passing by: note it, so a waiting answer of ours is not needed any more.
+          if (w.v === c.channel.v) this.charterSeen.set(convId, Date.now());
+          // An old list is going round (a replay, or a device that was away): answer with the current one.
+          else if (!mine) this.relayCharterSoon(convId);
+          return;
+        }
+        // Not dated ahead: otherwise a stolen owner device could sign a list the owner can never replace.
+        if (w.v > Date.parse(serverAt) + 5 * 60_000) return;
+        if ((await channelIdFor(w.owner, w.nonce)) !== convId) return;
+        const admins = Array.isArray(w.admins) ? [...new Set(w.admins.filter((a): a is string => typeof a === 'string' && /^[0-9a-f-]{36}$/i.test(a) && a !== w.owner))].slice(0, 50) : [];
+        const ch: Charter = { owner: w.owner, admins, v: w.v, by: String(w.by), sig: String(w.sig), nonce: w.nonce };
+        if (!(await this.charterValid(convId, ch))) return;
+        c.isChannel = true;
+        c.channelOwner = ch.owner;
+        c.channel = ch;
+        break;
+      }
+      case 'callstate':
+      case 'callmove': {
+        // Only from another device of mine, only in the group of my own devices (its members are my approved
+        // devices), only fresh, only once, and only about a call this device knows. Nothing here answers, joins or
+        // switches a microphone on: that takes a press on this device.
+        if (!mine || !c.hidden || deviceId === this.session?.deviceId) return;
+        if (typeof w.conv !== 'string' || typeof w.callId !== 'string' || typeof w.at !== 'number') return;
+        // Fresh by this device's own clock against the sender's, inside the encrypted message: the server's time is not asked.
+        if (Math.abs(Date.now() - w.at) > 90_000) return;
+        const once = `${deviceId}|${w.t}|${w.t === 'callstate' ? w.state : w.step}|${w.callId}|${w.at}`;
+        if (this.ownCallSeen.has(once)) return;
+        this.ownCallSeen.add(once);
+        if (this.ownCallSeen.size > 500) this.ownCallSeen = new Set([...this.ownCallSeen].slice(-250));
+        const target = this.conversations.get(w.conv);
+        if (!target || target.hidden || target.left || !(this.knownCalls.has(w.callId) || target.activeCall?.callId === w.callId)) return;
+        const name = String(w.name ?? '').slice(0, 60) || 'another device';
+        if (w.t === 'callstate') {
+          if (!['answered', 'declined', 'active', 'ended'].includes(w.state)) return;
+          if (w.state === 'declined') this.callsElsewhere.set(w.callId, 'declined');
+          else if (w.state !== 'ended') this.callsElsewhere.set(w.callId, 'answered');
+          if (w.state === 'answered' || w.state === 'active') this.ownCalls.set(w.callId, { conv: w.conv, callId: w.callId, device: deviceId, name, video: !!w.video, seen: Date.now() });
+          else if (this.ownCalls.get(w.callId)?.device === deviceId) this.ownCalls.delete(w.callId);
+          this.emit();
+        } else {
+          if (!['ask', 'take', 'released', 'refused'].includes(w.step)) return;
+          if (w.step === 'ask' && w.to !== this.session?.deviceId) return;
+          for (const l of this.callMoveStepListeners) l({ conv: w.conv, callId: w.callId, step: w.step, device: deviceId, name });
+        }
+        return;
+      }
+      case 'sas':
+        // Call verification code exchange: handed to the running call, never stored.
+        if (`${userId}:${deviceId}` !== this.myIdentity) for (const l of this.sasListeners) l(convId, `${userId}:${deviceId}`, w);
+        break;
+      case 'saved':
+        // Only my own devices can mark a chat as Saved Messages, and only one that holds nobody else.
+        if (mine && c.userIds.every((u) => u === this.me?.id)) c.saved = true;
+        break;
+      case 'contactphoto': {
+        // My other device set or removed my own photo for a contact.
+        const ct = typeof w.id === 'string' ? this.contacts.get(w.id) : undefined;
+        if (!mine || !c.hidden || !ct || typeof w.v !== 'number' || w.v > Date.now() + 86_400_000 || w.v <= (ct.myPhotoV ?? 0)) return;
+        if (w.photo !== null && !validOwnPhoto(w.photo)) return;
+        ct.myPhoto = w.photo ?? undefined; ct.myPhotoV = w.v;
+        await this.saveContacts();
+        this.emit();
+        return;
+      }
+      case 'folders': {
+        // My other device changed the folders. The newest version wins as a whole.
+        // A version from far in the future (a device with a wrong clock) is not taken: nothing later could beat it.
+        if (!mine || !c.hidden || typeof w.v !== 'number' || w.v > Date.now() + 86_400_000 || w.v <= ((await kvGet<number>('foldersV')) ?? 0)) return;
+        this.folders = cleanFolders(w.list);
+        await kvSet('foldersV', w.v); await kvSet('folders', this.folders);
+        this.emit();
+        return;
+      }
+      case 'archive': {
+        // My other device archived or unarchived chats.
+        if (!mine || !c.hidden || !Array.isArray(w.ids) || w.v <= ((await kvGet<number>('archiveV')) ?? 0)) return;
+        await kvSet('archiveV', w.v);
+        const ids = new Set(w.ids);
+        for (const x of this.conversations.values()) x.archived = ids.has(x.id) || undefined;
+        break;
+      }
+      case 'contacts':
+        if (mine && c.hidden) setTimeout(() => this.applyContactSync(w).catch(console.error), 0);
+        break;
+      case 'history':
+        c.hidden = true;
+        if (mine && w.for === this.session?.deviceId) {
+          // Import after the inbox pass, outside the sync lock.
+          setTimeout(() => this.importHistory(w.file).catch((e) => {
+            console.error(e);
+            this.setSyncNote(`Could not import chat history: ${e.message}`);
+          }), 0);
+        }
+        break;
+      case 'profile': {
+        const ct = this.contacts.get(userId);
+        const okImage = w.avatar === null || (typeof w.avatar === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(w.avatar) && w.avatar.length < 200_000);
+        if (mine && c.hidden && okImage && w.v > this.profile.v) {
+          // Set on my other device: use it here too.
+          // An older app version on that device doesn't know about and status: keep mine then.
+          this.profile = {
+            avatar: w.avatar, v: w.v,
+            about: w.about === undefined ? this.profile.about : cleanAbout(w.about),
+            status: w.status === undefined ? this.profile.status : isOneEmoji(w.status) ? w.status : undefined,
+          };
+          await secureSet('profile', this.profile);
+          this.emit();
+          break;
+        }
+        if (mine || !ct || !okImage || !(w.v > (ct.avatarV ?? 0))) break;
+        ct.avatar = w.avatar;
+        ct.avatarV = w.v;
+        if (w.about !== undefined) ct.about = cleanAbout(w.about);
+        if (w.status !== undefined) ct.status = isOneEmoji(w.status) ? w.status : undefined;
+        await this.saveContacts();
+        break;
+      }
+      case 'leave':
+        // Any remaining member removes the leaver's devices; races resolve via epoch ordering.
+        if (!mine) setTimeout(() => this.removeUser(convId, userId).catch(() => {}), Math.random() * 2000);
+        break;
+    }
+  }
+
+  // ---------- history transfer to a new device ----------
+  /** Short status line about a history transfer, shown in the sidebar. */
+  syncNote: string | null = null;
+  private sendingHistory = false;
+
+  private setSyncNote(note: string | null, clearAfterMs?: number) {
+    this.syncNote = note;
+    this.emit();
+    if (note && clearAfterMs) setTimeout(() => this.syncNote === note && this.setSyncNote(null), clearAfterMs);
+  }
+
+  /**
+   * Sends all chats, contacts and message history to a newly approved device of mine. The bundle is encrypted with
+   * a fresh AES key and uploaded like an attachment; its key travels in an MLS message in a hidden group that
+   * holds only my own devices, so the server never sees it in plaintext.
+   */
+  private async sendHistory(): Promise<void> {
+    const target = await kvGet<string>('historyFor');
+    if (!target || this.sendingHistory || !this.session?.approved) return;
+    this.sendingHistory = true;
+    try {
+      let self = [...this.conversations.values()].find((c) => c.hidden && !c.left && this.mls!.hasGroup(c.id));
+      if (!self) {
+        const id = await this.createConversation('group', []);
+        self = this.conversations.get(id)!;
+        self.hidden = true;
+        await this.saveConversations();
+      } else {
+        await this.addUsers(self.id, []);
+      }
+      const members = (this.mls!.members(self.id) as Member[]).map((m) => m.identity);
+      if (!members.includes(`${this.me!.id}:${target}`)) return; // its key packages aren't up yet; retried on the next device change
+      this.setSyncNote('Sending chat history to your new device…');
+      const convs = [...this.conversations.values()].filter((c) => !c.hidden && !c.left);
+      // The owner chose at approval whether old messages go along (yes unless they said no).
+      const old = (await kvGet<boolean>('historyOld')) !== false;
+      const messages: Message[] = [];
+      // A view-once message is never copied: the new device gets the empty shell, as if it had been opened.
+      if (old) for (const c of convs) messages.push(...(await listMessages<Message>(c.id)).filter((m) => !m.expires || m.expires > this.now()).map(withoutOnceContent));
+      const bundle = {
+        v: 1,
+        conversations: convs.map(({ id, kind, title, userIds, lastAt, lastText, saved, archived, timer }) => ({ id, kind, title, userIds, lastAt, lastText: old ? lastText : '', saved, archived, timer })),
+        contacts: [...this.contacts.values()],
+        profile: this.profile,
+        messages,
+      };
+      const file = new File([JSON.stringify(bundle)], 'history.json', { type: 'application/json' });
+      const ref = await encryptAndUpload(file, (p) => this.setSyncNote(`Sending chat history to your new device… ${Math.round(p * 100)}%`));
+      await this.sendWire(self.id, { t: 'history', for: target, file: ref });
+      await kvSet('historyFor', null);
+      await this.syncContacts().catch(console.error);
+      await this.syncFolders().catch(console.error);
+      this.setSyncNote(old ? `Chat history sent to your new device (${convs.length} chats, ${messages.length} messages).` : `Chat list sent to your new device (${convs.length} chats, no old messages).`, 8000);
+    } finally {
+      this.sendingHistory = false;
+    }
+  }
+
+  private async importHistory(ref: FileRef): Promise<void> {
+    this.setSyncNote('Importing chat history from your other device…');
+    const blob = await downloadAndDecrypt(ref, false);
+    const b = JSON.parse(await blob.text()) as {
+      v: number;
+      conversations: Pick<Conversation, 'id' | 'kind' | 'title' | 'userIds' | 'lastAt' | 'lastText' | 'saved' | 'archived' | 'timer'>[];
+      contacts: Contact[];
+      profile: Profile;
+      messages: Message[];
+    };
+    if (b.v !== 1) throw new Error('unknown history format');
+    for (const ct of b.contacts) {
+      const have = this.contacts.get(ct.id);
+      if (!have) this.contacts.set(ct.id, ct);
+      else {
+        have.verified ||= ct.verified && have.identityKey === ct.identityKey;
+        if ((ct.avatarV ?? 0) > (have.avatarV ?? 0)) {
+          have.avatar = ct.avatar;
+          have.avatarV = ct.avatarV;
+        }
+      }
+    }
+    if (b.profile && b.profile.v > this.profile.v) {
+      this.profile = b.profile;
+      await secureSet('profile', this.profile);
+    }
+    for (const cv of b.conversations) {
+      const have = this.conversations.get(cv.id);
+      if (have) {
+        have.title ??= cv.title;
+        if (cv.saved && have.userIds.every((u) => u === this.me?.id)) have.saved = true;
+        if (cv.archived) have.archived = true;
+        if (cv.timer && !have.timer && !have.saved && validTtl(cv.timer.secs)) have.timer = cv.timer;
+        have.lastAt = Math.max(have.lastAt, cv.lastAt);
+        have.lastText ??= cv.lastText;
+      } else {
+        // The MLS Welcome for this chat may still be on its way; the record is refreshed when it arrives.
+        this.conversations.set(cv.id, { ...cv, unread: 0, lastUpdate: Date.now(), sentSinceUpdate: 0 });
+      }
+    }
+    let n = 0;
+    for (const m of b.messages) {
+      if (await getMessage(m.id)) continue;
+      if (m.expires) {
+        if (m.expires <= this.now()) continue;
+        const hc = this.conversations.get(m.conv);
+        if (hc) hc.nextExpiry = Math.min(hc.nextExpiry ?? Infinity, m.expires);
+      }
+      await putMessage({ ...withoutOnceContent(m), mine: m.from === this.me!.id });
+      if (m.sched && this.conversations.get(m.conv)) this.indexSched(this.conversations.get(m.conv)!, m);
+      if (++n % 200 === 0) this.setSyncNote(`Importing chat history… ${n} messages`);
+    }
+    await this.saveContacts();
+    await this.saveConversations();
+    this.setSyncNote(`Chat history imported: ${b.conversations.length} chats, ${n} messages.`, 8000);
+  }
+
+  /** Call history from the call messages stored in each chat, newest first. */
+  async recentCalls(limit = 100): Promise<{ conv: Conversation; msg: Message }[]> {
+    const out: { conv: Conversation; msg: Message }[] = [];
+    for (const conv of this.conversations.values()) {
+      if (conv.hidden) continue;
+      for (const msg of await listMessages<Message>(conv.id)) {
+        if (msg.type === 'call' && msg.call?.action === 'invite') out.push({ conv, msg });
+      }
+    }
+    return out.sort((a, b) => b.msg.at - a.msg.at).slice(0, limit);
+  }
+
+  // ---------- privacy ----------
+  get privacy(): Privacy {
+    return { calls: 'everyone', photo: 'everyone', groups: 'everyone', ...(this.me?.privacy ?? {}) };
+  }
+
+  async setPrivacy(p: Privacy): Promise<void> {
+    await api('POST', '/me/privacy', p);
+    await this.refreshMe();
+    await this.publishPublicAvatar();
+    this.shareProfile().catch(console.error); // photo visibility may have changed
+  }
+
+  /** My contacts: people I have an accepted 1:1 chat with. */
+  isContact(userId: string, except?: string): boolean {
+    if (this.contacts.get(userId)?.saved) return true;
+    for (const c of this.conversations.values()) {
+      if (c.id !== except && c.kind === 'direct' && !c.left && !c.request && !c.hidden && c.userIds.includes(userId)) return true;
+    }
+    return false;
+  }
+
+  /** "Allow urgent calls" is a choice of this device and never leaves it. */
+  get allowUrgent(): boolean {
+    return localStorage.getItem(`${dbName()}.urgent`) !== 'off';
+  }
+  setAllowUrgent(on: boolean) {
+    on ? localStorage.removeItem(`${dbName()}.urgent`) : localStorage.setItem(`${dbName()}.urgent`, 'off');
+    this.emit();
+  }
+  private urgentSeen = new Map<string, number[]>();
+  /**
+   * The type a call invite is treated as here. The caller only asks: an urgent call counts as urgent only from a
+   * contact, when I allow urgent calls, and at most a few times an hour per person. Otherwise it is a normal call.
+   */
+  private callModeOf(w: { mode?: unknown; action: string }, userId: string, mine: boolean, at: number): CallMode | undefined {
+    if (w.action !== 'invite') return undefined;
+    if (w.mode === 'quiet') return 'quiet';
+    if (w.mode !== 'urgent') return undefined;
+    if (mine) return 'urgent';
+    if (!this.allowUrgent || !this.isContact(userId)) return undefined;
+    const recent = (this.urgentSeen.get(userId) ?? []).filter((t) => at - t < 3600_000 && t <= at);
+    if (recent.length >= URGENT_PER_HOUR) return undefined;
+    this.urgentSeen.set(userId, [...recent, at]);
+    return 'urgent';
+  }
+
+  /** Whether a call from `userId` in chat `c` may ring here, per my privacy choices. */
+  mayCall(c: Conversation, userId: string): boolean {
+    if (c.request || this.blocked.has(userId)) return false;
+    const p = this.privacy.calls;
+    return p === 'everyone' || (p === 'contacts' && this.isContact(userId));
+  }
+
+  blocked = new Set<string>();
+
+  /** Decides whether a chat someone just added me to needs my OK first, or comes from a blocked person. */
+  private screenNewConversation(c: Conversation, senderDevice: string | null) {
+    if (c.hidden) return;
+    const adder = (this.mls!.members(c.id) as Member[]).map((m) => parseIdentity(m.identity)).find((m) => m.deviceId === senderDevice)?.userId;
+    if (!adder || adder === this.me!.id) return; // created by me on another device
+    if (this.blocked.has(adder) && c.kind === 'direct') {
+      setTimeout(() => this.leave(c.id).catch(() => {}), 0);
+      return;
+    }
+    const needsOk = c.kind === 'direct' ? !this.me!.public && !this.isContact(adder, c.id) : this.privacy.groups === 'contacts' && !this.isContact(adder, c.id);
+    if (needsOk) {
+      c.request = true;
+      c.requestFrom = adder;
+    }
+  }
+
+  async acceptRequest(convId: string) {
+    const c = this.conversations.get(convId);
+    if (!c) return;
+    c.request = false;
+    await this.saveConversations();
+    if (c.kind === 'direct' && c.requestFrom) await this.updateContact(c.requestFrom, { saved: true });
+    this.emit();
+    this.shareProfile().catch(console.error);
+  }
+
+  async declineRequest(convId: string, block: boolean) {
+    const c = this.conversations.get(convId);
+    if (!c) return;
+    if (block && c.requestFrom) await this.block(c.requestFrom);
+    c.request = false;
+    await this.leave(convId);
+  }
+
+  async unblock(userId: string) {
+    this.blocked.delete(userId);
+    await secureSet('blocked', [...this.blocked]);
+    this.emit();
+    this.syncContacts().catch(console.error);
+  }
+
+  async block(userId: string) {
+    if (!this.contacts.has(userId)) await this.directory([userId]).catch(() => {});
+    this.blocked.add(userId);
+    await secureSet('blocked', [...this.blocked]);
+    const ct = this.contacts.get(userId);
+    if (ct) ct.saved = false;
+    await this.saveContacts();
+    this.emit();
+    this.syncContacts().catch(console.error);
+    this.rotatePresence().catch(console.error); // the blocked person's token stops working
+  }
+
+  // ---------- contact list ----------
+  /** Adds someone found by email or @username to my contacts. */
+  async addContact(query: string): Promise<Contact> {
+    const u = await this.lookupUser(query);
+    if (u.id === this.me!.id) throw new Error("That's you.");
+    await this.updateContact(u.id, { saved: true });
+    return this.contacts.get(u.id)!;
+  }
+
+  async updateContact(userId: string, patch: { saved?: boolean; alias?: string }) {
+    if (!this.contacts.has(userId)) await this.directory([userId]);
+    const ct = this.contacts.get(userId);
+    if (!ct) throw new Error('This person has not finished setting up CapeTown yet.');
+    if (patch.saved !== undefined) ct.saved = patch.saved;
+    if (patch.alias !== undefined) ct.alias = patch.alias.trim() || undefined;
+    await this.saveContacts();
+    this.emit();
+    this.syncContacts().catch(console.error);
+  }
+
+  // ---------- folders ----------
+  folders: Folder[] = [];
+  /** Replaces my folders on this device and tells my other devices over the hidden own-devices group. Nothing goes to the server. */
+  async setFolders(list: Folder[]): Promise<void> {
+    this.folders = cleanFolders(list);
+    this.emit(); // shown at once; saving and telling the other devices follow
+    const v = Math.max(Date.now(), ((await kvGet<number>('foldersV')) ?? 0) + 1);
+    await kvSet('folders', this.folders); await kvSet('foldersV', v);
+    this.emit();
+    const self = this.ownDevicesGroup();
+    if (self) this.sendWire(self.id, { t: 'folders', v, list: this.folders }).catch(console.warn);
+  }
+  /** Sends the folders again as they are, for a device that was just linked. */
+  private async syncFolders(): Promise<void> {
+    const self = this.ownDevicesGroup(), v = await kvGet<number>('foldersV');
+    if (self && v) await this.sendWire(self.id, { t: 'folders', v, list: this.folders });
+  }
+  newFolder(name: string, chat?: string): Promise<void> {
+    if (this.folders.length >= FOLDERS_MAX) throw new Error(`You can have up to ${FOLDERS_MAX} folders.`);
+    if (!name.trim()) throw new Error('Give the folder a name.');
+    return this.setFolders([...this.folders, { id: uuid(), name, chats: chat ? [chat] : [] }]);
+  }
+  toggleInFolder(folderId: string, chat: string, on: boolean): Promise<void> {
+    return this.setFolders(this.folders.map((f) => (f.id !== folderId ? f : { ...f, chats: on ? [...new Set([...f.chats, chat])] : f.chats.filter((c) => c !== chat) })));
+  }
+
+  /** Archives or unarchives a chat on this device and tells my other devices over the hidden own-devices group. */
+  async setArchived(convId: string, on: boolean) {
+    const c = this.conversations.get(convId);
+    if (!c) return;
+    c.archived = on || undefined;
+    await this.saveConversations();
+    this.emit();
+    const self = this.ownDevicesGroup();
+    if (!self) return;
+    const v = Date.now();
+    await kvSet('archiveV', v);
+    this.sendWire(self.id, { t: 'archive', v, ids: [...this.conversations.values()].filter((x) => x.archived).map((x) => x.id) }).catch(console.warn);
+  }
+
+  /** Sends my contact list and block list to my other devices through the hidden own-devices group. */
+  private async syncContacts() {
+    const self = [...this.conversations.values()].find((c) => c.hidden && !c.left && this.mls!.hasGroup(c.id) && c.userIds.length >= 1);
+    if (!self || (this.mls!.members(self.id) as Member[]).length < 2) return;
+    const list = [...this.contacts.values()].filter((c) => c.saved || c.alias).map((c) => ({ id: c.id, saved: !!c.saved, alias: c.alias }));
+    const v = Date.now();
+    await kvSet('contactsV', v);
+    await this.sendWire(self.id, { t: 'contacts', v, list, blocked: [...this.blocked] });
+  }
+
+  private async applyContactSync(w: Extract<Wire, { t: 'contacts' }>) {
+    if (w.v <= ((await kvGet<number>('contactsV')) ?? 0)) return;
+    await kvSet('contactsV', w.v);
+    const listed = new Map(w.list.map((x) => [x.id, x]));
+    const missing = w.list.filter((x) => !this.contacts.has(x.id)).map((x) => x.id);
+    if (missing.length) await this.directory(missing).catch(() => {});
+    for (const ct of this.contacts.values()) {
+      const x = listed.get(ct.id);
+      ct.saved = !!x?.saved;
+      ct.alias = x?.alias;
+    }
+    this.blocked = new Set(w.blocked);
+    await secureSet('blocked', [...this.blocked]);
+    await this.saveContacts();
+    this.emit();
+  }
+
+  /** Whether my photo may go to this chat. */
+  private photoAllowed(c: Conversation): boolean {
+    if (c.hidden) return true;
+    if (c.request) return false;
+    const p = this.privacy.photo;
+    return p === 'everyone' || (p === 'contacts' && c.kind === 'direct');
+  }
+
+  // ---------- profile photo ----------
+  profile: Profile = { avatar: null, v: 0 };
+  private sharingProfile = false;
+
+  /**
+   * Sets (or with null removes) my own photo for a contact. Only I see it; the contact is never told, the server
+   * never gets it: it goes to my other devices over the hidden own-devices group and nowhere else.
+   */
+  async setContactPhoto(userId: string, photo: string | null): Promise<void> {
+    const ct = this.contacts.get(userId);
+    if (!ct) throw new Error('This person is not known on this device yet.');
+    if (photo !== null && !validOwnPhoto(photo)) throw new Error('This photo cannot be used.');
+    ct.myPhoto = photo ?? undefined;
+    ct.myPhotoV = Math.max(Date.now(), (ct.myPhotoV ?? 0) + 1);
+    await this.saveContacts();
+    this.emit();
+    const self = this.ownDevicesGroup();
+    if (self) this.sendWire(self.id, { t: 'contactphoto', id: userId, v: ct.myPhotoV, photo }).catch(console.warn);
+  }
+  private ownPhotoSet = new Set<string>();
+  private ownPhotoSetV = -1;
+  /** True for a picture that is my own choice for a contact: shown with a dashed ring wherever it appears. */
+  isOwnPhoto(src: string | undefined): boolean {
+    if (!src) return false;
+    if (this.ownPhotoSetV !== this.version) {
+      this.ownPhotoSetV = this.version;
+      this.ownPhotoSet = new Set([...this.contacts.values()].map((c) => c.myPhoto).filter(Boolean) as string[]);
+    }
+    return this.ownPhotoSet.has(src);
+  }
+
+  /** Photo to show for a user: the one they shared end-to-end encrypted, else their Google photo, else initials. */
+  avatarOf(userId: string): string | undefined {
+    if (userId === this.me?.id) return this.profile.avatar ?? this.me?.picture ?? undefined;
+    const c = this.contacts.get(userId);
+    if (!c) return undefined;
+    if (c.myPhoto) return c.myPhoto;
+    if (c.avatarV) return c.avatar ?? undefined;
+    return c.picture || undefined;
+  }
+
+  /**
+   * Once per account: copies my Google account picture into my encrypted CapeTown photo. After that the server
+   * stops handing out the Google address, so other people's apps no longer load my picture from Google
+   * (which would tell Google when I am being looked at). Does nothing if I chose or removed a photo myself.
+   */
+  private async adoptGooglePhoto() {
+    // Only on the device that holds the identity key: a newly linked device gets my photo from the others.
+    if (this.profile.v || !this.me?.picture || !this.session?.approved || !(await this.hasIdentityKey()) || (await kvGet('googlePhotoTried'))) return;
+    await kvSet('googlePhotoTried', Date.now());
+    try {
+      const res = await fetch(this.me.picture, { referrerPolicy: 'no-referrer', credentials: 'omit' });
+      if (!res.ok) return;
+      const bmp = await createImageBitmap(await res.blob());
+      const side = Math.min(bmp.width, bmp.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = 192;
+      canvas.getContext('2d')!.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 192, 192);
+      bmp.close();
+      if (!this.profile.v) await this.setAvatar(canvas.toDataURL('image/jpeg', 0.82));
+    } catch (e) {
+      console.warn('could not copy the Google photo', e);
+    }
+  }
+
+  /** My "about" line and emoji status. They go to the same people as my photo, by the same privacy rule. */
+  async setAbout(about: string, status: string | null) {
+    if (status && !isOneEmoji(status)) throw new Error('The status is one emoji.');
+    this.profile = { ...this.profile, about: cleanAbout(about), status: status || undefined, v: Date.now() };
+    await secureSet('profile', this.profile);
+    this.emit();
+    await this.shareProfile();
+  }
+  aboutOf(userId: string): string | undefined {
+    return userId === this.me?.id ? this.profile.about : this.contacts.get(userId)?.about;
+  }
+  emojiStatusOf(userId: string): string | undefined {
+    return userId === this.me?.id ? this.profile.status : this.contacts.get(userId)?.status;
+  }
+
+  async setAvatar(avatar: string | null) {
+    this.profile = { ...this.profile, avatar, v: Date.now() };
+    await secureSet('profile', this.profile);
+    this.emit();
+    await this.publishPublicAvatar();
+    await this.shareProfile();
+  }
+
+  /** Sends my photo to every chat whose member list hasn't received this version yet (new chats, new members). */
+  private async shareProfile() {
+    this.sharePresence().catch(console.error);
+    if (!this.profile.v || this.sharingProfile || !this.session?.approved) return;
+    this.sharingProfile = true;
+    try {
+      for (const c of this.conversations.values()) {
+        if (c.left || c.userIds.length < 2) continue;
+        // In a channel only those who post show a photo; a subscriber sends the others nothing about themselves.
+        if (c.isChannel && !this.canPost(c)) continue;
+        const allowed = this.photoAllowed(c);
+        const key = `${this.profile.v}:${allowed ? 1 : 0}:${[...c.userIds].sort().join(',')}`;
+        if (c.profileSent === key) continue;
+        if (!allowed && !c.profileSent) {
+          c.profileSent = key; // never sent here: nothing to withdraw
+          continue;
+        }
+        try {
+          await this.sendWire(c.id, { t: 'profile', avatar: allowed ? this.profile.avatar : null, about: allowed ? this.profile.about ?? null : null, status: allowed ? this.profile.status ?? null : null, v: Date.now() }); // newer than anything sent before, so a withdrawal and a re-share both apply
+          c.profileSent = key;
+        } catch (e) {
+          console.warn('profile not sent to', c.id, e);
+        }
+      }
+      await this.saveConversations();
+    } finally {
+      this.sharingProfile = false;
+    }
+  }
+
+  nameOf(userId: string): string {
+    if (userId === this.me?.id) return 'You';
+    const c = this.contacts.get(userId);
+    return c?.alias || c?.name || 'Unknown';
+  }
+
+  // ---------- group operations ----------
+  /** Submits a commit built by `build`; retries after syncing if another commit won the epoch. */
+  private async commit(convId: string, build: () => { commit: Uint8Array; welcome?: Uint8Array; addDevices?: string[]; removeDevices?: string[] } | null) {
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const res = await this.lock.run(async () => {
+        const epoch = (this.conversations.get(convId)?.epochBase ?? 0) + this.mls!.epoch(convId);
+        const built = build();
+        if (!built) return 'noop';
+        try {
+          await api('POST', `/conversations/${convId}/commit`, {
+            epoch, commit: b64(built.commit), welcome: built.welcome && b64(built.welcome),
+            addDevices: built.addDevices ?? [], removeDevices: built.removeDevices ?? [],
+          });
+          this.mls!.mergePending(convId);
+          const moved = this.conversations.get(convId);
+          if (moved?.oldGroups && built.removeDevices?.length) this.dropOldGroups(moved);
+          await this.saveMls();
+          return 'ok';
+        } catch (e) {
+          this.mls!.clearPending(convId);
+          await this.saveMls();
+          if (e instanceof ApiError && e.status === 409) return 'retry';
+          throw e;
+        }
+      });
+      if (res !== 'retry') {
+        const c = this.conversations.get(convId);
+        if (c) await this.ensureConversation(convId, true);
+        this.notifyEpoch(convId);
+        await this.saveConversations();
+        this.emit();
+        return;
+      }
+      await this.sync();
+    }
+    throw new Error('Could not update the group, please try again.');
+  }
+
+  /** Adds all approved devices of `userIds` that are not yet in the group. */
+  addUsers(convId: string, userIds: string[]): Promise<void> {
+    return this.groupOps.run(() => this.addUsersInner(convId, userIds, true));
+  }
+
+  private async addUsersInner(convId: string, userIds: string[], asked = false): Promise<void> {
+    const dir = await this.directory([...new Set([...userIds, this.me!.id])]);
+    for (const u of userIds) {
+      const c = this.contacts.get(u);
+      if (c?.changedKey) throw new Error(`${c.name}'s security key changed. Review it before adding them.`);
+    }
+    const present = new Set((this.mls!.members(convId) as Member[]).map((m) => m.identity));
+    // A post-quantum group takes only post-quantum key packages. A device that has none yet (an app that has not
+    // updated) is added by a later reconcile, once it has; it is never added with a weaker key.
+    const pq = this.mls!.isPq(convId);
+    const wanted: { userId: string; deviceId: string; signatureKey: string }[] = [];
+    const notAble: string[] = [];
+    for (const [uid, entry] of dir) {
+      if (uid !== this.me!.id && !userIds.includes(uid)) continue;
+      const able = entry.devices.filter((d) => !pq || d.pq);
+      if (asked && uid !== this.me!.id && entry.devices.length && !able.length && !entry.devices.some((d) => present.has(`${uid}:${d.id}`))) notAble.push(uid);
+      for (const d of able) if (!present.has(`${uid}:${d.id}`)) wanted.push({ userId: uid, deviceId: d.id, signatureKey: d.signatureKey });
+    }
+    const refuse = () => {
+      if (notAble.length) throw new Error(`${notAble.map((u) => this.contacts.get(u)?.name ?? 'This person').join(', ')} must open CapeTown once to update it before joining this chat.`);
+    };
+    if (!wanted.length) return refuse();
+    const claimed = await api<Record<string, string | null>>('POST', '/key-packages/claim', { deviceIds: wanted.map((w) => w.deviceId), ...(pq ? { suite: 'pq' } : {}) });
+    const kps: Uint8Array[] = [];
+    const addDevices: string[] = [];
+    for (const w of wanted) {
+      const kp = claimed[w.deviceId];
+      if (!kp) continue; // device has no key packages left; it will be added on a later reconcile
+      const info = this.mls!.inspectKeyPackage(unb64(kp));
+      if (info.pq !== pq || info.identity !== `${w.userId}:${w.deviceId}` || !equal(info.signatureKey, unb64(w.signatureKey))) {
+        console.warn('key package does not match certified device', JSON.stringify(w), info.identity, b64(info.signatureKey));
+        continue;
+      }
+      kps.push(unb64(kp));
+      addDevices.push(w.deviceId);
+    }
+    if (!kps.length) return refuse();
+    if (this.conversations.get(convId)?.isChannel && present.size + kps.length > CHANNEL_MAX_DEVICES) throw new Error('This channel is full.');
+    await this.commit(convId, () => {
+      const r = this.mls!.addMembers(convId, kps) as { commit: Uint8Array; welcome: Uint8Array };
+      return { commit: r.commit, welcome: r.welcome, addDevices };
+    });
+    // New members don't see earlier messages, so re-send the group's title for them.
+    const title = this.conversations.get(convId)?.title;
+    // In a channel the newcomers first need the owner-signed list, or they would not accept the title from an admin.
+    await this.relayCharter(convId);
+    if (title && this.canPost(this.conversations.get(convId)!)) await this.sendWire(convId, { t: 'meta', title }).catch(() => {});
+    // ...and the chat's timer, so that what they write disappears like everyone else's.
+    const timer = this.conversations.get(convId)?.timer;
+    if (timer && this.canPost(this.conversations.get(convId)!)) await this.sendWire(convId, { t: 'timer', secs: timer.secs }).catch(() => {});
+    refuse();
+  }
+
+  removeUser(convId: string, userId: string): Promise<void> {
+    return this.groupOps.run(() => this.commit(convId, () => {
+      const ids = (this.mls!.members(convId) as Member[]).filter((m) => parseIdentity(m.identity).userId === userId).map((m) => m.identity);
+      if (!ids.length) return null;
+      return { commit: this.mls!.removeMembers(convId, ids), removeDevices: ids.map((i) => parseIdentity(i).deviceId) };
+    }));
+  }
+
+  /** Brings the MLS group in line with the directory: adds new devices, removes revoked or uncertified ones. */
+  reconcile(convId: string): Promise<void> {
+    return this.groupOps.run(() => this.reconcileInner(convId));
+  }
+
+  private async reconcileInner(convId: string): Promise<void> {
+    const c = this.conversations.get(convId);
+    if (!c || c.left || !this.mls!.hasGroup(convId)) return;
+    if (c.oldGroups?.some((g) => g.until < Date.now())) {
+      await this.lock.run(async () => {
+        this.dropOldGroups(c, true);
+        await this.saveMls();
+        await this.saveConversations();
+      });
+    }
+    const members = this.mls!.members(convId) as Member[];
+    // In a channel a subscriber's device looks after its own user's devices only.
+    const users = this.peersOf(c, [...new Set(members.map((m) => parseIdentity(m.identity).userId))]).filter((u) => !c.isChannel || this.canPost(c) || u === this.me!.id);
+    const dir = await this.directory(users);
+    // Remove only devices the server no longer lists for their user (signed out / revoked), or
+    // whose key does not match a valid certificate. Never act on users we have no fresh entry for,
+    // or whose identity key changed: that blocks the chat until reviewed, it must not evict them.
+    const stale = members.filter((m) => {
+      const { userId, deviceId } = parseIdentity(m.identity);
+      if (m.identity === this.myIdentity) return false;
+      const entry = dir.get(userId);
+      if (!entry || this.contacts.get(userId)?.changedKey) return false;
+      const d = entry.devices.find((x) => x.id === deviceId);
+      return !d || !equal(unb64(d.signatureKey), m.signatureKey);
+    });
+    if (stale.length) {
+      await this.commit(convId, () => {
+        const ids = (this.mls!.members(convId) as Member[]).filter((m) => stale.some((s) => s.identity === m.identity)).map((m) => m.identity);
+        if (!ids.length) return null;
+        return { commit: this.mls!.removeMembers(convId, ids), removeDevices: ids.map((i) => parseIdentity(i).deviceId) };
+      });
+    }
+    await this.addUsersInner(convId, users.filter((u) => u !== this.me!.id).filter((u) => !this.contacts.get(u)?.changedKey));
+    await this.moveToPq(c, dir).catch((e) => console.warn('post-quantum move', convId, e));
+    // Post-compromise security: rotate our leaf key periodically.
+    if (Date.now() - (c.lastUpdate ?? 0) > SELF_UPDATE_MS || (c.sentSinceUpdate ?? 0) > SELF_UPDATE_MESSAGES) {
+      await this.commit(convId, () => ({ commit: this.mls!.selfUpdate(convId) }));
+      c.lastUpdate = Date.now();
+      c.sentSinceUpdate = 0;
+      await this.saveConversations();
+    }
+  }
+
+  async reconcileAll(): Promise<void> {
+    for (const id of this.conversations.keys()) await this.reconcile(id).catch((e) => console.warn('reconcile', id, e));
+  }
+
+  /** Starts a 1:1 chat (reusing an existing one) or a group. */
+  async createConversation(kind: 'direct' | 'group', userIds: string[], title?: string, channel = false): Promise<string> {
+    if (kind === 'direct') {
+      // Messaging someone first makes them my contact.
+      if (!this.contacts.get(userIds[0])?.saved) await this.updateContact(userIds[0], { saved: true }).catch(() => {});
+      const existing = [...this.conversations.values()].find((c) => c.kind === 'direct' && !c.left && c.userIds.includes(userIds[0]));
+      if (existing) return existing.id;
+    }
+    const nonce = channel ? b64(crypto.getRandomValues(new Uint8Array(16))) : '';
+    const created = await api<{ id: string; existing: boolean }>('POST', '/conversations', { id: channel ? await channelIdFor(this.me!.id, nonce) : uuid(), kind, peer: kind === 'direct' ? userIds[0] : undefined, ...(channel ? { channel: true } : {}) });
+    const id = created.id;
+    if (created.existing) {
+      // The other side (or another device of ours) already started this chat: wait for its Welcome.
+      for (let i = 0; i < 10 && !this.conversations.has(id); i++) {
+        await this.sync();
+        if (!this.conversations.has(id)) await new Promise((r) => setTimeout(r, 1000));
+      }
+      const c = this.conversations.get(id);
+      if (c) {
+        if (c.left) throw new Error('You deleted this chat earlier. Ask them to start a new one.');
+        return id;
+      }
+      throw new Error('This chat is still being set up on the other side. Try again in a moment.');
+    }
+    // Post-quantum from the start when every device that will be in the chat is able; otherwise the chat starts
+    // classical and moves by itself once they are (see moveToPq).
+    let pq = false;
+    if (pqMode() === 'on' && this.config.pq && this.pqPublished) {
+      const dir = await this.directory([...new Set([...userIds, this.me!.id])]).catch(() => null);
+      pq = !!dir && [...dir.values()].every((e) => e.devices.every((d) => d.id === this.session!.deviceId || d.pq));
+    }
+    await this.lock.run(async () => {
+      this.mls!.createGroup(id, pq);
+      await this.saveMls();
+    });
+    this.conversations.set(id, { id, kind, title, userIds: [this.me!.id], lastAt: Date.now(), unread: 0, lastUpdate: Date.now(), sentSinceUpdate: 0, ...(pq ? { pq } : {}), ...(channel ? { isChannel: true, channelOwner: this.me!.id } : {}) });
+    if (channel) this.conversations.get(id)!.channel = this.signCharter(id, [], nonce);
+    await this.saveConversations();
+    this.emit();
+    await this.addUsers(id, userIds);
+    if (title) await this.sendWire(id, { t: 'meta', title });
+    return id;
+  }
+
+  // ---------- online status ----------
+  /**
+   * Who may see my status is decided here, on my devices: they get a random token inside encrypted messages, and
+   * the server (which only has the token's hash) answers status requests that show it. The server never sees my
+   * contact or block lists. Blocking someone or narrowing the setting makes a new token.
+   */
+  private presenceTok: { token: string; v: number } | null = null;
+  private sharingPresence = false;
+  presence = new Map<string, { online?: boolean; lastSeen?: number | null; recently?: boolean }>();
+
+  get lastSeenPolicy(): 'everyone' | 'contacts' | 'nobody' {
+    return this.me?.privacy?.lastSeen ?? (this.me?.public ? 'everyone' : 'contacts');
+  }
+
+  private presenceAllowed(c: Conversation): boolean {
+    if (c.hidden) return true;
+    if (c.request) return false;
+    const others = c.userIds.filter((u) => u !== this.me!.id);
+    if (!others.length || others.some((u) => this.blocked.has(u))) return false;
+    return this.lastSeenPolicy === 'everyone' || (c.kind === 'direct' && this.isContact(others[0]));
+  }
+
+  private async rotatePresence() {
+    this.presenceTok = null;
+    await this.sharePresence();
+  }
+
+  private async sharePresence() {
+    if (this.sharingPresence || !this.session?.approved || !this.mls) return;
+    this.sharingPresence = true;
+    try {
+      const off = this.lastSeenPolicy === 'nobody';
+      // A changed setting makes a new token, so people who no longer qualify can't keep using the old one.
+      const before = await kvGet<string>('presencePolicy');
+      if (before !== this.lastSeenPolicy) {
+        if (before) this.presenceTok = null;
+        await kvSet('presencePolicy', this.lastSeenPolicy);
+      }
+      if (!off && !this.presenceTok) {
+        this.presenceTok = { token: b64(crypto.getRandomValues(new Uint8Array(24))), v: Date.now() };
+        await secureSet('presence', this.presenceTok);
+      }
+      const token = off ? null : this.presenceTok!.token;
+      const posted = token ?? 'off';
+      if ((await kvGet<string>('presencePosted')) !== posted) {
+        await api('POST', '/me/presence-token', { hash: token ? b64(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(token)))) : null });
+        await kvSet('presencePosted', posted);
+      }
+      let changed = false;
+      for (const c of this.conversations.values()) {
+        if (c.left || c.isChannel || !this.mls.hasGroup(c.id)) continue;
+        const members = c.hidden ? String((this.mls.members(c.id) as Member[]).length) : [...c.userIds].sort().join(',');
+        if (c.hidden && members === '1') continue;
+        const allowed = !!token && this.presenceAllowed(c);
+        const key = `${allowed ? token : '-'}|${members}`;
+        if (c.presenceSent === key) continue;
+        if (!allowed && (!c.presenceSent || c.presenceSent.startsWith('-'))) {
+          c.presenceSent = key; // they never had a token: nothing to withdraw
+          changed = true;
+          continue;
+        }
+        try {
+          await this.sendWire(c.id, { t: 'presence', token: allowed ? token : null, v: this.presenceTok?.v ?? Date.now() });
+          c.presenceSent = key;
+          changed = true;
+        } catch (e) {
+          console.warn('presence not sent to', c.id, e);
+        }
+      }
+      if (changed) await this.saveConversations();
+    } finally {
+      this.sharingPresence = false;
+    }
+  }
+
+  /** Asks the server for the status of people who gave me their token. */
+  async refreshPresence(userIds: string[]): Promise<void> {
+    const items = userIds.map((id) => ({ id, token: this.contacts.get(id)?.presenceToken })).filter((x): x is { id: string; token: string } => !!x.token && !this.blocked.has(x.id));
+    if (!items.length || this.status !== 'online') return;
+    const res = await api<{ id: string; online?: boolean; lastSeen?: string | null; recently?: boolean }[]>('POST', '/users/presence', { items }).catch(() => null);
+    if (!res) return;
+    const got = new Map(res.map((r) => [r.id, r]));
+    for (const { id } of items) {
+      const r = got.get(id);
+      if (r) this.presence.set(id, { online: r.online, lastSeen: r.lastSeen ? Date.parse(r.lastSeen) : null, recently: r.recently });
+      else this.presence.delete(id);
+    }
+    this.emit();
+  }
+
+  /** "online", "last seen at 22:15", "last seen recently" or '' when they don't share their status with me. */
+  statusOf(userId: string): string {
+    const p = this.presence.get(userId);
+    if (!p) return '';
+    if (p.online) return 'online';
+    if (p.recently !== undefined) return p.recently ? 'last seen recently' : 'last seen a long time ago';
+    if (!p.lastSeen) return '';
+    const d = new Date(p.lastSeen);
+    const days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(p.lastSeen).setHours(0, 0, 0, 0)) / 86400000);
+    const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    if (Date.now() - p.lastSeen < 60_000) return 'last seen just now';
+    if (days <= 0) return `last seen at ${time}`;
+    if (days === 1) return `last seen yesterday at ${time}`;
+    if (days < 7) return `last seen ${d.toLocaleDateString([], { weekday: 'long' })}`;
+    return `last seen ${d.toLocaleDateString()}`;
+  }
+
+  // ---------- stories ----------
+  stories = new Map<string, Story>();
+  /** People who don't get my stories. */
+  storyHidden = new Set<string>();
+  private storyTimer?: ReturnType<typeof setInterval>;
+
+  private async saveStories() {
+    await secureSet('stories', [...this.stories.values()]);
+  }
+
+  /** Drops expired stories (their keys go with them). */
+  private pruneStories() {
+    let changed = false;
+    for (const [id, st] of this.stories) if (st.exp <= Date.now()) { this.stories.delete(id); changed = true; }
+    if (changed) { this.saveStories().catch(() => {}); this.emit(); }
+    this.storyTimer ??= setInterval(() => this.pruneStories(), 60_000);
+  }
+
+  /** Stories grouped by person: mine first, then people with unseen stories, newest first. */
+  storyGroups(): { owner: string; stories: Story[]; unseen: boolean }[] {
+    const by = new Map<string, Story[]>();
+    for (const st of this.stories.values()) {
+      if (st.exp <= Date.now() || (st.owner !== this.me?.id && this.blocked.has(st.owner))) continue;
+      by.set(st.owner, [...(by.get(st.owner) ?? []), st]);
+    }
+    const groups = [...by].map(([owner, list]) => {
+      list.sort((a, b) => a.at - b.at);
+      return { owner, stories: list, unseen: owner !== this.me?.id && list.some((x) => !x.seen) };
+    });
+    const last = (g: { stories: Story[] }) => g.stories[g.stories.length - 1].at;
+    return groups.sort((a, b) => (a.owner === this.me?.id ? -1 : b.owner === this.me?.id ? 1 : Number(b.unseen) - Number(a.unseen) || last(b) - last(a)));
+  }
+
+  /** Accepted 1:1 chats, by the other person's id. */
+  private directChats(): Map<string, Conversation> {
+    const out = new Map<string, Conversation>();
+    for (const c of this.conversations.values()) {
+      if (c.kind !== 'direct' || c.left || c.request || c.hidden || !this.mls!.hasGroup(c.id)) continue;
+      const peer = c.userIds.find((u) => u !== this.me!.id);
+      if (peer) out.set(peer, c);
+    }
+    return out;
+  }
+
+  private ownDevicesGroup(): Conversation | undefined {
+    return [...this.conversations.values()].find((c) => c.hidden && !c.left && this.mls!.hasGroup(c.id) && (this.mls!.members(c.id) as Member[]).length >= 2);
+  }
+
+  /** Who gets my stories: my contacts I have a chat with, minus the hidden list and blocked people. */
+  storyAudience(): string[] {
+    return [...this.directChats().keys()].filter((u) => this.isContact(u) && !this.blocked.has(u) && !this.storyHidden.has(u));
+  }
+
+  async postStory(file: FileRef, caption?: string): Promise<{ sent: number; failed: number }> {
+    const w = { t: 'story' as const, id: uuid(), at: Date.now(), file, caption: caption?.trim().slice(0, 200) || undefined };
+    const chats = this.directChats();
+    let sent = 0, failed = 0;
+    for (const u of this.storyAudience()) {
+      try { await this.sendWire(chats.get(u)!.id, w); sent++; } catch (e) { console.warn('story not sent to', u, e); failed++; }
+    }
+    const self = this.ownDevicesGroup();
+    if (self) await this.sendWire(self.id, w).catch(console.warn);
+    this.stories.set(w.id, { id: w.id, owner: this.me!.id, at: w.at, exp: w.at + STORY_HOURS * 3600_000, file, caption: w.caption, seenBy: [] });
+    await this.saveStories();
+    this.emit();
+    return { sent, failed };
+  }
+
+  async deleteStory(id: string) {
+    const st = this.stories.get(id);
+    if (!st || st.owner !== this.me!.id) return;
+    this.stories.delete(id);
+    await this.saveStories();
+    this.emit();
+    const targets = [...this.directChats().values(), this.ownDevicesGroup()].filter(Boolean) as Conversation[];
+    for (const c of targets) await this.sendWire(c.id, { t: 'story-del', id }).catch(() => {});
+    await api('DELETE', `/attachments/${st.file.id}`).catch(() => {});
+  }
+
+  async markStorySeen(id: string) {
+    const st = this.stories.get(id);
+    if (!st || st.seen || st.owner === this.me!.id) return;
+    st.seen = true;
+    await this.saveStories();
+    this.emit();
+    const c = this.directChats().get(st.owner);
+    if (c) await this.sendWire(c.id, { t: 'story-seen', id }).catch(() => {});
+  }
+
+  /** Replies to someone's story as a normal message in our 1:1 chat. Returns the chat id. */
+  async replyToStory(id: string, text: string): Promise<string | undefined> {
+    const st = this.stories.get(id);
+    const c = st && this.directChats().get(st.owner);
+    if (!st || !c) return undefined;
+    const label = st.caption || (st.file.mime.startsWith('video/') ? 'Video' : 'Photo');
+    await this.sendStored(c.id, { t: 'text', id: uuid(), at: Date.now(), text, story: label });
+    return c.id;
+  }
+
+  async setStoryHidden(userId: string, hidden: boolean) {
+    hidden ? this.storyHidden.add(userId) : this.storyHidden.delete(userId);
+    this.emit();
+    await secureSet('storyHidden', [...this.storyHidden]);
+  }
+
+  private async applyStoryWire(c: Conversation, userId: string, w: Extract<Wire, { t: 'story' | 'story-del' | 'story-seen' }>, serverAt: string) {
+    const mine = userId === this.me!.id;
+    if (w.t === 'story') {
+      if (this.stories.has(w.id)) return;
+      // From a contact over our 1:1 chat, or my own story from my other device.
+      const fromContact = !mine && c.kind === 'direct' && !c.request && !c.hidden && this.isContact(userId) && !this.blocked.has(userId);
+      if (!(mine ? c.hidden : fromContact)) return;
+      if (!/^(image|video)\//.test(w.file?.mime ?? '') || w.file.size > STORY_MAX_BYTES) return;
+      const at = Math.min(w.at, Date.parse(serverAt) + 60_000);
+      if (at + STORY_HOURS * 3600_000 <= Date.now()) return;
+      this.stories.set(w.id, { id: w.id, owner: userId, at, exp: at + STORY_HOURS * 3600_000, file: w.file, caption: typeof w.caption === 'string' ? w.caption.slice(0, 200) : undefined, ...(mine ? { seenBy: [] } : {}) });
+    } else if (w.t === 'story-del') {
+      const st = this.stories.get(w.id);
+      if (!st || st.owner !== userId) return;
+      this.stories.delete(w.id);
+    } else {
+      const st = this.stories.get(w.id);
+      if (!st) return;
+      if (mine) {
+        if (st.owner !== userId) st.seen = true; // I opened it on another device
+      } else if (st.owner === this.me!.id && c.kind === 'direct' && !st.seenBy?.some((x) => x.id === userId)) {
+        st.seenBy = [...(st.seenBy ?? []), { id: userId, at: Date.parse(serverAt) || Date.now() }];
+      } else return;
+    }
+    await this.saveStories();
+    this.emit();
+  }
+
+  async leave(convId: string): Promise<void> {
+    await this.sendWire(convId, { t: 'leave' }).catch(() => {});
+    await this.lock.run(async () => {
+      if (this.mls!.hasGroup(convId)) this.mls!.deleteGroup(convId);
+      const old = this.conversations.get(convId);
+      if (old) this.dropOldGroups(old);
+      await this.saveMls();
+    });
+    const c = this.conversations.get(convId);
+    if (c) c.left = true;
+    await this.saveConversations();
+    this.emit();
+  }
+
+  // ---------- messaging ----------
+  /** Blocks sending while any member's identity key changed and was not acknowledged. */
+  blockedBy(convId: string): Contact | undefined {
+    const c = this.conversations.get(convId);
+    return c?.userIds.map((u) => this.contacts.get(u)).find((x) => x?.changedKey);
+  }
+
+  private async sendWire(convId: string, w: Wire) {
+    const blocked = this.blockedBy(convId);
+    if (blocked) throw new Error(`${blocked.name}'s security key changed. Review it before sending.`);
+    await this.lock.run(async () => {
+      const epoch = this.mls!.epoch(convId);
+      const ct = this.mls!.encrypt(convId, pad(enc.encode(JSON.stringify(w))));
+      await this.saveMls();
+      await api('POST', `/conversations/${convId}/messages`, { epoch, payload: b64(ct) });
+    });
+    const c = this.conversations.get(convId);
+    if (c) c.sentSinceUpdate = (c.sentSinceUpdate ?? 0) + 1;
+  }
+
+  /** Text messages written without a connection. They are kept across restarts and go out in order, once. */
+  private outbox: { convId: string; w: Extract<Wire, { t: 'text' }> }[] = [];
+  private flushing = false;
+  private async flushOutbox() {
+    if (this.flushing || !this.outbox.length || this.status !== 'online') return;
+    this.flushing = true;
+    try {
+      while (this.outbox.length) {
+        const { convId, w } = this.outbox[0];
+        let failed = false;
+        try {
+          // The receiver ignores a message id it already has, so a send whose answer was lost can't duplicate.
+          await this.sendWire(convId, w);
+        } catch (e) {
+          if (e instanceof NetworkError) {
+            // Still no connection: try again when it is back, and in a while in case nothing announces it.
+            setTimeout(() => this.flushOutbox().catch(console.error), 8000);
+            break;
+          }
+          console.warn('could not send a queued message', e);
+          failed = true;
+        }
+        this.outbox.shift();
+        await secureSet('outbox', this.outbox);
+        const m = await getMessage<Message>(w.id);
+        if (m) {
+          delete m.pending;
+          if (failed) m.failed = true;
+          await putMessage(m);
+        }
+        this.emit();
+      }
+    } finally {
+      this.flushing = false;
+    }
+  }
+
+  private async sendStored(convId: string, w: Extract<Wire, { t: 'text' | 'file' | 'call' }>) {
+    const ch = this.conversations.get(convId);
+    if (ch?.isChannel && (!this.canPost(ch) || w.t === 'call')) throw new Error(w.t === 'call' ? 'Channels have no calls.' : 'Only the owner and admins can post in this channel.');
+    if (w.t !== 'call' && ch?.timer && !ch.saved && !ch.hidden && !(w.t === 'text' && w.sched)) w.ttl = ch.timer.secs;
+    let queued = false;
+    if (w.t === 'text') {
+      const blocked = this.blockedBy(convId);
+      if (blocked) throw new Error(`${blocked.name}'s security key changed. Review it before sending.`);
+      // Behind earlier queued messages, or offline: queue. Otherwise send now and queue only if the network fails.
+      queued = this.outbox.length > 0 || this.status !== 'online';
+      if (!queued) {
+        try {
+          await this.sendWire(convId, w);
+        } catch (e) {
+          if (!(e instanceof NetworkError)) throw e;
+          queued = true;
+        }
+      }
+      if (queued) {
+        this.outbox.push({ convId, w });
+        await secureSet('outbox', this.outbox);
+      }
+    } else await this.sendWire(convId, w);
+    await this.applyWire(convId, this.myIdentity, w, new Date().toISOString());
+    if (queued) {
+      const m = await getMessage<Message>(w.id);
+      if (m) {
+        m.pending = true;
+        await putMessage(m);
+      }
+      this.flushOutbox().catch(console.error);
+    }
+    await this.saveConversations();
+    this.emit();
+  }
+
+  // ---------- scheduled messages ----------
+  /**
+   * Written now, sent later. The text stays on this device, in the encrypted store, and is encrypted for the chat
+   * only at the moment it goes out: a message encrypted ahead of time could not be read any more once the chat's
+   * keys have moved on. So it is this device that sends it, and it must be running (open, or opened later).
+   */
+  later: LaterMsg[] = [];
+  private laterLoaded = false;
+  private async loadLater() {
+    if (this.laterLoaded) return;
+    this.later = (await secureGet<LaterMsg[]>('later').catch(() => undefined)) ?? [];
+    this.folders = cleanFolders(await kvGet<Folder[]>('folders').catch(() => undefined));
+    // The app stopped in the middle of sending one: it may or may not have gone out, so the person decides.
+    for (const x of this.later) if (x.sending && Date.now() - x.sending > 60_000) { delete x.sending; x.missed = true; x.error = 'it may not have been sent, please check the chat'; }
+    this.laterLoaded = true;
+  }
+  private async saveLater() { await secureSet('later', this.later); this.syncWakeups(); this.emit(); }
+  laterFor(convId: string): LaterMsg[] { return this.later.filter((x) => x.conv === convId).sort((a, b) => a.when - b.when); }
+  async scheduleMessage(convId: string, text: string, when: number) {
+    await this.loadLater();
+    const t = text.trim().slice(0, 16_000);
+    if (!t) throw new Error('Write the message first.');
+    if (!validWhen(when) || when <= Date.now()) throw new Error('Choose a time in the future.');
+    const c = this.conversations.get(convId);
+    if (!c || c.left || !this.canPost(c)) throw new Error('You cannot send to this chat.');
+    if (this.later.length >= 100) throw new Error('Too many scheduled messages.');
+    this.later.push({ id: uuid(), conv: convId, text: t, when });
+    await this.saveLater();
+  }
+  async changeLater(id: string, change: { text?: string; when?: number }) {
+    await this.loadLater();
+    const x = this.later.find((l) => l.id === id);
+    if (!x) return;
+    if (change.when !== undefined) {
+      if (!validWhen(change.when) || change.when <= Date.now()) throw new Error('Choose a time in the future.');
+      x.when = change.when; delete x.missed; delete x.error;
+    }
+    if (change.text !== undefined) { const t = change.text.trim().slice(0, 16_000); if (!t) throw new Error('Write the message first.'); x.text = t; }
+    await this.saveLater();
+  }
+  async cancelLater(id: string) {
+    await this.loadLater();
+    this.later = this.later.filter((l) => l.id !== id);
+    await this.saveLater();
+  }
+  /**
+   * Sends one now (the person pressed Send Now, or its time has come). It is first marked as being sent and saved,
+   * and removed only after it went out: it can neither go twice nor get lost without a trace if the app stops in between.
+   */
+  async sendLaterNow(id: string) {
+    await this.loadLater();
+    const x = this.later.find((l) => l.id === id);
+    if (!x || x.sending) return;
+    x.sending = Date.now(); delete x.missed; delete x.error;
+    await secureSet('later', this.later);
+    try {
+      await this.sendText(x.conv, x.text);
+      this.later = this.later.filter((l) => l.id !== id);
+    } catch (e: any) {
+      // Not sent (left the chat, a changed security key): it stays, with the reason, for the person to decide.
+      delete x.sending; x.missed = true; x.error = String(e?.message ?? e).slice(0, 200);
+    }
+    await this.saveLater();
+  }
+  private async checkLater() {
+    if (!this.me || !this.session?.approved) return;
+    await this.loadLater();
+    const now = Date.now();
+    const due = this.later.filter((x) => !x.missed && !x.sending && x.when <= now);
+    if (!due.length) return;
+    // One tab at a time, and the list is read again inside, so two windows of the same account never both send.
+    const run = async () => {
+      this.later = (await secureGet<LaterMsg[]>('later').catch(() => undefined)) ?? [];
+      for (const x of this.later.filter((l) => !l.missed && !l.sending && l.when <= Date.now()).sort((a, b) => a.when - b.when)) {
+        if (Date.now() - x.when > LATER_GRACE_MS) { x.missed = true; continue; }
+        await this.sendLaterNow(x.id);
+      }
+      await this.saveLater();
+    };
+    if (navigator.locks) await navigator.locks.request(`capetown-later-${dbName()}`, { ifAvailable: true }, async (lock) => { if (lock) await run(); });
+    else await run();
+  }
+
+  /** Pins or unpins a message for everyone in the chat. */
+  async pinMessage(convId: string, target: string, on: boolean) {
+    const c = this.conversations.get(convId);
+    if (!c || !this.canPost(c)) throw new Error('Only the owner and admins can pin here.');
+    const w = { t: 'pin' as const, target, on, at: Date.now() };
+    await this.sendWire(convId, w);
+    await this.applyWire(convId, this.myIdentity, w, new Date().toISOString());
+    await this.saveConversations();
+    this.emit();
+  }
+
+  // ---------- channels ----------
+  /** Whose directory entries this device asks for in a chat. A subscriber of a channel asks only about those who run it. */
+  peersOf(c: Conversation | undefined, users: string[]): string[] {
+    if (!c?.isChannel || this.canPost(c)) return users;
+    const run = new Set([this.me!.id, ...(c.channel ? [c.channel.owner, ...c.channel.admins] : [])]);
+    return users.filter((u) => run.has(u));
+  }
+  /** Whether `userId` (default: me) may post in this chat. Always true outside channels. */
+  canPost(c: Conversation, userId = this.me?.id ?? ''): boolean {
+    if (!c.isChannel) return true;
+    return !!c.channel && (c.channel.owner === userId || c.channel.admins.includes(userId));
+  }
+  isChannelOwner(c: Conversation): boolean { return !!c.isChannel && !!c.channel && c.channel.owner === this.me?.id; }
+  private async charterValid(convId: string, ch: Charter): Promise<boolean> {
+    try {
+      const sig = unb64(ch.sig);
+      if (sig.length !== 64 || typeof ch.v !== 'number' || !Number.isFinite(ch.v)) return false;
+      const msg = enc.encode(`capetown-channel-v1:${ch.owner}:${ch.by}:${charterText(convId, ch)}`);
+      // My own key if I am the owner; otherwise the owner's device key from the certified directory.
+      let keyB64: string | undefined;
+      if (ch.owner === this.me!.id && ch.by === this.session!.deviceId) keyB64 = b64(this.mls!.raw.signaturePublicKey);
+      else keyB64 = (await this.directory([ch.owner])).get(ch.owner)?.devices.find((d) => d.id === ch.by)?.signatureKey;
+      if (!keyB64) return false;
+      const key = await crypto.subtle.importKey('raw', unb64(keyB64), { name: 'Ed25519' }, false, ['verify']);
+      return await crypto.subtle.verify({ name: 'Ed25519' }, key, sig, msg);
+    } catch { return false; }
+  }
+  private signCharter(convId: string, admins: string[], nonce: string): Charter {
+    const base = { owner: this.me!.id, admins: [...new Set(admins)].filter((a) => a !== this.me!.id), v: Date.now() };
+    return { ...base, nonce, by: this.session!.deviceId!, sig: b64(this.mls!.signChannelCharter(charterText(convId, base))) };
+  }
+  private charterRelayed = new Map<string, number>();
+  private charterSeen = new Map<string, number>();
+  /**
+   * Sends the current list, at most twice a minute per channel. Those who run the channel answer at once. A
+   * subscriber's device waits 10 to 40 seconds and stays silent if anyone has sent the current list meanwhile, so
+   * one replayed old list cannot make a thousand devices answer.
+   */
+  private relayCharterSoon(convId: string) {
+    if (Date.now() - (this.charterRelayed.get(convId) ?? 0) < 30_000) return;
+    this.charterRelayed.set(convId, Date.now());
+    const c = this.conversations.get(convId);
+    const runs = !!c && this.canPost(c);
+    const asked = Date.now();
+    setTimeout(() => {
+      if (!runs && (this.charterSeen.get(convId) ?? 0) >= asked) return;
+      this.relayCharter(convId).catch(() => {});
+    }, runs ? 500 + Math.random() * 1500 : 10_000 + Math.random() * 30_000);
+  }
+  /** A channel: an encrypted group where only the owner and appointed admins post. */
+  async createChannel(title: string, userIds: string[]): Promise<string> {
+    if (!this.config.channels) throw new Error('Channels need a server update.');
+    return this.createConversation('group', userIds, title, true);
+  }
+  /** Owner only: who else may post. */
+  async setChannelAdmins(convId: string, admins: string[]) {
+    const c = this.conversations.get(convId);
+    if (!c || !this.isChannelOwner(c)) throw new Error('Only the owner can appoint admins.');
+    const ch = this.signCharter(convId, admins.filter((a) => c.userIds.includes(a)), c.channel!.nonce);
+    await this.sendWire(convId, { t: 'channel', ...ch });
+    c.channel = ch;
+    await this.saveConversations();
+    this.emit();
+  }
+  /** Passes the owner-signed list on to devices that joined (they don't see earlier messages). */
+  private async relayCharter(convId: string) {
+    const c = this.conversations.get(convId);
+    if (!c?.isChannel || !c.channel) return;
+    // The owner signs afresh with this device, so the signature can be checked against a device that is still listed.
+    const ch = this.isChannelOwner(c) && c.channel.by !== this.session!.deviceId ? this.signCharter(convId, c.channel.admins, c.channel.nonce) : c.channel;
+    if (ch !== c.channel) c.channel = ch;
+    await this.sendWire(convId, { t: 'channel', ...ch }).catch(() => {});
+  }
+
+  /** Plans a call. The time, type and topic travel only inside the encrypted message. */
+  async scheduleCall(convId: string, when: number, video: boolean, topic?: string) {
+    if (!validWhen(when) || when < Date.now()) throw new Error('Choose a time in the future.');
+    const t = tidyTopic(topic);
+    // What an older app version shows instead of the card. Its time is in UTC, since it cannot be converted there.
+    const fallback = `Scheduled ${video ? 'video' : 'voice'} call: ${new Date(when).toISOString().slice(0, 16).replace('T', ' ')} UTC${t ? `. ${t}` : ''}`;
+    await this.sendStored(convId, { t: 'text', id: uuid(), at: Date.now(), text: fallback, sched: { when, video, ...(t ? { topic: t } : {}) } });
+  }
+  async changeScheduled(convId: string, target: string, change: { when?: number; video?: boolean; topic?: string | null; cancel?: boolean }) {
+    if (change.when !== undefined && (!validWhen(change.when) || change.when < Date.now())) throw new Error('Choose a time in the future.');
+    const w = { t: 'sched-change' as const, target, at: Date.now(), ...change };
+    await this.sendWire(convId, w);
+    await this.applyWire(convId, this.myIdentity, w, new Date().toISOString());
+    await this.saveConversations();
+    this.emit();
+  }
+  async rsvpScheduled(convId: string, target: string, going: boolean) {
+    await this.sendWire(convId, { t: 'sched-rsvp', target, going });
+    await this.applyWire(convId, this.myIdentity, { t: 'sched-rsvp', target, going }, new Date().toISOString());
+    this.emit();
+  }
+  private indexSched(c: Conversation, m: Message) {
+    const rest = (c.sched ?? []).filter((x) => x.id !== m.id && x.when > Date.now() - 2 * 3_600_000);
+    if (m.sched && schedUpcoming(m.sched)) rest.push({ id: m.id, when: m.sched.when });
+    c.sched = rest.length ? rest.sort((a, b) => a.when - b.when) : undefined;
+    this.syncWakeups();
+  }
+  /** Upcoming scheduled calls of all chats, soonest first. */
+  async upcomingCalls(): Promise<{ conv: Conversation; m: Message }[]> {
+    const out: { conv: Conversation; m: Message }[] = [];
+    for (const c of this.conversations.values()) {
+      if (c.left || c.hidden || c.request) continue;
+      for (const x of c.sched ?? []) {
+        const m = await getMessage<Message>(x.id);
+        if (m?.sched && schedUpcoming(m.sched)) out.push({ conv: c, m });
+      }
+    }
+    return out.sort((a, b) => a.m.sched!.when - b.m.sched!.when);
+  }
+  private schedListeners = new Set<(r: SchedReminder) => void>();
+  onSchedReminder(l: (r: SchedReminder) => void) {
+    this.schedListeners.add(l);
+    // The reminder clock runs once the app's main screen is up (in a hidden frame of another account too).
+    if (!this.schedTimer) { const tick = () => { this.checkSchedReminders().catch(console.error); this.checkLater().catch(console.error); this.sweepExpired().catch(console.error); };
+      this.schedTimer = setInterval(tick, 15_000); setTimeout(tick, 1500); this.loadLater().then(() => { this.syncWakeups(); this.emit(); }).catch(() => {}); }
+    return () => { this.schedListeners.delete(l); };
+  }
+  private schedTimer?: ReturnType<typeof setInterval>;
+  /**
+   * Reminders: 10 minutes before and at the start, each once per device. Never a ring, only a notice.
+   * Skipped for a call the person answered "Can't" to.
+   */
+  private async checkSchedReminders() {
+    if (!this.me) return;
+    const now = Date.now();
+    const key = `${dbName()}.schedfired`;
+    let fired: Record<string, number> = {};
+    try { fired = JSON.parse(localStorage.getItem(key) ?? '{}'); } catch {}
+    let changed = false;
+    for (const k of Object.keys(fired)) if (fired[k] < now - 86_400_000) { delete fired[k]; changed = true; }
+    for (const { conv, m } of await this.upcomingCalls()) {
+      const sc = m.sched!;
+      if (sc.rsvp[this.me.id] === false) continue;
+      const kind = now >= sc.when && now < sc.when + 5 * 60_000 ? 'now' : now >= sc.when - 10 * 60_000 && now < sc.when ? 'soon' : null;
+      if (!kind) continue;
+      const k = `${m.id}:${sc.when}:${kind}`;
+      if (fired[k]) continue;
+      fired[k] = now; changed = true;
+      const title = conv.kind === 'group' ? conv.title ?? 'Group' : this.nameOf(conv.userIds.find((u) => u !== this.me!.id) ?? '');
+      notifyLocal(title, conv.kind === 'group' ? conv.title : undefined, kind === 'now' ? `Scheduled call with ${title} starts now` : `Scheduled call with ${title} in 10 minutes`, `sched-${m.id}`);
+      for (const l of this.schedListeners) l({ conv: conv.id, id: m.id, when: sc.when, video: sc.video, topic: sc.topic, kind });
+    }
+    if (changed) localStorage.setItem(key, JSON.stringify(fired));
+  }
+  private wakeTimer?: ReturnType<typeof setTimeout>;
+  private wakeShift(): number {
+    const key = `${dbName()}.wakeshift`;
+    let v = Number(localStorage.getItem(key));
+    if (!localStorage.getItem(key) || !(v >= 0 && v <= 2)) { v = crypto.getRandomValues(new Uint8Array(1))[0] % 3; localStorage.setItem(key, String(v)); }
+    return v;
+  }
+  /**
+   * So that a reminder also arrives while the app is closed, this device asks the server to wake it at those
+   * moments. The server gets only the times: no chat, no topic, no participants. It deletes each one once sent.
+   */
+  private syncWakeups() {
+    clearTimeout(this.wakeTimer);
+    this.wakeTimer = setTimeout(async () => {
+      const now = Date.now();
+      const times = new Set<number>();
+      for (const { m } of await this.upcomingCalls()) {
+        if (m.sched!.rsvp[this.me?.id ?? ''] === false) continue;
+        // Each device asks for its own slightly earlier minute (0 to 2 before), so equal times on the server
+        // say less about who is in the same call. What to show is decided here, on the device.
+        const early = this.wakeShift() * 60_000;
+        for (const t of [m.sched!.when - 10 * 60_000, m.sched!.when]) if (t - early > now + 30_000) times.add(Math.floor((t - early) / 60_000) * 60_000);
+      }
+      // A scheduled message needs this device awake too: the notice asks the person to open the app.
+      for (const x of this.later) if (!x.missed && x.when > now + 30_000) times.add(Math.floor(x.when / 60_000) * 60_000);
+      const list = [...times].sort((a, b) => a - b).slice(0, 40);
+      const sig = list.join(',');
+      const key = `${dbName()}.wakeups`;
+      if (sig === (localStorage.getItem(key) ?? '')) return;
+      // An older server doesn't know this address yet: the reminders then work only while the app is open.
+      try { await api('PUT', '/me/wakeups', { times: list }); localStorage.setItem(key, sig); } catch {}
+    }, 1500);
+  }
+
+  /** One of CapeTown's own stickers. `fallback` is what an older app version shows instead. */
+  async sendSticker(convId: string, sticker: string, fallback: string) {
+    await this.sendStored(convId, { t: 'text', id: uuid(), at: Date.now(), text: fallback, sticker });
+  }
+
+  async sendText(convId: string, text: string, replyTo?: string, once?: boolean) {
+    await this.sendStored(convId, { t: 'text', id: uuid(), at: Date.now(), text, replyTo, ...(once ? { once: true } : {}) });
+  }
+
+  savedChat(): Conversation | undefined {
+    // A device linked a moment ago can make a second one before the first arrives. All devices then settle on the
+    // same one: the one with notes in it, else the lowest id. The app hides an empty extra one (isSpareSaved).
+    return [...this.conversations.values()].filter((c) => c.saved && !c.left && !c.hidden)
+      .sort((a, b) => Number(!!b.lastText) - Number(!!a.lastText) || a.id.localeCompare(b.id))[0];
+  }
+  isSpareSaved(c: Conversation): boolean {
+    return !!c.saved && !c.lastText && this.savedChat()?.id !== c.id;
+  }
+
+  private openingSaved: Promise<string> | null = null;
+  /** Opens Saved Messages, creating it on first use: an encrypted group with only my own devices in it. */
+  openSaved(): Promise<string> {
+    const have = this.savedChat();
+    if (have) return Promise.resolve(have.id);
+    this.openingSaved ??= (async () => {
+      const id = await this.createConversation('group', [], 'Saved Messages');
+      this.conversations.get(id)!.saved = true;
+      await this.saveConversations();
+      await this.sendWire(id, { t: 'saved' }).catch(console.warn);
+      this.emit();
+      return id;
+    })().finally(() => (this.openingSaved = null));
+    return this.openingSaved;
+  }
+
+  /** Copies a message to Saved Messages, with a link back to the original. View-once messages can't be saved. */
+  async saveMessage(msgId: string): Promise<void> {
+    const m = await getMessage<Message>(msgId);
+    if (!m || m.once || m.expires || (m.type !== 'text' && m.type !== 'file')) throw new Error("This message can't be saved.");
+    const to = await this.openSaved();
+    const fwd: Fwd = { conv: m.conv, id: m.id, from: this.nameOf(m.from).slice(0, 80) };
+    const base = { id: uuid(), at: Date.now(), fwd };
+    if (m.type === 'file' && m.file) {
+      // An own copy that the server keeps: the original upload is removed after 30 days, or when its sender deletes it.
+      const blob = await downloadAndDecrypt(m.file);
+      const file = await encryptAndUpload(new File([blob], m.file.name, { type: m.file.mime }), undefined, undefined, true);
+      await this.sendStored(to, { t: 'file', ...base, file, text: m.text, ...(m.voice ? { voice: m.voice } : {}), ...(m.round ? { round: m.round } : {}) });
+    } else await this.sendStored(to, { t: 'text', ...base, text: m.text ?? '', ...(m.loc ? { loc: m.loc } : {}), ...(m.card ? { card: m.card } : {}) });
+  }
+
+  /** What Forward and Save can take: not view once, not a disappearing message, not a call card. */
+  canForward(m: Message): boolean {
+    return (m.type === 'text' || m.type === 'file') && !m.once && !m.expires && !m.sched;
+  }
+  /** Chats a message can be forwarded to. */
+  canForwardTo(c: Conversation | undefined): c is Conversation {
+    return !!c && !c.left && !c.hidden && !c.request && this.canPost(c);
+  }
+  /**
+   * Forwards a message to another chat as a new message of mine, marked "Forwarded from" with the writer's name.
+   * It names neither the chat it came from nor the original message, and gives the writer's own name, never the
+   * private name I keep for them in my contacts. A file is uploaded again as an own copy, so
+   * it does not go away when the original is deleted.
+   */
+  async forwardMessage(msgId: string, to: string): Promise<void> {
+    const m = await getMessage<Message>(msgId);
+    const c = this.conversations.get(to);
+    if (!m || !this.canForward(m)) throw new Error("This message can't be forwarded.");
+    if (!this.canForwardTo(c)) throw new Error("You can't send messages to this chat.");
+    if (c.saved) return this.saveMessage(msgId);
+    const base = { id: uuid(), at: Date.now(), fwdFrom: (m.fwdFrom ?? (m.from === this.me?.id ? this.me.name : this.contacts.get(m.from)?.name) ?? 'Unknown').slice(0, 80) };
+    if (m.type === 'file' && m.file) {
+      const blob = await downloadAndDecrypt(m.file);
+      const file = await encryptAndUpload(new File([blob], m.file.name, { type: m.file.mime }), undefined, this.uploadTtl(to));
+      await this.sendStored(to, { t: 'file', ...base, file, text: m.text, ...(m.voice ? { voice: m.voice } : {}), ...(m.round ? { round: m.round } : {}) });
+    } else await this.sendStored(to, { t: 'text', ...base, text: m.text ?? '', ...(m.loc ? { loc: m.loc } : {}), ...(m.card ? { card: m.card } : {}), ...(m.sticker ? { sticker: m.sticker } : {}) });
+  }
+
+  /** Sends my position once. The text is what older app versions show. */
+  async sendLocation(convId: string, loc: Place) {
+    await this.sendStored(convId, { t: 'text', id: uuid(), at: Date.now(), text: `Location: ${loc.lat.toFixed(5)}, ${loc.lon.toFixed(5)}`, loc });
+  }
+
+  /**
+   * Shares one of my contacts as a card with their name and @username: no email and no photo. Writing to the
+   * person goes through the normal path, so someone with a private profile still gets a message request first.
+   */
+  async sendContact(convId: string, userId: string) {
+    const ct = this.contacts.get(userId);
+    if (!ct) throw new Error('This person is not in your contacts.');
+    const card: Card = { id: ct.id, name: ct.name.slice(0, 80), username: ct.username ?? undefined };
+    await this.sendStored(convId, { t: 'text', id: uuid(), at: Date.now(), text: `Contact: ${card.name}${card.username ? ` (@${card.username})` : ''}`, card });
+  }
+
+  async sendFile(convId: string, file: FileRef, text?: string, once?: boolean, media?: { voice?: { dur: number; wave: number[] }; round?: { dur: number } }) {
+    await this.sendStored(convId, { t: 'file', id: uuid(), at: Date.now(), file, text, ...(once ? { once: true } : {}), ...(media ?? {}) });
+  }
+
+  /** Removes a message from this device and fixes the chat's preview line. */
+  private async dropMessage(m: Message) {
+    await deleteMessage(m.id);
+    const pc = this.conversations.get(m.conv);
+    if (pc?.pins?.some((x) => x.id === m.id)) { pc.pins = pc.pins.filter((x) => x.id !== m.id); if (!pc.pins.length) pc.pins = undefined; }
+    if (m.file) fileDelete(m.file.id).catch(() => {}); // the local copy goes with the message
+    // A file in Saved Messages is my own kept upload: deleting the note frees it on the server too.
+    if (m.file && m.mine && this.conversations.get(m.conv)?.saved) api('DELETE', `/attachments/${m.file.id}`).catch(() => {});
+    const c = this.conversations.get(m.conv);
+    if (!c || m.at < c.lastAt) return;
+    const rest = (await listMessages<Message>(m.conv)).filter((x) => x.type !== 'system').sort((a, b) => a.at - b.at);
+    const last = rest[rest.length - 1];
+    c.lastText = last ? previewOf(last, this.nameOf(last.from)) : '';
+    c.lastMine = last ? last.mine && last.type !== 'call' : false;
+    c.lastReadBy = last?.readBy ?? [];
+    if (last) c.lastAt = last.at;
+  }
+
+  /** Changes the text of my own message (or the caption of my file) for everyone. */
+  async editMessage(msgId: string, text: string): Promise<void> {
+    const m = await getMessage<Message>(msgId);
+    if (!m || !m.mine) throw new Error('You can edit only your own messages.');
+    const w = { t: 'edit' as const, target: msgId, text: text.trim(), at: Date.now() };
+    if (m.type === 'text' && !w.text) throw new Error('A message needs some text.');
+    await this.sendWire(m.conv, w);
+    await this.applyWire(m.conv, this.myIdentity, w, new Date().toISOString());
+    await this.saveConversations();
+    this.emit();
+  }
+
+  /** Deletes a message here only, or (my own messages) for everyone, including its file on the server. */
+  async deleteMessageFor(msgId: string, everyone: boolean): Promise<void> {
+    const m = await getMessage<Message>(msgId);
+    if (!m) return;
+    if (everyone) {
+      if (!m.mine) throw new Error('You can delete only your own messages for everyone.');
+      await this.sendWire(m.conv, { t: 'delete', target: msgId });
+      const fileId = m.file?.id ?? m.onceFile;
+      if (fileId) api('DELETE', `/attachments/${fileId}`).catch(() => {});
+    } else {
+      const self = this.ownDevicesGroup();
+      if (self) this.sendWire(self.id, { t: 'hide', targets: [msgId] }).catch(console.warn);
+    }
+    await this.dropMessage(m);
+    await this.saveConversations();
+    this.emit();
+  }
+
+  /**
+   * Finds messages by their text. It runs entirely on this device, over the locally stored (decrypted) history:
+   * nothing that is searched for ever leaves the device.
+   */
+  async searchMessages(query: string, convId?: string, limit = 80): Promise<Message[]> {
+    const q = query.trim().toLowerCase();
+    if (q.length < 2) return [];
+    const convs = convId ? [convId] : [...this.conversations.values()].filter((c) => !c.hidden).map((c) => c.id);
+    const out: Message[] = [];
+    for (const id of convs) {
+      for (const m of await listMessages<Message>(id)) {
+        if (m.once || (m.type !== 'text' && m.type !== 'file')) continue;
+        if (m.text?.toLowerCase().includes(q) || (m.file && !m.voice && !m.round && m.file.name.toLowerCase().includes(q))) out.push(m);
+      }
+    }
+    return out.sort((a, b) => b.at - a.at).slice(0, limit);
+  }
+
+  /**
+   * Marks a view-once message as opened: erases its content on this device, tells my other devices to do the
+   * same and tells the sender. Call it once the content is in hand (a file already downloaded and decrypted).
+   */
+  async markOnceOpened(msgId: string): Promise<void> {
+    const m = await getMessage<Message>(msgId);
+    if (!m || !m.once || m.mine || m.opened) return;
+    m.opened = true;
+    delete m.text;
+    delete m.file;
+    await putMessage(m);
+    this.emit();
+    await this.sendWire(m.conv, { t: 'opened', target: msgId }).catch(console.warn);
+  }
+
+  async react(convId: string, target: string, emoji: string, on: boolean) {
+    await this.sendWire(convId, { t: 'reaction', target, emoji, on });
+    await this.applyWire(convId, this.myIdentity, { t: 'reaction', target, emoji, on }, new Date().toISOString());
+    this.emit();
+  }
+
+  /** Turns disappearing messages on (seconds) or off (0) for a chat. Applies to messages sent from now on. */
+  async setTimer(convId: string, secs: number) {
+    const c = this.conversations.get(convId);
+    if (!c || c.saved || c.hidden || c.left) throw new Error("This chat can't have a timer.");
+    if (!this.canPost(c)) throw new Error('Only the owner and admins can set this here.');
+    if (secs !== 0 && !validTtl(secs)) throw new Error('Choose a time between 5 seconds and 31 days.');
+    const w = { t: 'timer' as const, secs };
+    await this.sendWire(convId, w);
+    await this.applyWire(convId, this.myIdentity, w, new Date().toISOString());
+    await this.saveConversations();
+    this.emit();
+  }
+
+  /**
+   * Deletes the messages whose time is up, on this device. Every device does this by itself: there is nothing
+   * the server could do, and nothing to wait for. Runs at start and every few seconds while the app is open.
+   */
+  private sweeping = false;
+  /**
+   * The time used for expiry: this device's clock, but never earlier than the newest server time it has seen,
+   * so that setting the clock back does not keep messages alive.
+   */
+  private seenTime = 0;
+  private seenSaved = 0;
+  private now(): number {
+    if (!this.seenTime) this.seenTime = Number(localStorage.getItem(`${dbName()}.seentime`)) || 1;
+    // A stored time far ahead of this device's clock is not believed (see sawServerTime).
+    return this.seenTime <= Date.now() + SEEN_AHEAD_MAX ? Math.max(Date.now(), this.seenTime) : Date.now();
+  }
+  private sawServerTime(t: number) {
+    // At most a day ahead of this device's own clock: a wrong or hostile time far in the future would otherwise
+    // make every disappearing message on this device vanish, for good. So a bad time costs at most a day of
+    // lifetime, and setting the clock back by more than a day still does not keep messages.
+    if (!Number.isFinite(t) || t > Date.now() + SEEN_AHEAD_MAX || t <= this.now()) return;
+    this.seenTime = t;
+    if (t - this.seenSaved > 60_000) { this.seenSaved = t; try { localStorage.setItem(`${dbName()}.seentime`, String(t)); } catch { /* private mode */ } }
+  }
+  /** For an upload: how long the server should keep the file of a message sent to this chat now (undefined: the usual rule). */
+  uploadTtl(convId: string): number | undefined {
+    const t = this.conversations.get(convId)?.timer?.secs;
+    return t && t + 3600 <= 30 * 86_400 ? t + 3600 : undefined;
+  }
+  async sweepExpired() {
+    if (this.sweeping) return;
+    this.sweeping = true;
+    try {
+      const now = this.now();
+      let changed = false;
+      for (const c of this.conversations.values()) {
+        if (!c.nextExpiry || c.nextExpiry > now) continue;
+        let next = Infinity;
+        for (const m of await listMessages<Message>(c.id)) {
+          if (!m.expires) continue;
+          if (m.expires > now) { next = Math.min(next, m.expires); continue; }
+          // My own upload goes from the server too (otherwise it would stay there until the 30 day rule).
+          const fid = m.file?.id ?? m.onceFile;
+          if (m.mine && fid) api('DELETE', `/attachments/${fid}`).catch(() => {});
+          await this.dropMessage(m);
+        }
+        c.nextExpiry = next === Infinity ? undefined : next;
+        changed = true;
+      }
+      if (changed) { await this.saveConversations(); this.emit(); }
+    } finally { this.sweeping = false; }
+  }
+
+  async setTitle(convId: string, title: string) {
+    await this.sendWire(convId, { t: 'meta', title });
+    const c = this.conversations.get(convId)!;
+    c.title = title;
+    await this.saveConversations();
+    this.emit();
+  }
+
+  async markRead(convId: string) {
+    const c = this.conversations.get(convId);
+    if (!c) return;
+    const hadUnread = c.unread > 0;
+    if (!hadUnread) return; // nothing changed: emitting here would make the caller's effect run again, in a loop
+    c.unread = 0;
+    await this.saveConversations();
+    this.emit();
+    // In a channel nobody tells the others what they have read.
+    if (hadUnread && !c.left && !c.request && !c.isChannel) await this.sendWire(convId, { t: 'read', upTo: Date.now() }).catch(() => {});
+  }
+
+  setOpenConversation(id: string | null) {
+    this.openConv = id;
+  }
+
+  typingPing(convId: string) {
+    if (this.conversations.get(convId)?.isChannel) return;
+    api('POST', `/conversations/${convId}/typing`).catch(() => {});
+  }
+
+  messages(convId: string): Promise<Message[]> {
+    return listMessages<Message>(convId).then((l) => l.sort((a, b) => a.at - b.at));
+  }
+
+  // ---------- calls ----------
+  async callInvite(convId: string, video: boolean, callId = randomId(12), mode?: CallMode): Promise<string> {
+    await this.sendStored(convId, { t: 'call', id: uuid(), at: Date.now(), action: 'invite', callId, video, ...(mode ? { mode } : {}) });
+    return callId;
+  }
+
+  async callEnd(convId: string, callId: string, video: boolean) {
+    await this.sendStored(convId, { t: 'call', id: uuid(), at: Date.now(), action: 'end', callId, video }).catch(() => {});
+  }
+
+  /**
+   * Adds someone to a running 1:1 call: a new MLS group with all three is created,
+   * the call continues there (fresh keys from the new group), and the 1:1 chat tells
+   * the other participant to follow.
+   */
+  async moveCallToGroup(convId: string, callId: string, video: boolean, newUserId: string): Promise<{ groupId: string; callId: string }> {
+    const c = this.conversations.get(convId)!;
+    const others = c.userIds.filter((u) => u !== this.me!.id && u !== newUserId);
+    const groupId = await this.createConversation('group', [...others, newUserId]);
+    const toCallId = await this.callInvite(groupId, video);
+    await this.sendStored(convId, { t: 'call', id: uuid(), at: Date.now(), action: 'move', callId, video, to: groupId, toCallId });
+    return { groupId, callId: toCallId };
+  }
+
+  /** Re-announces a running group call, e.g. for someone just added to the group. */
+  async callReinvite(convId: string, callId: string, video: boolean) {
+    await this.callInvite(convId, video, callId);
+  }
+
+  sasListeners = new Set<(convId: string, from: string, w: SasWire) => void>();
+  sendSas(convId: string, w: SasWire): Promise<void> {
+    return this.sendWire(convId, w);
+  }
+  /** MLS exporter secret for the call verification code (a different label than the media key). */
+  sasSecret(convId: string, context: string): Uint8Array {
+    return this.mls!.exportSecret(convId, 'capetown-sas', enc.encode(context), 32);
+  }
+  epochOf(convId: string): number {
+    return this.mls!.epoch(convId);
+  }
+
+  /** Media key for a call: MLS exporter over the conversation's current epoch. */
+  callKey(convId: string, callId: string): { key: Uint8Array; epoch: number } {
+    return {
+      key: this.mls!.exportSecret(convId, 'capetown-call', enc.encode(callId), 32),
+      epoch: this.mls!.epoch(convId),
+    };
+  }
+
+  async callToken(convId: string, callId: string): Promise<{ url: string; token: string; room: string }> {
+    return api('POST', '/calls/token', { conversationId: convId, callId });
+  }
+
+  // ---------- push ----------
+  /** Why push can't be enabled here, or null if it can. */
+  pushBlocker(): 'ios-install' | 'unsupported' | 'not-configured' | null {
+    if (!this.config.vapidPublicKey) return 'not-configured';
+    const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+    const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
+    if (ios && !standalone) return 'ios-install';
+    if (!('serviceWorker' in navigator) || !('PushManager' in window) || typeof Notification === 'undefined') return 'unsupported';
+    return null;
+  }
+
+  /** Must be called from a tap (iOS requires a user gesture for the permission prompt). */
+  async enablePush(): Promise<boolean> {
+    if (this.pushBlocker()) return false;
+    const perm = await Notification.requestPermission();
+    if (perm !== 'granted') throw new Error(perm === 'denied' ? 'Notifications are blocked for this site in your browser settings.' : 'Notifications were not allowed.');
+    await this.syncPush(true);
+    return true;
+  }
+
+  /**
+   * Makes sure the server has this browser's push address for THIS device. The permission belongs to the browser,
+   * but the server keeps the address per device: a second account, or a device linked again, has the permission
+   * and yet no address on the server until this runs. Called at every start; asks nothing of the person.
+   */
+  async syncPush(force = false): Promise<boolean> {
+    if (this.pushBlocker() || Notification.permission !== 'granted' || !this.session?.deviceId || !this.session.approved) return false;
+    const reg = await navigator.serviceWorker.ready;
+    const key = this.config.vapidPublicKey.replace(/-/g, '+').replace(/_/g, '/');
+    const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64(key + '='.repeat((4 - (key.length % 4)) % 4)) }));
+    const mark = `${dbName()}.pushsent`, sig = `${this.session.deviceId}|${sub.endpoint}`;
+    // Sent again once a day even when nothing changed, in case the server lost it.
+    const [was, at] = (localStorage.getItem(mark) ?? '').split('||');
+    if (!force && was === sig && Date.now() - Number(at) < 86_400_000) return true;
+    await api('POST', '/push/subscribe', sub.toJSON());
+    localStorage.setItem(mark, `${sig}||${Date.now()}`);
+    return true;
+  }
+
+  /** What stands between this device and a notification, in words for Settings. Null: nothing found. */
+  async pushProblem(): Promise<string | null> {
+    const b = this.pushBlocker();
+    if (b) return b === 'ios-install' ? 'Notifications work only in the app installed on the Home Screen.' : b === 'not-configured' ? 'Notifications are not set up on this server.' : "This browser doesn't support notifications.";
+    if (Notification.permission === 'denied') return 'Notifications are blocked for CapeTown in the browser. Allow them in the site settings (the icon left of the address) and reload.';
+    if (Notification.permission !== 'granted') return 'Notifications are not enabled yet.';
+    const reg = await Promise.race([navigator.serviceWorker.ready, new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
+    if (!reg) return 'The part of the app that receives notifications is not running. Reload the app.';
+    return null;
+  }
+
+  /** Settings, "Send test notification": refreshes the address on the server, then asks the server for one push. */
+  async testPush(): Promise<string> {
+    const p = await this.pushProblem();
+    if (p) return p;
+    await this.syncPush(true);
+    const { result } = await api<{ result: string }>('POST', '/push/test');
+    if (result === 'sent') return 'Sent. A notification "Test notification" should appear within a few seconds, with your system\'s sound. If nothing appears, the browser or the system is holding it back: check that notifications are allowed for the browser in the system settings and that Do Not Disturb or Focus is off.';
+    if (result === 'off') return 'Notifications are not set up on this server.';
+    if (result === 'gone' || result === 'no-subscription') return 'The server had no working address for this device. It was just renewed: press the button once more.';
+    return 'The push service did not accept the message. Try again in a minute.';
+  }
+}
+
+function deviceName(): string {
+  const ua = navigator.userAgent;
+  const browser = /EdgiOS\/|Edg\//.test(ua) ? 'Edge' : /FxiOS\/|Firefox\//.test(ua) ? 'Firefox' : /CriOS\/|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
+  const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : '';
+  return `${browser}${os ? ' on ' + os : ''}`;
+}
+
+/** Checks the voice / round-video details of a received file message. */
+function mediaNote(w: { voice?: unknown; round?: unknown }): Pick<Message, 'voice' | 'round'> {
+  const num = (x: unknown) => (typeof x === 'number' && isFinite(x) ? Math.max(0, Math.min(3600, x)) : 0);
+  const v = w.voice as { dur?: unknown; wave?: unknown } | undefined;
+  const r = w.round as { dur?: unknown } | undefined;
+  if (v && typeof v === 'object') {
+    const wave = Array.isArray(v.wave) ? v.wave.slice(0, 64).map((x) => Math.max(1, Math.min(31, Math.round(num(x))))) : [];
+    return { voice: { dur: num(v.dur), wave } };
+  }
+  if (r && typeof r === 'object') return { round: { dur: num(r.dur) } };
+  return {};
+}
+
+/** Checks the optional place or contact card of a received text message. */
+/** What only the owner and admins of a channel may send. Reactions and leaving stay open to everyone. */
+const CHANNEL_POST_WIRES = new Set(['text', 'file', 'call', 'edit', 'delete', 'meta', 'timer', 'sched-change', 'sched-rsvp', 'pin', 'story', 'story-del', 'read', 'profile', 'presence']);
+function validWhen(x: unknown): x is number {
+  return typeof x === 'number' && Number.isFinite(x) && x > Date.now() - 366 * 86_400_000 && x < Date.now() + 2 * 366 * 86_400_000;
+}
+const tidyTopic = (x: unknown) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, SCHED_TOPIC_MAX) || undefined : undefined);
+function extras(w: { loc?: unknown; card?: unknown; sticker?: unknown; sched?: unknown }): { loc?: Place; card?: Card; sticker?: string; sched?: Sched } {
+  const l = w.loc as Place | undefined, c = w.card as Card | undefined;
+  const sc = w.sched as { when?: unknown; video?: unknown; topic?: unknown } | undefined;
+  if (sc && validWhen(sc.when)) return { sched: { when: sc.when, video: sc.video === true, topic: tidyTopic(sc.topic), rsvp: {} } };
+  // One of our own stickers: only its short name travels.
+  if (typeof w.sticker === 'string' && /^[a-z]{2,20}$/.test(w.sticker)) return { sticker: w.sticker };
+  if (l && typeof l.lat === 'number' && typeof l.lon === 'number' && Math.abs(l.lat) <= 90 && Math.abs(l.lon) <= 180) {
+    return { loc: { lat: l.lat, lon: l.lon, acc: typeof l.acc === 'number' && l.acc >= 0 ? Math.round(l.acc) : undefined } };
+  }
+  if (c && typeof c.id === 'string' && /^[0-9a-f-]{36}$/i.test(c.id) && typeof c.name === 'string') {
+    return { card: { id: c.id, name: c.name.slice(0, 80), username: typeof c.username === 'string' ? c.username.slice(0, 40) : undefined } };
+  }
+  return {};
+}
+
+/** The excerpt shown in the pinned bar. */
+function pinText(m: Message): string {
+  if (m.sched) return 'Scheduled call';
+  if (m.sticker) return 'Sticker';
+  if (m.loc) return 'Location';
+  if (m.card) return `Contact: ${m.card.name}`;
+  if (m.voice) return 'Voice message';
+  if (m.round) return 'Video message';
+  if (m.type === 'file') return m.text?.trim() ? m.text.slice(0, 100) : `File: ${m.file?.name ?? ''}`.slice(0, 100);
+  return (m.text ?? '').replace(/\s+/g, ' ').slice(0, 100);
+}
+
+/** For history transfer: a view-once message without its text or file, marked as already opened for a recipient. */
+function withoutOnceContent(m: Message): Message {
+  if (!m.once) return m;
+  const { text: _t, file: _f, ...rest } = m;
+  return { ...rest, ...(m.mine || m.from === engine.me?.id ? {} : { opened: true }) };
+}
+
+function previewOf(m: Message, name: string): string {
+  if (m.sched) return `${name}: ${m.sched.cancelled ? 'Cancelled call' : 'Scheduled call'}`;
+  if (m.sticker) return `${name}: Sticker`;
+  if (m.loc) return `${name}: 📍 Location`;
+  if (m.card) return `${name}: 👤 ${m.card.name}`;
+  if (m.voice) return `${name}: Voice message`;
+  if (m.round) return `${name}: Video message`;
+  if (m.once) return `${name}: View-once ${m.onceKind ?? 'message'}`;
+  if (m.story) return `${name}: ${m.text ?? ''} (story reply)`.slice(0, 120);
+  if (m.type === 'file') return `${name}: 📎 ${m.file?.name}`;
+  if (m.type === 'call') return m.call?.action === 'invite' ? `${name} started ${m.call.mode === 'urgent' ? 'an urgent' : m.call.mode === 'quiet' ? 'a quiet' : 'a'} ${m.call.video ? 'video' : 'voice'} call` : m.call?.action === 'move' ? 'Call moved to a group' : 'Call ended';
+  return `${name}: ${m.text ?? ''}`.slice(0, 120);
+}
+
+function notifyLocal(from: string, group?: string, body?: string, tag = 'capetown') {
+  if (document.visibilityState === 'visible' || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+  // Content-free on purpose: no message text in OS notifications.
+  // From a hidden frame the notification is for an account that is not the open one: name it.
+  const account = isBackground ? ` · for ${engine.me?.name ?? 'your other account'}` : '';
+  // While App Lock is closed, a notification names nobody.
+  if (isLocked()) { group = undefined; body = body && !from ? body : 'New message'; }
+  new Notification(group ? `${group}` : 'CapeTown', { body: (body ?? `New message from ${from}`) + account, tag: isBackground ? `${tag}-${activeSlot}` : tag });
+}
+
+export const engine = new Engine();
+(window as any).capetown = engine;

@@ -1,0 +1,181 @@
+import { OfficialMark } from './Official';
+import { squarePhoto } from '../lib/photo';
+import { useEffect, useState } from 'react';
+import { downloadAndDecrypt } from '../lib/attachments';
+import { listMessages } from '../lib/storage';
+import { engine, type Message } from '../lib/engine';
+import { useEngine } from './App';
+import { Avatar } from './Avatar';
+import { Verify } from './ConversationInfo';
+import { I, Icon, Tile } from './icons';
+import { openBackground, openReport } from './profileBus';
+import { ServicesOf } from './Services';
+import { TimerSetting } from './Timer';
+import { fmtTime } from './Main';
+
+/** A person's profile: photo, names, actions, contact management, safety number and shared media. */
+export function Profile({ userId, onClose, onOpenChat, onCall }: {
+  userId: string;
+  onClose: () => void;
+  onOpenChat: (convId: string) => void;
+  onCall: (convId: string, video: boolean) => void;
+}) {
+  useEngine();
+  useEffect(() => { engine.refreshPresence([userId]).catch(() => {}); }, [userId]);
+  const [viewer, setViewer] = useState<string | null>(null);
+  const [verify, setVerify] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [alias, setAlias] = useState('');
+  const [media, setMedia] = useState<Message[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const c = engine.contacts.get(userId);
+  const direct = [...engine.conversations.values()].find((x) => x.kind === 'direct' && !x.left && !x.hidden && x.userIds.includes(userId));
+  const blocked = engine.blocked.has(userId);
+
+  useEffect(() => {
+    if (!engine.contacts.has(userId)) engine.directory([userId]).catch(() => {});
+  }, [userId]);
+  useEffect(() => {
+    if (!direct) return setMedia([]);
+    listMessages<Message>(direct.id).then((ms) => setMedia(ms.filter((m) => m.type === 'file' && m.file).sort((a, b) => b.at - a.at)));
+  }, [direct?.id, direct?.lastAt]);
+
+  const run = async (fn: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(null);
+    try {
+      await fn();
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const chat = async () => direct?.id ?? (await engine.createConversation('direct', [userId]));
+
+  if (verify) return <Verify userId={userId} onClose={() => setVerify(false)} />;
+  const photo = engine.avatarOf(userId);
+  const name = engine.nameOf(userId);
+  const photos = media.filter((m) => m.file!.mime.startsWith('image/') && m.file!.size < 10 * 1024 * 1024).slice(0, 9);
+  const files = media.filter((m) => !photos.includes(m)).slice(0, 20);
+
+  return (
+    <div className="backdrop top" onClick={onClose}>
+      <div className="modal profilecard" onClick={(e) => e.stopPropagation()}>
+        <div className="profiletop">
+          <button className="round" onClick={onClose} aria-label="Close"><Icon d={I.close} /></button>
+        </div>
+        <div className="body settings">
+          <div className="hero">
+            <button className="heroavatar" onClick={() => photo && setViewer(photo)} aria-label="Show photo">
+              <Avatar name={name} src={photo} size={120} />
+            </button>
+            {renaming ? (
+              <form className="row" onSubmit={(e) => { e.preventDefault(); run(async () => { await engine.updateContact(userId, { alias, saved: true }); setRenaming(false); }); }}>
+                <input value={alias} onChange={(e) => setAlias(e.target.value)} placeholder={c?.name} autoFocus maxLength={64} />
+                <button>Save</button>
+              </form>
+            ) : (
+              <h2>{name}{engine.emojiStatusOf(userId) && <span className="emojistatus" title="Status">{engine.emojiStatusOf(userId)}</span>}</h2>
+            )}
+            {c?.myPhoto && <div className="muted small" data-ownphoto="1">Photo set by you. Only you see it.</div>}
+            {c?.alias && c.name && <div className="muted small">Name on their account: {c.name}</div>}
+            <div className="muted">{c?.username ? `@${c.username}` : ''}</div>
+            <OfficialMark userId={userId} label />
+            {engine.aboutOf(userId) && <div className="about">{engine.aboutOf(userId)}</div>}
+            {engine.statusOf(userId) && <div className={`small ${engine.statusOf(userId) === 'online' ? 'online' : 'muted'}`}>{engine.statusOf(userId)}</div>}
+            {c?.verified && !c.changedKey && <div className="small verified">Verified safety number</div>}
+            {c?.changedKey && <div className="small error">Security key changed. Check the safety number.</div>}
+          </div>
+          <div className="actions3">
+            <button disabled={busy} onClick={() => run(async () => { onOpenChat(await chat()); })}><Icon d={I.chats} /><span>Message</span></button>
+            <button disabled={busy || blocked} onClick={() => run(async () => onCall(await chat(), false))}><Icon d={I.phone} /><span>Call</span></button>
+            <button disabled={busy || blocked} onClick={() => run(async () => onCall(await chat(), true))}><Icon d={I.video} /><span>Video</span></button>
+          </div>
+          <ServicesOf userId={userId} />
+          <div className="group">
+            {c?.saved ? (
+              <button className="rowbtn" onClick={() => run(() => engine.updateContact(userId, { saved: false }))}><Tile d={I.user} color="#8e8e93" /><span className="grow">Remove from Contacts</span></button>
+            ) : (
+              <button className="rowbtn" onClick={() => run(() => engine.updateContact(userId, { saved: true }))}><Tile d={I.plus} color="#30a46c" /><span className="grow">Add to Contacts</span></button>
+            )}
+            <button className="rowbtn" onClick={() => { setAlias(c?.alias ?? ''); setRenaming(true); }}><Tile d={I.compose} color="#3390ec" /><span className="grow">Rename</span></button>
+            {c && (
+              <label className="rowbtn" role="button">
+                <Tile d={I.photo} color="#e8833a" /><span className="grow">{c.myPhoto ? 'Change Photo' : 'Set Photo'}</span>
+                <input type="file" name="contactphoto" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) run(async () => engine.setContactPhoto(userId, await squarePhoto(f))); }} />
+              </label>
+            )}
+            {c?.myPhoto && <button className="rowbtn" name="resetphoto" onClick={() => run(() => engine.setContactPhoto(userId, null))}><Tile d={I.close} color="#8e8e93" /><span className="grow">Reset Photo</span></button>}
+            {direct && <button className="rowbtn" name="chatbg" onClick={() => { onClose(); openBackground(direct.id); }}><Tile d={I.photo} color="#a05fc7" /><span className="grow">Chat Background</span></button>}
+            {direct && !direct.left && <div className="rowbtn timerwrap"><Tile d={I.clock} color="#e8833a" /><TimerSetting conv={direct} /></div>}
+            <button className="rowbtn" onClick={() => setVerify(true)}><Tile d={I.lock} color="#30a46c" /><span className="grow">Safety Number</span></button>
+            {blocked ? (
+              <button className="rowbtn" onClick={() => run(() => engine.unblock(userId))}><Tile d={I.block} color="#8e8e93" /><span className="grow">Unblock</span></button>
+            ) : (
+              <button className="rowbtn danger" onClick={() => confirm(`Block ${name}? Their calls won't ring and new chats from them are refused.`) && run(() => engine.block(userId))}><Tile d={I.block} color="#e5484d" /><span className="grow">Block</span></button>
+            )}
+            {engine.config.reports && <button className="rowbtn danger" name="report" onClick={() => { onClose(); openReport(userId); }}><Tile d={I.flag} color="#e5484d" /><span className="grow">Report</span></button>}
+          </div>
+          {photos.length > 0 && (
+            <>
+              <h5 className="grouptitle">Shared photos</h5>
+              <div className="mediagrid">{photos.map((m) => <Thumb key={m.id} m={m} onOpen={setViewer} />)}</div>
+            </>
+          )}
+          {files.length > 0 && (
+            <>
+              <h5 className="grouptitle">Shared files</h5>
+              <div className="group">
+                {files.map((m) => (
+                  <button key={m.id} className="rowbtn" onClick={() => run(() => saveFile(m))}>
+                    <Tile d={m.file!.mime.startsWith('video/') || /\.(mov|mp4|m4v|webm)$/i.test(m.file!.name) ? I.video : I.attach} color="#f0a020" />
+                    <span className="grow">{m.file!.name}</span>
+                    <span className="muted small">{fmtTime(m.at)}</span>
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+          {direct && (
+            <div className="group">
+              <button className="rowbtn danger" onClick={() => confirm(`Delete the chat with ${name} on all your devices?`) && run(async () => { await engine.leave(direct.id); onClose(); })}>
+                <Tile d={I.trash} color="#e5484d" /><span className="grow">Delete Chat</span>
+              </button>
+            </div>
+          )}
+          {error && <p className="error">{error}</p>}
+        </div>
+      </div>
+      {viewer && (
+        <div className="viewer" onClick={(e) => { e.stopPropagation(); setViewer(null); }}>
+          <img src={viewer} alt="" />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Thumb({ m, onOpen }: { m: Message; onOpen: (url: string) => void }) {
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let u = '';
+    // The official account opens nothing a stranger sent on its own.
+    if (engine.me?.official && !m.mine) return;
+    downloadAndDecrypt(m.file!).then((b) => setUrl((u = URL.createObjectURL(b)))).catch(() => {});
+    return () => {
+      if (u) URL.revokeObjectURL(u);
+    };
+  }, [m.id]);
+  return <button className="thumb" onClick={() => url && onOpen(url)}>{url ? <img src={url} alt="" /> : engine.me?.official && !m.mine ? <Icon d={I.photo} /> : <span className="spinner" />}</button>;
+}
+
+async function saveFile(m: Message) {
+  const b = await downloadAndDecrypt(m.file!);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(b);
+  a.download = m.file!.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10_000);
+}

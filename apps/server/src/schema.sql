@@ -1,0 +1,229 @@
+-- CapeTown relay schema. The server stores public keys, metadata and ciphertext only.
+CREATE TABLE IF NOT EXISTS users (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  google_sub    text UNIQUE NOT NULL,
+  email         text NOT NULL,
+  name          text NOT NULL DEFAULT '',
+  picture       text NOT NULL DEFAULT '',
+  identity_key  bytea,               -- Ed25519 public identity key (raw 32 bytes)
+  identity_epoch int NOT NULL DEFAULT 0, -- bumps when the user starts a new identity
+  created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS users_email ON users (lower(email));
+ALTER TABLE users ADD COLUMN IF NOT EXISTS username text; -- optional public @handle, unique ignoring case
+CREATE UNIQUE INDEX IF NOT EXISTS users_username ON users (lower(username));
+ALTER TABLE users ADD COLUMN IF NOT EXISTS public boolean NOT NULL DEFAULT false; -- listed in Browse (by @username)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS public_avatar text; -- photo a public profile chose to show in Browse (not E2EE, by choice)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS custom_avatar boolean NOT NULL DEFAULT false; -- hide the Google photo in Browse
+ALTER TABLE users ADD COLUMN IF NOT EXISTS presence_hash bytea; -- sha256 of the token my contacts hold to see my online status; NULL = hidden
+ALTER TABLE users ADD COLUMN IF NOT EXISTS privacy jsonb NOT NULL DEFAULT '{}'; -- the user's own privacy choices, read only by their devices
+
+CREATE TABLE IF NOT EXISTS devices (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id       uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  name          text NOT NULL DEFAULT '',
+  signature_key bytea NOT NULL,      -- device MLS signature public key (Ed25519)
+  cert          bytea,               -- identity-key signature over the device key; NULL while pending
+  link_code     text,                -- short code shown while waiting for approval
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  last_seen     timestamptz NOT NULL DEFAULT now(),
+  revoked_at    timestamptz
+);
+CREATE INDEX IF NOT EXISTS devices_user ON devices (user_id);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token_hash  bytea PRIMARY KEY,
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  device_id   uuid REFERENCES devices(id) ON DELETE CASCADE,
+  expires_at  timestamptz NOT NULL
+);
+
+-- An identity reset that waits for its time; any approved device of the user can cancel it.
+CREATE TABLE IF NOT EXISTS identity_resets (
+  user_id      uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  session_hash bytea NOT NULL,
+  requested_at timestamptz NOT NULL DEFAULT now(),
+  effective_at timestamptz NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS key_packages (
+  id         bigserial PRIMARY KEY,
+  device_id  uuid NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  data       bytea NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS key_packages_device ON key_packages (device_id);
+-- Which MLS ciphersuite a key package is for: 'c' classical (X25519), 'pq' hybrid post-quantum (X-Wing).
+-- A group has one suite, so a claim asks for one kind and never gets the other.
+ALTER TABLE key_packages ADD COLUMN IF NOT EXISTS suite text NOT NULL DEFAULT 'c';
+
+CREATE TABLE IF NOT EXISTS conversations (
+  id          uuid PRIMARY KEY,
+  kind        text NOT NULL CHECK (kind IN ('direct','group')),
+  created_by  uuid NOT NULL REFERENCES users(id),
+  epoch       bigint NOT NULL DEFAULT 0,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+-- One direct chat per pair of users: "<smaller userId>:<larger userId>".
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS direct_key text UNIQUE;
+ALTER TABLE conversations ALTER COLUMN created_by DROP NOT NULL; -- cleared when its creator deletes their account
+-- A channel: a group where only its owner and admins post. Who they are is known only inside the encrypted
+-- group; the server knows just that it is a channel, so that an ordinary group can never be turned into one.
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS channel boolean NOT NULL DEFAULT false;
+
+-- SHA-256 of the commit the server accepted at each epoch. A device whose connection dropped while it submitted
+-- a commit asks for it to learn whether its own commit was the one accepted. Rows are deleted after 30 days.
+CREATE TABLE IF NOT EXISTS conversation_commits (
+  conversation_id uuid NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  epoch           bigint NOT NULL,
+  hash            bytea NOT NULL,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (conversation_id, epoch)
+);
+
+-- Devices currently in the conversation's MLS group (as declared by committers).
+CREATE TABLE IF NOT EXISTS conversation_devices (
+  conversation_id uuid NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  device_id       uuid NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  user_id         uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (conversation_id, device_id)
+);
+CREATE INDEX IF NOT EXISTS conversation_devices_user ON conversation_devices (user_id);
+
+-- Per-device ciphertext queue. Rows are deleted on ack or after 30 days.
+CREATE TABLE IF NOT EXISTS inbox (
+  id              bigserial PRIMARY KEY,
+  device_id       uuid NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  conversation_id uuid NOT NULL,
+  kind            text NOT NULL CHECK (kind IN ('application','commit','welcome')),
+  sender_device   uuid,
+  epoch           bigint,
+  payload         bytea NOT NULL,
+  created_at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS inbox_device ON inbox (device_id, id);
+
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+  device_id  uuid PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+  endpoint   text NOT NULL,
+  p256dh     text NOT NULL,
+  auth       text NOT NULL
+);
+
+-- Wake-ups a device asked for, so a reminder of a scheduled call arrives while the app is closed.
+-- Only the moment and the device: no chat, no topic, no participants. A row is deleted when it is sent.
+CREATE TABLE IF NOT EXISTS wakeups (
+  device_id  uuid NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  at         timestamptz NOT NULL,
+  PRIMARY KEY (device_id, at)
+);
+CREATE INDEX IF NOT EXISTS wakeups_at ON wakeups (at);
+
+-- Passkeys (WebAuthn): an optional second factor after Google, and a way to sign in on their own.
+CREATE TABLE IF NOT EXISTS passkeys (
+  id          text PRIMARY KEY,            -- credential id (base64url)
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  public_key  bytea NOT NULL,
+  counter     bigint NOT NULL DEFAULT 0,
+  transports  text[] NOT NULL DEFAULT '{}',
+  name        text NOT NULL DEFAULT 'Passkey',
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  last_used   timestamptz
+);
+CREATE INDEX IF NOT EXISTS passkeys_user ON passkeys(user_id);
+-- One-time recovery codes for an account with passkeys. Only their hashes are kept.
+CREATE TABLE IF NOT EXISTS recovery_codes (
+  user_id   uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  code_hash bytea NOT NULL,
+  used_at   timestamptz,
+  PRIMARY KEY (user_id, code_hash)
+);
+-- Single-use WebAuthn challenges and the short-lived ticket between Google sign-in and the passkey step.
+CREATE TABLE IF NOT EXISTS auth_challenges (
+  value      text PRIMARY KEY,
+  kind       text NOT NULL,                -- 'register' | 'login' | 'confirm' | 'ticket'
+  user_id    uuid REFERENCES users(id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL
+);
+-- When this session last proved who it is (sign-in, passkey or recovery code). Sensitive actions need it recent.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS fresh_at timestamptz;
+
+-- ---------- roles, reports, suspension ----------
+-- 'admin' is set only by a command on the server (src/cli.ts), never through the API. A role counts only while
+-- the account has a passkey.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role text NOT NULL DEFAULT 'user';
+-- Suspended until this moment ('infinity': until an admin lifts it). Nothing of the account is deleted.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_until timestamptz;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS suspended_reason text;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS appeal text;
+-- Taken out of Browse by a moderator. The owner's own "public" switch does not bring the listing back.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS unlisted boolean NOT NULL DEFAULT false;
+-- A passkey (not a recovery code, not a sign-in) was used on this session at this moment: needed for moderation.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS passkey_at timestamptz;
+
+CREATE TABLE IF NOT EXISTS mod_invites (
+  user_id    uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  invited_by uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- A report about an account. `evidence` holds messages the reporter chose to disclose: the only readable message
+-- text this server ever stores. It is erased when the report is closed. `reporter` is kept for the limits only,
+-- never shown to anyone, and erased 30 days after closing.
+CREATE TABLE IF NOT EXISTS reports (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  target     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  reporter   uuid REFERENCES users(id) ON DELETE SET NULL,
+  reason     text NOT NULL,
+  note       text,
+  evidence   jsonb,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  closed_at  timestamptz,
+  outcome    text
+);
+CREATE INDEX IF NOT EXISTS reports_open ON reports (target) WHERE closed_at IS NULL;
+CREATE INDEX IF NOT EXISTS reports_reporter ON reports (reporter, created_at);
+
+-- What staff did. Rows are only ever added (in code: the API has no statement that changes or deletes one), and
+-- each row carries the hash of the one before, so a removed or altered row shows when the chain is checked
+-- (server-setup.sh modlog).
+CREATE TABLE IF NOT EXISTS mod_log (
+  id     bigserial PRIMARY KEY,
+  at     timestamptz NOT NULL DEFAULT now(),
+  actor  uuid,          -- NULL: the command on the server
+  action text NOT NULL,
+  target uuid,
+  detail text NOT NULL DEFAULT '',
+  prev   bytea,
+  hash   bytea NOT NULL
+);
+
+-- A suspended account deleted itself: the suspension is kept for the same sign-in, by a hash of its id only, until
+-- it runs out. Lifted for good by removing the row.
+CREATE TABLE IF NOT EXISTS suspended_signins (
+  sub_hash bytea PRIMARY KEY,
+  until    timestamptz NOT NULL,
+  reason   text NOT NULL
+);
+
+-- ---------- services in public profiles ----------
+-- What a person with a public profile says they offer and need, and "open to work". Public by the owner's choice:
+-- shown in Browse and readable by the server. Erased when the profile stops being public.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS offers text[] NOT NULL DEFAULT '{}';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS needs text[] NOT NULL DEFAULT '{}';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS open_to_work boolean NOT NULL DEFAULT false;
+
+-- The service's own account (see official.ts). Set only by the command on the server host, never over the API.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS official boolean NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX IF NOT EXISTS users_one_official ON users (official) WHERE official;
+-- A session that came from a sign-in code made on another device of the official account (official.ts). Until its
+-- device is approved it can do almost nothing, and it is deleted when that takes longer than 15 minutes.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS linked_at timestamptz;
+-- One-time permission for such a session to register one passkey, given at approval. Spent on first use.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS passkey_grant_until timestamptz;
+-- One-time sign-in codes for it, made by that command. Only their hashes are kept.
+CREATE TABLE IF NOT EXISTS service_codes (
+  code_hash  bytea PRIMARY KEY,
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL
+);

@@ -1,0 +1,23 @@
+# LiveKit SFU. Media is end-to-end encrypted by the clients with keys from MLS;
+# the SFU only forwards frames it cannot decrypt.
+# Apache proxies livekit.capetown-app.site (TLS) to port 7880;
+# media and TURN ports are public.
+port: 7880
+rtc:
+  tcp_port: 7881
+  port_range_start: 50000
+  port_range_end: 60000
+  use_external_ip: true
+room:
+  empty_timeout: 60
+  max_participants: 25
+turn:
+  enabled: true
+  domain: turn.capetown-app.site
+  udp_port: 3478
+  tls_port: 5349
+  # From `certbot --apache -d turn.capetown-app.site`. Restart livekit after renewals.
+  cert_file: /etc/letsencrypt/live/turn.capetown-app.site/fullchain.pem
+  key_file: /etc/letsencrypt/live/turn.capetown-app.site/privkey.pem
+logging:
+  level: info

@@ -1,0 +1,272 @@
+# CapeTown changelog
+
+The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
+raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
+
+## 1.42.0 (2026-12-22)
+- Masks and filters for photos. In the preview before sending, the wand button on a photo opens them: six filters (black and white, vivid, warm, cool, vintage, soft) and six masks drawn on the face (glasses, sunglasses, cat, crown, moustache, red nose). They work on photos from the gallery and on pictures just taken with the camera.
+- Masks and filters in video calls: More, then Masks and filters, while your camera is on. The others see your picture with the mask. A mask follows the face; if the device turns out too slow for that, the mask switches itself off and says so, and on devices that are likely too slow masks start switched off ("Try anyway" turns them on). The look ends with the call.
+- All of it happens on your device: no photo, camera picture or face data is sent anywhere for this, and nobody is recognised. Faces are found with MediaPipe Face Landmarker (by Google, Apache 2.0 licence), served from our own site. It is fetched only when you first pick a mask (about 13 MB, once; a phone asks before the download). Filters need no download. The masks are our own drawings. A mask is for fun: it does not hide who you are.
+- Your own photo for a contact: Set Photo in the person's profile, or the picture button in Contacts. It shows wherever that person appears, with a dashed ring so you can tell it is your choice, and the profile says "Photo set by you". Only you see it: it stays on your devices, synced between them end-to-end encrypted, and the person is never told. A new photo of theirs does not replace it; Reset Photo brings theirs back.
+
+## 1.41.0 (2026-12-22)
+- The official support account can be opened on one more device, such as a phone, without moving a passkey there. On the device where it is open: Settings, Devices, Add a device with a code. It asks for the passkey and shows a short code that works once, for five minutes. On the new device choose Have a code? on the first screen and enter it.
+- The new device still has to be approved on a device that is already in, with the code it shows and the passkey. Every approved device says at once that a sign-in code was used. Until it is approved the new device can do nothing else, and it is signed out after 15 minutes without approval.
+- Right after the approval the new device can add a passkey of its own, once, within ten minutes, so it opens the account by itself next time.
+- This is only for the official account. Other accounts sign in as before. Needs a server update.
+
+## 1.40.0 (2026-12-22)
+- Folders for chats. Hold a chat (or right-click it) and choose Add to Folder: tick a folder or make a new one. A chat can be in several folders.
+- Folders are tabs above the chat list, each with the number of unread messages in its chats. The pencil at the end of the tabs renames and deletes folders; deleting a folder never deletes chats.
+- Folders are kept on your devices only and synced between them end-to-end encrypted, like the archive. The server does not know them.
+
+## 1.39.0 (2026-12-22)
+- Calls across your devices. An incoming call rings on all of them; once you answer or decline on one, the others stop at once and say "Answered on another device".
+- While one of your devices is in a call, the others show "On a call on" with its name and a Move here button. In the call, More has Move to another device: the chosen device asks first. CapeTown must be open on the device that takes the call.
+- The call moves without a gap: the new device joins listening, the old one lets go, then the new one switches its microphone on. The camera stays off until you press it there. The other person sees one person throughout and the timer runs on. If it does not work, the call stays where it was.
+- The device that gave the call away says "Call moved to" with the device's name and a Take back button, and keeps a line in the chat.
+- The call code is made anew when the device changes, and the call says so. Two devices of one account that are in a call at the same time are always shown as such, to everyone in the call.
+- Fixed: when one person left a group call, the chat stopped offering Join to the others although the call went on.
+- All of this goes only between your own approved devices, end-to-end encrypted. The server learns nothing new.
+
+## 1.38.0 (2026-12-22)
+- Video calls with several people have a layout that uses the whole screen. Three in the call: the two others share the screen and you are in the small window. From four on: a grid, two columns on an upright phone, more on a wide screen, with an incomplete last row centred. More than eight (nine on a desktop): pages to swipe, and whoever speaks on a later page comes to the first one, in place of the person who was silent longest. Nobody on the first page moves for speaking.
+- Tap a tile to make that person large, with the others in a strip along the edge; tap the large picture to go back. A shared screen goes large by itself.
+- Each tile shows the name and a mark when the person is muted; the speaker has a green border.
+
+## 1.37.0 (2026-12-22)
+- Support is open: Help now has a Contact support button. It starts a chat with the official CapeTown account, end-to-end encrypted like every chat.
+- The real account shows the mark Official CapeTown account in its profile and a tick next to its name in the chat. No other account speaks for CapeTown, whatever it is called.
+
+## 1.36.1 (2026-12-22)
+- The sign-in page of the official support account (the address ending in #service) now also opens on a device where somebody is already signed in. It comes up as one more account, and the open account stays as it is.
+
+## 1.36.0 (2026-12-22)
+- Video calls fill the whole screen. With one other person they are full screen and you are in a small window that you can move; tap it to swap the two. The name, the end-to-end mark, the timer and the call code lie over the picture, and so do the four buttons: speaker, camera, microphone, end. Tap the picture to hide them and to bring them back. More (devices, screen sharing, Add people) is the button with three dots at the top, and on a phone there is a button to switch between the front and back camera.
+- A picture whose shape is far from the screen's is shown whole instead of being cut. A weak connection is said in a line under the timer.
+- Forward: the message menu has Forward, with a list of chats to pick from. With a mouse you can also drag a message onto a chat in the list: photos, files and stickers by themselves, text messages by the small grip beside them. Nothing is sent for four seconds, with Undo. A forwarded message says "Forwarded from" and the writer's name, never the chat it came from. View-once and disappearing messages can't be forwarded.
+
+## 1.35.1 (2026-12-22)
+- The head-on-desk smiley is drawn anew as a yellow warning sign with a black figure at a desk. Messages sent with the old one show the new drawing.
+
+## 1.35.0 (2026-12-22)
+- Saved Messages is now a chat in the chat list, always there, also before its first note. Its row is gone from the menu.
+- A chat opens where you left it: at the first unread message when there are new ones, else at the place you had scrolled to, else at the newest message. This holds after switching chats and after a restart, and photos that load late no longer move the view.
+- Notifications: every account on a device now registers for notifications by itself. Before, a second account (or a device linked again) said "Enabled" but received none.
+- Notifications: a second message while the first notice was still in the list now sounds and pops up again instead of replacing it silently.
+- Settings, Notifications and Sounds: a Send test notification button that renews the registration, asks the server for one notification and says what happened (needs the server update).
+- Server: a device no longer counts as online for a minute after the app is closed, so a message that comes right after closing is announced too (needs the server update).
+
+## 1.34.0 (2026-12-22)
+- The home page can be opened when you are signed in: Settings, About CapeTown, or the site's address followed by #about. It has a Back to chats button instead of the sign-in. Opening the site as usual still goes straight to your chats.
+- The home page now says it in one line, "The best of Telegram, WhatsApp and Snapchat", and lists what arrived since: pinned, scheduled and disappearing messages, scheduled calls, channels.
+
+## 1.33.0 (2026-12-22)
+- Support: Help gets a Contact support button that opens a chat with the official CapeTown account. The chat is end-to-end encrypted like any other. The button appears once the account has been set up.
+- The real account carries the mark Official CapeTown account. The mark is tied to the account itself and its security key, not to a name, so nobody can earn it by calling themselves CapeTown.
+- Usernames that would pass for the service (capetown, support, admin and similar, also with look-alike characters) can no longer be taken.
+- Needs the server update.
+
+## 1.32.1 (2026-12-22)
+- Menu: tapping your name or photo at the top no longer folds the list of your other accounts away. Only the small arrow does, and when the list is folded a line still says that the other account is there.
+
+## 1.32.0 (2026-12-22)
+- Services: with a public profile and a @username you can list what you offer and what you need (up to eight short lines each) and mark yourself Open to work, in My Profile.
+- Browse People searches these lists too and can show only people who offer something, who look for something, or who are open to work. A person's profile card shows their lists.
+- This part is public by your choice and not encrypted: everyone on CapeTown can see it and the server can read it. It is off until you fill it in, and erased when you make your profile private, remove your @username or delete your account. A listing can be reported like a profile.
+- No payments, ratings or job feed: people simply write to each other.
+- Needs the server update; until then Services does not show.
+
+## 1.31.0 (2026-12-22)
+- Help: step-by-step instructions for putting CapeTown on your Home Screen or desktop, for iPhone and iPad, Android, Windows and Mac. It opens on the steps for the device you are holding.
+- Find it in Settings, and on the home page for people who have no account yet. The address capetown-app.site/#help opens it directly, so you can send the link to someone.
+- Where the browser can install the app itself (Chrome and Edge), Help shows an Install CapeTown button that does it in one step.
+- It also says how notifications are turned on after installing (on iPhone they work only from the Home Screen icon, per account) and how to remove the app.
+
+## 1.30.0 (2026-12-22)
+- Report: you can report a person from their profile, from a message request, or from one of their messages. You choose a reason, can add a note, and can tick up to five of their messages to send along. CapeTown cannot read chats, so the moderators see only what you send, and the dialog says so. They are not told who reported.
+- Roles: user, moderator, admin. An admin is made only by a command on the server, never in the app. The admin invites moderators by @username; the invited person accepts in Settings, Moderation. A role counts only while the account has a passkey, and every moderation action asks for it.
+- Moderators see reports with the reported account's public details, and can dismiss them, remove a profile from Browse, or suspend the account for 1, 7 or 30 days or until lifted. Reports about staff go to the admin only. The admin also sees suspended accounts with their appeals, the team, totals, and a log of every staff action.
+- A suspended account cannot send, receive or call; it is told until when and why, can write to the admin once, and can still delete itself. Nothing on its devices is erased, and messages sent to it wait.
+- Nobody, the admin included, gets any way to read chats, calls or Stories, or to see emails or contact lists.
+- Needs the server update; until then Report and Moderation do not show.
+
+## 1.29.0 (2026-12-22)
+- Disappearing messages: a timer per chat. Open the person's profile or the group's page and set Disappearing Messages to 1 hour, 1 day, 7 days or 30 days. Anyone in the chat can change it (in a channel, the owner and admins); the chat says who did.
+- Messages sent while the timer is on are deleted from every device in the chat that long after they were sent, files included. The time travels inside the encrypted message; the server is not involved and learns nothing. A device that is switched off deletes them when the app is next opened, and a message that arrives after its time is never shown.
+- Such a message has a small clock next to its time. It cannot be saved to Saved Messages or pinned, and it is not copied to a newly added device once its time is up.
+- What it does not do: it cannot stop someone from copying, photographing or taking a screenshot of a message before it goes, and a modified app could ignore the timer. Messages sent before the timer was turned on stay. Anyone in the chat can turn the timer off or make it longer, and everyone sees that in the chat; messages already sent keep the time they were sent with.
+
+## 1.28.0 (2026-12-22)
+- Scheduled messages: hold the Send button (right-click on a computer) and choose Schedule message. Pick the date and time. The chat shows how many messages are waiting; tap that line to see them, change the text or time, send one now or delete it.
+- The message waits on your device, in the encrypted store. Nobody sees it before, the server included, which gets only the moment to wake your device. It is encrypted for the chat when it goes out, like every message.
+- It is your device that sends it, so CapeTown has to be open on that device at the time. If it is closed, you get a reminder to open it, and the message goes out when you do, if that is within 30 minutes. Later than that it stays in the list marked as not sent, with Send Now, so a morning greeting does not arrive at night.
+- Text messages only for now.
+- Channels: a safeguard so that an outdated list of admins passed around again cannot make every device answer at once.
+
+## 1.27.0 (2026-12-22)
+- A home page for visitors: capetown-app.site now tells people who have no account yet what CapeTown is, what it can do and how it protects them. The sign-in is right on the page. If you are already signed in, or use the installed app, nothing changes.
+
+## 1.26.0 (2026-12-22)
+- Pinned messages: Pin in a message's menu puts it in a bar on top of the chat, for everyone in the chat. Tap the bar to jump to the message; with several pins each tap moves on to the one before. Unpin with the cross on the bar or from the menu.
+- Works in chats with one person, in groups and in Saved Messages. In a channel only the owner and admins pin. The pin travels end-to-end encrypted like a message.
+
+## 1.25.0 (2026-12-22)
+- Channels: New Channel in the menu makes an invite-only, end-to-end encrypted channel. Only the owner and the admins the owner appoints can post, rename it and invite people. Subscribers read and react.
+- The rule is enforced on every device: a post from anyone else is dropped where it arrives. The channel's id is made from its owner, so nobody, the server included, can present someone else as the owner. The list of admins counts only when a device of the owner signed it, whoever passes it on, and an old list cannot be brought back.
+- Subscribers see how many subscribers there are, not who they are. They send the others no read marks, typing notice, photo or online status. Reactions show as numbers. The server answers a subscriber with a number, not names, and a channel does not make its subscribers each other's contacts. (For the encryption each device still holds the list of member devices; the app does not show it, a modified app could read the ids.)
+- Measured size: up to 1000 devices, about 500 people with two devices each. At that size a new subscriber costs the admin about half a second and every device an update of about 80 KB; a post stays under a kilobyte.
+- Channels have no calls. An ordinary group cannot be turned into a channel. Needs the server update.
+- Group info shows the members again, with remove and rename.
+
+## 1.24.0 (2026-12-22)
+- Scheduled calls: hold the call button (right-click on a computer) and choose Schedule call. Pick the date, time, voice or video and an optional topic. Works in chats with one person and in groups.
+- The chat gets a card with the time shown in each reader's own time zone, Going and Can't, and Add to Calendar. The calendar file is made on your device and contains no link, so passing it on lets nobody into the call.
+- The author can change or cancel it. A new time asks everyone again.
+- Join appears on the card 5 minutes before the time. Reminders come 10 minutes before and at the start, as a notice and one soft chime. It never rings like a call.
+- Upcoming calls are at the top of Calls.
+- The time and topic travel only inside the encrypted chat. For reminders while the app is closed, your device asks the server to wake it at those moments. The server gets the moments only, no chat, topic or people, and deletes each one once sent. This part needs a server update.
+
+## 1.23.1 (2026-12-22)
+- The background belongs to a chat. Choose it from the chat: right-click or hold the chat in the list, or open the person's profile or the group's page, then Chat Background. The entry in Settings is gone. A background that was already set for all chats stays until you change it.
+- iPhone: CapeTown no longer touches the sound at all while nothing of ours plays, so music from another app is not stopped by a tap in the app. An incoming call still shows at once; its ring starts aloud with the first touch.
+- iPhone: the list of microphones and cameras in Settings is read only after you tap Choose devices.
+
+## 1.23.0 (2026-12-22)
+- Share to CapeTown: the installed app appears in the system share menu on Android, Windows and ChromeOS. Share a link, text, photo or file from another app, pick the chat (with search), check the usual preview and press Send.
+- What you share is taken on the device. It is not sent anywhere and not put in the address until you press Send, and then it goes end-to-end encrypted like every message.
+- Not on iPhone and iPad: there the system doesn't let web apps into the share menu.
+
+## 1.22.0 (2026-12-22)
+- Night Mode switch: turn it off for a full light theme. Dark stays the default. The switch is in the menu and in Settings.
+- Chat backgrounds: Settings, Chat Background. Pick one of CapeTown's own colours, gradients and patterns (each has a light and a dark version), or your own photo with dimming and blur. A single chat can have its own: right-click the chat (or hold it) and choose Background.
+- Only you see your background. Your own photo stays on this device in the encrypted store and is not uploaded.
+- The menu has its new layout: your photo, name and status with the accounts arrow, My Profile, New Group, Contacts, Calls, Saved Messages, Settings, Night Mode. Browse People is in Contacts, a new chat starts with the pencil.
+
+## 1.21.0 (2026-12-22)
+- About and status in My Profile: a short line about you and one emoji next to your name. They go to the people who may see your photo, end-to-end encrypted.
+- Animated emoji: a message of one to three emoji plays their animation. Tap to play again. Switch in Settings.
+- CapeTown's own animated smiley, head on the desk, at the top of the emoji panel.
+- iPhone: opening CapeTown no longer stops music from other apps. Only a call, a recording, a ringing call or a voice or video message you play takes the sound, and gives it back afterwards.
+- iPhone: a long press on a message no longer selects the menu's text, and lifting the finger doesn't press a menu item by accident.
+- View once for text moved to the Send button: hold it (right-click on a computer) and choose Send as view once. For photos the switch is on the preview, as before.
+
+## 1.20.0 (2026-12-22)
+- App Lock (Settings, Privacy and Security): a passcode in front of the app on this device, locking again after a time you choose. Optional unlock with fingerprint or face. Calls still ring while locked, and notifications name nobody.
+- Forgot the passcode? With a passkey on your account you remove it and keep everything. Without one, the way back in is to erase CapeTown on that device and sign in again.
+
+## 1.19.1 (2026-12-22)
+- Phone: the message field is wide again. Emoji sits inside the field, view once moved into the paperclip menu, and one round button does voice and video (tap to switch, hold to record).
+
+## 1.19.0 (2026-12-22)
+- Any approved device can approve a new one. There is no special first device any more, and nothing changes for your contacts. Devices shows which device approved which.
+- Several accounts stay up to date while the app is open: live unread counts for the other accounts, a dot on the menu button, and calls for another account ring and say which account they are for. Answer switches to it.
+
+## 1.18.0 (2026-12-22)
+- Call types: hold or right-click the call button to choose Urgent, Normal or Quiet. Each rings differently, and the type is shown on the incoming call and in Calls.
+- Urgent works between contacts, up to 3 times an hour per person. You can turn it off in Privacy and Security.
+
+## 1.17.0 (2026-12-22)
+- Calls show a 4-character verification code under "End-to-end encrypted". Read it to each other: if it is the same on both sides, nobody is listening in between.
+
+## 1.16.1 (2026-12-21)
+- The message menu always fits on screen, also under a tall photo and on small windows.
+- The buttons next to the message field are one size and on one line.
+
+## 1.16.0 (2026-12-21)
+- Several accounts: Add Account in the menu, up to three. Each account has its own keys, history and settings, stored separately. Switch from the menu; signing one out leaves the others alone. The app icon shows the unread total.
+- One account is connected at a time: the others receive their messages when you switch to them.
+
+## 1.15.0 (2026-12-21)
+- Calmer without a connection: the app opens with your chats and history, shows one "Waiting for network…" line instead of errors, and never signs you out because a request failed.
+- Messages written offline are kept (also if you close the app), show a clock, and are sent once and in order when the connection returns. Photos, files and calls still need a connection.
+
+## 1.14.0 (2026-12-21)
+- Passkeys (Settings, Privacy and Security): add Face ID, Touch ID, Windows Hello or a security key. With a passkey on the account, signing in needs Google and the passkey, and a passkey can also sign in on its own. You get 8 one-time recovery codes. Deleting the account, resetting keys and removing a passkey ask for the passkey again. Needs the updated server.
+- A device that is signed out or removed during a call now leaves the call.
+- Files in Saved Messages are no longer removed from the server after 30 days (up to 1 GB per account). Saving a file from another chat makes your own copy. Needs the updated server.
+
+## 1.13.0 (2026-12-21)
+- Photos, voice messages and files you open are kept on your device, encrypted, so they still open after the server removes them (30 days after sending). Settings, Storage shows the space used and can clear it. View-once messages, stories and deleted messages are never kept.
+- A file that is gone and has no local copy says "No longer available" instead of an error.
+
+## 1.12.1 (2026-12-21)
+- A round button at the bottom right of a chat jumps to the newest message. It appears when you scroll up and counts the messages that arrived meanwhile; the chat no longer jumps down while you read older messages.
+
+## 1.12.0 (2026-12-21)
+- Saved Messages: a private chat with yourself, opened from the menu, for notes, photos, files and voice messages. It syncs across your devices, end-to-end encrypted, and is included in search.
+- Save in the message menu copies a message there with a link back to the original. View-once messages can't be saved.
+
+## 1.11.0 (2026-12-21)
+- The paperclip opens a menu: Photo or Video, File, Location, Contact.
+- Location: sends where you are once, after you confirm. The card shows coordinates and "Open in Maps"; no map picture is loaded, so no map service learns the place unless you open it.
+- Contact: sends a card with a contact's name and @username (never the email), with Message and Add to Contacts.
+
+## 1.10.1 (2026-12-21)
+- Your Google account picture is copied once into your encrypted CapeTown photo, so other people's apps no longer load it from Google's servers.
+
+## 1.10.0 (2026-12-21)
+- Archive a chat: swipe it to the left on a phone, or right-click it on a computer. Archived chats sit under an "Archived" row at the top, stay there and stay quiet when new messages arrive, and sync to your other devices.
+- Block from the same swipe or right-click, with a confirmation.
+- The app's icon shows the number of unread messages (taskbar on Windows, home screen on iPhone for the installed app with notifications allowed). Archived chats are not counted. The number is kept on the device.
+
+## 1.9.0 (2026-12-21)
+- Edit your own messages and captions from the message menu; others see "edited".
+- Delete a message for yourself or, for your own messages, for everyone. Deleting for everyone also removes the encrypted file from the server. Each device accepts an edit or deletion only from the message's author.
+- Search: the Search field finds messages in all chats and jumps to them; the magnifier in a chat searches inside it. Search runs on your device only.
+- Fixed a loop that made the app send requests non-stop while Settings was open over a chat (shaking screen, "can't reach the server", missing photos).
+- A photo that fails to load shows the letter circle. Thin scrollbars; Settings labels stay readable in a narrow column.
+
+## 1.8.1 (2026-12-21)
+- On a computer, drag the border between the chat list and the chat to resize it (double-click resets). Long names end with … instead of being cut.
+- Fixed the Send button being covered while recording a voice or video message on a computer.
+
+## 1.8.0 (2026-12-21)
+- Voice messages: a microphone button replaces Send while the field is empty. Hold to record on a phone (slide left to cancel), click on a computer. The bubble has a waveform, length and 1×, 1.5×, 2× speed.
+- Round video messages: tap the button to switch to video, up to 60 seconds; they play muted in a circle until tapped.
+
+## 1.7.0 (2026-12-21)
+- Online status: "online", "last seen at …" and "typing…" under the name in chats, Contacts and profiles; groups show how many members are online.
+- Privacy and Security has "Last seen and online": Everybody, My Contacts or Nobody. Blocked people never see it.
+
+## 1.6.1 (2026-12-21)
+- Easier groups: New Group is on the pencil button, and members are picked from your contacts with search and checkboxes, also when adding people to an existing group.
+
+## 1.6.0 (2026-12-21)
+- Invite people from Browse People: a personal link to share by Telegram, WhatsApp, Viber, email or any other app. It opens your profile after they sign in.
+
+## 1.5.0 (2026-12-21)
+- New emoji picker with the full emoji set: large tiles, search, recently used and category tabs.
+- The same glossy colour emoji on Windows, Linux and Android (Noto Color Emoji); iPhone and Mac keep their own.
+
+## 1.4.0 (2026-12-21)
+- View-once messages, photos and files: the recipient can open them one time, then they are erased on their devices and the file is deleted from the server. The sender sees when it was opened.
+
+## 1.3.0 (2026-12-21)
+- Reactions: long-press a message (or right-click on a computer) for a reaction bar, more emoji, Reply and Copy.
+- Emoji picker in the message field; messages of only 1 to 3 emoji are shown large.
+- Send photos and files by dragging them into a chat or pasting with Ctrl+V, several at once, with a preview and caption.
+
+## 1.2.0 (2026-12-21)
+- Delete My Account in Settings: removes your account, devices and uploaded files from the server and signs out everywhere.
+
+## 1.1.2 (2026-12-21)
+- Other people's emails are never shown. Finding someone by their exact email still works.
+- Clearer message when the server can't be reached, and it clears itself once the connection is back.
+
+## 1.1.1 (2026-12-21)
+- A call closes by itself when everyone else has hung up (group calls after a few seconds).
+
+## 1.1.0 (2026-12-21)
+- Stories: share a photo or video with your contacts for 24 hours, end-to-end encrypted.
+- See who viewed your story, delete it early, and reply to a contact's story in your chat.
+- Hide your stories from selected people in Privacy and Security.
+
+## 1.0.0 (2026-12-21)
+- End-to-end encrypted chats for two people and groups (MLS), with photos, videos, files, reactions and read ticks.
+- Encrypted voice and video calls, including group calls and adding people to a running call.
+- Several devices per account: approve a new device from an old one, and chats and contacts move over.
+- Profiles: photo, @username, public or private, chosen at first sign-in.
+- Browse public profiles, Contacts, Recent Calls and Blocked Users.
+- Privacy settings: who can call you, see your photo and add you to groups; message requests for private profiles.
+- New dark design for phones and desktop; installed apps update themselves.

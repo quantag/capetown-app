@@ -1,0 +1,103 @@
+import { b64 } from './bytes';
+
+/** VITE_API_URL wins; otherwise api.<site host> in production and :8080 locally. */
+export const API_URL: string =
+  import.meta.env.VITE_API_URL ??
+  (/^(localhost|127\.|\[::1\])/.test(location.hostname) ? `http://${location.hostname}:8080` : `https://api.${location.hostname.replace(/^www\./, '')}`);
+
+/** The request never got an answer: offline, or the server is restarting. Nothing is wrong with the account. */
+export class NetworkError extends Error {
+  constructor() {
+    super("Can't reach the CapeTown server right now. It will retry when you're back online.");
+  }
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, public body: any) {
+    super(body?.error ?? `HTTP ${status}`);
+  }
+}
+
+/** Called when the server answers that this account is suspended (any request can be the first to learn it). */
+export interface Suspension { until: string | null; reason: string }
+let suspendedHook: ((s: Suspension) => void) | null = null;
+export const onSuspendedAnswer = (f: (s: Suspension) => void) => (suspendedHook = f);
+
+let token: string | null = null;
+export const setToken = (t: string | null) => (token = t);
+export const getToken = () => token;
+
+export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(API_URL + path, {
+    method,
+    headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  }).catch(() => {
+    // The browser only says "Failed to fetch": offline, or the server is restarting.
+    throw new NetworkError();
+  });
+  const data = await res.json().catch(() => ({}));
+  if (res.status === 403 && data?.code === 'suspended') suspendedHook?.({ until: data.until ?? null, reason: String(data.reason ?? 'other') });
+  if (!res.ok) throw new ApiError(res.status, data);
+  return data as T;
+}
+
+export interface ServerConfig {
+  googleClientId: string;
+  devLogin: boolean;
+  /** The server supports passkeys (older servers don't send this). */
+  passkeys?: boolean;
+  vapidPublicKey: string;
+  livekitUrl: string;
+  /** The server can mark a group as a channel (older servers don't send this). */
+  channels?: boolean;
+  /** The server takes reports and has roles (older servers don't send this). */
+  reports?: boolean;
+  /** The server keeps services offered and needed for public profiles (older servers don't send this). */
+  services?: boolean;
+  /** The server can send a test notification (older servers don't send this). */
+  pushTest?: boolean;
+  /** The server keeps post-quantum key packages apart from classical ones (see lib/pq.ts). */
+  pq?: boolean;
+}
+
+export type Who = 'everyone' | 'contacts' | 'nobody';
+export interface Privacy {
+  calls: Who;
+  photo: Who;
+  groups: 'everyone' | 'contacts';
+  /** Who sees my online status and last seen. Unset: everyone for a public profile, contacts for a private one. */
+  lastSeen?: Who;
+}
+
+export interface UserInfo {
+  id: string;
+  email: string;
+  name: string;
+  picture: string;
+  username?: string | null;
+  public?: boolean;
+  privacy?: Partial<Privacy>;
+  identityKey: string | null;
+  identityEpoch: number;
+  /** Only on the official account's own devices (see lib/official.ts and the server's official.ts). */
+  official?: boolean;
+  /** The official account has no passkey yet: the server refuses everything but adding one. */
+  needsPasskey?: boolean;
+}
+
+export interface DirectoryUser extends UserInfo {
+  devices: { id: string; signatureKey: string; cert: string; /** Has post-quantum key packages ready. */ pq?: boolean }[];
+}
+
+export interface InboxItem {
+  id: number;
+  conversationId: string;
+  kind: 'application' | 'commit' | 'welcome';
+  senderDevice: string | null;
+  epoch: number | null;
+  payload: string;
+  at: string;
+}
+
+export const toB64 = b64;

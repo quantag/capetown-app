@@ -1,0 +1,5 @@
+The animations in this folder are from Noto Emoji Animation by Google
+(https://googlefonts.github.io/noto-emoji-animation/), licensed under the
+Creative Commons Attribution 4.0 International licence (CC BY 4.0):
+https://creativecommons.org/licenses/by/4.0/
+They are used unchanged. index.json (the list of files) is ours.

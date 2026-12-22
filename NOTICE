@@ -1,0 +1,17 @@
+CapeTown
+Copyright 2026 The CapeTown authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+It bundles the following third-party material, which stays under its own licence:
+
+- Noto Color Emoji font subsets (apps/web/src/assets/emoji/*.woff2)
+  Copyright Google LLC. SIL Open Font License 1.1, see apps/web/src/assets/emoji/OFL.txt.
+  The files are subsets of the original font.
+
+- Noto Emoji Animation (apps/web/public/emoji-anim/*.json)
+  By Google. Creative Commons Attribution 4.0 International (CC BY 4.0),
+  https://creativecommons.org/licenses/by/4.0/ . The files are unchanged.
+
+Libraries installed from npm and crates.io are not part of this repository and keep
+their own licences (mostly MIT, Apache-2.0, ISC and BSD; hpke-rs and web-push are MPL-2.0).
