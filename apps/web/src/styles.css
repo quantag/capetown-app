@@ -477,6 +477,12 @@ button.secondary { background: var(--card); color: var(--text); border: 0; }
 .sidebar:has(.subhead) .settings { padding-top: 10px; }
 .member > span, .member > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; overflow-wrap: normal; }
 .updatebar { width: 100%; text-align: left; border-radius: 0; cursor: pointer; }
+/* A photo's small preview from inside the message, stretched to the size the photo will have, with a label on it. */
+.photowrap { position: relative; display: inline-block; max-width: 100%; border-radius: 10px; overflow: hidden; }
+.photowrap.waiting { cursor: pointer; }
+.photowrap .photo.preview { width: 320px; max-width: 100%; height: auto; max-height: 360px; object-fit: cover; cursor: inherit; filter: blur(.4px); }
+.photowrap .photoload { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; padding: 6px 12px; border-radius: 999px; border: 0; background: rgba(0,0,0,.6); color: #fff; font-size: 13px; }
+.photowrap .photoload.err { white-space: normal; text-align: center; max-width: 90%; }
 .videowrap { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
 .videowrap video { max-height: 420px; background: #000; }
 .videoerr { color: #f5c26b; margin-top: 4px; max-width: 320px; }
@@ -896,7 +902,11 @@ button[title="Menu"] { position: relative; }
 /* Night Mode switch, account arrow, chat backgrounds */
 .menu .menuhead { cursor: pointer; }
 .menu .menuhead .grow { flex: 1; min-width: 0; }
-.menu .acctarrow { padding: 6px; border-radius: 50%; color: var(--muted); transition: transform .15s; }
+/* A long name or address stays on one line with dots, and never runs under the arrow or out of the menu. */
+.menu .menuhead .mename { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.menu .menuhead .mename b, .menu .menuhead .meline { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.menu .menuhead .mename .emojistatus { flex-shrink: 0; }
+.menu .acctarrow { flex-shrink: 0; padding: 6px; border-radius: 50%; color: var(--muted); transition: transform .15s; }
 .menu .acctarrow.open { transform: rotate(90deg); }
 .menu .nightrow .grow { flex: 1; }
 .switch { width: 38px; height: 22px; border-radius: 11px; background: var(--thumb); position: relative; flex: none; transition: background .15s; }
@@ -1221,3 +1231,22 @@ html.skin-modern .modal { border-radius: 22px; }
 .skinpick .skinprev i { display: block; height: 16px; width: 62%; }
 .skinpick .skinprev i.me { align-self: flex-end; width: 50%; }
 .skinpick .skinprev b { display: block; height: 6px; width: 34%; border-radius: 3px; margin-top: auto; }
+
+/* Long names and words without spaces. A row with one line cuts the name with dots; where text may wrap, a long
+   word breaks. Nothing may push a button out of its window or run out of its box. */
+.modal header { gap: 8px; }
+.modal header > b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal header > button { flex-shrink: 0; }
+.hero h2 { max-width: 100%; overflow-wrap: anywhere; }
+.bubble .author { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+ul.plain.members li { flex-wrap: nowrap; }
+ul.plain.members li > .tag, ul.plain.members li > button { flex-shrink: 0; white-space: nowrap; }
+ul.plain.members .member { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+.peoplelist .person .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* A low window (a phone held sideways, a small laptop window): the main menu and the call menu are never taller
+   than the window; they scroll inside themselves, above the tab bar. */
+.menu { max-height: calc(100dvh - 68px); overflow-y: auto; overscroll-behavior: contain; }
+.menu.callmenu { max-height: calc(100dvh - 64px); }
+.sidehead:has(.menu) { z-index: 27; }
+.grouptitle + .groupnote { margin-top: 0; }

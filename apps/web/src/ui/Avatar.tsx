@@ -6,12 +6,19 @@ import { engine } from '../lib/engine';
 
 const COLORS = ['#e17076', '#7bc862', '#e5ca77', '#65aadd', '#a695e7', '#ee7aae', '#6ec9cb', '#faa774'];
 
+/** The first whole sign of a word: an emoji or an accented letter is several code units and must not be cut in half. */
+const segmenter = typeof Intl !== 'undefined' && 'Segmenter' in Intl ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : null;
+function firstSign(w: string): string {
+  if (segmenter) for (const s of segmenter.segment(w)) return s.segment;
+  return [...w][0] ?? '';
+}
+
 export function Avatar({ name, src, size = 40, group }: { name: string; src?: string; size?: number; group?: boolean }) {
   const initials = name
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
+    .map((w) => firstSign(w).toUpperCase())
     .join('');
   const color = COLORS[[...name].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7) % COLORS.length];
   // A photo that fails to load falls back to the letter circle, never a broken-image icon.

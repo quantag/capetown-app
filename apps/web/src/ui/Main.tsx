@@ -394,7 +394,7 @@ export function Main() {
                   <div className="menu" onClick={() => setMenu(false)}>
                     <div className="menuhead" onClick={(e) => e.stopPropagation()}>
                       <Avatar name={engine.me!.name} src={engine.avatarOf(engine.me!.id)} size={48} />
-                      <div className="grow"><b>{engine.me!.name}</b>{engine.profile.status && <span className="emojistatus">{engine.profile.status}</span>}<div className="muted small">{engine.me!.username ? `@${engine.me!.username}` : engine.me!.email}</div></div>
+                      <div className="grow"><div className="mename"><b title={engine.me!.name}>{engine.me!.name}</b>{engine.profile.status && <span className="emojistatus">{engine.profile.status}</span>}</div><div className="muted small meline">{engine.me!.username ? `@${engine.me!.username}` : engine.me!.email}</div></div>
                       <button className={`acctarrow ${acctOpen ? 'open' : ''}`} aria-label="Accounts" aria-expanded={acctOpen} onClick={(e) => { e.stopPropagation(); setAcctOpen((v) => !v); }}><Icon d={I.chevron} size={18} /></button>
                     </div>
                     {/* Folded away by the arrow: a line still says that the other accounts are there. */}

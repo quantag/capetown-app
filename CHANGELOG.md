@@ -3,6 +3,15 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.45.1 (2026-12-22)
+- Photos show a preview at once. The sending device makes a small preview and puts it inside the encrypted message, so the chat shows the picture immediately and swaps in the full one when it has loaded. The server never sees the preview, and a view-once photo carries none.
+- Fixed: a photo larger than 10 MB showed as a plain file row with no picture. It now shows its preview with its size, and loads in full when you tap it (it is not downloaded before that). A large photo sent by an older version has no preview; its row now says "tap to show the picture".
+- Fixed: a long name or group title without spaces pushed the close button out of the group window on a phone, ran out of the profile, the message bubble and the menu, and stretched member rows. Such names are now cut with dots or broken.
+- Fixed: a name that starts with an emoji got a broken sign as its avatar letter.
+- Fixed: on a phone held sideways and in a low window the main menu and the call menu were taller than the screen, so Settings, Calls and Night Mode could not be reached. They now scroll inside the window.
+- On a computer, Escape closes the window or menu on top, and the emoji panel.
+- Small: the Services heading in My Profile no longer touches the text under it.
+
 ## 1.45.0 (2026-12-22)
 - Skins. Settings, Skin: Classic (the look so far), Meadow (green, warm paper behind the messages, squarer bubbles) and Modern (violet, large round shapes). Each works with Night Mode on and off. Colours and shapes are our own. The choice is kept on this device.
 

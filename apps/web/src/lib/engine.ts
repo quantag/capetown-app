@@ -7,6 +7,7 @@
  * whose members are devices with credential identity "userId:deviceId".
  */
 import { clock } from './time';
+import { validThumb } from './photo';
 import { forgetPositions } from './scrollpos';
 import { dropShared } from './share';
 import { activeSlot, dbName, forgetActive, isBackground } from './accounts';
@@ -204,6 +205,8 @@ export interface FileRef {
   nonce: string;
   chunk: number;
   sha256: string;
+  /** A small preview of a photo, made by the sender's device (lib/photo.ts photoThumb). Never on a view-once file. */
+  thumb?: string;
 }
 
 export interface Place { lat: number; lon: number; acc?: number }
@@ -1426,6 +1429,8 @@ export class Engine {
           ...(w.t === 'call' ? { call: { action: w.action, callId: w.callId, video: w.video, to: w.to, toCallId: w.toCallId, ...(callMode ? { mode: callMode } : {}) } } : {}),
         };
         if (await getMessage(msg.id)) return;
+        // A photo's preview is kept only in the form our own app makes it, and never for a view-once file.
+        if (msg.file && 'thumb' in msg.file && (w.t !== 'file' || w.once === true || !validThumb(msg.file.thumb))) { msg.file = { ...msg.file }; delete msg.file.thumb; }
         if ((w.t === 'text' || w.t === 'file') && typeof w.fwdFrom === 'string' && w.fwdFrom.trim()) msg.fwdFrom = w.fwdFrom.trim().slice(0, 80);
         if ((w.t === 'text' || w.t === 'file') && !c.saved && !c.hidden && !msg.sched) {
           // The sender's app took the time from the chat's timer. Without one in the message, this device applies the chat's.
@@ -3245,6 +3250,7 @@ export class Engine {
     if (m.type === 'file' && m.file) {
       const blob = await downloadAndDecrypt(m.file);
       const file = await encryptAndUpload(new File([blob], m.file.name, { type: m.file.mime }), undefined, this.uploadTtl(to));
+      if (validThumb(m.file.thumb)) file.thumb = m.file.thumb;
       await this.sendStored(to, { t: 'file', ...base, file, text: m.text, ...(m.voice ? { voice: m.voice } : {}), ...(m.round ? { round: m.round } : {}) });
     } else await this.sendStored(to, { t: 'text', ...base, text: m.text ?? '', ...(m.loc ? { loc: m.loc } : {}), ...(m.card ? { card: m.card } : {}), ...(m.sticker ? { sticker: m.sticker } : {}) });
   }
@@ -3266,6 +3272,7 @@ export class Engine {
   }
 
   async sendFile(convId: string, file: FileRef, text?: string, once?: boolean, media?: { voice?: { dur: number; wave: number[] }; round?: { dur: number } }) {
+    if (once && file.thumb) { file = { ...file }; delete file.thumb; }
     await this.sendStored(convId, { t: 'file', id: uuid(), at: Date.now(), file, text, ...(once ? { once: true } : {}), ...(media ?? {}) });
   }
 

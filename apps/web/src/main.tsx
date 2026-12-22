@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { applyTheme } from './lib/theme';
+import { installEscape } from './lib/escape';
 import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
 import './styles.css';
@@ -69,6 +70,7 @@ if (vv) {
 
 // Title bar / status bar colour follows the theme: blue-grey on wide screens, black on phones (see styles.css).
 applyTheme();
+installEscape();
 window.matchMedia('(max-width: 760px)').addEventListener('change', applyTheme);
 window.addEventListener('storage', (e) => { if (e.key === 'capetown.theme' || e.key === 'capetown.skin') applyTheme(); });
 

@@ -711,13 +711,17 @@ function FileView({ m }: { m: Message }) {
   const [err, setErr] = useState<string | null>(null);
   const [videoErr, setVideoErr] = useState<string | null>(null);
   const [codec, setCodec] = useState<string>('');
-  const isImage = f.mime.startsWith('image/') && f.size < 10 * 1024 * 1024;
+  // A picture up to 10 MB loads by itself. A larger one (up to 64 MB) shows its small preview, or a row to press
+  // when it was sent without one, and loads in full only when asked: on a phone that is a lot of data and memory.
+  const isImage = f.mime.startsWith('image/') && f.size < 64 * 1024 * 1024;
+  const bigImage = isImage && f.size >= 10 * 1024 * 1024;
+  const [wantBig, setWantBig] = useState(false);
   const isVideo = (f.mime.startsWith('video/') || VIDEO_EXT.test(f.name)) && f.size < 200 * 1024 * 1024;
   const [wantVideo, setWantVideo] = useState(isVideo && f.size < 30 * 1024 * 1024);
   // The official account gets files from anyone, so it loads none of them until asked.
   const [ask, setAsk] = useState(!!engine.me?.official && !m.mine && (isImage || isVideo));
   useEffect(() => {
-    if (ask || (!isImage && !(isVideo && wantVideo))) return;
+    if (ask || (!(isImage && (!bigImage || wantBig)) && !(isVideo && wantVideo))) return;
     let u: string;
     downloadAndDecrypt(f)
       .then(async (b) => {
@@ -736,7 +740,7 @@ function FileView({ m }: { m: Message }) {
     return () => {
       if (u) URL.revokeObjectURL(u);
     };
-  }, [f.id, wantVideo, ask]);
+  }, [f.id, wantVideo, ask, wantBig]);
   const save = async () => {
     try {
       const b = await downloadAndDecrypt(f);
@@ -750,6 +754,16 @@ function FileView({ m }: { m: Message }) {
     }
   };
   if (isImage && url) return <img className="photo" src={url} alt={f.name} onClick={save} />;
+  // The preview that came inside the message, until the full picture is here (or instead of it, for a large one).
+  if (isImage && !ask && f.thumb) {
+    const waiting = bigImage && !wantBig;
+    return (
+      <div className={`photowrap ${waiting ? 'waiting' : ''}`} onClick={waiting ? () => setWantBig(true) : undefined}>
+        <img className="photo preview" src={f.thumb} alt={f.name} />
+        {waiting ? <button className="photoload" name="loadphoto">{fmtSize(f.size)} · tap to load</button> : err ? <span className="photoload err">{err}</span> : <span className="photoload"><span className="spinner tiny" /> Loading…</span>}
+      </div>
+    );
+  }
   if (isVideo && url && !videoErr) {
     return (
       <div className="videowrap">
@@ -762,7 +776,7 @@ function FileView({ m }: { m: Message }) {
     );
   }
   return (
-    <div className="file" onClick={ask ? () => { setAsk(false); setWantVideo(isVideo); } : isVideo && !wantVideo ? () => setWantVideo(true) : save}>
+    <div className="file" onClick={ask ? () => { setAsk(false); setWantVideo(isVideo); } : isVideo && !wantVideo ? () => setWantVideo(true) : bigImage && !wantBig ? () => setWantBig(true) : save}>
       <span className="fileicon"><Icon d={isVideo ? I.video : I.attach} size={26} /></span>
       <div>
         <div>{f.name}</div>
@@ -770,6 +784,8 @@ function FileView({ m }: { m: Message }) {
           {fmtSize(f.size)}
           {isVideo && !wantVideo && ' · tap to play'}
           {isVideo && wantVideo && !url && !err && ' · decrypting…'}
+          {bigImage && !ask && !wantBig && ' · tap to show the picture'}
+          {bigImage && wantBig && !url && !err && ' · decrypting…'}
           {err ? ` · ${err}` : ''}
         </div>
         {videoErr && <div className="small videoerr">{videoErr} <button className="link small" onClick={(e) => { e.stopPropagation(); save(); }}>Download</button></div>}

@@ -60,7 +60,7 @@ export function Profile({ userId, onClose, onOpenChat, onCall }: {
   if (verify) return <Verify userId={userId} onClose={() => setVerify(false)} />;
   const photo = engine.avatarOf(userId);
   const name = engine.nameOf(userId);
-  const photos = media.filter((m) => m.file!.mime.startsWith('image/') && m.file!.size < 10 * 1024 * 1024).slice(0, 9);
+  const photos = media.filter((m) => m.file!.mime.startsWith('image/') && (m.file!.size < 10 * 1024 * 1024 || !!m.file!.thumb)).slice(0, 9);
   const files = media.filter((m) => !photos.includes(m)).slice(0, 20);
 
   return (
@@ -167,6 +167,8 @@ function Thumb({ m, onOpen }: { m: Message; onOpen: (url: string) => void }) {
     let u = '';
     // The official account opens nothing a stranger sent on its own.
     if (engine.me?.official && !m.mine) return;
+    // A large photo stays on its small preview here; it opens in full from the chat.
+    if (m.file!.size >= 10 * 1024 * 1024) { setUrl(m.file!.thumb ?? null); return; }
     downloadAndDecrypt(m.file!).then((b) => setUrl((u = URL.createObjectURL(b)))).catch(() => {});
     return () => {
       if (u) URL.revokeObjectURL(u);

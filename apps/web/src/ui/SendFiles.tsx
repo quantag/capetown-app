@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { photoThumb } from '../lib/photo';
 import { useEffect, useState } from 'react';
 import { encryptAndUpload } from '../lib/attachments';
 import { engine } from '../lib/engine';
@@ -34,6 +35,8 @@ export function SendFiles({ convId, files: picked, once: onceInit, onSent, onClo
         const f = files[i];
         // A view-once file is deleted from the server when opened, or after 14 days if it never is.
         const ref = await encryptAndUpload(f, (p) => setBusy(`Sending ${files.length > 1 ? `${i + 1} of ${files.length} · ` : ''}${Math.round(p * 100)}%`), once ? Math.min(14 * 24 * 3600, engine.uploadTtl(convId) ?? Infinity) : engine.uploadTtl(convId), !once && !!engine.conversations.get(convId)?.saved);
+        // A photo carries a small preview inside the encrypted message (not a view-once one: nothing of it may stay).
+        if (!once && f.type.startsWith('image/')) { const t = await photoThumb(f).catch(() => undefined); if (t) ref.thumb = t; }
         await engine.sendFile(convId, ref, i === 0 ? caption.trim() || undefined : undefined, once);
       }
       onSent?.();
