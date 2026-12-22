@@ -3,6 +3,10 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.47.3 (2026-12-22)
+- Fixed: a chat or channel could be shown on a device that was not in it, and posting or changing anything there answered "not a member". Two causes. A new device was added to at most ten chats in an hour and the rest were not tried again; now they are tried again by themselves, and your own devices are not limited (the second part needs the server update). And a device that missed being taken out of a chat ignored being added again; now it joins again, if the new group holds a device it knows.
+- Every start, the app checks that this device is in each chat it shows. Where it is not, it asks your other devices to add it, and says so in plain words in the chat until it is in.
+
 ## 1.47.2 (2026-12-22)
 - Home page: a new section "Install CapeTown on your phone or computer" with the steps for iPhone, Android, Windows and Mac. It opens on the platform you are on. The header has an "Install" entry that leads there.
 - Where the browser can install the app itself, the section shows an "Install CapeTown now" button.

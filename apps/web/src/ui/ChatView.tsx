@@ -432,6 +432,8 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
         </div>
       ) : conv.left ? (
         <div className="composer muted">You left this conversation.</div>
+      ) : engine.isOutside(conv) ? (
+        <div className="composer muted" data-outside>This device is not in this chat yet. CapeTown is adding it: keep the app open on another of your devices, or wait until someone in the chat is online.</div>
       ) : conv.isChannel && !engine.canPost(conv) ? (
         <div className="composer muted channelbar">{conv.channel ? 'Only the owner and admins post here. You can react to posts.' : 'Waiting for the channel details from its owner…'}</div>
       ) : (

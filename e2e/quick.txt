@@ -20,3 +20,4 @@ channel
 group-info-fit
 avatar
 help
+rejoin

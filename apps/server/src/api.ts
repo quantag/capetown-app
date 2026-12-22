@@ -453,8 +453,11 @@ export async function api(app: FastifyInstance) {
   app.post('/key-packages/claim', { preHandler: requireDevice }, async (req) => {
     const { deviceIds, suite } = z.object({ deviceIds: z.array(UUID).max(500), suite: SUITE }).parse(req.body);
     const out: Record<string, string | null> = {};
+    // My own devices are not counted: a new device of mine has to be added to every chat I am in, by my other
+    // devices, and the limit exists to stop somebody else from emptying a supply.
+    const own = new Set((await pool.query('SELECT id FROM devices WHERE user_id=$1 AND id = ANY($2::uuid[])', [req.session!.userId, deviceIds])).rows.map((r) => r.id as string));
     for (const d of suite === 'pq' && !config.pq ? [] : [...new Set(deviceIds)]) {
-      if (!mayClaim(req.session!.userId, d)) { out[d] = null; continue; }
+      if (!own.has(d) && !mayClaim(req.session!.userId, d)) { out[d] = null; continue; }
       const { rows } = await pool.query(
         `DELETE FROM key_packages WHERE id = (SELECT id FROM key_packages WHERE device_id=$1 AND suite=$2 ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING data`,
         [d, suite],

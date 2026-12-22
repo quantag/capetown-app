@@ -109,6 +109,10 @@ export interface Conversation {
   lastText?: string;
   unread: number;
   left?: boolean;
+  /** Left because a commit took this device out (not because I left): a later Welcome brings the chat back. */
+  evicted?: boolean;
+  /** The server says this device is not in the chat although the chat is here. It asks to be added again. */
+  outside?: boolean;
   lastUpdate?: number;
   sentSinceUpdate?: number;
   activeCall?: { callId: string; video: boolean; from: string; at: number; mode?: CallMode } | null;
@@ -342,6 +346,8 @@ type Wire =
   | { t: 'edit'; target: string; text: string; at: number }
   | { t: 'delete'; target: string }
   | { t: 'hide'; targets: string[] }
+  | { t: 'rejoin'; convs: string[] }
+  | { t: 'rejoined'; conv: string; proof: string }
   | { t: 'opened'; target: string }
   | { t: 'presence'; token: string | null; v: number; far?: boolean }
   | { t: 'reaction'; target: string; emoji: string; on: boolean }
@@ -833,7 +839,7 @@ export class Engine {
       this.wsRetry = 0;
       this.connect();
     } else if (this.session.approved) {
-      this.sync().catch(console.error);
+      this.sync().then(() => this.checkMembership()).catch(console.error);
       this.checkPendingDevices().catch(console.error);
     }
   }
@@ -860,6 +866,11 @@ export class Engine {
       await this.resolvePqMove().catch(console.error);
       await this.topUpKeyPackages().catch(console.error);
       await this.sync().catch(console.error);
+      // My own devices' group first (a device missing there cannot ask for anything), then: is this device in
+      // every chat it shows?
+      const selfGroup = [...this.conversations.values()].find((c) => c.hidden && !c.left && this.mls?.hasGroup(c.id));
+      if (selfGroup) this.reconcile(selfGroup.id).catch(() => {});
+      setTimeout(() => this.checkMembership(true).catch(console.error), 4000);
       // Chats move to post-quantum groups when they are reconciled, which otherwise happens when a chat is opened
       // or a device changes. One quiet pass after start-up, so chats nobody opens move as well.
       if (pqMode() === 'on' && this.pqPublished && !this.pqPass && [...this.conversations.values()].some((c) => !c.left && !c.pq)) {
@@ -1028,6 +1039,7 @@ export class Engine {
             await this.topUpKeyPackages();
             await this.reconcileAll();
             await this.sendHistory();
+            await this.checkMembership(true).catch(() => {});
           })
           .catch(console.error);
       } else if (m.t === 'typing') {
@@ -1239,10 +1251,15 @@ export class Engine {
     try {
       if (it.kind === 'welcome') {
         if (mls.hasGroup(it.conversationId)) {
-          await this.joinSuccessor(it, payload);
-          return;
+          if (!this.conversations.get(it.conversationId)?.outside) { await this.joinSuccessor(it, payload); return; }
         }
         const have = this.conversations.get(it.conversationId);
+        if (have?.outside) {
+          // Kept until one of my own devices confirms which group it added this device to.
+          this.heldWelcomes.set(have.id, { payload: it.payload, epoch: it.epoch });
+          await this.joinAgain(have.id);
+          return;
+        }
         const gid = mls.join(payload);
         if (gid !== it.conversationId && !(isSuccessorOf(gid, it.conversationId) && mls.raw.isPq(gid))) {
           // Filed under a chat it does not belong to. A chat's group is named after the chat.
@@ -1255,6 +1272,9 @@ export class Engine {
           const conv = await this.ensureConversation(it.conversationId, !!have);
           this.setGroup(conv, gid, it.epoch);
           if (!have) this.screenNewConversation(conv, it.senderDevice);
+          // Taken out by a commit earlier and added again now: the chat is back. A chat I left myself stays left.
+          if (conv.left && conv.evicted) { conv.left = false; conv.evicted = undefined; }
+          await this.saveConversations();
         } finally {
           this.groupHint.delete(it.conversationId);
         }
@@ -1288,7 +1308,7 @@ export class Engine {
           mls.deleteGroup(it.conversationId);
           const c = this.conversations.get(it.conversationId);
           if (c) this.dropOldGroups(c);
-          if (c) c.left = true;
+          if (c) { c.left = true; c.evicted = true; }
           const by = parseIdentity(r.sender).userId;
           await putMessage({
             id: `removed-${it.id}`, conv: it.conversationId, at: Date.parse(it.at), from: by, fromDevice: parseIdentity(r.sender).deviceId,
@@ -1314,6 +1334,126 @@ export class Engine {
       if (it.kind === 'application' && /SecretReuseError/.test(String(e))) console.debug('inbox item', it.id, 'was already read');
       else console.warn('could not process inbox item', it.id, it.kind, e);
     }
+  }
+
+  /**
+   * This device holds a chat's group although the server says it is not in the chat (it missed the commit that
+   * took it out). The old group is dead: nothing can be sent with it and nothing arrives. A Welcome for such a
+   * chat is not proof of anything by itself: the server stores key packages of every device and could build a group
+   * of its own under the chat's id. So the Welcome is kept aside until one of my own devices, through the group of
+   * my devices (which the server cannot write into), names the group it added this device to: a hash of a secret
+   * only members of that group at that moment can compute. Only then does the new group replace the old one.
+   * Without that word the chat stays as it is and keeps asking. Runs inside the inbox pass (the lock is held).
+   */
+  private heldWelcomes = new Map<string, { payload: string; epoch: number | null }>();
+  private rejoinProofs = new Map<string, string[]>();
+  private async rejoinProof(convId: string, identity: string): Promise<string> {
+    return b64(new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(this.mls!.exportSecret(convId, 'capetown-rejoin', enc.encode(identity), 32)))));
+  }
+  private async joinAgain(convId: string) {
+    const mls = this.mls!;
+    const c = this.conversations.get(convId), held = this.heldWelcomes.get(convId), proofs = this.rejoinProofs.get(convId);
+    if (!c || !c.outside || !held || !proofs?.length) return;
+    this.heldWelcomes.delete(convId);
+    this.rejoinProofs.delete(convId);
+    if (mls.hasGroup(c.id)) mls.raw.deleteGroup(mls.groupId(c.id));
+    this.dropOldGroups(c, true);
+    c.group = undefined;
+    let gid = '';
+    try { gid = mls.raw.join(unb64(held.payload)); } catch (e) { console.warn('could not join again', c.id, e); }
+    let ok = false;
+    if (gid) {
+      this.groupHint.set(c.id, gid);
+      try {
+        const right = gid === c.id || (isSuccessorOf(gid, c.id) && mls.raw.isPq(gid));
+        ok = right && proofs.includes(await this.rejoinProof(c.id, this.myIdentity));
+        if (ok) { this.setGroup(c, gid, held.epoch); await this.ensureConversation(c.id, true); }
+        else { console.warn('refused a new group for chat', c.id); mls.raw.deleteGroup(gid); }
+      } finally { this.groupHint.delete(c.id); }
+    }
+    await this.saveMls();
+    if (!ok) { this.outsideAsked.delete(c.id); await this.saveConversations(); this.emit(); return; }
+    c.outside = undefined; c.left = false; c.evicted = undefined;
+    this.outsideAsked.delete(c.id);
+    await this.saveConversations();
+    await this.noteLocally(c.id, 'This device was added to the chat again. Messages sent while it was out are not here.').catch(() => {});
+    this.notifyEpoch(c.id);
+    this.emit();
+  }
+
+  /** Is this a chat the device shows but cannot use yet (no group here, or the server says it is not in it)? */
+  isOutside(c: Conversation | undefined): boolean {
+    return !!c && !c.left && !!this.mls && (!!c.outside || !this.mls.hasGroup(c.id));
+  }
+  static readonly OUTSIDE_TEXT = 'This device is not in this chat yet. CapeTown is adding it: open the app on another of your devices, or wait until someone in the chat is online, then try again.';
+  private outsideAsked = new Map<string, number>();
+  private membershipAt = 0;
+  /**
+   * Compares the chats shown here with the chats the server delivers to this device, and asks my other devices to
+   * add this one where it is missing. Chats that only others can repair come back when one of them is online
+   * (their app adds missing devices of people in the chat).
+   */
+  async checkMembership(force = false): Promise<void> {
+    if (!this.session?.approved || !this.mls || (!force && Date.now() - this.membershipAt < 10 * 60_000)) return;
+    this.membershipAt = Date.now();
+    const list = await api<{ id: string }[]>('GET', '/conversations');
+    const mine = new Set(list.map((x) => x.id));
+    let changed = false;
+    const ask: string[] = [];
+    for (const c of this.conversations.values()) {
+      if (c.left) continue;
+      // Only ever set here, and only where a group is at stake; joinAgain alone clears it.
+      if (!mine.has(c.id) && this.mls.hasGroup(c.id) && !c.outside && !c.hidden) { c.outside = true; changed = true; }
+      if (this.isOutside(c)) ask.push(c.id);
+    }
+    if (changed) { await this.saveConversations(); this.emit(); }
+    await this.askBackIn(ask);
+  }
+  private async askBackIn(ids: string[]) {
+    const self = this.ownDevicesGroup();
+    if (!self || self.outside) return;
+    const due = ids.filter((id) => id !== self.id && Date.now() - (this.outsideAsked.get(id) ?? 0) > 10 * 60_000);
+    if (!due.length) return;
+    for (const id of due) this.outsideAsked.set(id, Date.now());
+    for (let i = 0; i < due.length; i += 200) await this.sendWire(self.id, { t: 'rejoin', convs: due.slice(i, i + 200) }, true).catch((e) => console.warn('rejoin request', e));
+  }
+  private markOutside(convId: string) {
+    const c = this.conversations.get(convId);
+    if (!c || c.left || c.hidden) return;
+    if (!c.outside) { c.outside = true; this.saveConversations().catch(() => {}); this.emit(); }
+    this.askBackIn([convId]).catch(() => {});
+  }
+  private helpedAt = new Map<string, number>();
+  private async helpBackIn(identity: string, convs: string[]) {
+    for (const id of convs) {
+      const c = this.conversations.get(id);
+      if (!c || c.left || c.outside || !this.mls!.hasGroup(id)) continue;
+      const k = `${identity}|${id}`;
+      if (Date.now() - (this.helpedAt.get(k) ?? 0) < 5 * 60_000) continue;
+      this.helpedAt.set(k, Date.now());
+      try {
+        // Still listed in the group although the server dropped it from the chat: take the dead entry out first.
+        if ((this.mls!.members(id) as Member[]).some((m) => m.identity === identity)) {
+          await this.groupOps.run(() => this.commit(id, () => ((this.mls!.members(id) as Member[]).some((m) => m.identity === identity)
+            ? { commit: this.mls!.removeMembers(id, [identity]), removeDevices: [parseIdentity(identity).deviceId] } : null)));
+        }
+        // Added and named in one step, so the name is for the very group the Welcome leads to.
+        const proof = await this.groupOps.run(async () => {
+          await this.addUsersInner(id, []);
+          return (this.mls!.members(id) as Member[]).some((m) => m.identity === identity) ? this.rejoinProof(id, identity) : null;
+        });
+        const self = this.ownDevicesGroup();
+        if (proof && self) await this.sendWire(self.id, { t: 'rejoined', conv: id, proof }, true);
+      } catch (e) { console.warn('could not add my device back to', id, e); }
+    }
+  }
+  /** Key packages ran out or the hourly limit was hit while adding devices: try the chat again later. */
+  private addRetry = new Map<string, number>();
+  private retryAddLater(convId: string) {
+    const n = this.addRetry.get(convId) ?? 0;
+    if (n >= 4) return;
+    this.addRetry.set(convId, n + 1);
+    setTimeout(() => { this.reconcile(convId).then(() => { if (this.addRetry.get(convId) === n + 1) this.addRetry.delete(convId); }).catch(() => {}); }, [2, 10, 30, 61][n] * 60_000);
   }
 
   /** Records which group a chat uses, from a Welcome that arrived at server epoch `serverEpoch`. */
@@ -1623,6 +1763,19 @@ export class Engine {
         if (!m || m.conv !== convId || m.from !== userId) return;
         await this.dropMessage(m);
         break;
+      }
+      case 'rejoin': {
+        // Another device of mine knows these chats but is not in them: add it, the way every new device is added.
+        if (!mine || !c.hidden || !Array.isArray(w.convs) || senderIdentity === this.myIdentity) return;
+        this.helpBackIn(senderIdentity, w.convs.filter((x): x is string => typeof x === 'string').slice(0, 200)).catch(console.error);
+        return;
+      }
+      case 'rejoined': {
+        // My other device added this one to a chat again and says which group that is (see joinAgain).
+        if (!mine || !c.hidden || senderIdentity === this.myIdentity || typeof w.conv !== 'string' || typeof w.proof !== 'string' || w.proof.length > 64) return;
+        this.rejoinProofs.set(w.conv, [...(this.rejoinProofs.get(w.conv) ?? []), w.proof].slice(-5));
+        await this.joinAgain(w.conv);
+        return;
       }
       case 'hide': {
         // "Delete for me" on my other device.
@@ -2447,6 +2600,7 @@ export class Engine {
           this.mls!.clearPending(convId);
           await this.saveMls();
           if (e instanceof ApiError && e.status === 409) return 'retry';
+          if (e instanceof ApiError && e.status === 403 && e.message === 'not a member') { this.markOutside(convId); throw new Error(Engine.OUTSIDE_TEXT); }
           throw e;
         }
       });
@@ -2495,7 +2649,7 @@ export class Engine {
     const addDevices: string[] = [];
     for (const w of wanted) {
       const kp = claimed[w.deviceId];
-      if (!kp) continue; // device has no key packages left; it will be added on a later reconcile
+      if (!kp) { this.retryAddLater(convId); continue; } // no key package now (none left, or the hourly limit): tried again later
       const info = this.mls!.inspectKeyPackage(unb64(kp));
       if (info.pq !== pq || info.identity !== `${w.userId}:${w.deviceId}` || !equal(info.signatureKey, unb64(w.signatureKey))) {
         console.warn('key package does not match certified device', JSON.stringify(w), info.identity, b64(info.signatureKey));
@@ -2981,12 +3135,18 @@ export class Engine {
     if ((w.t === 'read' || w.t === 'opened' || w.t === 'story-seen') && this.withBlocked(this.conversations.get(convId))) return;
     const blocked = this.blockedBy(convId);
     if (blocked) throw new Error(`${blocked.name}'s security key changed. Review it before sending.`);
-    await this.lock.run(async () => {
-      const epoch = this.mls!.epoch(convId);
-      const ct = this.mls!.encrypt(convId, pad(enc.encode(JSON.stringify(w))));
-      await this.saveMls();
-      await api('POST', `/conversations/${convId}/messages`, { epoch, payload: b64(ct), ...(quiet ? { quiet: true } : {}) });
-    });
+    if (this.isOutside(this.conversations.get(convId))) { this.markOutside(convId); throw new Error(Engine.OUTSIDE_TEXT); }
+    try {
+      await this.lock.run(async () => {
+        const epoch = this.mls!.epoch(convId);
+        const ct = this.mls!.encrypt(convId, pad(enc.encode(JSON.stringify(w))));
+        await this.saveMls();
+        await api('POST', `/conversations/${convId}/messages`, { epoch, payload: b64(ct), ...(quiet ? { quiet: true } : {}) });
+      });
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 403 && e.message === 'not a member') { this.markOutside(convId); throw new Error(Engine.OUTSIDE_TEXT); }
+      throw e;
+    }
     const c = this.conversations.get(convId);
     if (c) c.sentSinceUpdate = (c.sentSinceUpdate ?? 0) + 1;
   }
