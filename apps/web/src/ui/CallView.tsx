@@ -8,7 +8,8 @@ import { engine } from '../lib/engine';
 import { canChooseOutput } from '../lib/mediaPrefs';
 import { arrange, gridFor, pageSize } from '../lib/callLayout';
 import { FILTERS, MASKS, MASKS_DOWNLOAD_MB, facesReady, loadFaces, type Mask } from '../lib/masks';
-import { MaskProcessor, look, lookIsPlain, masksLikelySlow } from '../lib/maskCamera';
+import { MaskProcessor, cameraOn, look, lookIsPlain, masksLikelySlow } from '../lib/maskCamera';
+import { SCENES, backdrop, forgetOwnBackdrop, setBackdrop, type Backdrop } from '../lib/callBackground';
 import { MaskTile } from './PhotoEffects';
 import { Avatar } from './Avatar';
 import { DevicePicker } from './DevicePicker';
@@ -53,8 +54,18 @@ export function CallView({ state, onLeave, onAdd, onMoveAway, title, group }: { 
     if (track.getProcessor()) return;
     const p = proc.current = new MaskProcessor();
     p.onSlow = () => { setMaskNote('The mask was switched off: this device is too slow for it during a call.'); relook((n) => n + 1); };
-    p.onFail = () => { look.filter = FILTERS[0]; look.mask = null; proc.current = null; relook((n) => n + 1); setMaskNote('Masks and filters stopped working, so your plain camera is shown again.'); track.stopProcessor().catch(() => {}); };
+    p.onFail = () => {
+      proc.current = null;
+      // With a background chosen, the plain camera would show the room: the camera goes off instead.
+      if (backdrop.now.kind !== 'none') { room.localParticipant.setCameraEnabled(false).then(() => setCam(false)).catch(() => {}); setMaskNote('The background stopped working, so your camera was switched off. Choose "None" under Background to use the camera without it.'); relook((n) => n + 1); return; }
+      look.filter = FILTERS[0]; look.mask = null; relook((n) => n + 1); setMaskNote('Masks and filters stopped working, so your plain camera is shown again.'); track.stopProcessor().catch(() => {});
+    };
     try { await track.setProcessor(p); } catch (e) { p.onFail(); throw e; }
+  };
+  const pickBackdrop = (b: Backdrop, own?: ImageBitmap) => {
+    // Taking the background off shows the room to the others at once: say so.
+    setMaskNote(b.kind === 'none' && backdrop.now.kind !== 'none' && cam ? 'Background off: the others now see your room.' : null);
+    setBackdrop(b, own); run(applyLook());
   };
   const pickCallMask = async (m: Mask | null) => {
     setMaskNote(null);
@@ -68,6 +79,8 @@ export function CallView({ state, onLeave, onAdd, onMoveAway, title, group }: { 
   };
   const [err, setErr] = useState<string | null>(null);
   const [sasHelp, setSasHelp] = useState(false);
+  const [cryptoOpen, setCryptoOpen] = useState(false);
+  const cr = state.crypto();
   // Video call: the picture fills the screen, the header and the buttons lie over it and hide on a tap.
   const [uiHidden, setUiHidden] = useState(false);
   const [swapped, setSwapped] = useState(false);
@@ -186,7 +199,17 @@ export function CallView({ state, onLeave, onAdd, onMoveAway, title, group }: { 
           <b>{title}</b>
           <span>{status}</span>
           {weak && remotes.length > 0 && <span className="weaknet">Weak network connection</span>}
-          <span className="e2ee">{room.isE2EEEnabled ? `🔒 End-to-end encrypted` : '⚠️ Not encrypted'}</span>
+          <button className="e2ee" name="cryptoinfo" aria-expanded={cryptoOpen} onClick={() => setCryptoOpen(!cryptoOpen)}>{room.isE2EEEnabled ? `🔒 End-to-end encrypted · ${cr.media} ${cr.keyBits}-bit` : '⚠️ Not encrypted'}</button>
+          {cryptoOpen && (
+            <span className="sashelp cryptoinfo" data-cryptoinfo onClick={() => setCryptoOpen(false)}>
+              <b>Encryption of this call</b><br />
+              Sound and picture: {cr.on ? `${cr.media}, ${cr.keyBits}-bit key` : 'not encrypted'}<br />
+              Call key: {cr.secretBits}-bit secret from the chat's MLS group, new whenever the group changes (now at step {cr.epoch})<br />
+              Key agreement: {cr.kem}<br />
+              Group messages: {cr.cipher}, {cr.hash}; signatures: {cr.signature}<br />
+              Post-quantum protection: {cr.pq ? 'on for this chat (ML-KEM-768 together with X25519)' : 'off for this chat'}
+            </span>
+          )}
           {sas.status !== 'alone' && (
             <button className={`sas ${sas.status}`} onClick={() => setSasHelp(!sasHelp)} aria-label="Verification code">
               {sas.status === 'ok' ? <b>{sas.code!.split('').join(' ')}</b> : sas.status === 'verifying' ? 'Creating verification code…' : '⚠️ No verification code'}
@@ -269,11 +292,16 @@ export function CallView({ state, onLeave, onAdd, onMoveAway, title, group }: { 
           )}
           {sheet === 'more' && vid && onAdd && <button className="row" onClick={() => { setSheet(null); onAdd(); }}><Icon d={I.add} /> Add people</button>}
           {sheet === 'more' && onMoveAway && remotes.length > 0 && <button className="row" name="moveaway" onClick={() => { setSheet(null); onMoveAway(); }}><Icon d={I.devices} /> Move to another device</button>}
-          {sheet === 'more' && cam && <button className="row" name="callmasks" onClick={() => setSheet('masks')}><Icon d={I.wand} /> Masks and filters</button>}
+          {sheet === 'more' && cam && <button className="row" name="callmasks" onClick={() => setSheet('masks')}><Icon d={I.wand} /> Backgrounds, masks and filters</button>}
           {sheet === 'masks' && (
             <div className="callfx">
               <div className="fxstrip" aria-label="Filters">
                 {FILTERS.map((f) => <button key={f.id} name={`filter-${f.id}`} className={`fxchip ${look.filter.id === f.id ? 'on' : ''}`} onClick={() => { look.filter = f; run(applyLook()); }}>{f.label}</button>)}
+              </div>
+              <div className="fxstrip" aria-label="Background">
+                {([['none', 'No background'], ['blur', 'Blur']] as const).map(([k, label]) => <button key={k} name={`bg-${k}`} className={`fxchip ${backdrop.now.kind === k ? 'on' : ''}`} onClick={() => pickBackdrop({ kind: k })}>{label}</button>)}
+                {SCENES.map((sc) => <button key={sc.id} name={`bg-${sc.id}`} className={`fxchip ${backdrop.now.kind === 'scene' && backdrop.now.id === sc.id ? 'on' : ''}`} onClick={() => pickBackdrop({ kind: 'scene', id: sc.id })}>{sc.label}</button>)}
+                <label className={`fxchip ${backdrop.now.kind === 'own' ? 'on' : ''}`}>Your picture…<input type="file" name="bgown" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) createImageBitmap(f).then((im) => { forgetOwnBackdrop(); pickBackdrop({ kind: 'own' }, im); }).catch(() => setMaskNote('Could not read this picture.')); }} /></label>
               </div>
               {tryMasks ? (
                 <div className="fxstrip" aria-label="Masks">
@@ -285,7 +313,7 @@ export function CallView({ state, onLeave, onAdd, onMoveAway, title, group }: { 
               )}
               {maskAsk && <p className="small">Masks need a one-time download of about {MASKS_DOWNLOAD_MB} MB. <button className="secondary" name="getmasks" onClick={() => pickCallMask(maskAsk)}>Download</button></p>}
               {maskNote && <p className="small muted" role="status" data-masknote>{maskNote}</p>}
-              <p className="small muted">Drawn on this device. The others see the picture with the mask.</p>
+              <p className="small muted">Made on this device. The others see only the finished picture. A background stays for your next calls; a mask or filter ends with the call.</p>
             </div>
           )}
           {sheet !== 'masks' && <DevicePicker onChange={(kind, id) => run(switchDevice(state, kind, id))} />}
@@ -296,7 +324,7 @@ export function CallView({ state, onLeave, onAdd, onMoveAway, title, group }: { 
 
       <div className="panel">
         <RoundButton icon={I.speaker} label="Speaker" active={sheet === 'speaker'} onClick={() => setSheet(sheet === 'speaker' ? null : 'speaker')} disabled={!canChooseOutput()} />
-        <RoundButton icon={cam ? I.video : I.videoOff} label="Video" active={cam} onClick={() => run(room.localParticipant.setCameraEnabled(!cam).then(() => setCam(!cam)))} />
+        <RoundButton icon={cam ? I.video : I.videoOff} label="Video" active={cam} onClick={() => run((cam ? room.localParticipant.setCameraEnabled(false) : cameraOn(room)).then(() => setCam(!cam)))} />
         <RoundButton icon={mic ? I.mic : I.micOff} label={mic ? 'Mute' : 'Unmute'} active={vid ? mic : !mic} onClick={() => run(room.localParticipant.setMicrophoneEnabled(!mic).then(() => setMic(!mic)))} />
         {!vid && <RoundButton icon={I.more} label="More" active={sheet === 'more'} onClick={() => setSheet(sheet === 'more' ? null : 'more')} />}
         <RoundButton icon={I.end} label="End" danger onClick={onLeave} />

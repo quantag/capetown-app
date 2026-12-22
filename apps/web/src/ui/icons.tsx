@@ -49,6 +49,7 @@ export const I = {
   menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   block: <><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></>,
   folder: <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2.5h8.5A1.5 1.5 0 0 1 21 9v8.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z" />,
+  undo: <path d="M9 7L4 12l5 5M4 12h10a5 5 0 010 10h-2" />,
   wand: <path d="M5 19l10-10M15 9l2-2M13 4v2M12 5h2M19 9v2M18 10h2M19 3v2M18 4h2" />,
   trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,
   tick: <path d="M4 12.5l4.5 4.5L19 6.5" />,

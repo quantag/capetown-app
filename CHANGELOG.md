@@ -3,6 +3,13 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.44.0 (2026-12-22)
+- Draw on a photo before sending it: the wand button in the photo preview now opens an editor with four tabs. Draw (seven colours, three line widths), Text and Emoji (drag them where you want, change the size with the slider, Remove), next to Filters and masks. Undo takes back the last step.
+- The same editor for a photo in a new Story.
+- Virtual backgrounds in video calls: More, then Backgrounds, masks and filters. Blur, five pictures drawn by us (Sunset, Bright room, Night sky, Seaside, Plain) or your own picture. You are cut out of the camera picture on your device (MediaPipe selfie segmentation, by Google, Apache 2.0, served from our site); nothing is sent anywhere for it. The background is there from the first frame and stays for your next calls. If it ever stops working, the camera switches off instead of showing your room, and when you take the background off during a call the screen says that the others now see your room. It works together with masks and filters. Your own picture is kept only while the app is open; after that the next call starts blurred.
+- The call screen says what the call is really encrypted with. The line at the top now reads "End-to-end encrypted · AES-GCM 128-bit"; tap it for the details of this call: cipher and key length for sound and picture, the 256-bit call secret from the chat's group, the key agreement, and whether post-quantum protection is on for this chat.
+- A blocked person can no longer make your phone show a notification while the app is closed. For that your app gives the server a list of chats this account wants no notifications for (today: the chats with people you blocked). The server keeps that list and learns nothing else: not why, and nothing of the content. Needs a server update.
+
 ## 1.43.5 (2026-12-22)
 - Server fix: a single malformed message on the live connection could stop the server for everyone, even from someone not signed in. Such a message now only closes that one connection. Connections that have not signed in are limited in number, size and time. Needs a server update.
 

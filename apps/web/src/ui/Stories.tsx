@@ -1,7 +1,8 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useRef, useState } from 'react';
+import { PhotoEffects } from './PhotoEffects';
+import { useEffect, useRef, useState, useMemo } from 'react';
 import { engine, STORY_HOURS, STORY_MAX_BYTES, type Story } from '../lib/engine';
 import { downloadAndDecrypt, encryptAndUpload } from '../lib/attachments';
 import { Avatar } from './Avatar';
@@ -63,8 +64,11 @@ export function StoriesBar({ onView }: { onView: (owner: string) => void }) {
 }
 
 /** Preview of a new story with a caption, then encrypt, upload and send the key to each contact. */
-function StoryComposer({ file, onClose }: { file: File; onClose: () => void }) {
-  const [url] = useState(() => URL.createObjectURL(file));
+function StoryComposer({ file: picked, onClose }: { file: File; onClose: () => void }) {
+  // A photo can be drawn on, written on and given a filter or mask first; the changed photo is what is shared.
+  const [file, setFile] = useState(picked);
+  const [fx, setFx] = useState(false);
+  const url = useMemo(() => URL.createObjectURL(file), [file]);
   const [caption, setCaption] = useState('');
   const [busy, setBusy] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -90,9 +94,11 @@ function StoryComposer({ file, onClose }: { file: File; onClose: () => void }) {
 
   return (
     <div className="storyview composer-view">
+      {fx && <PhotoEffects file={file} onClose={() => setFx(false)} onDone={(f) => { setFile(f); setFx(false); }} />}
       <div className="story-frame">
         <div className="story-top">
           <b>New Story</b>
+          {!video && /^image\/(jpeg|png|webp)$/.test(picked.type) && busy === null && <button className="round flat" name="photofx" title="Edit: draw, text, emoji, masks, filters" aria-label="Edit photo" onClick={() => setFx(true)}><Icon d={I.wand} /></button>}
           <button className="round flat" onClick={onClose} aria-label="Cancel"><Icon d={I.close} /></button>
         </div>
         <div className="story-media">{video ? <video src={url} autoPlay muted loop playsInline /> : <img src={url} alt="" />}</div>

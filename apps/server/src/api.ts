@@ -138,10 +138,16 @@ const SHARES_SQL = (me: string) =>
             JOIN conversations cv ON cv.id=a.conversation_id AND NOT cv.channel
             WHERE a.user_id=${me} AND b.user_id=u.id)`;
 
-async function wakeDevices(deviceIds: string[]) {
+/** Tells devices that something waits for them. A closed app is woken by push, unless its owner silenced that chat. */
+async function wakeDevices(deviceIds: string[], conversationId?: string) {
+  let quiet = new Set<string>();
+  if (conversationId && deviceIds.length) {
+    const { rows } = await pool.query('SELECT d.id FROM devices d JOIN quiet_chats q ON q.user_id=d.user_id AND q.conversation_id=$2 WHERE d.id = ANY($1::uuid[])', [deviceIds, conversationId]);
+    quiet = new Set(rows.map((r) => r.id as string));
+  }
   for (const d of deviceIds) {
     notify(d, { t: 'inbox' });
-    if (!(await isOnline(d))) pushWake(d).catch(() => {});
+    if (!quiet.has(d) && !(await isOnline(d))) pushWake(d).catch(() => {});
   }
 }
 
@@ -202,7 +208,7 @@ export async function api(app: FastifyInstance) {
     vapidPublicKey: vapidPublicKey(),
     livekitUrl: config.livekit.url,
     passkeys: true,
-    channels: true, reports: true, services: true, pushTest: true,
+    channels: true, reports: true, services: true, pushTest: true, quietChats: true,
     // This server keeps post-quantum key packages apart from classical ones. An app must see this before it
     // uploads any: an older server would hand them out to apps that cannot use them.
     pq: config.pq,
@@ -743,7 +749,7 @@ export async function api(app: FastifyInstance) {
     if (result.code !== 200) return reply.code(result.code).send(result);
     // Devices taken out of the chat also leave its running call.
     if (result.left?.length) leaveCalls(result.left, id);
-    await wakeDevices(result.wake!);
+    await wakeDevices(result.wake!, id);
     return { epoch: result.epoch };
   });
 
@@ -777,7 +783,7 @@ export async function api(app: FastifyInstance) {
         [targets, id, s.deviceId, epoch, data],
       );
     }
-    await wakeDevices(targets);
+    await wakeDevices(targets, id);
     return { ok: true };
   });
 
@@ -901,6 +907,20 @@ export async function api(app: FastifyInstance) {
       await c.query('COMMIT');
     } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
     return { ok: true, count: ok.length };
+  });
+
+  // Chats this person wants no push for. The app sends the full list; the server is not told the reason.
+  app.put('/me/quiet-chats', { preHandler: requireDevice }, async (req) => {
+    const { ids } = z.object({ ids: z.array(z.string().uuid()).max(500) }).parse(req.body);
+    const list = [...new Set(ids)];
+    const c = await pool.connect();
+    try {
+      await c.query('BEGIN');
+      await c.query('DELETE FROM quiet_chats WHERE user_id=$1', [req.session!.userId]);
+      if (list.length) await c.query('INSERT INTO quiet_chats (user_id, conversation_id) SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING', [req.session!.userId, list]);
+      await c.query('COMMIT');
+    } catch (e) { await c.query('ROLLBACK').catch(() => {}); throw e; } finally { c.release(); }
+    return { ok: true, count: list.length };
   });
 
   app.post('/push/subscribe', { preHandler: requireDevice }, async (req, reply) => {

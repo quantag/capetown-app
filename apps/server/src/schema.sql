@@ -122,6 +122,14 @@ CREATE TABLE IF NOT EXISTS wakeups (
 );
 CREATE INDEX IF NOT EXISTS wakeups_at ON wakeups (at);
 
+-- Chats a person does not want to be woken for while the app is closed (today: 1:1 chats with someone they blocked).
+-- The server learns only "no push for this chat", not why. Messages are still delivered to the inbox as always.
+CREATE TABLE IF NOT EXISTS quiet_chats (
+  user_id          uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  conversation_id  uuid NOT NULL,
+  PRIMARY KEY (user_id, conversation_id)
+);
+
 -- Passkeys (WebAuthn): an optional second factor after Google, and a way to sign in on their own.
 CREATE TABLE IF NOT EXISTS passkeys (
   id          text PRIMARY KEY,            -- credential id (base64url)

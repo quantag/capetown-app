@@ -6,6 +6,9 @@
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
+const pg = createRequire(new globalThis.URL('../apps/server/package.json', import.meta.url))('pg');
+const db = new pg.Pool({ connectionString: process.env.DATABASE_URL ?? 'postgres://capetown:capetown@localhost:5432/capetown', max: 1 });
+const quiet = async (user) => Number((await db.query('SELECT count(*) AS n FROM quiet_chats WHERE user_id=$1', [user])).rows[0].n);
 const b = await chromium.launch();
 const errors = []; let failed = false;
 const check = (name, ok) => { console.log(`${name}: ${ok}`); if (!ok) { failed = true; console.log('FAIL ' + name); } };
@@ -36,6 +39,9 @@ try {
   await A.waitForTimeout(5000);
   check('their message does not arrive', !(await A.$('.bubble:has-text("are you there")')) && await A.evaluate(() => [...window.capetown.conversations.values()].every((c) => !c.unread)));
   check('and stays unread on their side, with nothing saying "blocked"', await B.evaluate(() => { const t = [...document.querySelectorAll('.msg .ticks')].pop(); return !!t && !t.classList.contains('read') && !/blocked/i.test(document.body.innerText); }));
+  // The server is asked not to wake A for that chat, and is told nothing else.
+  let q = 0; for (let i = 0; i < 20 && !(q = await quiet(a)); i++) await A.waitForTimeout(500);
+  check('the server skips push for the blocked chat', q === 1);
   // A opens the chat and looks around: no sign of life may go to B.
   await A.click(`.convlist li.swiperow:has-text("bkb${s}")`); await A.waitForSelector('.composer textarea'); await A.fill('.composer textarea', 'x'); await A.fill('.composer textarea', ''); await A.waitForTimeout(1500);
   const sent = await A.evaluate(() => window.__sent);
@@ -49,6 +55,8 @@ try {
   await B.screenshot({ path: '/tmp/e2e/block-b.png' });
   // Unblock gives it back.
   await A.evaluate((id) => window.capetown.unblock(id), await idOf(B));
+  q = 1; for (let i = 0; i < 20 && (q = await quiet(a)); i++) await A.waitForTimeout(500);
+  check('after Unblock the chat may wake A again', q === 0);
   check('after Unblock B sees A online again', await until(B, (a) => window.capetown.statusOf(a) === 'online', a, 40000));
   check('and the photo again', await until(B, (a) => !!window.capetown.avatarOf(a), a));
   await B.fill('.composer textarea', 'hello again'); await B.keyboard.press('Enter');
@@ -56,5 +64,5 @@ try {
 } catch (e) { failed = true; console.log('FAIL ' + String(e.message).split('\n').join(' | ')); }
 console.log('errors', JSON.stringify(errors));
 console.log(failed || errors.length ? 'FAILED' : 'PASS');
-await b.close();
+await b.close(); await db.end();
 process.exit(failed || errors.length ? 1 : 0);

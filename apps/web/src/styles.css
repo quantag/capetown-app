@@ -247,6 +247,26 @@ label.round { display: inline-flex; align-items: center; justify-content: center
 .fxtile canvas { width: 64px; height: 64px; border-radius: 12px; background: var(--card); }
 .fxtile.on { border-color: var(--accent); }
 .photofx .row.end { justify-content: flex-end; gap: 8px; padding: 0 12px; }
+.fxstage canvas { touch-action: none; cursor: grab; }
+.fxstage canvas.drawing { cursor: crosshair; }
+.fxtabs { display: flex; gap: 6px; padding: 0 12px; align-items: center; flex: none; overflow-x: auto; scrollbar-width: none; }
+.fxtabs button[role=tab] { flex: none; background: none; color: var(--muted); padding: 6px 10px; border-radius: 10px; font-size: 14px; font-weight: 600; }
+.fxtabs button[role=tab].on { color: var(--text); background: var(--card); }
+.fxtabs .round { margin-left: auto; flex: none; }
+.fxtools { align-items: center; }
+.swatch { flex: none; width: 28px; height: 28px; border-radius: 50%; padding: 0; border: 2px solid rgba(128,128,128,.5); }
+.swatch.on { outline: 2px solid var(--accent); outline-offset: 2px; }
+.pensize { flex: none; width: 32px; height: 32px; border-radius: 50%; padding: 0; background: var(--card); display: grid; place-items: center; }
+.pensize i { display: block; border-radius: 50%; background: var(--text); }
+.pensize.on { outline: 2px solid var(--accent); }
+.fxtext { display: flex; gap: 8px; padding: 0 12px; }
+.fxtext input { flex: 1; min-width: 0; }
+.fxemoji { display: grid; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); gap: 2px; padding: 0 12px; max-height: 96px; overflow-y: auto; flex: none; }
+.fxemoji button { background: none; font-size: 26px; padding: 4px 0; line-height: 1.1; font-family: 'Noto Color Emoji', system-ui, sans-serif; }
+.fxsel { display: flex; gap: 10px; align-items: center; padding: 0 12px; }
+.fxsel input[type=range] { flex: 1; min-width: 60px; }
+button.e2ee { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
+.cryptoinfo { text-align: left; line-height: 1.5; }
 .callfx { display: flex; flex-direction: column; gap: 8px; padding: 6px 0; min-width: 0; }
 .callfx p { margin: 0 12px; }
 /* Folders: tabs above the chat list */

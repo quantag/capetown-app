@@ -32,6 +32,7 @@ const rules: Rule[] = [
   // Moderation is done by hand: a low limit costs staff nothing and slows a stolen session.
   { name: 'mod', match: (_m, p) => p.startsWith('/mod/'), max: 60, windowMs: MIN },
   { name: 'services', match: (m, p) => m === 'POST' && p === '/me/services', max: 30, windowMs: 60 * MIN },
+  { name: 'quiet-chats', match: (m, p) => m === 'PUT' && p === '/me/quiet-chats', max: 30, windowMs: 60 * MIN },
   { name: 'push-test', match: (m, p) => m === 'POST' && p === '/push/test', max: 10, windowMs: 10 * MIN },
   { name: 'calls', match: (m, p) => m === 'POST' && p === '/calls/token', max: 60, windowMs: MIN },
 ];

@@ -59,7 +59,7 @@ export function SendFiles({ convId, files: picked, once: onceInit, onSent, onClo
             <div className="fileitem" key={i}>
               {urls.get(f) ? <img src={urls.get(f)} alt="" /> : <span className="fileicon"><Icon d={I.attach} /></span>}
               <div className="grow"><div className="name">{f.name || 'Pasted image'}</div><div className="muted small">{fmtSize(f.size)}</div></div>
-              {/^image\/(jpeg|png|webp)$/.test(f.type) && !busy && <button className="round flat" name="photofx" title="Masks and filters" aria-label="Masks and filters" onClick={() => setFx(f)}><Icon d={I.wand} /></button>}
+              {/^image\/(jpeg|png|webp)$/.test(f.type) && !busy && <button className="round flat" name="photofx" title="Edit: draw, text, emoji, masks, filters" aria-label="Edit photo" onClick={() => setFx(f)}><Icon d={I.wand} /></button>}
             </div>
           ))}
         </div>

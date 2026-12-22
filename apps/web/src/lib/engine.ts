@@ -719,6 +719,7 @@ export class Engine {
     }
     this.connect();
     this.syncPush().catch(() => {});
+    this.syncQuietChats().catch(() => {});
     if (this.session?.approved) {
       await this.resolvePqMove().catch(console.error);
       await this.topUpKeyPackages().catch(console.error);
@@ -1966,6 +1967,7 @@ export class Engine {
     this.emit();
     this.syncContacts().catch(console.error);
     this.shareProfile().catch(console.error); // photo and status come back for them
+    this.syncQuietChats().catch(console.error);
   }
 
   async block(userId: string) {
@@ -1979,6 +1981,7 @@ export class Engine {
     this.syncContacts().catch(console.error);
     this.rotatePresence().catch(console.error); // the blocked person's token stops working
     this.shareProfile().catch(console.error); // and my photo is withdrawn from them
+    this.syncQuietChats().catch(console.error);
   }
 
   // ---------- contact list ----------
@@ -2067,6 +2070,7 @@ export class Engine {
     await this.saveContacts();
     this.emit();
     this.shareProfile().catch(console.error); // a block or unblock made on my other device changes what they get from here too
+    this.syncQuietChats().catch(console.error);
   }
 
   /** Whether my photo may go to this chat. */
@@ -3371,6 +3375,18 @@ export class Engine {
   }
 
   /** Media key for a call: MLS exporter over the conversation's current epoch. */
+  /**
+   * Which MLS ciphersuite the chat's group really runs on. The names are written out here for the two suites
+   * this app can create: CLASSICAL and POST_QUANTUM in crates/mls-wasm/src/lib.rs. Change both places together,
+   * or the call screen names a suite the chat does not use.
+   */
+  groupCrypto(convId: string): { pq: boolean; kem: string; cipher: string; hash: string; signature: string; epoch: number } {
+    const pq = this.mls!.isPq(convId);
+    return pq
+      ? { pq, kem: 'ML-KEM-768 + X25519', cipher: 'AES-256-GCM', hash: 'SHA-384', signature: 'Ed25519', epoch: this.mls!.epoch(convId) }
+      : { pq, kem: 'X25519', cipher: 'ChaCha20-Poly1305', hash: 'SHA-256', signature: 'Ed25519', epoch: this.mls!.epoch(convId) };
+  }
+
   callKey(convId: string, callId: string): { key: Uint8Array; epoch: number } {
     return {
       key: this.mls!.exportSecret(convId, 'capetown-call', enc.encode(callId), 32),
@@ -3407,6 +3423,19 @@ export class Engine {
    * but the server keeps the address per device: a second account, or a device linked again, has the permission
    * and yet no address on the server until this runs. Called at every start; asks nothing of the person.
    */
+  /**
+   * Tells the server which chats must not wake this account by push: the 1:1 chats with people I blocked. The
+   * server learns "no push for this chat" and nothing about why (the person chose this on 2026-12-22).
+   */
+  async syncQuietChats(): Promise<void> {
+    if (!this.config.quietChats || !this.session?.approved) return;
+    const ids = [...this.conversations.values()].filter((c) => !c.left && this.withBlocked(c)).map((c) => c.id).sort();
+    const sig = ids.join(',');
+    if (((await kvGet<string>('quietPosted')) ?? '') === sig) return;
+    await api('PUT', '/me/quiet-chats', { ids });
+    await kvSet('quietPosted', sig);
+  }
+
   async syncPush(force = false): Promise<boolean> {
     if (this.pushBlocker() || Notification.permission !== 'granted' || !this.session?.deviceId || !this.session.approved) return false;
     const reg = await navigator.serviceWorker.ready;

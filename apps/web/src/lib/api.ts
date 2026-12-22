@@ -46,6 +46,8 @@ export async function api<T = any>(method: string, path: string, body?: unknown)
 }
 
 export interface ServerConfig {
+  /** The server can skip push for chats the person silenced (older servers don't send this). */
+  quietChats?: boolean;
   googleClientId: string;
   devLogin: boolean;
   /** The server supports passkeys (older servers don't send this). */

@@ -40,6 +40,12 @@ try {
   await A.waitForTimeout(1500);
   const plain = await grab(B);
   check('the plain camera picture has colour', colour(plain) > 6);
+  // The call says what it is really encrypted with.
+  await A.click('button[name=cryptoinfo]');
+  const info = await A.textContent('[data-cryptoinfo]');
+  console.log('  ' + info.replace(/\s+/g, ' ').slice(0, 260));
+  check('the call screen names the cipher and the key length of this call', /AES-GCM, 128-bit key/.test(info) && /Key agreement: X25519/.test(info) && /Post-quantum protection: off/.test(info) && /AES-GCM 128-bit/.test(await A.textContent('button[name=cryptoinfo]')));
+  await A.click('[data-cryptoinfo]');
   await A.click('button[title=More]'); await A.click('.sheet button[name=callmasks]');
   await A.click('.callfx button[name=filter-bw]');
   check('the other person receives the black and white picture', !!(await until(async () => colour(await grab(B)) < 4)));

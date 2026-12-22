@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { cameraOn } from './maskCamera';
 import { claimAudio } from './audioSession';
 import { BaseKeyProvider, Room, RoomEvent, Track, isE2EESupported, type Participant } from 'livekit-client';
 import E2EEWorker from 'livekit-client/e2ee-worker?worker';
@@ -32,7 +33,10 @@ class MlsKeyProvider extends BaseKeyProvider {
 const SAS_REVIEWED = true;
 const SAS_ON = () => SAS_REVIEWED || localStorage.getItem('capetown.sas') === '1';
 
+export interface CallCrypto { on: boolean; media: string; keyBits: number; secretBits: number; pq: boolean; kem: string; cipher: string; hash: string; signature: string; epoch: number }
 export interface CallState {
+  /** The encryption this call runs on right now, read from the call itself. */
+  crypto: () => CallCrypto;
   convId: string;
   callId: string;
   video: boolean;
@@ -121,7 +125,12 @@ export async function joinCall(convId: string, callId: string, video: boolean, o
   });
   const onSas = (id: string, from: string, w: Parameters<Sas['handle']>[1]) => { if (id === convId && SAS_ON()) sas.handle(from, w); };
   engine.sasListeners.add(onSas);
-  const state: CallState = { convId, callId, video, room, epoch: -1, sas: () => sas.view(), handover: !!opts.listenOnly };
+  const state: CallState = {
+    convId, callId, video, room, epoch: -1, sas: () => sas.view(), handover: !!opts.listenOnly,
+    // What this call is really encrypted with: the media key size comes from the running key provider, the rest
+    // from the chat's MLS group. LiveKit's frame encryption is always AES-GCM (its ENCRYPTION_ALGORITHM).
+    crypto: () => ({ on: room.isE2EEEnabled, media: 'AES-GCM', keyBits: keyProvider.getOptions().keySize ?? 128, secretBits: 256, ...engine.groupCrypto(convId) }),
+  };
   // The code covers the devices that count (see shownRemotes), so it changes once when a call moves, not twice.
   const people = () => SAS_ON() && room.state !== 'disconnected' && sas.setParticipants(shownRemotes(state).map((p) => p.identity));
   (state as any).people = people;
@@ -151,7 +160,7 @@ export async function joinCall(convId: string, callId: string, video: boolean, o
   // Taking a call over from another device of mine: listening only, until that device has let go.
   if (!opts.listenOnly) {
     await room.localParticipant.setMicrophoneEnabled(true);
-    if (video) await room.localParticipant.setCameraEnabled(true);
+    if (video) await cameraOn(room);
   }
   people();
   onChange();

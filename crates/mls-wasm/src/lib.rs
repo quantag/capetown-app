@@ -17,6 +17,7 @@ use tls_codec::{Deserialize as _, Serialize as _};
 use wasm_bindgen::prelude::*;
 
 /// Classical ciphersuite: X25519 + ChaCha20-Poly1305 + SHA-256 + Ed25519.
+/// The call screen writes these names out (engine.groupCrypto in apps/web/src/lib/engine.ts): change both together.
 const CLASSICAL: Ciphersuite =
     Ciphersuite::MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519;
 /// Hybrid post-quantum ciphersuite: X-Wing (ML-KEM-768 + X25519) + AES-256-GCM + SHA-384 + Ed25519.

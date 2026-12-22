@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { FILTERS, MASKS, MASKS_DOWNLOAD_MB, applyFilter, drawMask, facesReady, findFaces, sampleFace, type Face, type Filter, type Mask } from '../lib/masks';
+import { COLOURS, PENS, STICKER_EMOJI, drawItems, labelAt, type Item, type Label, type Stroke } from '../lib/photoDraw';
 import { I, Icon } from './icons';
 
 const MAX_SIDE = 2048;
@@ -39,6 +40,16 @@ export function PhotoEffects({ file, onDone, onClose }: { file: File; onDone: (f
   const [note, setNote] = useState<string | null>(null);
   const [ask, setAsk] = useState<Mask | null>(null);
   const [busy, setBusy] = useState(false);
+  // Drawing, text and emoji lie over the photo; the photo with its filter and mask is kept ready underneath.
+  const base = useRef<HTMLCanvasElement | null>(null);
+  const [tab, setTab] = useState<'look' | 'draw' | 'text' | 'emoji'>('look');
+  const [items, setItems] = useState<Item[]>([]);
+  const [sel, setSel] = useState<Label | null>(null);
+  const [colour, setColour] = useState(COLOURS[2]);
+  const [pen, setPen] = useState(PENS[1]);
+  const [text, setText] = useState('');
+  const [baseV, setBaseV] = useState(0);
+  const drag = useRef<{ stroke?: Stroke; label?: Label; dx: number; dy: number } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -47,16 +58,58 @@ export function PhotoEffects({ file, onDone, onClose }: { file: File; onDone: (f
   }, [file]);
   // Redraw: photo, then filter, then masks (masks keep their own colours).
   useEffect(() => {
-    const c = canvas.current;
-    if (!c || !src) return;
+    if (!src) return;
+    const c = base.current ??= document.createElement('canvas');
     const k = Math.min(1, MAX_SIDE / Math.max(src.width, src.height));
     c.width = Math.round(src.width * k); c.height = Math.round(src.height * k);
     const x = c.getContext('2d', { willReadFrequently: true })!;
     x.drawImage(src, 0, 0, c.width, c.height);
     applyFilter(x, filter);
     if (mask && faces) for (const f of faces) drawMask(x, mask, f);
-    c.dataset.ready = '1';
+    setBaseV((v) => v + 1);
   }, [src, filter, mask, faces]);
+  const paint = (withSelection = true) => {
+    const c = canvas.current, b = base.current;
+    if (!c || !b || !b.width) return;
+    if (c.width !== b.width || c.height !== b.height) { c.width = b.width; c.height = b.height; }
+    const x = c.getContext('2d')!;
+    x.drawImage(b, 0, 0);
+    drawItems(x, items, withSelection ? sel : null);
+    c.dataset.ready = '1';
+  };
+  useEffect(() => { paint(); }, [baseV, items, sel]);
+
+  // A finger or the mouse on the picture: draws a line on the Draw tab, otherwise picks up and moves a text or emoji.
+  const at = (e: React.PointerEvent<HTMLCanvasElement>) => { const c = canvas.current!, r = c.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * c.width, y: ((e.clientY - r.top) / r.height) * c.height, W: c.width }; };
+  const down = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!src) return;
+    const p = at(e);
+    e.currentTarget.setPointerCapture(e.pointerId);
+    if (tab === 'draw') {
+      const stroke: Stroke = { k: 'stroke', color: colour, w: pen, pts: [p.x / p.W, p.y / p.W] };
+      drag.current = { stroke, dx: 0, dy: 0 }; setSel(null); setItems((l) => [...l, stroke]);
+      return;
+    }
+    const hit = labelAt(canvas.current!.getContext('2d')!, items, p.x, p.y);
+    setSel(hit);
+    drag.current = hit ? { label: hit, dx: hit.x - p.x / p.W, dy: hit.y - p.y / p.W } : null;
+  };
+  const move = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    const d = drag.current;
+    if (!d) return;
+    const p = at(e);
+    if (d.stroke) d.stroke.pts.push(p.x / p.W, p.y / p.W);
+    else if (d.label) { d.label.x = p.x / p.W + d.dx; d.label.y = p.y / p.W + d.dy; }
+    paint();
+  };
+  const up = () => { if (drag.current) { drag.current = null; setItems((l) => [...l]); } };
+  const addLabel = (t: string, size: number, color: string) => {
+    const c = canvas.current;
+    if (!c || !t.trim()) return;
+    const l: Label = { k: 'label', text: t.trim().slice(0, 60), x: 0.5, y: (c.height / c.width) * (0.35 + 0.08 * (items.filter((i) => i.k === 'label').length % 5)), size, color };
+    setItems((list) => [...list, l]); setSel(l);
+  };
+  const undo = () => { setItems((l) => l.slice(0, -1)); setSel(null); };
 
   const pickMask = async (m: Mask | null) => {
     setNote(null);
@@ -80,19 +133,25 @@ export function PhotoEffects({ file, onDone, onClose }: { file: File; onDone: (f
   };
   const done = () => {
     const c = canvas.current;
-    if (!c || (filter.id === 'none' && !(mask && faces?.length))) return onClose();
+    if (!c || (filter.id === 'none' && !(mask && faces?.length) && !items.length)) return onClose();
+    paint(false); // the frame around a picked text is not part of the photo
     c.toBlob((b) => { if (b) onDone(new File([b], (file.name || 'photo').replace(/\.[^.]*$/, '') + '.jpg', { type: 'image/jpeg' })); else onClose(); }, 'image/jpeg', 0.9);
   };
 
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal photofx" onClick={(e) => e.stopPropagation()}>
-        <header><b>Masks and filters</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
-        <div className="fxstage"><canvas ref={canvas} /></div>
+        <header><b>Edit photo</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <div className="fxstage"><canvas ref={canvas} className={tab === 'draw' ? 'drawing' : ''} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} /></div>
+        <div className="fxtabs" role="tablist">
+          {([['look', 'Filters & masks'], ['draw', 'Draw'], ['text', 'Text'], ['emoji', 'Emoji']] as const).map(([id, label]) => <button key={id} role="tab" name={`fxtab-${id}`} aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => { setTab(id); if (id === 'draw') setSel(null); }}>{label}</button>)}
+          <button className="round flat" name="fxundo" title="Undo" aria-label="Undo" disabled={!items.length} onClick={undo}><Icon d={I.undo} /></button>
+        </div>
         {note && <p className="small muted fxnote" role="status">{note}</p>}
         {ask && (
           <p className="small fxnote">Masks need a one-time download of about {MASKS_DOWNLOAD_MB} MB. Faces are found on this device only. <button className="secondary" name="getmasks" onClick={() => pickMask(ask)}>Download</button></p>
         )}
+        {tab === 'look' && <>
         <div className="fxstrip" aria-label="Filters">
           {FILTERS.map((f) => <button key={f.id} name={`filter-${f.id}`} className={`fxchip ${filter.id === f.id ? 'on' : ''}`} onClick={() => setFilter(f)}>{f.label}</button>)}
         </div>
@@ -100,6 +159,31 @@ export function PhotoEffects({ file, onDone, onClose }: { file: File; onDone: (f
           <MaskTile mask={null} on={!mask} onPick={() => pickMask(null)} />
           {MASKS.map((m) => <MaskTile key={m.id} mask={m} on={mask?.id === m.id} onPick={() => pickMask(m)} />)}
         </div>
+        </>}
+        {(tab === 'draw' || tab === 'text') && (
+          <div className="fxstrip fxtools" aria-label="Colours">
+            {COLOURS.map((c) => <button key={c} name={`colour-${c.slice(1)}`} className={`swatch ${colour === c ? 'on' : ''}`} style={{ background: c }} aria-label={`Colour ${c}`} onClick={() => { setColour(c); if (tab === 'text' && sel) { sel.color = c; setItems((l) => [...l]); } }} />)}
+            {tab === 'draw' && PENS.map((w, n) => <button key={w} name={`pen-${n}`} className={`pensize ${pen === w ? 'on' : ''}`} aria-label={['Thin', 'Medium', 'Thick'][n] + ' line'} onClick={() => setPen(w)}><i style={{ width: 6 + n * 6, height: 6 + n * 6 }} /></button>)}
+          </div>
+        )}
+        {tab === 'text' && (
+          <form className="fxtext" onSubmit={(e) => { e.preventDefault(); addLabel(text, 0.07, colour); setText(''); }}>
+            <input name="fxtext" value={text} maxLength={60} placeholder="Write something…" onChange={(e) => setText(e.target.value)} />
+            <button name="fxaddtext" disabled={!text.trim()}>Add</button>
+          </form>
+        )}
+        {tab === 'emoji' && (
+          <div className="fxemoji" aria-label="Emoji">
+            {STICKER_EMOJI.map((e) => <button key={e} type="button" onClick={() => addLabel(e, 0.16, '#ffffff')}>{e}</button>)}
+          </div>
+        )}
+        {sel && tab !== 'draw' && (
+          <div className="fxsel">
+            <span className="small muted">Drag it on the photo.</span>
+            <input type="range" name="fxsize" aria-label="Size" min={0.03} max={0.5} step={0.005} value={sel.size} onChange={(e) => { sel.size = Number(e.target.value); setItems((l) => [...l]); }} />
+            <button className="secondary" name="fxremove" onClick={() => { setItems((l) => l.filter((i) => i !== sel)); setSel(null); }}>Remove</button>
+          </div>
+        )}
         <div className="row end"><button className="secondary" onClick={onClose}>Cancel</button><button name="fxdone" disabled={busy || !src} onClick={done}>Done</button></div>
       </div>
     </div>
