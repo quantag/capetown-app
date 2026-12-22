@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { dateTime } from '../lib/time';
 import { useEffect, useState } from 'react';
 import { engine } from '../lib/engine';
 import {
@@ -9,7 +10,7 @@ import {
 } from '../lib/moderation';
 import { Avatar } from './Avatar';
 
-const when = (iso: string | number) => new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+const when = (iso: string | number) => dateTime(iso);
 const ACTIONS: Record<string, string> = {
   dismiss: 'Dismissed reports about', unlist: 'Removed from Browse:', suspend: 'Suspended', lift: 'Lifted the suspension of', 'lift-and-relist': 'Lifted and listed again:',
   'moderator-invited': 'Invited as moderator:', 'moderator-accepted': 'Became a moderator:', 'moderator-declined': 'Declined the invitation:', 'moderator-removed': 'Removed moderator',

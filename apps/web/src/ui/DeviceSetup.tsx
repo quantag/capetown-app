@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { dateTime } from '../lib/time';
 import { useEffect, useState } from 'react';
 import { engine } from '../lib/engine';
 
@@ -62,7 +63,7 @@ export function DeviceSetup() {
           <h2>New identity requested</h2>
           {due ? <p>The waiting time is over. You can start your new identity now.</p> : (
             <>
-              <p>For your safety this takes effect on <b>{new Date(pending.effectiveAt).toLocaleString()}</b>. Your other devices were told and can cancel it.</p>
+              <p>For your safety this takes effect on <b>{dateTime(pending.effectiveAt)}</b>. Your other devices were told and can cancel it.</p>
               <p className="muted small">Come back to this browser then and stay signed in here. If you find one of your devices before that, cancel the reset there and link this browser to it instead.</p>
             </>
           )}

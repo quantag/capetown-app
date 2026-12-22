@@ -7,12 +7,14 @@ import { I, Icon } from './icons';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const dateField = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+/** The time field is plain text in 24-hour form: the browser's own time field shows AM and PM in some languages. */
+const TIME_OK = /^([01]?\d|2[0-3]):[0-5]\d$/;
 const timeField = (d: Date) => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
 /** The moment in the reader's own time zone, with the zone named, so nobody has to convert. */
 export function fmtWhen(when: number): string {
   const d = new Date(when);
   const sameYear = d.getFullYear() === new Date().getFullYear();
-  return new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), hour: '2-digit', minute: '2-digit', timeZoneName: 'short' }).format(d);
+  return new Intl.DateTimeFormat(undefined, { weekday: 'short', day: 'numeric', month: 'short', ...(sameYear ? {} : { year: 'numeric' }), hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'short' }).format(d);
 }
 function untilText(when: number, now: number): string {
   const min = Math.round((when - now) / 60_000);
@@ -52,9 +54,9 @@ export function ScheduleForm({ conv, edit, video: videoInit, onClose }: { conv: 
   // The fields are read in this device's time zone; the result is one exact moment for everybody.
   const [y, mo, d] = date.split('-').map(Number), [h, mi] = time.split(':').map(Number);
   const when = new Date(y, (mo || 1) - 1, d || 1, h || 0, mi || 0, 0, 0).getTime();
-  const valid = Number.isFinite(when) && !!date && !!time;
+  const valid = Number.isFinite(when) && !!date && TIME_OK.test(time);
   const save = async () => {
-    if (!valid) return setError('Choose a date and a time.');
+    if (!valid) return setError('Choose a date and a time, the time as 22:31.');
     if (when <= Date.now()) return setError('Choose a time in the future.');
     setBusy(true);
     try {
@@ -70,7 +72,7 @@ export function ScheduleForm({ conv, edit, video: videoInit, onClose }: { conv: 
         <div className="body">
           <div className="schedrow">
             <label>Date<input type="date" name="date" value={date} min={dateField(new Date())} onChange={(e) => setDate(e.target.value)} required /></label>
-            <label>Time<input type="time" name="time" value={time} onChange={(e) => setTime(e.target.value)} required /></label>
+            <label>Time<input type="text" name="time" inputMode="numeric" autoComplete="off" placeholder="22:31" maxLength={5} pattern="([01]?[0-9]|2[0-3]):[0-5][0-9]" title="Time as 22:31 (24 hours)" value={time} onChange={(e) => setTime(e.target.value)} required /></label>
           </div>
           <div className="seg" role="radiogroup" aria-label="Call type">
             <button type="button" role="radio" aria-checked={!video} className={!video ? 'on' : ''} name="voice" onClick={() => setVideo(false)}><Icon d={I.phone} size={18} /> Voice</button>
@@ -156,7 +158,7 @@ export function LaterForm({ conv, text: textInit, edit, onClose, onDone }: { con
   const when = new Date(y, (mo || 1) - 1, d || 1, h || 0, mi || 0, 0, 0).getTime();
   const save = async () => {
     try {
-      if (!date || !time || !Number.isFinite(when)) throw new Error('Choose a date and a time.');
+      if (!date || !TIME_OK.test(time) || !Number.isFinite(when)) throw new Error('Choose a date and a time, the time as 22:31.');
       if (edit) await engine.changeLater(edit.id, { when, text });
       else await engine.scheduleMessage(conv.id, text, when);
       onDone?.();
@@ -171,7 +173,7 @@ export function LaterForm({ conv, text: textInit, edit, onClose, onDone }: { con
           <textarea name="latertext" rows={3} value={text} maxLength={16000} placeholder="Message" onChange={(e) => setText(e.target.value)} />
           <div className="schedrow">
             <label>Date<input type="date" name="date" value={date} min={dateField(new Date())} onChange={(e) => setDate(e.target.value)} required /></label>
-            <label>Time<input type="time" name="time" value={time} onChange={(e) => setTime(e.target.value)} required /></label>
+            <label>Time<input type="text" name="time" inputMode="numeric" autoComplete="off" placeholder="22:31" maxLength={5} pattern="([01]?[0-9]|2[0-3]):[0-5][0-9]" title="Time as 22:31 (24 hours)" value={time} onChange={(e) => setTime(e.target.value)} required /></label>
           </div>
           {Number.isFinite(when) && <p className="muted small schedwhen">{fmtWhen(when)}</p>}
           {error && <p className="error">{error}</p>}

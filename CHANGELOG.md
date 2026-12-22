@@ -3,6 +3,12 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.44.2 (2026-12-22)
+- Times are written the 24-hour way everywhere: 22:31, never 10:31 PM, whatever the device's language. The time field for a scheduled call or message is typed the same way.
+- Fixed: the chat list could show a later time and only one tick for a message that had long been read, as if there were a newer message that the chat did not show. Nothing was missing: a chat that reached a device after its first message was written kept the time it appeared on that device. Lines that are already wrong put themselves right at the next start.
+- Fixed: the Archived row showed the number of archived chats, which looked like unread messages. It now shows a number only when an archived chat has unread messages.
+- Fixed: after you accepted a message request, the sender's first message stayed on one tick until you read the next one.
+
 ## 1.44.1 (2026-12-22)
 - Settings, Privacy and Security has a new row, "Post-quantum encryption". It is not available yet and cannot be turned on: it waits for the finished version of the encryption library. Once it is available it is optional and off by default; a chat and its calls use it when everyone in the chat has turned it on, and such a chat shows PQ next to its name.
 

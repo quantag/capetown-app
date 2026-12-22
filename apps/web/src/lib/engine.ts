@@ -6,6 +6,7 @@
  * The server only ever sees ciphertext; every conversation (1:1 included) is an MLS group
  * whose members are devices with credential identity "userId:deviceId".
  */
+import { clock } from './time';
 import { forgetPositions } from './scrollpos';
 import { dropShared } from './share';
 import { activeSlot, dbName, forgetActive, isBackground } from './accounts';
@@ -118,6 +119,11 @@ export interface Conversation {
   /** The last message's sender was me, and who has read it (for ticks in the chat list). */
   lastMine?: boolean;
   lastReadBy?: string[];
+  /**
+   * The time of the newest message here. `lastAt` orders the chat list and can be later than this: a chat that
+   * reached this device after its first message was written starts with the time it appeared here.
+   */
+  lastMsgAt?: number;
   /** The chat's MLS group, once it has moved to a post-quantum group (see lib/pq.ts). Unset: the group id is the chat id. */
   group?: string;
   /** The server counts a chat's commits across its groups; a new group counts from 0. Server epoch = this + MLS epoch. */
@@ -687,6 +693,7 @@ export class Engine {
     this.cursor = (await kvGet<number>('cursor')) ?? 0;
     this.outbox = (await secureGet<typeof this.outbox>('outbox')) ?? [];
     for (const c of (await secureGet<Conversation[]>('conversations')) ?? []) this.conversations.set(c.id, c);
+    this.repairPreviewsOnce().catch(console.error);
     for (const c of (await secureGet<Contact[]>('contacts')) ?? []) this.contacts.set(c.id, c.id === this.session?.user.id ? c : { ...c, email: '' });
     this.welcomePending = !!(await kvGet<boolean>('welcomePending'));
     this.profile = (await secureGet<Profile>('profile')) ?? { avatar: null, v: 0 };
@@ -1448,7 +1455,10 @@ export class Engine {
         }
         await putMessage(msg);
         if (msg.sched) this.indexSched(c, msg);
-        c.lastAt = Math.max(c.lastAt, msg.at);
+        // The first message this device learns of: the chat's time until now was only when it appeared here, which
+        // is later than a message written before that (the list then showed a time and a tick no message had).
+        c.lastAt = c.lastMsgAt === undefined && !c.lastText ? msg.at : Math.max(c.lastAt, msg.at);
+        c.lastMsgAt = Math.max(c.lastMsgAt ?? 0, msg.at);
         c.lastText = previewOf(msg, this.nameOf(userId));
         if (w.t !== 'call') {
           c.lastMine = mine;
@@ -1572,7 +1582,7 @@ export class Engine {
           }
         }
         if (mine) c.unread = 0;
-        else if (c.lastMine && w.upTo >= c.lastAt && !c.lastReadBy?.includes(userId)) c.lastReadBy = [...(c.lastReadBy ?? []), userId];
+        else if (c.lastMine && w.upTo >= (c.lastMsgAt ?? c.lastAt) && !c.lastReadBy?.includes(userId)) c.lastReadBy = [...(c.lastReadBy ?? []), userId];
         break;
       }
       case 'meta':
@@ -1868,7 +1878,7 @@ export class Engine {
         if (cv.saved && have.userIds.every((u) => u === this.me?.id)) have.saved = true;
         if (cv.archived) have.archived = true;
         if (cv.timer && !have.timer && !have.saved && validTtl(cv.timer.secs)) have.timer = cv.timer;
-        have.lastAt = Math.max(have.lastAt, cv.lastAt);
+        have.lastAt = have.lastMsgAt === undefined && !have.lastText ? cv.lastAt : Math.max(have.lastAt, cv.lastAt);
         have.lastText ??= cv.lastText;
       } else {
         // The MLS Welcome for this chat may still be on its way; the record is refreshed when it arrives.
@@ -1887,6 +1897,8 @@ export class Engine {
       if (m.sched && this.conversations.get(m.conv)) this.indexSched(this.conversations.get(m.conv)!, m);
       if (++n % 200 === 0) this.setSyncNote(`Importing chat history… ${n} messages`);
     }
+    // The list line of each chat (time, "You:", ticks) from the messages that are now here.
+    for (const cv of b.conversations) { const c = this.conversations.get(cv.id); if (c) await this.repairPreview(c); }
     await this.saveContacts();
     await this.saveConversations();
     this.setSyncNote(`Chat history imported: ${b.conversations.length} chats, ${n} messages.`, 8000);
@@ -1983,6 +1995,9 @@ export class Engine {
     await this.saveConversations();
     if (c.kind === 'direct' && c.requestFrom) await this.updateContact(c.requestFrom, { saved: true });
     this.emit();
+    // The request was read on screen before it was accepted, but nothing is told to the sender while it is only a
+    // request. Now it is: without this their first message stayed on one tick until the next one was read.
+    if (!c.left && !c.isChannel && !(c.kind === 'direct' && c.userIds.some((u) => this.blocked.has(u)))) this.sendWire(convId, { t: 'read', upTo: Date.now() }).catch(() => {});
     this.shareProfile().catch(console.error);
   }
 
@@ -2615,7 +2630,7 @@ export class Engine {
     if (!p.lastSeen) return '';
     const d = new Date(p.lastSeen);
     const days = Math.floor((new Date().setHours(0, 0, 0, 0) - new Date(p.lastSeen).setHours(0, 0, 0, 0)) / 86400000);
-    const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const time = clock(d);
     if (Date.now() - p.lastSeen < 60_000) return 'last seen just now';
     if (days <= 0) return `last seen at ${time}`;
     if (days === 1) return `last seen yesterday at ${time}`;
@@ -3270,6 +3285,38 @@ export class Engine {
     c.lastMine = last ? last.mine && last.type !== 'call' : false;
     c.lastReadBy = last?.readBy ?? [];
     if (last) c.lastAt = last.at;
+    c.lastMsgAt = last?.at;
+  }
+
+  /**
+   * Makes a chat's line in the list agree with its newest message: the time, whose it is and who has read it.
+   * Does nothing for a chat with no messages on this device. Returns whether anything changed.
+   */
+  private async repairPreview(c: Conversation): Promise<boolean> {
+    if (c.hidden) return false;
+    const msgs = (await listMessages<Message>(c.id)).filter((x) => x.type !== 'system');
+    if (!msgs.length) return false;
+    const last = msgs.reduce((a, b) => (b.at >= a.at ? b : a));
+    const mine = last.mine && last.type !== 'call';
+    const readBy = mine ? last.readBy ?? [] : [];
+    const same = c.lastAt === last.at && c.lastMsgAt === last.at && !!c.lastMine === mine && (c.lastReadBy ?? []).join() === readBy.join();
+    if (same) return false;
+    // A chat whose time is older than its newest message keeps its text: only a too-late time or a wrong tick is put right.
+    if (c.lastAt < last.at || !c.lastText) c.lastText = previewOf(last, this.nameOf(last.from));
+    c.lastAt = last.at;
+    c.lastMsgAt = last.at;
+    c.lastMine = mine;
+    c.lastReadBy = readBy;
+    return true;
+  }
+
+  /** Once per device: chat lines that an older version left with a time and a tick of no message are put right. */
+  private async repairPreviewsOnce() {
+    if (await kvGet<boolean>('previewFix1')) return;
+    let changed = false;
+    for (const c of this.conversations.values()) changed = (await this.repairPreview(c).catch(() => false)) || changed;
+    await kvSet('previewFix1', true);
+    if (changed) { await this.saveConversations(); this.emit(); }
   }
 
   /** Changes the text of my own message (or the caption of my file) for everyone. */

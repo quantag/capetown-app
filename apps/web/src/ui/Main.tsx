@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { clock, dateTime } from '../lib/time';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { type CallMode, engine, type Conversation, type Message, type PendingDevice, type SchedReminder } from '../lib/engine';
 import { useEngine } from './App';
@@ -191,6 +192,7 @@ export function Main() {
   const inFolder = !q && !inArchive ? engine.folders.find((f) => f.id === folder) : undefined;
   const shown = q ? convs.filter((c) => convTitle(c).toLowerCase().includes(q) || (c.lastText ?? '').toLowerCase().includes(q)) : convs.filter((c) => !!c.archived === inArchive && (!inFolder || inFolder.chats.includes(c.id)));
   const unreadTotal = convs.reduce((n, c) => n + (c.archived ? 0 : c.request ? 1 : c.unread), 0);
+  const archivedUnread = archived.reduce((n, c) => n + (c.request ? 1 : c.unread), 0);
   // The number on the app's icon (taskbar, home screen). It is computed and kept on this device only.
   useEffect(() => {
     const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
@@ -464,8 +466,8 @@ export function Main() {
                 <li className="archrow" onClick={() => setArchivedView(true)}>
                   <span className="archicon"><Icon d={I.archive} size={22} /></span>
                   <div className="meta">
-                    <div className="row"><span className="title">Archived</span><span className="time">{archived.length}</span></div>
-                    <div className="row"><span className="preview">{archived.map((c) => convTitle(c)).join(', ')}</span></div>
+                    <div className="row"><span className="title">Archived</span></div>
+                    <div className="row"><span className="preview">{archived.map((c) => convTitle(c)).join(', ')}</span>{archivedUnread > 0 && <span className="badge" title="Unread messages in archived chats">{archivedUnread}</span>}</div>
                   </div>
                 </li>
               )}
@@ -744,7 +746,7 @@ export function Main() {
 export function fmtTime(ms: number): string {
   const d = new Date(ms);
   const now = new Date();
-  if (d.toDateString() === now.toDateString()) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === now.toDateString()) return clock(d);
   return d.toLocaleDateString([], { day: 'numeric', month: 'short' });
 }
 
@@ -806,7 +808,7 @@ function ResetWarning() {
         <header><b>Account reset requested</b></header>
         <div className="body">
           <p>Someone signed in with your Google account on a new browser and asked to <b>start a new identity</b>.</p>
-          <p className="muted small">On {new Date(r.effectiveAt).toLocaleString()} this would sign out this device and all your others. If that was you and you still have this device, cancel it and link the new browser instead. If it wasn't you, cancel it and change your Google password.</p>
+          <p className="muted small">On {dateTime(r.effectiveAt)} this would sign out this device and all your others. If that was you and you still have this device, cancel it and link the new browser instead. If it wasn't you, cancel it and change your Google password.</p>
           <div className="row">
             <button type="button" className="secondary" disabled={busy} onClick={() => setLater(true)}>Decide later</button>
             <button type="button" className="danger" disabled={busy} onClick={() => { setBusy(true); engine.cancelReset().catch((e) => { setError(e.message); setBusy(false); }); }}>Cancel the reset</button>

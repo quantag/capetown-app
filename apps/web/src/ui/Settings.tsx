@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { dateTime } from '../lib/time';
 import { Help } from './Help';
 import { ABOUT_HASH, SOURCE_URL } from './Landing';
 import { getTheme, setTheme } from '../lib/theme';
@@ -149,7 +150,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
             <Tile d={I.devices} color={d.approved ? '#f0a020' : '#8e8e93'} />
             <div className="grow">
               <div>{d.name} {d.id === engine.session!.deviceId && <span className="tag">this device</span>} {!d.approved && <span className="tag warn">waiting for approval</span>}</div>
-              <div className="muted small">last seen {new Date(d.lastSeen).toLocaleString()}</div>
+              <div className="muted small">last seen {dateTime(d.lastSeen)}</div>
               {d.approved && d.approvedBy && <div className="muted small">approved by {devices.find((x) => x.id === d.approvedBy)?.name ?? 'a device that was removed since'}</div>}
               {!d.approved && engine.session!.approved && d.id !== engine.session!.deviceId && (
                 <div className="row">

@@ -31,12 +31,15 @@ try {
   check('menu has Archive and Block', (await A.textContent('.rowmenu')).includes('Archive') && (await A.textContent('.rowmenu')).includes('Block'));
   await A.click('.rowmenu button:has-text("Archive")');
   await A.waitForSelector('.convlist li.archrow');
-  check('chat moved under Archived', (await A.$$('.convlist li.swiperow')).length === 1 && /1/.test(await A.textContent('.archrow .time')));
+  check('chat moved under Archived', (await A.$$('.convlist li.swiperow')).length === 1);
+  // No number on the Archived row while nothing in there is unread (it used to show how many chats are archived).
+  check('Archived row shows no number without unread messages', !(await A.$('.archrow .badge')) && !/\d/.test(await A.textContent('.archrow .row')));
   // A new message keeps it archived and adds nothing to the unread total.
   await A.click(`.convlist li.swiperow:has-text("rp${s}")`);
   await B.fill('.composer textarea', 'still there?'); await B.waitForTimeout(150); await B.keyboard.press('Enter');
   await A.waitForTimeout(2500);
   check('stays archived after a new message', (await A.$$('.convlist li.swiperow')).length === 1);
+  check('Archived row counts the unread message', (await A.textContent('.archrow .badge').catch(() => '')) === '1');
   await A.click('.convlist li.archrow');
   await A.waitForSelector(`.convlist li.swiperow:has-text("rb${s}")`);
   check('archived chat shows its unread count', /1/.test(await A.textContent('.convlist li.swiperow .badge')));
