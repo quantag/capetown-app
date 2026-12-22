@@ -1131,6 +1131,8 @@ html.light .landing { --l-glow: rgba(51,144,236,.16); --l-glow2: rgba(47,158,143
 .svcform .checkrow input { width: auto; }
 .svcedit { display: flex; flex-direction: column; gap: 6px; }
 .publictag { color: #e0a030; }
+/* The support account's view of Browse: what kind of account a row is. */
+.browsetag { margin-left: 6px; padding: 1px 6px; border-radius: 8px; background: var(--card); color: var(--text); font-size: 11px; }
 .browsefilter { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
 .browsefilter button { background: var(--card); color: var(--text); border-radius: 16px; padding: 5px 12px; font-size: 13px; }
 .browsefilter button.on { background: var(--active); color: #fff; }

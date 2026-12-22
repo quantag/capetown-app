@@ -49,6 +49,8 @@ function checkAttachment(method: 'PUT' | 'GET', id: string, q: { exp?: string; s
   return got.length === want.length && timingSafeEqual(got, want) ? size : null;
 }
 /** A user's display name for others: never their email (older accounts used it when Google had no name). */
+/** Rows Browse gives the service's own account, which sees every account (see /users/browse). */
+const BROWSE_ALL_LIMIT = 500;
 const NAME_SQL = (t: string) => `CASE WHEN ${t}.name = ${t}.email OR ${t}.name LIKE '%@%' THEN 'CapeTown user' ELSE ${t}.name END`;
 
 const blobPath = (id: string) => join(config.attachmentsDir, id);
@@ -614,21 +616,35 @@ export async function api(app: FastifyInstance) {
   });
 
   // Public profiles with a username, searchable by @username or name. No emails here.
+  //
+  // The service's own account (official.ts) administers the service and gets every account that has finished
+  // setting up: private, not listed and suspended ones too, each marked as such. Only on an approved device, and
+  // that account cannot work without a passkey. Still no emails, and nothing here says more than name, @username
+  // and the photo the owner's photo privacy allows. Nobody else can ask for this view: it follows from the
+  // session's account, never from the request.
   app.get('/users/browse', { preHandler: requireUser }, async (req) => {
-    const { q, show } = z.object({ q: z.string().trim().max(64).default(''), show: z.enum(['all', 'offers', 'needs', 'work']).default('all') }).parse(req.query);
+    const { q, show } = z.object({ q: z.string().trim().max(64).default(''), show: z.enum(['all', 'offers', 'needs', 'work', 'private']).default('all') }).parse(req.query);
     const term = q.replace(/^@/, '').replace(/[\\%_]/g, (c) => '\\' + c);
+    const s = req.session!;
+    const everyone = s.official && !!s.deviceId
+      && (await pool.query('SELECT 1 FROM devices WHERE id=$1 AND user_id=$2 AND cert IS NOT NULL AND revoked_at IS NULL', [s.deviceId, s.userId])).rowCount! > 0;
+    if (show === 'private' && !everyone) return [];
     const { rows } = await pool.query(
-      `SELECT id, ${NAME_SQL('users')} AS name, username, offers, needs, open_to_work AS "openToWork",
-              CASE WHEN coalesce(privacy->>'photo','everyone')<>'everyone' THEN ''
-                   ELSE COALESCE(public_avatar, CASE WHEN custom_avatar THEN '' ELSE picture END) END AS picture
-         FROM users
-        WHERE public AND username IS NOT NULL AND identity_key IS NOT NULL AND id <> $2 AND NOT unlisted AND NOT COALESCE(suspended_until > now(), false)
-          AND ($1 = '' OR lower(username) LIKE lower($1) || '%' OR lower(${NAME_SQL('users')}) LIKE '%' || lower($1) || '%'
-               OR ($3 <> 'needs' AND lower(array_to_string(offers, E'\n')) LIKE '%' || lower($1) || '%')
-               OR ($3 <> 'offers' AND lower(array_to_string(needs, E'\n')) LIKE '%' || lower($1) || '%'))
-          AND CASE $3 WHEN 'offers' THEN cardinality(offers) > 0 WHEN 'needs' THEN cardinality(needs) > 0 WHEN 'work' THEN open_to_work ELSE true END
-        ORDER BY lower(username) LIMIT 50`,
-      [term, req.session!.userId, show],
+      `SELECT u.id, ${NAME_SQL('u')} AS name, u.username, u.offers, u.needs, u.open_to_work AS "openToWork",
+              CASE WHEN NOT u.public THEN ${PHOTO_SQL(SHARES_SQL('$2'))}
+                   WHEN coalesce(u.privacy->>'photo','everyone')<>'everyone' THEN ''
+                   ELSE COALESCE(u.public_avatar, CASE WHEN u.custom_avatar THEN '' ELSE u.picture END) END AS picture
+              ${everyone ? `, NOT u.public AS private, u.unlisted, COALESCE(u.suspended_until > now(), false) AS suspended` : ''}
+         FROM users u
+        WHERE u.identity_key IS NOT NULL AND u.id <> $2
+          AND ${everyone ? 'true' : 'u.public AND u.username IS NOT NULL AND NOT u.unlisted AND NOT COALESCE(u.suspended_until > now(), false)'}
+          AND ($1 = '' OR lower(u.username) LIKE lower($1) || '%' OR lower(${NAME_SQL('u')}) LIKE '%' || lower($1) || '%'
+               OR ($3 <> 'needs' AND lower(array_to_string(u.offers, E'\n')) LIKE '%' || lower($1) || '%')
+               OR ($3 <> 'offers' AND lower(array_to_string(u.needs, E'\n')) LIKE '%' || lower($1) || '%'))
+          AND CASE $3 WHEN 'offers' THEN cardinality(u.offers) > 0 WHEN 'needs' THEN cardinality(u.needs) > 0 WHEN 'work' THEN u.open_to_work
+                      WHEN 'private' THEN NOT u.public ELSE true END
+        ORDER BY lower(u.username) NULLS LAST, lower(${NAME_SQL('u')}), u.id LIMIT ${everyone ? BROWSE_ALL_LIMIT : 50}`,
+      [term, s.userId, show],
     );
     return rows;
   });

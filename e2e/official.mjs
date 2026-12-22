@@ -6,7 +6,7 @@
 // kept out of groups, and a lost device goes through the waiting identity reset.
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
-import { settingsPage } from './ui.mjs';
+import { backToChats, menu, settingsPage } from './ui.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
 const API = process.env.API_URL ?? 'http://localhost:8080';
@@ -108,6 +108,38 @@ try {
   await O.waitForSelector('.sidebar >> text=Hello support', { timeout: 20000 });
   check('the message arrives without a request to accept', !(await O.textContent('.sidebar')).includes('Message request'));
   await U.screenshot({ path: '/tmp/e2e/official-chat.png' });
+
+  // --- it administers the service: Browse gives it every account, private ones too; nobody else gets that view ---
+  const askId = await sql(`SELECT id FROM users WHERE email='asker${s}@x.com'`);
+  const kapId = dev.body.user.id; // signed in over the API only: no identity key, so it is in nobody's list
+  const mine = await call('GET', `/users/browse?q=`, tO);
+  const row = mine.body.find?.((u) => u.id === askId);
+  check('the official account sees a private profile in Browse, marked private', mine.status === 200 && row?.private === true && row.unlisted === false && row.suspended === false);
+  check('no email in that list, in any field', !JSON.stringify(mine.body).includes('@x.com') && mine.body.every((u) => !('email' in u)));
+  check('accounts that never finished setting up are not in it', !mine.body.some((u) => u.id === kapId));
+  const onlyPrivate = await call('GET', `/users/browse?show=private`, tO);
+  check('it can list private profiles only', onlyPrivate.body.some((u) => u.id === askId) && onlyPrivate.body.every((u) => u.private === true));
+  await db.query(`UPDATE users SET suspended_until = now() + interval '1 hour' WHERE id='${askId}'`);
+  check('a suspended account is in its list, marked', (await call('GET', `/users/browse?q=`, tO)).body.find((u) => u.id === askId)?.suspended === true);
+  await db.query(`UPDATE users SET suspended_until = NULL WHERE id='${askId}'`);
+  const theirs = await Promise.all([call('GET', '/users/browse?q=', dev.body.token), call('GET', '/users/browse?show=private', dev.body.token), call('GET', '/users/browse?q=&official=true&everyone=1', dev.body.token)]);
+  check('an ordinary account still gets public profiles only, without the marks', theirs.every((r) => r.status === 200 && !r.body.some((u) => u.id === askId || 'private' in u || 'suspended' in u)) && theirs[1].body.length === 0);
+  // The wide list needs an approved device of that account, not only its session.
+  const offDev = await sql(`SELECT id FROM devices WHERE user_id='${id}' AND cert IS NOT NULL AND revoked_at IS NULL`);
+  await db.query(`CREATE TEMP TABLE kept_cert AS SELECT cert FROM devices WHERE id='${offDev}'`);
+  await db.query(`UPDATE devices SET cert = NULL WHERE id='${offDev}'`);
+  const pending = await call('GET', '/users/browse?q=', tO);
+  await db.query(`UPDATE devices SET cert = (SELECT cert FROM kept_cert) WHERE id='${offDev}'`);
+  check('a device of the official account that is not approved does not get the wide list', pending.status === 200 && !pending.body.some((u) => u.id === askId || 'private' in u));
+  await menu(O, 'Browse People');
+  await O.waitForSelector(`.browse li:has-text("asker${s}") .browsetag:text("Private")`);
+  check('its Browse screen shows the private profile with a tag', /sees every account/.test(await O.textContent('.modal')));
+  await O.screenshot({ path: '/tmp/e2e/official-browse.png' });
+  await O.click('.modal button[aria-label=Close]'); await backToChats(O);
+  await menu(U, 'Browse People');
+  await U.waitForSelector('.modal :text("Only people who made their profile public")');
+  check('an ordinary person sees no tags and no private filter', !(await U.$('.browsetag')) && !(await U.$('button[name=show-private]')));
+  await U.click('.modal button[aria-label=Close]'); await backToChats(U);
 
   // Somebody else's key under the pinned id, or another account: no mark.
   const V = await page({ pin: { id, keys: ['AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA='] } });

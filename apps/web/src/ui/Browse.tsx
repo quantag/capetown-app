@@ -10,11 +10,18 @@ import { openProfile } from './profileBus';
 import { Invite } from './Invite';
 import { ServiceChips } from './Services';
 
-interface PublicUser { id: string; name: string; username: string; picture: string; offers?: string[]; needs?: string[]; openToWork?: boolean }
-type Show = 'all' | 'offers' | 'needs' | 'work';
+interface PublicUser { id: string; name: string; username: string; picture: string; offers?: string[]; needs?: string[]; openToWork?: boolean; private?: boolean; unlisted?: boolean; suspended?: boolean }
+type Show = 'all' | 'offers' | 'needs' | 'work' | 'private';
 const SHOWS: { id: Show; label: string }[] = [{ id: 'all', label: 'Everyone' }, { id: 'offers', label: 'Offering' }, { id: 'needs', label: 'Looking for' }, { id: 'work', label: 'Open to work' }];
 
-/** Lists public profiles, searchable by @username or name. Emails are never shown here. */
+/** What the support account sees next to a name. The server sends these only to it (see /users/browse there). */
+const tagsOf = (u: PublicUser) => [u.private && 'Private', u.unlisted && 'Not listed', u.suspended && 'Suspended'].filter(Boolean) as string[];
+
+/**
+ * Lists public profiles, searchable by @username or name. Emails are never shown here.
+ * The support account administers the service: the server gives it every account, with a tag on the ones other
+ * people do not see in this list.
+ */
 export function Browse({ onClose, onOpen }: { onClose: () => void; onOpen: (id: string) => void }) {
   const [q, setQ] = useState('');
   const [users, setUsers] = useState<PublicUser[] | null>(null);
@@ -22,6 +29,8 @@ export function Browse({ onClose, onOpen }: { onClose: () => void; onOpen: (id: 
   const [error, setError] = useState<string | null>(null);
   const [invite, setInvite] = useState(false);
   const [show, setShow] = useState<Show>('all');
+  const admin = !!engine.me?.official;
+  const shows = admin ? [...SHOWS, { id: 'private' as Show, label: 'Private' }] : SHOWS;
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -55,9 +64,9 @@ export function Browse({ onClose, onOpen }: { onClose: () => void; onOpen: (id: 
   return (
     <Modal title="Browse people" onClose={onClose}>
       <input placeholder={engine.config.services ? 'Search by @username, name, service or exact email' : 'Search by @username, name or exact email'} value={q} onChange={(e) => setQ(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} autoFocus />
-      {engine.config.services && (
+      {(engine.config.services || admin) && (
         <div className="browsefilter">
-          {SHOWS.map((x) => <button key={x.id} type="button" name={`show-${x.id}`} className={show === x.id ? 'on' : ''} onClick={() => setShow(x.id)}>{x.label}</button>)}
+          {shows.filter((x) => engine.config.services || x.id === 'all' || x.id === 'private').map((x) => <button key={x.id} type="button" name={`show-${x.id}`} className={show === x.id ? 'on' : ''} onClick={() => setShow(x.id)}>{x.label}</button>)}
         </div>
       )}
       <ul className="plain browse">
@@ -67,7 +76,7 @@ export function Browse({ onClose, onOpen }: { onClose: () => void; onOpen: (id: 
             <Avatar name={u.name || u.username} src={u.picture || undefined} size={40} />
             <span className="member">
               {u.name || u.username}
-              <span className="muted small">{u.username ? `@${u.username}` : q.trim()}</span>
+              <span className="muted small">{u.username ? `@${u.username}` : (admin ? 'no @username' : q.trim())}{tagsOf(u).map((t) => <span key={t} className="browsetag">{t}</span>)}</span>
               <ServiceChips compact s={{ offers: u.offers ?? [], needs: u.needs ?? [], openToWork: !!u.openToWork }} />
             </span>
             </span>
@@ -87,7 +96,9 @@ export function Browse({ onClose, onOpen }: { onClose: () => void; onOpen: (id: 
       )}
       {(!users || users.length > 0) && <button className="secondary" onClick={() => setInvite(true)}>Invite someone to CapeTown</button>}
       {invite && <InlinePage.Provider value={false}><Invite onClose={() => setInvite(false)} /></InlinePage.Provider>}
-      <p className="muted small">Only people who made their profile public in Settings are listed. Anyone can be found by their exact email.</p>
+      {admin
+        ? <p className="muted small">{users ? `${users.length}${users.length >= 500 ? '+' : ''} ${users.length === 1 ? 'account' : 'accounts'}. ` : ''}This account sees every account, also private ones. Other users see only public profiles here.{users && users.length >= 500 ? ' The list stops at 500: search to narrow it.' : ''}</p>
+        : <p className="muted small">Only people who made their profile public in Settings are listed. Anyone can be found by their exact email.</p>}
       {error && <p className="error">{error}</p>}
     </Modal>
   );

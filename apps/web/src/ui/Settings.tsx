@@ -397,7 +397,7 @@ function Privacy({ onError }: { onError: (e: string) => void }) {
       <div className="muted small">
         {engine.me!.public
           ? `Public: listed in Browse with your name, @username and ${engine.profile.avatar ? (p.photo === 'everyone' ? 'your photo (shown there without end-to-end encryption)' : 'initials instead of a photo') : 'Google photo'}, never your email. Anyone can message you directly.`
-          : 'Private: only people who know your exact email can find you, and a first message from someone who is not your contact arrives as a request you can accept or decline.'}
+          : "Private: other users don't see you in Browse and can find you by your exact email. A first message from someone who is not your contact arrives as a request you can accept or decline."}
         {!engine.me!.username && ' Set a username to be able to go public.'}
       </div>
       <label className="checkrow">

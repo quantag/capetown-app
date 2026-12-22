@@ -3,6 +3,10 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.44.5 (2026-12-22)
+- Administration: in Browse people the CapeTown support account now gets the full list of accounts, each marked when it is private, not listed or suspended, and a Private filter. The server decides this from the signed-in account on an approved device; no email is shown. For everybody else Browse is unchanged. Needs a server update.
+- The sentence about a private profile (welcome step, Privacy and Security, home page) now reads: other users don't see you in Browse and can find you by your exact email.
+
 ## 1.44.4 (2026-12-22)
 - Approving a new device from Settings, Devices now asks the same question as the "New sign-in" prompt: whether your old messages are copied to it. Before, Settings copied them without asking. Both places say what goes either way (chat list, contacts, profile) and that view-once and expired messages are never copied.
 - Server hardening after a friendly attack test (takes effect with the next server update). Every route was sent thousands of broken requests and answers them as the sender's mistake; none can stop the server. One account can no longer fill the server's disk with very large messages (an hourly budget of data it may queue for others), empty another person's supply of the keys needed to add them to chats, or make the server read a large request without being signed in.

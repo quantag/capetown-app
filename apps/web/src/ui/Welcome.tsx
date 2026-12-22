@@ -38,7 +38,7 @@ export function Welcome() {
         <div className="choice">
           <button className={kind === 'private' ? 'on' : ''} onClick={() => setKind('private')}>
             <Icon d={I.lock} /><b>Private</b>
-            <span>Only people who know your exact email can find you. First messages from strangers arrive as requests.</span>
+            <span>Other users don't see you in Browse and can find you by your exact email. First messages from strangers arrive as requests.</span>
           </button>
           <button className={kind === 'public' ? 'on' : ''} onClick={() => setKind('public')}>
             <Icon d={I.search} /><b>Public</b>

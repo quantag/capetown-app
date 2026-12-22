@@ -42,7 +42,7 @@ export const SECURITY: { title: string; text: string }[] = [
   { title: 'Calls keyed by your chat', text: 'Call audio and video are encrypted with a key from the chat itself. The call server forwards frames it cannot decode, and both sides can compare a short call code.' },
   { title: 'Check who you talk to', text: 'Compare a safety number or scan a QR code to be sure of a contact. CapeTown warns you if their keys ever change.' },
   { title: 'Your account stays yours', text: 'Add a passkey as a second step, lock the app with a passcode, see and remove your devices, and delete your account whenever you like.' },
-  { title: 'Private until you say otherwise', text: 'No phone number. Your email is never shown to other people. A private profile can only be found by someone who knows it exactly.' },
+  { title: 'Private until you say otherwise', text: "No phone number. Your email is never shown to other people. Other users don't see a private profile in Browse and can find it by its exact email." },
   // Built and tested, but switched off (PQ_MODE in lib/pq.ts). Say "ready", never that chats are protected this way today.
   { title: 'Post-quantum ready', text: 'Hybrid post-quantum encryption (ML-KEM-768 together with X25519) is already built into CapeTown and tested. It is not switched on yet: we turn it on once the standard for it is final.' },
 ];
