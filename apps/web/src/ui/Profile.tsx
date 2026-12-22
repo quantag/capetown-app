@@ -89,7 +89,8 @@ export function Profile({ userId, onClose, onOpenChat, onCall }: {
             {engine.aboutOf(userId) && <div className="about">{engine.aboutOf(userId)}</div>}
             {engine.statusOf(userId) && <div className={`small ${engine.statusOf(userId) === 'online' ? 'online' : 'muted'}`}>{engine.statusOf(userId)}</div>}
             {c?.verified && !c.changedKey && <div className="small verified">Verified safety number</div>}
-            {c?.changedKey && <div className="small error">Security key changed. Check the safety number.</div>}
+            {c?.changedKey && <div className="small error">Security key changed. Nothing is sent to them until the new key is accepted. {engine.canAcceptKey(userId) && <button className="link" name="acceptkey" onClick={() => engine.acceptKeyChange(userId).catch(console.error)}>Accept new key</button>}</div>}
+            {!c?.changedKey && c?.keyChangedAt && Date.now() - c.keyChangedAt < 30 * 86_400_000 && <div className="small muted" data-keychanged>Security key changed on {new Date(c.keyChangedAt).toLocaleDateString()}</div>}
           </div>
           <div className="actions3">
             <button disabled={busy} onClick={() => run(async () => { onOpenChat(await chat()); })}><Icon d={I.chats} /><span>Message</span></button>

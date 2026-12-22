@@ -131,7 +131,7 @@ export function Verify({ userId, onClose }: { userId: string; onClose: () => voi
       {c.changedKey && (
         <div className="warn">
           <p>{c.name}'s security key changed. This happens when they start a new identity after losing their devices. It could also mean someone is trying to intercept your messages. Compare the new safety number in person or by a call before continuing.</p>
-          <button onClick={() => engine.acceptKeyChange(userId)}>Accept new key</button>
+          {engine.canAcceptKey(userId) && <button onClick={() => engine.acceptKeyChange(userId)}>Accept new key</button>}
         </div>
       )}
       <p>Compare these numbers with {c.name}, in person or on a call. If they match, your chats are end-to-end encrypted with them and nobody is in the middle.</p>

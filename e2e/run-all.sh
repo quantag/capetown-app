@@ -51,7 +51,16 @@ wait_for http://localhost:8080/health || { echo "FAIL  the API did not start:"; 
 wait_for http://localhost:5173/ || { echo "FAIL  the web app did not start:"; tail -20 "$LOGS/web.log"; exit 1; }
 [ "$(curl -fsS -m 3 http://localhost:7880/ 2>/dev/null)" = OK ] || { echo "FAIL  LiveKit does not answer on :7880 (start: livekit-server --dev)"; exit 1; }
 
-if [ $# -gt 0 ]; then tests=("$@"); else
+# Which tests run. Named on the command line: those. Otherwise it depends on the version on top of CHANGELOG.md:
+# a big release (x.y or x.y.0) runs everything; a small fix (x.y.z) runs the short list in e2e/quick.txt, which
+# holds the basics (sign-in, messages, a call) and the tests for what the fix touched. E2E_FULL=1 runs everything.
+version=$(grep -m1 -oE '^## [0-9]+\.[0-9]+(\.[0-9]+)?' CHANGELOG.md | cut -c4-)
+if [ $# -gt 0 ]; then tests=("$@");
+elif [ "${E2E_FULL:-}" != 1 ] && [[ "$version" =~ ^[0-9]+\.[0-9]+\.[1-9][0-9]*$ ]] && [ -f e2e/quick.txt ]; then
+  tests=()
+  while read -r n _; do case "$n" in ''|\#*) ;; *) [ -f "e2e/$n.mjs" ] && tests+=("$n") ;; esac; done < e2e/quick.txt
+  echo "Small fix v$version: short test list (${#tests[@]} tests). E2E_FULL=1 runs all."
+else
   tests=()
   for f in e2e/*.mjs; do n=$(basename "$f" .mjs); [ "$n" = ui ] || tests+=("$n"); done
 fi

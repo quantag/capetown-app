@@ -36,6 +36,9 @@ const pinned = (): { id: string; keys: string[] } => {
   return OFFICIAL;
 };
 
+// A changed key for the official account is never taken unless it is one of the keys in this build.
+engine.pinnedKeys = (userId) => (pinned().id && userId === pinned().id ? pinned().keys : null);
+
 /** The official account's id, or null while there is none. */
 export const officialId = (): string | null => pinned().id || null;
 

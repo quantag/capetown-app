@@ -85,6 +85,8 @@ export interface Conversation {
   channelOwner?: string;
   /** The owner-signed list of who may post. Until it has arrived and checks out, nobody's posts are shown. */
   channel?: Charter;
+  /** The owner's identity key when this device first saw the channel's charter: later charters must match it. */
+  channelOwnerKey?: string;
   /** Upcoming scheduled calls of this chat (message ids), so reminders don't have to search the history. */
   sched?: { id: string; when: number }[];
   id: string;
@@ -135,6 +137,8 @@ export interface Contact {
   verified: boolean;
   /** Set when the server reports a different identity key than the pinned one. */
   changedKey?: string;
+  /** When their identity key last changed (shown in the profile). */
+  keyChangedAt?: number;
   /** Their "about" line and emoji status, as they shared them with me. */
   about?: string;
   status?: string;
@@ -962,7 +966,14 @@ export class Engine {
           changed = true;
         }
         if (c.identityKey !== u.identityKey && c.changedKey !== u.identityKey) {
-          c.changedKey = u.identityKey;
+          // A new identity key (they started over after losing their devices, or someone is in the middle).
+          // Only a contact whose safety number I verified stops here until I accept the new key. For everyone
+          // else the chat goes on with the new key and a line in the chat says that it changed.
+          if (this.keyIsStrict(c, u.identityKey)) c.changedKey = u.identityKey;
+          else this.takeNewKey(c, u.identityKey);
+          changed = true;
+        } else if (c.changedKey && !this.keyIsStrict(c, c.changedKey)) {
+          this.takeNewKey(c, c.changedKey); // held back by an older version of the app
           changed = true;
         }
       }
@@ -1007,13 +1018,46 @@ export class Engine {
     this.emit();
   }
 
+  /**
+   * Keys written into the build for an account (the official support account, set by lib/official.ts). A key
+   * for such an account that is not in the list is never accepted, by itself or by a press.
+   */
+  pinnedKeys: (userId: string) => string[] | null = () => null;
+  /**
+   * Whether a new identity key must wait for the person instead of being taken: always for my own account (it
+   * decides which devices are mine), for a contact I verified, and for a build-pinned account with an unknown key.
+   */
+  private keyIsStrict(c: Contact, key: string): boolean {
+    if (c.id === this.me?.id || c.verified) return true;
+    const pins = this.pinnedKeys(c.id);
+    return !!pins && !pins.includes(key);
+  }
+  /** False for a build-pinned account whose new key is not in the build: only a new build can bring that key. */
+  canAcceptKey(userId: string): boolean {
+    const c = this.contacts.get(userId), pins = this.pinnedKeys(userId);
+    return !!c?.changedKey && (!pins || pins.includes(c.changedKey));
+  }
+
+  /** A contact I never verified has a new identity key: go on with it, and say so in every chat we share. */
+  private takeNewKey(c: Contact, key: string) {
+    c.identityKey = key;
+    c.changedKey = undefined;
+    c.verified = false;
+    c.keyChangedAt = Date.now();
+    for (const conv of this.conversations.values()) {
+      if (conv.hidden || conv.left || !conv.userIds.includes(c.id)) continue;
+      this.noteLocally(conv.id, `${this.nameOf(c.id)}'s security key changed. If you did not expect that, compare the safety number in their profile.`).catch(console.error);
+    }
+  }
+
   /** User accepts a contact's new identity key (after a reset). Clears verification. */
   async acceptKeyChange(userId: string) {
     const c = this.contacts.get(userId);
-    if (!c?.changedKey) return;
+    if (!c?.changedKey || !this.canAcceptKey(userId)) return;
     c.identityKey = c.changedKey;
     c.changedKey = undefined;
     c.verified = false;
+    c.keyChangedAt = Date.now();
     await this.saveContacts();
     this.emit();
     this.reconcileAll().catch(console.error);
@@ -2830,7 +2874,16 @@ export class Engine {
       // My own key if I am the owner; otherwise the owner's device key from the certified directory.
       let keyB64: string | undefined;
       if (ch.owner === this.me!.id && ch.by === this.session!.deviceId) keyB64 = b64(this.mls!.raw.signaturePublicKey);
-      else keyB64 = (await this.directory([ch.owner])).get(ch.owner)?.devices.find((d) => d.id === ch.by)?.signatureKey;
+      else {
+        keyB64 = (await this.directory([ch.owner])).get(ch.owner)?.devices.find((d) => d.id === ch.by)?.signatureKey;
+        // A new identity key of the owner, taken without a press in ordinary chats, must not be able to rewrite
+        // who may post here: the channel stays with the key its owner had when this device joined.
+        const conv = this.conversations.get(convId), ownerKey = this.contacts.get(ch.owner)?.identityKey;
+        if (conv && ownerKey && ch.owner !== this.me!.id) {
+          if (!conv.channelOwnerKey) conv.channelOwnerKey = ownerKey;
+          else if (conv.channelOwnerKey !== ownerKey) return false;
+        }
+      }
       if (!keyB64) return false;
       const key = await crypto.subtle.importKey('raw', unb64(keyB64), { name: 'Ed25519' }, false, ['verify']);
       return await crypto.subtle.verify({ name: 'Ed25519' }, key, sig, msg);

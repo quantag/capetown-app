@@ -1,0 +1,18 @@
+# Tests for a small fix (version x.y.z), one name per line; see run-all.sh. A big release (x.y) runs everything.
+# The basics, always (sign-in, messages, a call), and everything about keys, devices, passkeys and moderation,
+# which a small fix can break quietly (audit):
+landing
+chat
+call
+compose
+approve-any
+passkeys
+official
+moderation
+contact-photo
+
+# For the fix being released (replace these with the tests for what the next fix touches):
+key-change
+reset-delay
+channel
+group-info-fit

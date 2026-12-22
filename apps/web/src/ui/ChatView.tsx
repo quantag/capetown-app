@@ -20,7 +20,7 @@ import { callsSupported } from '../lib/call';
 import { useEngine } from './App';
 import { Avatar } from './Avatar';
 import { convAvatar, convTitle, fmtTime } from './Main';
-import { ConversationInfo } from './ConversationInfo';
+import { ConversationInfo, Verify } from './ConversationInfo';
 import { I, Icon } from './icons';
 import { openReport, openProfile, openForward, FORWARD_DRAG } from './profileBus';
 import { type Anchor, anchorOf, applyAnchor, leftAt, setLeftAt } from '../lib/scrollpos';
@@ -48,6 +48,7 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
   const [error, setError] = useState<string | null>(null);
   const [upload, setUpload] = useState<number | null>(null);
   const [info, setInfo] = useState(false);
+  const [verifyKey, setVerifyKey] = useState<string | null>(null);
   const [picker, setPicker] = useState<string | null>(null);
   const [emojiOpen, setEmojiOpen] = useState(false);
   const [editing, setEditing] = useState<Message | null>(null);
@@ -373,8 +374,9 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
       })()}
       {blocked && (
         <div className="warnbar">
-          ⚠️ {blocked.name}'s security key changed. They may have reinstalled, or someone may be intercepting.{' '}
-          <button onClick={() => setInfo(true)}>Review</button>
+          ⚠️ {engine.canAcceptKey(blocked.id) ? `You verified ${blocked.name}'s safety number, and their security key has changed. They may have started over on a new device, or someone may be intercepting. Nothing is sent here until you accept the new key.` : `${blocked.name}'s security key is not the one this app knows. Nothing is sent here. An update of the app will bring the new key if the change is genuine.`}{' '}
+          {engine.canAcceptKey(blocked.id) && <><button name="acceptkey" onClick={() => engine.acceptKeyChange(blocked.id).catch((e) => setError(e.message))}>Accept new key</button>{' '}</>}
+          <button className="secondary" name="reviewkey" onClick={() => setVerifyKey(blocked.id)}>Compare first</button>
         </div>
       )}
       <div className="msgwrap">
@@ -558,6 +560,7 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
       {later === 'list' && <LaterList conv={conv} onClose={() => setLater(null)} />}
       {schedule !== null && <ScheduleForm conv={conv} video={schedule} onClose={() => setSchedule(null)} />}
       {info && <ConversationInfo conv={conv} onClose={() => setInfo(false)} />}
+      {verifyKey && <Verify userId={verifyKey} onClose={() => setVerifyKey(null)} />}
     </>
   );
 }

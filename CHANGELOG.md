@@ -3,6 +3,13 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.43.3 (2026-12-22)
+- A changed security key no longer stops a chat. When someone starts a new identity (for example after losing their devices), your chats with them simply go on, and a line in the chat says that their security key changed. Their profile shows the date of the change, and the safety number can be compared there as before.
+- Only for a contact whose safety number you had marked as verified does sending stop, with an "Accept new key" button right in the chat and in their profile. Before, every chat stopped and the button was hard to find.
+- Chats that were stuck on the old warning open up by themselves after this update.
+- The support account and your own account stay strict: a key for them that the app does not know is never taken by itself.
+- Fixed: in a low window the group page squeezed the member list and the list under Add members to a few pixels, so nobody could be seen or pressed. The page now scrolls as a whole.
+
 ## 1.43.2 (2026-12-22)
 - Fixed: on iPhone the keyboard changed sign-in codes into words while typing. Code fields no longer correct, complete or suggest anything.
 

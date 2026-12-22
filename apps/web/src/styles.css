@@ -159,6 +159,8 @@ textarea { resize: none; max-height: 140px; }
 .modal { background: var(--panel); border-radius: 16px; width: 100%; max-width: 440px; max-height: 90vh; display: flex; flex-direction: column; }
 .modal header { display: flex; justify-content: space-between; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--border); }
 .modal .body { padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+/* The window's content scrolls as a whole; nothing in it is squeezed to make it fit (lists with their own scrolling used to shrink to a few pixels in a low window). */
+.modal .body > * { flex-shrink: 0; }
 .modal h4 { margin: 8px 0 0; }
 ul.plain { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 ul.plain li { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
