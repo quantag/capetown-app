@@ -1286,3 +1286,11 @@ ul.plain.members .member { display: -webkit-box; -webkit-box-orient: vertical; -
 .incoming button, .incoming .pulse { flex-shrink: 0; }
 @media (max-width: 520px) { .incoming { left: 8px; right: 8px; transform: none; max-width: none; } }
 .story-frame { min-width: min(100%, 360px); }
+
+/* Picture of a group or channel: in its window and in the create form. */
+.groupicon { gap: 14px; align-items: center; }
+.groupicon .iconbtns { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+label.link { color: var(--accent-2); padding: 2px 6px; cursor: pointer; }
+.newicon .iconpick { cursor: pointer; flex-shrink: 0; display: inline-flex; }
+.newicon input[name=newtitle] { flex: 1; min-width: 0; }
+.avatar.empty { background: var(--card); color: var(--muted); border: 1px dashed var(--border); }

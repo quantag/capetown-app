@@ -6,6 +6,7 @@ import QRCode from 'qrcode';
 import { unb64 } from '../lib/bytes';
 import { engine, type Conversation } from '../lib/engine';
 import { safetyNumber } from '../lib/identity';
+import { squarePhoto } from '../lib/photo';
 import { useEngine } from './App';
 import { Avatar } from './Avatar';
 import { Modal } from './Modal';
@@ -43,6 +44,7 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
   // In a channel subscribers are shown a number, not each other. Owner and admins see the list.
   const showList = !ch || iPost;
   const noun = ch ? 'channel' : 'group';
+  const icon = engine.iconOf(conv);
 
   return (
     <Modal title={convTitle(conv)} onClose={onClose}>
@@ -51,6 +53,21 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
           Channel · {conv.userIds.length} {conv.userIds.length === 1 ? 'subscriber' : 'subscribers'}. Only the owner and admins post. Posts are end-to-end encrypted.
           {!iPost && ' Other subscribers are not shown to you. Reactions are counted without names.'}
         </p>
+      )}
+      {conv.kind === 'group' && !conv.saved && (
+        <div className="row groupicon">
+          <Avatar name={convTitle(conv)} src={icon} size={72} group />
+          {!conv.left && iPost && (
+            <div className="iconbtns">
+              <label className="link" role="button">
+                {icon ? 'Change picture' : 'Set picture'}
+                <input type="file" name="groupicon" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setError(null); run(async () => engine.setIcon(conv.id, await squarePhoto(f))); } }} />
+              </label>
+              {icon && <button className="link danger" name="removeicon" onClick={() => run(() => engine.setIcon(conv.id, null))}>Remove picture</button>}
+              <span className="muted small">{ch ? 'Subscribers see it. ' : 'Everyone in the group sees it. '}End-to-end encrypted.</span>
+            </div>
+          )}
+        </div>
       )}
       {conv.kind === 'group' && !conv.left && iPost && (
         <form className="row" onSubmit={(e) => { e.preventDefault(); run(() => engine.setTitle(conv.id, title.trim())); }}>

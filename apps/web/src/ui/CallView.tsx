@@ -34,7 +34,7 @@ export function CallView({ state, onLeave, onAdd, onMoveAway, title, group }: { 
   const { room } = state;
   const conv = engine.conversations.get(state.convId);
   const other = conv?.kind === 'direct' ? conv.userIds.find((u) => u !== engine.me?.id) : undefined;
-  const titleSrc = other ? engine.avatarOf(other) : undefined;
+  const titleSrc = other ? engine.avatarOf(other) : conv ? engine.iconOf(conv) : undefined;
   const [mic, setMic] = useState(true);
   const [cam, setCam] = useState(state.video);
   const [screen, setScreen] = useState(false);

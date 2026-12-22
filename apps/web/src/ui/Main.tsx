@@ -43,7 +43,7 @@ export function convTitle(c: Conversation): string {
 
 /** The photo for a chat: the other person's in a 1:1 chat, none (initials) for groups. */
 export function convAvatar(c: Conversation): string | undefined {
-  if (c.kind !== 'direct') return undefined;
+  if (c.kind !== 'direct') return engine.iconOf(c);
   const other = c.userIds.find((u) => u !== engine.me?.id);
   return other ? engine.avatarOf(other) : undefined;
 }

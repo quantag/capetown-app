@@ -9,7 +9,10 @@ export async function squarePhoto(file: File): Promise<string> {
   const side = Math.min(bmp.width, bmp.height);
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 192;
-  canvas.getContext('2d')!.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 192, 192);
+  const g = canvas.getContext('2d')!;
+  // A see-through picture (a logo) gets a white ground: JPEG has no transparency and would turn it black.
+  g.fillStyle = '#fff'; g.fillRect(0, 0, 192, 192);
+  g.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 192, 192);
   bmp.close();
   return canvas.toDataURL('image/jpeg', 0.82);
 }

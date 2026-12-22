@@ -15,16 +15,8 @@ api-hostile
 limits
 
 # For the fix being released (replace these with the tests for what the next fix touches):
-fast-start
-offline
-slow-send
-key-change
-reset-delay
-applock
-accounts
-accounts-live
-call-revoke
-call-devices
-later
-once
-block
+group-icon
+channel
+group-info-fit
+long-names
+live-location

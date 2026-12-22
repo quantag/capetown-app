@@ -3,6 +3,14 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.46.1 (2026-12-22)
+- A group and a channel can have a picture. Open the group or channel window (tap its name on top of the chat): Set picture, Change picture, Remove picture, above the name. You can also choose one while creating a group or channel, with the round button next to the name. The picture shows in the chat list, on top of the chat, in Calls and on the call screen, in place of the letters.
+- Who can change it: in a group every member, like the name. In a channel only the owner and the admins; every device checks that itself against the owner-signed list, so a changed app of a subscriber cannot replace it.
+- The picture is end-to-end encrypted like the messages: it is made small on your device (192 px, about 10 KB) and travels only inside the encrypted group. The server never has it. People added later get it when they are added, and your other devices get it too.
+- A picture that arrives is not trusted: only a small JPEG in the app's own form is kept; another format, a web address or a larger one is dropped.
+- A see-through picture (a logo) now gets a white ground, also as a profile photo; it used to turn black.
+- No server update needed.
+
 ## 1.46.0 (2026-12-22)
 - Live location. Paperclip, Location: besides "Send location" you can share it live for 15 minutes, 1 hour or 8 hours. The position in the chat follows you, at most every 20 seconds, until the time is up or you press Stop (on the card or in the bar above the message field). Each position is an end-to-end encrypted message like any other; the chat keeps only the newest one, not a trail.
 - It works only while CapeTown stays open on the device that shares: a web app gets no position in the background. Closing the app ends the sharing; the others then see the last position and its time. Blocking the person, signing out, leaving the chat or deleting the card ends it too. After the end the last position stays in the chat, like a location sent once.

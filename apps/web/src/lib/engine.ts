@@ -96,6 +96,13 @@ export interface Conversation {
   id: string;
   kind: 'direct' | 'group';
   title?: string;
+  /**
+   * The picture of a group or channel (a small JPEG data URL), set by a member, in a channel by its owner or an
+   * admin. It travels only inside the encrypted group; the server never has it. null: it was removed.
+   */
+  icon?: string | null;
+  /** When the picture was last set or removed. The newer change wins on every device. */
+  iconV?: number;
   userIds: string[];
   lastAt: number;
   lastText?: string;
@@ -229,6 +236,14 @@ export const URGENT_PER_HOUR = 3;
 export interface Folder { id: string; name: string; chats: string[] }
 export const FOLDERS_MAX = 20, FOLDER_NAME_MAX = 24;
 /** A small picture made on this device: a JPEG, PNG or WebP data URL of at most about 150 KB. */
+/**
+ * A group's or channel's picture as it travels and is stored: a JPEG data URL the way lib/photo.ts squarePhoto makes
+ * it (192 px, about 10 KB). Anything else that arrives is dropped: another format, other text in it, or more than this.
+ */
+export const ICON_MAX = 80_000;
+export const validIcon = (p: unknown): p is string => typeof p === 'string' && p.length <= ICON_MAX && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(p);
+/** A picture's version may run this far ahead of the server's clock, so nobody can fix one in place with a far-off number. */
+const ICON_AHEAD_MAX = 60_000;
 const validOwnPhoto = (p: unknown): p is string => typeof p === 'string' && p.length <= 200_000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p);
 function cleanFolders(list: unknown): Folder[] {
   if (!Array.isArray(list)) return [];
@@ -328,6 +343,8 @@ type Wire =
   | { t: 'reaction'; target: string; emoji: string; on: boolean }
   | { t: 'read'; upTo: number }
   | { t: 'meta'; title: string }
+  /** The picture of a group or channel (null: removed). `v` is when it was set; the newer one wins. */
+  | { t: 'icon'; icon: string | null; v: number }
   | { t: 'call'; id: string; at: number; action: 'invite' | 'end' | 'move'; callId: string; video: boolean; to?: string; toCallId?: string; mode?: CallMode }
   | { t: 'profile'; avatar: string | null; v: number; about?: string | null; status?: string | null }
   | { t: 'history'; for: string; file: FileRef }
@@ -1685,6 +1702,22 @@ export class Engine {
       case 'meta':
         c.title = w.title.slice(0, 100);
         break;
+      case 'icon': {
+        // Anyone in a group can set it, like the name; in a channel only those who post (the guard above).
+        // The picture comes from another device and is not trusted: only our own small JPEG form is kept.
+        if (c.kind !== 'group' || c.saved || c.hidden) return;
+        if (w.icon !== null && !validIcon(w.icon)) return;
+        if (typeof w.v !== 'number' || !Number.isFinite(w.v) || w.v <= 0) return;
+        const v = Math.min(w.v, Date.parse(serverAt) + ICON_AHEAD_MAX);
+        // The newer change wins, so every device ends with the same picture whatever order two changes arrive in.
+        // That is also where a newcomer's copy of the current picture ends for those who have it.
+        // Two changes in the same millisecond: every device picks the same one of the two.
+        const have = c.iconV ?? 0;
+        if (!(v > have || (v === have && (w.icon ?? '') > (c.icon ?? '')))) return;
+        c.icon = w.icon;
+        c.iconV = v;
+        break;
+      }
       case 'loc': {
         // A newer position for a live location, or its end. Only from its author, only while it runs; only the
         // newest position is kept, never a trail.
@@ -1935,7 +1968,7 @@ export class Engine {
       if (old) for (const c of convs) messages.push(...(await listMessages<Message>(c.id)).filter((m) => !m.expires || m.expires > this.now()).map(withoutOnceContent));
       const bundle = {
         v: 1,
-        conversations: convs.map(({ id, kind, title, userIds, lastAt, lastText, saved, archived, timer }) => ({ id, kind, title, userIds, lastAt, lastText: old ? lastText : '', saved, archived, timer })),
+        conversations: convs.map(({ id, kind, title, userIds, lastAt, lastText, saved, archived, timer, icon, iconV }) => ({ id, kind, title, userIds, lastAt, lastText: old ? lastText : '', saved, archived, timer, icon, iconV })),
         contacts: [...this.contacts.values()],
         profile: this.profile,
         pq: this.pqChoice,
@@ -1958,7 +1991,7 @@ export class Engine {
     const blob = await downloadAndDecrypt(ref, false);
     const b = JSON.parse(await blob.text()) as {
       v: number;
-      conversations: Pick<Conversation, 'id' | 'kind' | 'title' | 'userIds' | 'lastAt' | 'lastText' | 'saved' | 'archived' | 'timer'>[];
+      conversations: Pick<Conversation, 'id' | 'kind' | 'title' | 'userIds' | 'lastAt' | 'lastText' | 'saved' | 'archived' | 'timer' | 'icon' | 'iconV'>[];
       contacts: Contact[];
       profile: Profile;
       pq?: { on: boolean; v: number };
@@ -1988,9 +2021,13 @@ export class Engine {
       await secureSet('profile', this.profile);
     }
     for (const cv of b.conversations) {
+      // A picture from my other device is checked like one from anybody else.
+      const iconOk = cv.kind === 'group' && typeof cv.iconV === 'number' && cv.iconV > 0 && (cv.icon === null || validIcon(cv.icon));
+      if (!iconOk) { delete cv.icon; delete cv.iconV; }
       const have = this.conversations.get(cv.id);
       if (have) {
         have.title ??= cv.title;
+        if (iconOk && cv.iconV! > (have.iconV ?? 0)) { have.icon = cv.icon; have.iconV = cv.iconV; }
         if (cv.saved && have.userIds.every((u) => u === this.me?.id)) have.saved = true;
         if (cv.archived) have.archived = true;
         if (cv.timer && !have.timer && !have.saved && validTtl(cv.timer.secs)) have.timer = cv.timer;
@@ -2461,6 +2498,9 @@ export class Engine {
     // In a channel the newcomers first need the owner-signed list, or they would not accept the title from an admin.
     await this.relayCharter(convId);
     if (title && this.canPost(this.conversations.get(convId)!)) await this.sendWire(convId, { t: 'meta', title }).catch(() => {});
+    // ...and its picture, under the version it already has: those who have it change nothing.
+    const pic = this.conversations.get(convId);
+    if (pic?.icon && pic.iconV && this.canPost(pic)) await this.sendWire(convId, { t: 'icon', icon: pic.icon, v: pic.iconV }).catch(() => {});
     // ...and the chat's timer, so that what they write disappears like everyone else's.
     const timer = this.conversations.get(convId)?.timer;
     if (timer && this.canPost(this.conversations.get(convId)!)) await this.sendWire(convId, { t: 'timer', secs: timer.secs }).catch(() => {});
@@ -3679,6 +3719,29 @@ export class Engine {
     this.emit();
   }
 
+  /** The picture to show for a group or channel, if it has one. */
+  iconOf(c: Conversation): string | undefined {
+    return c.kind === 'group' && !c.saved && c.icon?.startsWith('data:image/jpeg;base64,') ? c.icon : undefined; // checked in full when it arrived
+  }
+
+  /**
+   * Sets (or with null removes) the picture of a group or channel, for everyone in it. In a channel only the owner
+   * and admins can; every other device checks that itself. The picture goes only into the encrypted group.
+   */
+  async setIcon(convId: string, icon: string | null) {
+    const c = this.conversations.get(convId);
+    if (!c || c.kind !== 'group' || c.saved || c.hidden || c.left) throw new Error("This chat can't have a picture.");
+    if (!this.canPost(c)) throw new Error('Only the owner and admins can change the picture here.');
+    if (icon !== null && !validIcon(icon)) throw new Error('This picture cannot be used.');
+    if (icon === null && !c.icon) return;
+    const v = Math.max(this.now(), (c.iconV ?? 0) + 1);
+    await this.sendWire(convId, { t: 'icon', icon, v });
+    c.icon = icon;
+    c.iconV = v;
+    await this.saveConversations();
+    this.emit();
+  }
+
   async markRead(convId: string) {
     const c = this.conversations.get(convId);
     if (!c) return;
@@ -3869,7 +3932,7 @@ function mediaNote(w: { voice?: unknown; round?: unknown }): Pick<Message, 'voic
 
 /** Checks the optional place or contact card of a received text message. */
 /** What only the owner and admins of a channel may send. Reactions and leaving stay open to everyone. */
-const CHANNEL_POST_WIRES = new Set(['loc', 'text', 'file', 'call', 'edit', 'delete', 'meta', 'timer', 'sched-change', 'sched-rsvp', 'pin', 'story', 'story-del', 'read', 'profile', 'presence']);
+const CHANNEL_POST_WIRES = new Set(['loc', 'text', 'file', 'call', 'edit', 'delete', 'meta', 'icon', 'timer', 'sched-change', 'sched-rsvp', 'pin', 'story', 'story-del', 'read', 'profile', 'presence']);
 function validWhen(x: unknown): x is number {
   return typeof x === 'number' && Number.isFinite(x) && x > Date.now() - 366 * 86_400_000 && x < Date.now() + 2 * 366 * 86_400_000;
 }

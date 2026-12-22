@@ -3,6 +3,8 @@
 
 import { useState } from 'react';
 import { engine } from '../lib/engine';
+import { squarePhoto } from '../lib/photo';
+import { Avatar } from './Avatar';
 import { Modal } from './Modal';
 import { PeoplePicker } from './PeoplePicker';
 import { I, Icon } from './icons';
@@ -12,6 +14,7 @@ export function NewChat({ group: startGroup, channel = false, onClose, onOpen }:
   const [group, setGroup] = useState(startGroup);
   const [title, setTitle] = useState('');
   const [people, setPeople] = useState<string[]>([]);
+  const [icon, setIcon] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,7 +33,10 @@ export function NewChat({ group: startGroup, channel = false, onClose, onOpen }:
     setError(null);
     try {
       if (channel && !title.trim()) throw new Error('Give the channel a name.');
-      onOpen(channel ? await engine.createChannel(title.trim(), people) : await engine.createConversation('group', people, title.trim() || undefined));
+      const id = channel ? await engine.createChannel(title.trim(), people) : await engine.createConversation('group', people, title.trim() || undefined);
+      // The chat exists by now; if the picture cannot be sent, it can be set again from the chat's window.
+      if (icon) await engine.setIcon(id, icon).catch(console.warn);
+      onOpen(id);
     } catch (e: any) {
       setError(e.message);
       setBusy(false);
@@ -45,7 +51,15 @@ export function NewChat({ group: startGroup, channel = false, onClose, onOpen }:
         </button>
       )}
       {channel && <p className="muted small">A channel is for announcements: only you and the admins you appoint can post. Subscribers read and react, and don't see each other. By invitation only, end-to-end encrypted, up to about 500 people.</p>}
-      {group && <input name="newtitle" placeholder={channel ? 'Channel name' : 'Group name (optional)'} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} />}
+      {group && (
+        <div className="row newicon">
+          <label className="iconpick" role="button" title={icon ? 'Change picture' : 'Set picture'}>
+            {icon ? <Avatar name={title} src={icon} size={48} group /> : <span className="avatar empty" style={{ width: 48, height: 48 }}><Icon d={I.photo} size={22} /></span>}
+            <input type="file" name="newicon" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) squarePhoto(f).then(setIcon, (er) => setError(er.message)); }} />
+          </label>
+          <input name="newtitle" placeholder={channel ? 'Channel name' : 'Group name (optional)'} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={100} />
+        </div>
+      )}
       <PeoplePicker selected={people} onChange={setPeople} single={!group} onPick={start} />
       {group && <button name="creategroup" disabled={busy || (channel ? !title.trim() : people.length === 0)} onClick={create}>{channel ? (people.length ? `Create channel with ${people.length} ${people.length === 1 ? 'subscriber' : 'subscribers'}` : 'Create channel') : people.length ? `Create group with ${people.length} ${people.length === 1 ? 'person' : 'people'}` : 'Create group'}</button>}
       <p className="muted small">People need to have signed in to CapeTown once before you can add them.</p>
