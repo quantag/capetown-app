@@ -6,7 +6,9 @@ import { Login } from './Login';
 import { I, Icon } from './icons';
 import { VERSION } from '../lib/update';
 import { hasInvite } from '../lib/invite';
-import { Help } from './Help';
+import { Help, rich } from './Help';
+import { canInstall, install, isInstalled, onInstallChange, platform, type Platform } from '../lib/install';
+import { GUIDES, INSTALL_ALWAYS, INSTALL_INTRO, INSTALL_TITLE, PLATFORMS } from '../lib/guides';
 import { Modal } from './Modal';
 import { COPYRIGHT, DISCUSSIONS_URL, FEATURES, FEATURES_SUB, FEATURES_TITLE, HEADLINE, LEAD, LICENSE, MADE_TEXT, MADE_TITLE, MOTTO, OPEN, OPEN_TEXT, OPEN_TITLE, SECURITY, SECURITY_SUB, SECURITY_TITLE, SOURCE_URL, WHY, WHY_TITLE } from '../lib/site';
 
@@ -20,6 +22,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
   const top = useRef<HTMLDivElement>(null);
   const features = useRef<HTMLElement>(null);
   const security = useRef<HTMLElement>(null);
+  const installRef = useRef<HTMLElement>(null);
   const go = (el: HTMLElement | null) => el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const open = OPEN;
   // Help opens over the page. The address ends in #help while it is open, so the link can be sent to someone.
@@ -42,7 +45,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
           <nav className={back ? 'lmember' : undefined}>
             <button className="link" onClick={() => go(features.current)}>Features</button>
             <button className="link" onClick={() => go(security.current)}>Security</button>
-            <button className="link" onClick={() => showHelp(true)}>Help</button>
+            <button className="link" onClick={() => go(installRef.current)}>Install</button>
             {back && <button className="lbackbtn" onClick={back}>Back to chats</button>}
             {open && <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code</a>}
           </nav>
@@ -87,14 +90,18 @@ export function Landing({ back }: { back?: () => void } = {}) {
                 <span className="lico"><Icon d={I[f.icon]} size={22} /></span>
                 <h3>{f.title}</h3>
                 <p>{f.text}</p>
-                {f.install && <button className="link lmore" onClick={() => showHelp(true)}>How to install</button>}
+                {f.install && <button className="link lmore" onClick={() => go(installRef.current)}>How to install</button>}
               </div>
             ))}
           </div>
         </div>
       </section>
 
-      <section className="lsec lalt" ref={security}>
+      <section className="lsec lalt linst" ref={installRef}>
+        <div className="lwrap"><InstallGuide help={() => showHelp(true)} /></div>
+      </section>
+
+      <section className="lsec" ref={security}>
         <div className="lwrap">
           <h2>{SECURITY_TITLE}</h2>
           <p className="lsub">{SECURITY_SUB}</p>
@@ -109,7 +116,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
         </div>
       </section>
 
-      <section className="lsec">
+      <section className="lsec lalt">
         <div className="lwrap">
           <h2>{WHY_TITLE}</h2>
           <div className="lwhy">
@@ -118,7 +125,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
         </div>
       </section>
 
-      <section className="lsec lalt">
+      <section className="lsec">
         <div className={open ? 'lwrap ltwo' : 'lwrap'}>
           <div className="lbox">
             <h2>{MADE_TITLE}</h2>
@@ -160,6 +167,48 @@ export function Landing({ back }: { back?: () => void } = {}) {
       </footer>
       {help && <Modal title="Help" onClose={() => showHelp(false)}><Help /></Modal>}
     </div>
+  );
+}
+
+/**
+ * How to install, on the page itself: a choice of platform, the visitor's own one chosen, and the steps for each
+ * browser there. The steps are the ones Help shows (lib/guides.ts). Class names differ from Help's on purpose:
+ * Help can be open over this page, and each must be found on its own.
+ */
+function InstallGuide({ help }: { help: () => void }) {
+  const [tab, setTab] = useState<Platform>(platform());
+  const [, tick] = useState(0);
+  const [done, setDone] = useState(false);
+  useEffect(() => onInstallChange(() => tick((x) => x + 1)), []);
+  const g = GUIDES[tab];
+  return (
+    <>
+      <h2>{INSTALL_TITLE}</h2>
+      <p className="lsub">{INSTALL_INTRO}</p>
+      {isInstalled() || done ? (
+        <p className="linstok">{done ? 'Installed. Look for the CapeTown icon on this device.' : 'You are using the installed app on this device.'}</p>
+      ) : canInstall() && (
+        <button className="lbtn linstnow" onClick={() => install().then(setDone).catch(() => {})}>Install CapeTown now</button>
+      )}
+      <div className="seg ltabs" role="tablist">
+        {PLATFORMS.map((t) => (
+          <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
+        ))}
+      </div>
+      <div className={g.ways.length > 1 ? 'lways many' : 'lways'}>
+        {g.ways.map((w) => (
+          <div className="lfeat lway" key={w.browser}>
+            <h3>{g.title} · {w.browser}</h3>
+            <ol>{w.steps.map((s, i) => <li key={i}>{rich(s)}</li>)}</ol>
+          </div>
+        ))}
+      </div>
+      <ul className="linstnotes">
+        {g.notes.map((n, i) => <li key={i}>{rich(n)}</li>)}
+        <li>{INSTALL_ALWAYS}</li>
+      </ul>
+      <button className="link lmore" onClick={help}>More help: removing the app, support</button>
+    </>
   );
 }
 

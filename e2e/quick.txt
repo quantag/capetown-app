@@ -19,3 +19,4 @@ group-icon
 channel
 group-info-fit
 avatar
+help

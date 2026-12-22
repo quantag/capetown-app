@@ -34,6 +34,21 @@ try {
     } else if (/open source/i.test(await p.textContent('.landing'))) throw new Error('the page says open source without a link to the code');
     const feats = await p.locator('.lfeat').count(), secs = await p.locator('.lsecitem').count();
     if (feats < 6 || secs < 5) throw new Error(`features ${feats}, security ${secs}`);
+    // How to install is on the page itself: reached from the header, opens on the visitor's own platform, and
+    // every platform has its steps.
+    await p.click('.lhead nav button:has-text("Install")');
+    await p.waitForFunction(() => { const r = document.querySelector('.linst').getBoundingClientRect(); return r.top < innerHeight / 2 && r.bottom > 0; });
+    // This test browser calls itself Linux, which shares the Windows steps.
+    if ((await p.textContent('.ltabs button.on')) !== 'Windows') throw new Error(`install steps opened on ${await p.textContent('.ltabs button.on')}`);
+    for (const t of ['iPhone', 'Android', 'Windows', 'Mac']) {
+      await p.click(`.ltabs button:has-text("${t}")`);
+      const n = await p.locator('.lway li').count();
+      if (n < 4) throw new Error(`install steps for ${t}: only ${n}`);
+      const w = await p.evaluate(() => { const l = document.querySelector('.landing'); return l.scrollWidth - l.clientWidth; });
+      if (w > 1) throw new Error(`${name}/${t}: install steps are ${w}px wider than the screen`);
+    }
+    if (!(await p.textContent('.linst')).includes('Add to Dock')) throw new Error('Mac steps miss Add to Dock');
+    await p.screenshot({ path: `/tmp/e2e/landing-install-${name}.png` });
     // Nothing may be wider than the screen.
     const wide = await p.evaluate(() => { const l = document.querySelector('.landing'); return l.scrollWidth - l.clientWidth; });
     if (wide > 1) throw new Error(`${name}: page is ${wide}px wider than the screen`);
@@ -81,6 +96,7 @@ try {
     // "Open source" is said in every place or in none.
     const says = [raw.title, raw.h1, raw.desc, raw.keys].map((t) => /open source/i.test(t));
     if (new Set(says).size !== 1 || says[0] !== !!raw.ld.license) throw new Error(`open source wording differs between places: ${says}`);
+    for (const k of ['Add to Home Screen', 'Install CapeTown on Android with Chrome', 'Add to Dock']) if (!raw.text.includes(k)) throw new Error(`install steps: "${k}" missing from the static page`);
     if (/sign in/i.test(raw.text)) throw new Error('static text contains "sign in" (tests click that text)');
     const robots = await (await ctx.request.get(`${URL}/robots.txt`)).text(), map = await (await ctx.request.get(`${URL}/sitemap.xml`)).text();
     if (!/Sitemap: https:\/\/\S+\/sitemap\.xml/.test(robots) || !map.includes('<urlset')) throw new Error('robots.txt or sitemap.xml wrong');

@@ -6,112 +6,15 @@ import { engine } from '../lib/engine';
 import { isOfficial, officialId } from '../lib/official';
 import { openProfile } from './profileBus';
 import { canInstall, install, isInstalled, onInstallChange, platform, type Platform } from '../lib/install';
+import { GUIDES, INSTALL_ALWAYS, INSTALL_INTRO, PLATFORMS } from '../lib/guides';
 
 /** The address people type, without the scheme. On a test or private server it is that server's address. */
 const SITE = location.host;
 
-const TABS: { id: Platform; label: string }[] = [
-  { id: 'ios', label: 'iPhone' },
-  { id: 'android', label: 'Android' },
-  { id: 'windows', label: 'Windows' },
-  { id: 'mac', label: 'Mac' },
-];
-
-interface Guide {
-  title: string;
-  /** Each way is one browser: a heading and its numbered steps. */
-  ways: { browser: string; steps: ReactNode[] }[];
-  notes: ReactNode[];
-  remove: ReactNode;
+/** A text from lib/guides.ts: **words** become bold, {site} becomes this site's address. */
+export function rich(text: string): ReactNode {
+  return text.replace(/\{site\}/g, SITE).split('**').map((part, i) => (i % 2 ? <b key={i}>{part}</b> : part));
 }
-
-// The menu names below are the ones the browsers' own help pages use (checked December 2026). Browsers rename
-// these items from time to time, so each step also says where the item is.
-const chromeDesktop = {
-  browser: 'Chrome',
-  steps: [
-    <>Open <b>{SITE}</b> in Chrome.</>,
-    <>Click the <b>Install</b> icon at the right end of the address bar. If it is not there, open the <b>⋮</b> menu at the top right and choose <b>Cast, save, and share</b>, then <b>Install page as app…</b></>,
-    <>Click <b>Install</b>. CapeTown opens in its own window.</>,
-  ],
-};
-const edgeDesktop = {
-  browser: 'Microsoft Edge',
-  steps: [
-    <>Open <b>{SITE}</b> in Edge.</>,
-    <>Open the <b>…</b> menu at the top right and choose <b>More tools</b>, then <b>Apps</b>, then <b>Install this site as an app</b>. Edge may also offer the install itself in the address bar.</>,
-    <>Click <b>Install</b>. CapeTown opens in its own window.</>,
-  ],
-};
-
-const GUIDES: Record<Platform, Guide> = {
-  ios: {
-    title: 'iPhone and iPad',
-    ways: [{
-      browser: 'Safari',
-      steps: [
-        <>Open <b>{SITE}</b> in Safari.</>,
-        <>Tap <b>Share</b>, the square with an arrow pointing up. On iOS 26 it can be inside the <b>•••</b> button next to the address.</>,
-        <>Scroll down the list and tap <b>Add to Home Screen</b>. If you see the switch <b>Open as Web App</b>, leave it on.</>,
-        <>Tap <b>Add</b>. The CapeTown icon appears on your Home Screen.</>,
-        <>Open CapeTown from that icon and sign in there. The installed app keeps its own data, apart from Safari, so it asks you once more.</>,
-      ],
-    }],
-    notes: [
-      <><b>Notifications work only in the installed app.</b> Open CapeTown from the Home Screen icon, go to Settings, then Notifications and Sounds, and tap Enable notifications. If you use several accounts, turn them on in each account.</>,
-      <>Chrome, Edge and Firefox on iPhone can do the same: their Share menu also has Add to Home Screen. This needs iOS 16.4 or newer.</>,
-    ],
-    remove: <>Touch and hold the CapeTown icon, then tap <b>Remove App</b>. This also deletes the keys and chats stored in the app on this device.</>,
-  },
-  android: {
-    title: 'Android',
-    ways: [{
-      browser: 'Chrome',
-      steps: [
-        <>Open <b>{SITE}</b> in Chrome.</>,
-        <>Tap the <b>⋮</b> menu next to the address bar.</>,
-        <>Tap <b>Add to Home screen</b>. Depending on the Chrome version the item is called <b>Install app</b> or <b>Install and create shortcut</b>.</>,
-        <>Tap <b>Install</b>. CapeTown appears on your home screen and in the list of apps.</>,
-      ],
-    }],
-    notes: [
-      <>Samsung Internet, Edge and Firefox have a similar item in their menu.</>,
-      <>Once installed, CapeTown shows up in the phone's Share menu, so you can send photos, files and links to a chat from other apps.</>,
-      <>To get notifications, open Settings, then Notifications and Sounds, and tap Enable notifications.</>,
-    ],
-    remove: <>Touch and hold the CapeTown icon and choose <b>Uninstall</b>, or open the phone's Settings, then Apps, then CapeTown, then Uninstall.</>,
-  },
-  windows: {
-    title: 'Windows',
-    ways: [chromeDesktop, edgeDesktop],
-    notes: [
-      <>After installing you find CapeTown in the Start menu. Right-click its icon on the taskbar and choose <b>Pin to taskbar</b> to keep it there.</>,
-      <>The same steps work on Linux and on a Chromebook.</>,
-      <>In a browser that cannot install apps, CapeTown works the same way in a tab.</>,
-    ],
-    remove: <>In the CapeTown window open the <b>⋮</b> menu (in Edge <b>…</b>) and choose <b>Uninstall CapeTown</b>. You can also remove it in Windows Settings, under Apps.</>,
-  },
-  mac: {
-    title: 'Mac',
-    ways: [
-      {
-        browser: 'Safari',
-        steps: [
-          <>Open <b>{SITE}</b> in Safari. This needs macOS Sonoma 14 or newer.</>,
-          <>In the menu bar choose <b>File</b>, then <b>Add to Dock</b>. The <b>Share</b> button in the toolbar has the same item.</>,
-          <>Click <b>Add</b>. CapeTown appears in the Dock.</>,
-          <>Open CapeTown from the Dock. If it asks you to sign in, do it there once.</>,
-        ],
-      },
-      chromeDesktop,
-      edgeDesktop,
-    ],
-    notes: [
-      <>To get notifications and the unread number on the icon, allow notifications when CapeTown asks inside the installed app. You can change this later in System Settings, under Notifications.</>,
-    ],
-    remove: <>Installed from Safari: delete CapeTown from the Applications folder inside your home folder. Installed from Chrome or Edge: in the CapeTown window open the <b>⋮</b> menu and choose <b>Uninstall CapeTown</b>.</>,
-  },
-};
 
 /**
  * Help: how to put CapeTown on the Home Screen or desktop, per platform. Shown inside Settings and, for people
@@ -137,7 +40,7 @@ export function Help() {
     <div className="help">
       <h5 className="grouptitle">Install CapeTown as an app</h5>
       <div className="group pad">
-        <p className="small">CapeTown runs in the browser, so there is nothing to download from a store. You can still put it on your Home Screen or desktop: it then opens in its own window, with its own icon, and can notify you about messages and calls.</p>
+        <p className="small">{INSTALL_INTRO}</p>
         {isInstalled() || done ? (
           <p className="small helpok">{done ? 'Installed. Look for the CapeTown icon on this device.' : 'You are using the installed app on this device.'}</p>
         ) : canInstall() && (
@@ -146,7 +49,7 @@ export function Help() {
       </div>
 
       <div className="seg helptabs" role="tablist">
-        {TABS.map((t) => (
+        {PLATFORMS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
         ))}
       </div>
@@ -155,7 +58,7 @@ export function Help() {
         <div key={w.browser}>
           <h5 className="grouptitle">{g.title} · {w.browser}</h5>
           <div className="group helpsteps">
-            <ol>{w.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
+            <ol>{w.steps.map((s, i) => <li key={i}>{rich(s)}</li>)}</ol>
           </div>
         </div>
       ))}
@@ -163,13 +66,13 @@ export function Help() {
       <h5 className="grouptitle">Good to know</h5>
       <div className="group helpnotes">
         <ul>
-          {g.notes.map((n, i) => <li key={i}>{n}</li>)}
-          <li>The installed app updates itself. There is nothing to download again.</li>
+          {g.notes.map((n, i) => <li key={i}>{rich(n)}</li>)}
+          <li>{INSTALL_ALWAYS}</li>
         </ul>
       </div>
 
       <h5 className="grouptitle">Remove the app</h5>
-      <div className="group pad"><p className="small">{g.remove}</p></div>
+      <div className="group pad"><p className="small">{rich(g.remove)}</p></div>
 
       {support && support !== engine.me?.id && (
         <>

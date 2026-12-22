@@ -23,7 +23,7 @@ try {
     await p.goto(URL);
     await p.waitForSelector('.landing h1');
     if (await p.$('.help')) throw new Error('Help is open before anyone asked');
-    await p.click('.lhead nav button:has-text("Help")');
+    await p.click('.linst button:has-text("More help")');
     await p.waitForSelector('.modal .help');
     if (!p.url().endsWith('#help')) throw new Error(`address: ${p.url()}`);
     if ((await tab(p)) !== own) throw new Error(`${name}: opened on ${await tab(p)}, expected ${own}`);

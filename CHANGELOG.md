@@ -3,6 +3,11 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.47.2 (2026-12-22)
+- Home page: a new section "Install CapeTown on your phone or computer" with the steps for iPhone, Android, Windows and Mac. It opens on the platform you are on. The header has an "Install" entry that leads there.
+- Where the browser can install the app itself, the section shows an "Install CapeTown now" button.
+- The steps are the same ones Help shows; they are also part of the page text that search engines read.
+
 ## 1.47.1 (2026-12-22)
 - Fixed: choosing a picture for a channel or group could do nothing. Some files were not read, an SVG logo for one. The reason was written at the very end of the window, out of sight. Pictures are now read a second way when the first fails, so such files work, also as a profile photo and as your own photo for a contact.
 - While the picture is being set the button says "Setting picture…". If it cannot be set (the file is no picture, no connection), the reason is shown right next to the picture.

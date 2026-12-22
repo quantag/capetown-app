@@ -7,6 +7,7 @@ import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import * as site from './src/lib/site';
+import * as guides from './src/lib/guides';
 
 // Build id shown in Settings and compared at runtime to detect a newer deployed version.
 function buildId(): string {
@@ -81,11 +82,19 @@ const seoHtml = (): Plugin => ({
       `<style>html.known .seo { display: none; }</style>`,
     ].join('\n    ');
     const list = (items: { title: string; text: string }[], cls: string) => items.map((i) => `<div class="${cls}"><h3>${esc(i.title)}</h3><p>${esc(i.text)}</p></div>`).join('');
+    // The install steps, every platform one after another (the page shows one at a time).
+    const rich = (t: string) => esc(t.replace(/\{site\}/g, new URL(site.SITE_URL).host)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    const howto = guides.PLATFORMS.map(({ id }) => {
+      const g = guides.GUIDES[id];
+      const ways = g.ways.map((w) => `<div class="lfeat lway"><h3>Install CapeTown on ${esc(g.title)} with ${esc(w.browser)}</h3><ol>${w.steps.map((s) => `<li>${rich(s)}</li>`).join('')}</ol></div>`).join('');
+      return `${ways}<ul class="linstnotes">${g.notes.map((n) => `<li>${rich(n)}</li>`).join('')}</ul>`;
+    }).join('');
     const body = [
       `<div class="landing seo">`,
       `<header class="lhead"><div class="lwrap"><span class="lbrand"><img src="/icon.svg" width="32" height="32" alt="" />CapeTown</span></div></header>`,
       `<section class="lhero"><div class="lwrap"><div class="lpitch"><p class="leyebrow">${esc(site.MOTTO)}</p><h1>${esc(site.HEADLINE)}</h1><p class="llead">${esc(site.LEAD)}</p></div></div></section>`,
       `<section class="lsec"><div class="lwrap"><h2>${esc(site.FEATURES_TITLE)}</h2><p class="lsub">${esc(site.FEATURES_SUB)}</p><div class="lgrid">${list(site.FEATURES, 'lfeat')}</div></div></section>`,
+      `<section class="lsec lalt linst"><div class="lwrap"><h2>${esc(guides.INSTALL_TITLE)}</h2><p class="lsub">${esc(guides.INSTALL_INTRO)}</p><div class="lways">${howto}</div></div></section>`,
       `<section class="lsec lalt"><div class="lwrap"><h2>${esc(site.SECURITY_TITLE)}</h2><p class="lsub">${esc(site.SECURITY_SUB)}</p><div class="lseclist">${list(site.SECURITY, 'lsecitem')}</div></div></section>`,
       `<section class="lsec"><div class="lwrap"><h2>${esc(site.WHY_TITLE)}</h2><div class="lwhy">${list(site.WHY, 'lfeat')}</div></div></section>`,
       `<section class="lsec lalt"><div class="lwrap"><h2>${esc(site.MADE_TITLE)}</h2><p>${esc(site.MADE_TEXT)}</p></div></section>`,

@@ -1331,3 +1331,19 @@ label.link { color: var(--accent-2); padding: 2px 6px; cursor: pointer; }
 .gameacts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .card2.game .cardicon { color: var(--accent-2); }
 @media (max-width: 760px) { .tabbar button { font-size: 10.5px; } }
+
+/* Home page: how to install. */
+.linstok { color: var(--accent); font-weight: 600; margin-top: 18px !important; }
+.linstnow { margin-top: 22px; }
+.ltabs { max-width: 520px; margin-top: 28px; background: var(--bg); border: 1px solid var(--border); }
+.ltabs button { padding: 10px 4px; font-size: 15px; font-weight: 600; border-radius: 9px; }
+.ltabs button.on, html.light .ltabs button.on { background: var(--accent-2); color: #fff; box-shadow: none; }
+.lways { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; margin-top: 18px; max-width: 760px; }
+.lways.many { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); max-width: none; }
+.linst .lway { background: var(--bg); }
+.lway h3 { margin-top: 0; }
+.lway ol, .linstnotes { margin: 0; padding-left: 22px; line-height: 1.5; font-size: 15px; }
+.lway li + li, .linstnotes li + li { margin-top: 8px; }
+.lway li::marker { color: var(--accent-2); font-weight: 700; }
+.linstnotes { margin-top: 20px; color: var(--muted); max-width: 760px; }
+.landing .lsec { scroll-margin-top: 56px; }
