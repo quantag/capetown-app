@@ -10,9 +10,27 @@ const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 export const onTheme = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 export const getTheme = (): Theme => (localStorage.getItem(KEY) === 'light' ? 'light' : 'dark');
+/**
+ * Skins: colour sets and shapes of our own (styles.css, "Skins"). Each works with Night Mode on and off. The
+ * choice is kept on this device.
+ */
+export const SKINS = [
+  { id: 'classic', name: 'Classic', hint: 'Blue-grey with teal', dark: ['#0e1621', '#182533', '#2b5278', '#2f9e8f', 14], light: ['#e4e9ef', '#ffffff', '#d7ecff', '#2f9e8f', 14] },
+  { id: 'meadow', name: 'Meadow', hint: 'Green, squarer bubbles', dark: ['#0c1519', '#202c33', '#0b5c4b', '#19a884', 7], light: ['#efe9df', '#ffffff', '#d9fdd3', '#0b8069', 7] },
+  { id: 'modern', name: 'Modern', hint: 'Violet, round shapes', dark: ['#0f0f14', '#22222e', '#5446c9', '#8b7cf6', 16], light: ['#eeeef7', '#ffffff', '#e6e2ff', '#6a5af0', 16] },
+] as const;
+export type Skin = typeof SKINS[number]['id'];
+const SKIN_KEY = 'capetown.skin';
+export const getSkin = (): Skin => { const v = localStorage.getItem(SKIN_KEY); return SKINS.some((k) => k.id === v) ? (v as Skin) : 'classic'; };
+export function setSkin(k: Skin) {
+  k === 'classic' ? localStorage.removeItem(SKIN_KEY) : localStorage.setItem(SKIN_KEY, k);
+  applyTheme();
+  emit();
+}
 export function applyTheme() {
   const light = getTheme() === 'light';
   document.documentElement.classList.toggle('light', light);
+  for (const k of SKINS) document.documentElement.classList.toggle(`skin-${k.id}`, k.id !== 'classic' && k.id === getSkin());
   const narrow = matchMedia('(max-width: 760px)').matches;
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#ffffff' : narrow ? '#000000' : '#17212b');
 }

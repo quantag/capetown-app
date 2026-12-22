@@ -1193,3 +1193,31 @@ html.light .helptabs button.on { background: var(--accent-2); }
 .pqchip { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 5px; border: 1px solid var(--accent); color: var(--accent); font-size: 10px; font-weight: 700; line-height: 15px; vertical-align: 2px; letter-spacing: .04em; }
 
 .pqchip.wait { opacity: .55; border-style: dashed; }
+
+/* ---------- Skins (lib/theme.ts): colour sets and bubble shapes of our own, each for Night Mode on and off ---------- */
+/* Meadow: green, warm paper behind the messages, squarer bubbles. */
+html.skin-meadow { --accent: #19a884; --accent-2: #19a884; --bg: #0c1519; --panel: #121c21; --card: #1e2b32; --mine: #0b5c4b; --border: #222e35; --chatbg: #0c1519; --hover: #182329; --active: #2a3942; --bubble: #202c33; --mine-muted: #c5e6dc; --mine-tick: #6fc3ee; --muted: #8696a0; }
+html.skin-meadow.light { --accent: #0b8069; --accent-2: #0b8069; --bg: #f0f2f5; --panel: #ffffff; --card: #ffffff; --mine: #d9fdd3; --border: #e3e6e8; --chatbg: #efe9df; --hover: #f2f4f5; --active: #0b8069; --bubble: #ffffff; --mine-muted: #5f7f6a; --mine-tick: #3a9bd6; --muted: #667781; }
+html.skin-meadow .bubble { border-radius: 9px; }
+html.skin-meadow .msg.mine .bubble { border-top-right-radius: 2px; }
+html.skin-meadow .msg:not(.mine) .bubble { border-top-left-radius: 2px; }
+/* Modern: violet, deep neutral background, large round shapes. */
+html.skin-modern { --accent: #8b7cf6; --accent-2: #8b7cf6; --bg: #0f0f14; --panel: #15151c; --card: #1f1f2a; --mine: #5446c9; --border: #262633; --chatbg: #0f0f14; --hover: #1c1c26; --active: #3a3470; --bubble: #22222e; --mine-muted: #dcd7ff; --mine-tick: #c9c1ff; --muted: #8a8aa0; }
+html.skin-modern.light { --accent: #6a5af0; --accent-2: #6a5af0; --bg: #f5f5fb; --panel: #ffffff; --card: #ffffff; --mine: #e6e2ff; --border: #e4e4ee; --chatbg: #eeeef7; --hover: #f1f1f8; --active: #6a5af0; --bubble: #ffffff; --mine-muted: #6c63a8; --mine-tick: #6a5af0; --muted: #73738a; }
+html.skin-modern .bubble { border-radius: 20px; padding: 8px 13px 5px; }
+html.skin-modern .msg.mine .bubble { border-bottom-right-radius: 6px; }
+html.skin-modern .msg:not(.mine) .bubble { border-bottom-left-radius: 6px; }
+html.skin-modern button { border-radius: 14px; }
+html.skin-modern .modal { border-radius: 22px; }
+@media (max-width: 760px) {
+  html.skin-meadow:not(.light) { --bg: #0b1014; --panel: #0b1014; --chatbg: #0b1014; }
+  html.skin-modern:not(.light) { --bg: #000; --panel: #000; --chatbg: #000; }
+}
+/* The picker in Settings. */
+.skinpick { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 10px; }
+.skinpick button { background: var(--card); color: var(--text); padding: 8px; border-radius: 14px; border: 2px solid transparent; display: flex; flex-direction: column; gap: 6px; align-items: stretch; font-size: 14px; }
+.skinpick button.on { border-color: var(--accent-2); }
+.skinpick .skinprev { height: 74px; border-radius: 10px; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
+.skinpick .skinprev i { display: block; height: 16px; width: 62%; }
+.skinpick .skinprev i.me { align-self: flex-end; width: 50%; }
+.skinpick .skinprev b { display: block; height: 6px; width: 34%; border-radius: 3px; margin-top: auto; }

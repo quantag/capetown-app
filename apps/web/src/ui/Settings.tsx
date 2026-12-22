@@ -5,7 +5,7 @@ import { dateTime } from '../lib/time';
 import { Help } from './Help';
 import { COPY_HISTORY_DEFAULT, CopyHistoryChoice } from './CopyHistory';
 import { ABOUT_HASH, SOURCE_URL } from './Landing';
-import { getTheme, setTheme } from '../lib/theme';
+import { SKINS, getSkin, getTheme, setSkin, setTheme } from '../lib/theme';
 import { animWanted, setAnimWanted } from '../lib/animEmoji';
 import { EmojiPicker } from './EmojiPicker';
 import { AppLock } from './AppLock';
@@ -36,6 +36,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
   const [page, setPage] = useState<'home' | 'profile' | 'devices' | 'notifications' | 'privacy' | 'blocked' | 'whatsnew' | 'stories' | 'delete' | 'storage' | 'passkeys' | 'applock' | 'moderation' | 'help'>(start ?? 'home');
   const [store, setStore] = useState<{ count: number; bytes: number } | null>(null);
   const [, setAnimTick] = useState(0);
+  const [skinOpen, setSkinOpen] = useState(false);
   useEffect(() => { fileStats().then(setStore).catch(() => {}); }, [page]);
   // Staff, or someone invited to be a moderator, get a Moderation row. An older server has no such address.
   const [staffRow, setStaffRow] = useState(engine.role !== 'user');
@@ -337,6 +338,25 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
         <Row icon={<Tile d={I.bell} color="#e5484d" />} label="Notifications and Sounds" onClick={() => setPage('notifications')} />
         <Row icon={<Tile d={I.smile} color="#f0a020" />} label="Animated Emoji" value={animWanted() ? 'On' : 'Off'} onClick={() => { setAnimWanted(!animWanted()); setAnimTick((x) => x + 1); }} />
         <Row icon={<Tile d={I.moon} color="#4a5a8c" />} label="Night Mode" value={getTheme() === 'dark' ? 'On' : 'Off'} onClick={() => { setTheme(getTheme() === 'dark' ? 'light' : 'dark'); setAnimTick((x) => x + 1); }} />
+        <Row icon={<Tile d={I.wand} color="#7c5ac8" />} label="Skin" value={SKINS.find((k) => k.id === getSkin())!.name} onClick={() => setSkinOpen(true)} />
+        {skinOpen && (
+          <div className="backdrop top" onClick={() => setSkinOpen(false)}>
+            <div className="modal" onClick={(e) => e.stopPropagation()}>
+              <header><b>Skin</b><button className="round flat" aria-label="Close" onClick={() => setSkinOpen(false)}><Icon d={I.close} /></button></header>
+              <div className="body">
+                <div className="skinpick">
+                  {SKINS.map((k) => { const c = getTheme() === 'light' ? k.light : k.dark; return (
+                    <button key={k.id} name={`skin-${k.id}`} className={getSkin() === k.id ? 'on' : ''} onClick={() => { setSkin(k.id); setAnimTick((n) => n + 1); }}>
+                      <span className="skinprev" style={{ background: c[0] }}><i style={{ background: c[1], borderRadius: c[4] }} /><i className="me" style={{ background: c[2], borderRadius: c[4] }} /><b style={{ background: c[3] }} /></span>
+                      <span>{k.name}</span><span className="small muted">{k.hint}</span>
+                    </button>
+                  ); })}
+                </div>
+                <p className="small muted">Colours and shapes of the whole app. Works with Night Mode on and off. Kept on this device.</p>
+              </div>
+            </div>
+          </div>
+        )}
         <Row icon={<Tile d={I.file} color="#3d8a5f" />} label="Storage" value={store ? fmtBytes(store.bytes) : ''} onClick={() => setPage('storage')} />
         <Row icon={<Tile d={I.lock} color="#8e8e93" />} label="Privacy and Security" value={me.public ? 'Public' : 'Private'} onClick={() => setPage('privacy')} />
         {staffRow && <Row icon={<Tile d={I.shield} color="#c2410c" />} label="Moderation" onClick={() => setPage('moderation')} />}

@@ -70,7 +70,7 @@ if (vv) {
 // Title bar / status bar colour follows the theme: blue-grey on wide screens, black on phones (see styles.css).
 applyTheme();
 window.matchMedia('(max-width: 760px)').addEventListener('change', applyTheme);
-window.addEventListener('storage', (e) => { if (e.key === 'capetown.theme') applyTheme(); });
+window.addEventListener('storage', (e) => { if (e.key === 'capetown.theme' || e.key === 'capetown.skin') applyTheme(); });
 
 if (isBackground) {
   // Another account of this device, kept up to date inside a hidden frame of the open app. It shows nothing.

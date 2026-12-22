@@ -3,6 +3,9 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.45.0 (2026-12-22)
+- Skins. Settings, Skin: Classic (the look so far), Meadow (green, warm paper behind the messages, squarer bubbles) and Modern (violet, large round shapes). Each works with Night Mode on and off. Colours and shapes are our own. The choice is kept on this device.
+
 ## 1.44.5 (2026-12-22)
 - Administration: in Browse people the CapeTown support account now gets the full list of accounts, each marked when it is private, not listed or suspended, and a Private filter. The server decides this from the signed-in account on an approved device; no email is shown. For everybody else Browse is unchanged. Needs a server update.
 - The sentence about a private profile (welcome step, Privacy and Security, home page) now reads: other users don't see you in Browse and can find you by your exact email.
