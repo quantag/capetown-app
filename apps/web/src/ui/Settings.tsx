@@ -153,7 +153,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
               {d.approved && d.approvedBy && <div className="muted small">approved by {devices.find((x) => x.id === d.approvedBy)?.name ?? 'a device that was removed since'}</div>}
               {!d.approved && engine.session!.approved && d.id !== engine.session!.deviceId && (
                 <div className="row">
-                  <input placeholder="code shown on it" value={codes[d.id] ?? ''} onChange={(e) => setCodes({ ...codes, [d.id]: e.target.value })} size={8} />
+                  <input placeholder="code shown on it" inputMode="numeric" autoCorrect="off" autoComplete="off" spellCheck={false} value={codes[d.id] ?? ''} onChange={(e) => setCodes({ ...codes, [d.id]: e.target.value })} size={8} />
                   <button onClick={() => approve(d)}>Approve</button>
                 </div>
               )}

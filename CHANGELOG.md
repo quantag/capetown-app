@@ -3,6 +3,9 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.43.2 (2026-12-22)
+- Fixed: on iPhone the keyboard changed sign-in codes into words while typing. Code fields no longer correct, complete or suggest anything.
+
 ## 1.43.1 (2026-12-22)
 - The home page footer names the copyright holder: © 2026 Quantag IT Solutions GmbH.
 

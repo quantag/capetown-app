@@ -842,7 +842,7 @@ function ApproveDevice({ d }: { d: PendingDevice }) {
           {d.viaCode && <p className="viacode"><b>A sign-in code was used just now.</b> This device came in with a code made on one of your devices. You will confirm with your passkey.</p>}
           <p><b>{d.name || 'A new device'}</b> wants to sign in to your account.</p>
           <p className="muted small">If this is you, enter the code shown on that device. It gets your chat list and contacts, end-to-end encrypted. If it isn't you, deny it: it will get no access to your chats.</p>
-          <input placeholder="Code shown on the new device" value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" autoFocus />
+          <input placeholder="Code shown on the new device" value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" autoCorrect="off" spellCheck={false} autoFocus />
           <label className="check small"><input type="checkbox" name="copyHistory" checked={copyHistory} onChange={(e) => setCopyHistory(e.target.checked)} /> Also copy my old messages to it</label>
           <div className="row">
             <button type="button" className="danger" disabled={busy} onClick={() => run(() => engine.denyDevice(d.id))}>Deny</button>

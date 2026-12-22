@@ -24,6 +24,9 @@ export function loadGis(): Promise<void> {
   });
 }
 
+/** A field for a code: the keyboard must not correct, complete or suggest words in it (iPhone turned codes into words). */
+export const CODE_FIELD = { autoCapitalize: 'characters', autoCorrect: 'off', autoComplete: 'off', spellCheck: false } as const;
+
 /** `bare`: only the card, for the home page, which places it in its own layout. */
 export function Login({ bare }: { bare?: boolean } = {}) {
   const btn = useRef<HTMLDivElement>(null);
@@ -85,7 +88,7 @@ export function Login({ bare }: { bare?: boolean } = {}) {
           </>
         ) : (
           <form className="devlogin" onSubmit={(e) => { e.preventDefault(); run(() => engine.loginRecoveryCode(code)); }}>
-            <input name="recovery" placeholder="XXXXX-XXXXX" autoCapitalize="characters" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} required />
+            <input name="recovery" placeholder="XXXXX-XXXXX" {...CODE_FIELD} value={code} onChange={(e) => setCode(e.target.value)} required />
             <button disabled={busy}>Sign in with recovery code</button>
             <p className="muted small">Each code works once.</p>
             <button type="button" className="link" onClick={() => { setUseCode(false); setError(null); }}>Use my passkey</button>
@@ -109,8 +112,8 @@ export function Login({ bare }: { bare?: boolean } = {}) {
           : <p className="muted">For the official CapeTown account. Enter the one-time code that the server command printed.</p>}
         <form className="devlogin" onSubmit={(e) => { e.preventDefault(); run(async () => { history.replaceState(null, '', location.pathname); await (fromDevice ? engine.loginLinkCode(code) : engine.loginServiceCode(code)); }); }}>
           {fromDevice
-            ? <input name="linkcode" placeholder="XXXXX-XXXXX" autoCapitalize="characters" autoComplete="off" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} required />
-            : <input name="servicecode" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X" autoCapitalize="characters" autoComplete="off" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} required />}
+            ? <input name="linkcode" placeholder="XXXXX-XXXXX" {...CODE_FIELD} value={code} onChange={(e) => setCode(e.target.value)} required />
+            : <input name="servicecode" placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X" {...CODE_FIELD} value={code} onChange={(e) => setCode(e.target.value)} required />}
           <button disabled={busy}>{fromDevice ? 'Continue' : 'Open the account'}</button>
         </form>
         <button className="link" onClick={() => { setFromDevice(!fromDevice); setCode(''); setError(null); }}>{fromDevice ? 'Use a code from the server instead' : 'Use a code from another device instead'}</button>
