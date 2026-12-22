@@ -10,6 +10,7 @@ passkeys
 official
 moderation
 contact-photo
+ws-hostile
 
 # For the fix being released (replace these with the tests for what the next fix touches):
 key-change

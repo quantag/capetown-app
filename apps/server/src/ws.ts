@@ -9,56 +9,107 @@ import { pool } from './db.js';
 /**
  * WebSocket: the client authenticates with its session token in the first frame,
  * then receives wake-up events ({t:'inbox'} etc.) and pulls ciphertext over REST.
+ *
+ * Everything a client sends here is hostile until proven otherwise, and this endpoint is reachable without
+ * signing in. Rules:
+ *  - a frame must be a JSON object with a known `t`; anything else closes that one connection;
+ *  - nothing thrown while handling a frame may leave the handler: it closes that connection and is logged;
+ *  - before sign-in: one small frame, ten seconds, and a limit of open connections per address;
+ *  - after sign-in: only pings, at a sane rate.
  */
+const AUTH_FRAME_MAX = 512;       // bytes; a token is far shorter
+const FRAME_MAX = 256;            // bytes, after sign-in (a ping)
+const FRAMES_PER_MINUTE = 120;    // after sign-in; the app pings a few times a minute
+const UNAUTH_PER_ADDRESS = 20;    // open connections of one address that have not signed in yet
+const PER_ADDRESS = 200;          // open connections of one address in all
+const unauth = new Map<string, number>(), open = new Map<string, number>();
+const bump = (m: Map<string, number>, k: string, d: number) => { const n = (m.get(k) ?? 0) + d; if (n > 0) m.set(k, n); else m.delete(k); };
+
 export async function ws(app: FastifyInstance) {
-  app.get('/ws', { websocket: true }, (socket) => {
+  app.get('/ws', { websocket: true }, (socket, req) => {
+    const ip = req.ip;
     let unlisten: (() => void) | null = null;
     let deviceId: string | null = null;
     let token = '';
     let checkedAt = 0;
-    const timer = setTimeout(() => socket.close(4001, 'auth timeout'), 10_000);
+    let counted = true;       // still counted as "not signed in" for its address
+    let busy = false;         // the sign-in frame is being checked
+    let windowStart = Date.now(), frames = 0;
+    const shut = (code: number, why: string) => { try { socket.close(code, why); } catch { try { socket.terminate(); } catch { /* gone */ } } };
+    const send = (o: object) => { try { if (socket.readyState === 1) socket.send(JSON.stringify(o)); } catch { /* gone */ } };
 
-    socket.on('message', async (raw: Buffer) => {
-      let msg: any;
+    bump(open, ip, 1); bump(unauth, ip, 1);
+    if ((unauth.get(ip) ?? 0) > UNAUTH_PER_ADDRESS || (open.get(ip) ?? 0) > PER_ADDRESS) shut(1013, 'too many connections');
+    const timer = setTimeout(() => shut(4001, 'auth timeout'), 10_000);
+
+    // A protocol error on the socket (bad frame, too large) must not become an uncaught 'error' event.
+    socket.on('error', () => shut(1002, 'protocol error'));
+
+    const handle = async (raw: unknown, isBinary: boolean) => {
+      const size = Buffer.isBuffer(raw) ? raw.length : Array.isArray(raw) ? raw.reduce((n, b) => n + b.length, 0) : raw instanceof ArrayBuffer ? raw.byteLength : Infinity;
+      if (isBinary || size > (deviceId ? FRAME_MAX : AUTH_FRAME_MAX)) return shut(4000, 'bad frame');
+      let msg: unknown;
       try {
-        msg = JSON.parse(raw.toString());
+        msg = JSON.parse(Buffer.isBuffer(raw) ? raw.toString('utf8') : Buffer.concat(raw as Buffer[]).toString('utf8'));
       } catch {
-        return socket.close(4000, 'bad json');
+        return shut(4000, 'bad json');
       }
-      if (msg.t === 'auth' && !deviceId) {
-        const s = await sessionFromToken(msg.token);
-        if (!s?.deviceId || s.bare || s.linked) return socket.close(4001, 'unauthorized');
-        if (s.suspended) return socket.close(4004, 'suspended');
+      if (typeof msg !== 'object' || msg === null || Array.isArray(msg)) return shut(4000, 'bad frame');
+      const t = (msg as { t?: unknown }).t;
+      if (!deviceId) {
+        // The one frame allowed before sign-in.
+        const tok = (msg as { token?: unknown }).token;
+        if (busy || t !== 'auth' || typeof tok !== 'string' || tok.length < 16 || tok.length > 256) return shut(4001, 'unauthorized');
+        busy = true;
+        const s = await sessionFromToken(tok);
+        if (!s?.deviceId || s.bare || s.linked) return shut(4001, 'unauthorized');
+        if (s.suspended) return shut(4004, 'suspended');
+        if (socket.readyState !== 1) return;
         clearTimeout(timer);
         deviceId = s.deviceId;
-        token = msg.token;
+        token = tok;
         checkedAt = Date.now();
+        if (counted) { counted = false; bump(unauth, ip, -1); }
         markSeen(deviceId);
         await pool.query('UPDATE devices SET last_seen=now() WHERE id=$1', [deviceId]);
         // A revoked device is disconnected at once (the event comes through Redis from any instance).
-        unlisten = listen(deviceId, (event) => (event.t === 'revoked' ? socket.close(4003, 'revoked') : event.t === 'suspended' ? socket.close(4004, 'suspended') : socket.send(JSON.stringify(event))));
-        socket.send(JSON.stringify({ t: 'ready' }));
-        socket.send(JSON.stringify({ t: 'inbox' }));
-      } else if (msg.t === 'ping' && deviceId) {
-        // Re-check the session now and then, so sign-out, expiry and revocation also end the socket.
-        if (Date.now() - checkedAt > 60_000) {
-          checkedAt = Date.now();
-          const again = await sessionFromToken(token);
-          if (!again) return socket.close(4001, 'unauthorized');
-          if (again.suspended) return socket.close(4004, 'suspended');
-        }
-        markSeen(deviceId);
-        socket.send(JSON.stringify({ t: 'pong' }));
+        unlisten = listen(deviceId, (event) => (event.t === 'revoked' ? shut(4003, 'revoked') : event.t === 'suspended' ? shut(4004, 'suspended') : send(event)));
+        send({ t: 'ready' });
+        send({ t: 'inbox' });
+        return;
       }
+      const now = Date.now();
+      if (now - windowStart > 60_000) { windowStart = now; frames = 0; }
+      if (++frames > FRAMES_PER_MINUTE) return shut(1008, 'too many frames');
+      if (t !== 'ping') return shut(4000, 'bad frame');
+      // Re-check the session now and then, so sign-out, expiry and revocation also end the socket.
+      if (now - checkedAt > 60_000) {
+        checkedAt = now;
+        const again = await sessionFromToken(token);
+        if (!again) return shut(4001, 'unauthorized');
+        if (again.suspended) return shut(4004, 'suspended');
+      }
+      markSeen(deviceId);
+      send({ t: 'pong' });
+    };
+
+    socket.on('message', (raw: unknown, isBinary: boolean) => {
+      // Whatever goes wrong with one frame ends this one connection, never the process.
+      handle(raw, isBinary).catch((e) => {
+        req.log.warn({ err: String(e?.code ?? e?.name ?? 'error') }, 'websocket frame failed; connection closed');
+        shut(1011, 'error');
+      });
     });
     socket.on('close', () => {
       clearTimeout(timer);
+      bump(open, ip, -1);
+      if (counted) { counted = false; bump(unauth, ip, -1); }
       // "Last seen" is the moment the device went away.
       if (deviceId) pool.query('UPDATE devices SET last_seen=now() WHERE id=$1', [deviceId]).catch(() => {});
-      unlisten?.();
+      try { unlisten?.(); } catch { /* nothing to undo */ }
       // Without this the device counted as online for a minute after closing the app, and a message in that
       // minute was never pushed.
-      if (deviceId) markGone(deviceId);
+      if (deviceId) { try { markGone(deviceId); } catch { /* redis away */ } }
     });
   });
 }

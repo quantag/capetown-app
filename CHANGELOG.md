@@ -3,6 +3,9 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.43.5 (2026-12-22)
+- Server fix: a single malformed message on the live connection could stop the server for everyone, even from someone not signed in. Such a message now only closes that one connection. Connections that have not signed in are limited in number, size and time. Needs a server update.
+
 ## 1.43.4 (2026-12-22)
 - The home page's security part has a new point, Post-quantum ready: hybrid post-quantum encryption is built in and tested, and will be switched on once its standard is final.
 - The open source block on the home page has a new heading: "An opened window cannot be broken".

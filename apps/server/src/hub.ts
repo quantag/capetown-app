@@ -21,14 +21,21 @@ export async function startHub(): Promise<void> {
   pub = new Redis(config.redisUrl);
   sub = new Redis(config.redisUrl);
   await sub.subscribe(CHANNEL);
+  // A Redis connection that drops reconnects by itself; without a listener its 'error' event is noise at best.
+  pub.on('error', () => {});
+  sub.on('error', () => {});
   sub.on('message', (_ch, raw) => {
-    const { deviceId, event } = JSON.parse(raw) as { deviceId: string; event: HubEvent };
-    deliverLocal(deviceId, event);
+    // Whatever is on the channel, a bad message must not end the process.
+    try {
+      const m = JSON.parse(raw) as { deviceId?: unknown; event?: unknown } | null;
+      if (m && typeof m.deviceId === 'string' && m.event && typeof (m.event as { t?: unknown }).t === 'string') deliverLocal(m.deviceId, m.event as HubEvent);
+    } catch { /* not ours */ }
   });
 }
 
 function deliverLocal(deviceId: string, event: HubEvent): void {
-  for (const l of local.get(deviceId) ?? []) l(event);
+  // One listener (one socket) that fails must not stop the others, or the caller.
+  for (const l of [...(local.get(deviceId) ?? [])]) { try { l(event); } catch { /* that socket is gone */ } }
 }
 
 export function isOnlineLocally(deviceId: string): boolean {
@@ -36,7 +43,7 @@ export function isOnlineLocally(deviceId: string): boolean {
 }
 
 export function notify(deviceId: string, event: HubEvent): void {
-  if (pub) pub.publish(CHANNEL, JSON.stringify({ deviceId, event }));
+  if (pub) pub.publish(CHANNEL, JSON.stringify({ deviceId, event })).catch(() => {});
   else deliverLocal(deviceId, event);
 }
 
@@ -54,7 +61,7 @@ export function listen(deviceId: string, l: Listener): () => void {
 const lastSeen = new Map<string, number>();
 export function markSeen(deviceId: string): void {
   lastSeen.set(deviceId, Date.now());
-  pub?.set(`capetown:seen:${deviceId}`, '1', 'EX', 60);
+  pub?.set(`capetown:seen:${deviceId}`, '1', 'EX', 60).catch(() => {});
 }
 /** The device's last connection here has closed: stop counting it as online at once, so the next message is pushed. */
 export function markGone(deviceId: string): void {
