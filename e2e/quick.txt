@@ -15,13 +15,17 @@ api-hostile
 limits
 
 # For the fix being released (replace these with the tests for what the next fix touches):
+call-fit
+slow-send
+offline
+later
+once
+edit-delete-search
+list-time
 long-names
 photo-preview
-group-info-fit
-menu-fit
-attach
-once
-once-history
-forward
-about
-alerts
+applock
+stories
+call-types
+block
+key-change

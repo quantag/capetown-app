@@ -645,7 +645,7 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
           </>
         )}
         <div className="foot">
-          {m.expires && <span className="vanish" title={`Disappears ${dateTime(m.expires)}`}><Icon d={I.clock} size={12} stroke={2} /></span>}{m.edited && !m.once ? 'edited ' : ''}{fmtTime(m.at)} {m.failed ? <span className="notsent">Not sent</span> : m.pending ? <span className="ticks" title="Waiting for network"><Icon d={I.clock} size={14} stroke={2} /></span> : m.mine && <span className={`ticks ${readAll ? 'read' : ''}`} title={readAll ? 'Read' : 'Sent'}><Icon d={readAll ? I.ticks : I.tick} size={14} stroke={2} /></span>}
+          {m.expires && <span className="vanish" title={`Disappears ${dateTime(m.expires)}`}><Icon d={I.clock} size={12} stroke={2} /></span>}{m.edited && !m.once ? 'edited ' : ''}{fmtTime(m.at)} {m.failed ? <span className="notsent">Not sent</span> : m.pending ? <span className="ticks pendingtick" title={engine.status === 'online' ? 'Sending' : 'Waiting for network'}><Icon d={I.clock} size={14} stroke={2} /></span> : m.mine && <span className={`ticks ${readAll ? 'read' : ''}`} title={readAll ? 'Read' : 'Sent'}><Icon d={readAll ? I.ticks : I.tick} size={14} stroke={2} /></span>}
         </div>
         <div className="actions">
           <button className="link" title="Reply" aria-label="Reply" onClick={onReply}><Icon d={I.reply} size={16} /></button>

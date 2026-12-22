@@ -2859,34 +2859,52 @@ export class Engine {
     const ch = this.conversations.get(convId);
     if (ch?.isChannel && (!this.canPost(ch) || w.t === 'call')) throw new Error(w.t === 'call' ? 'Channels have no calls.' : 'Only the owner and admins can post in this channel.');
     if (w.t !== 'call' && ch?.timer && !ch.saved && !ch.hidden && !(w.t === 'text' && w.sched)) w.ttl = ch.timer.secs;
-    let queued = false;
     if (w.t === 'text') {
       const blocked = this.blockedBy(convId);
       if (blocked) throw new Error(`${blocked.name}'s security key changed. Review it before sending.`);
+      // The message is in the chat at once, with a clock until the server has it: on a slow line it used to
+      // appear only when the server had answered, and for those seconds it looked lost.
+      await this.applyWire(convId, this.myIdentity, w, new Date().toISOString());
+      const shown = await getMessage<Message>(w.id);
+      if (shown) {
+        shown.pending = true;
+        await putMessage(shown);
+      }
+      this.emit();
       // Behind earlier queued messages, or offline: queue. Otherwise send now and queue only if the network fails.
-      queued = this.outbox.length > 0 || this.status !== 'online';
+      let queued = this.outbox.length > 0 || this.status !== 'online';
       if (!queued) {
         try {
           await this.sendWire(convId, w);
         } catch (e) {
-          if (!(e instanceof NetworkError)) throw e;
+          if (!(e instanceof NetworkError)) {
+            // The server refused it: it leaves the chat again and the person is told why.
+            const gone = await getMessage<Message>(w.id);
+            if (gone) await this.dropMessage(gone);
+            await this.saveConversations();
+            this.emit();
+            throw e;
+          }
           queued = true;
         }
       }
       if (queued) {
         this.outbox.push({ convId, w });
         await secureSet('outbox', this.outbox);
+        this.flushOutbox().catch(console.error);
+      } else {
+        const sent = await getMessage<Message>(w.id);
+        if (sent) {
+          delete sent.pending;
+          await putMessage(sent);
+        }
       }
-    } else await this.sendWire(convId, w);
-    await this.applyWire(convId, this.myIdentity, w, new Date().toISOString());
-    if (queued) {
-      const m = await getMessage<Message>(w.id);
-      if (m) {
-        m.pending = true;
-        await putMessage(m);
-      }
-      this.flushOutbox().catch(console.error);
+      await this.saveConversations();
+      this.emit();
+      return;
     }
+    await this.sendWire(convId, w);
+    await this.applyWire(convId, this.myIdentity, w, new Date().toISOString());
     await this.saveConversations();
     this.emit();
   }

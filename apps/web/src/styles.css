@@ -1250,3 +1250,27 @@ ul.plain.members .member { display: -webkit-box; -webkit-box-orient: vertical; -
 .menu.callmenu { max-height: calc(100dvh - 64px); }
 .sidehead:has(.menu) { z-index: 27; }
 .grouptitle + .groupnote { margin-top: 0; }
+
+/* Every drop-down looks like the app's own fields (the one in App Lock was the browser's small grey box). */
+:where(select) { font: inherit; min-height: 36px; padding: 6px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--panel); color: var(--text); }
+
+/* Call screen and the incoming call banner with long names and in low windows. The buttons of a call, End above
+   all, are always on screen: the More sheet shrinks and scrolls instead of pushing them out, the name is cut
+   with dots, and a low window puts the six buttons of a voice call in one row with a smaller picture. */
+.callscreen .title { flex: 1; }
+.callscreen .title b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.callscreen .panel { flex-shrink: 0; }
+.callscreen .sheet { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.callscreen:not(.vid) .stage { overflow: hidden; }
+@media (max-height: 600px) and (min-width: 480px) {
+  .callscreen:not(.vid) .panel { width: min(620px, 100%); grid-template-columns: repeat(6, 1fr); row-gap: 0; padding: 10px 8px; border-radius: 22px; }
+}
+@media (max-height: 600px) {
+  .callscreen:not(.vid) .big .avatar { width: min(200px, 30vh) !important; height: min(200px, 30vh) !important; font-size: min(80px, 12vh) !important; }
+  .callscreen .sheet { margin-bottom: 6px; }
+}
+.incoming { max-width: calc(100vw - 16px); }
+.incoming .who b, .incoming .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.incoming button, .incoming .pulse { flex-shrink: 0; }
+@media (max-width: 520px) { .incoming { left: 8px; right: 8px; transform: none; max-width: none; } }
+.story-frame { min-width: min(100%, 360px); }

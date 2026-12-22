@@ -28,7 +28,7 @@ try {
   // Edit: only on my own message; the other side sees the new text and "edited".
   await menuOf(A, 'hello from maria');
   check('no Edit on someone else\'s message', (await A.$('.msgmenu button:has-text("Edit")')) === null);
-  await A.keyboard.press('Escape'); await A.mouse.click(500, 30);
+  await A.keyboard.press('Escape'); await A.waitForSelector('.msgmenu', { state: 'detached' });
   await menuOf(A, 'harbour at nine');
   await A.click('.msgmenu button:has-text("Edit")');
   check('field holds the old text', (await A.inputValue('.composer textarea')) === 'meet at the harbour at nine');

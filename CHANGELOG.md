@@ -3,6 +3,14 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.45.2 (2026-12-22)
+- Fixed: in a voice call in a low window, on a phone held sideways or on a small phone, opening More pushed End and the other buttons off the screen, so the call could not be ended there. The buttons now always stay on screen: More shrinks and scrolls, and a low window puts the six buttons in one row.
+- Fixed: a long name ran across the top of the call screen and under its buttons, and squeezed the incoming call banner over Decline and Answer. Names are cut with dots, and the banner uses the full width of a phone.
+- A message you send is in the chat at once, with a clock until the server has it. On a slow connection it used to appear only after the server answered, and for those seconds it looked lost. If the server refuses a message, it comes back into the field with the reason.
+- Escape also closes More in a call.
+- Fixed: the "Lock" choice in App Lock was the browser's small grey box; every drop-down now looks like the app's own fields.
+- Fixed: the story screen was a narrow strip on a phone held sideways.
+
 ## 1.45.1 (2026-12-22)
 - Photos show a preview at once. The sending device makes a small preview and puts it inside the encrypted message, so the chat shows the picture immediately and swaps in the full one when it has loaded. The server never sees the preview, and a view-once photo carries none.
 - Fixed: a photo larger than 10 MB showed as a plain file row with no picture. It now shows its preview with its size, and loads in full when you tap it (it is not downloaded before that). A large photo sent by an older version has no preview; its row now says "tap to show the picture".
