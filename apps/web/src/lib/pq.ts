@@ -11,14 +11,17 @@
  * cannot do backwards in time. Local storage and files use AES-256, which quantum computers do not break.
  *
  * How a chat moves. An MLS group keeps its ciphersuite for life, so a chat gets a second group:
+ *  - It is each person's choice (Settings, Privacy and Security), off by default. A chat uses it only when everyone
+ *    in the chat has turned it on. People tell each other inside the chat, end-to-end encrypted, so the server
+ *    neither learns the choice nor can fake it.
  *  - Every device publishes post-quantum key packages next to its classical ones. That is how others see it is able.
- *  - Once every device in a chat has them, one member creates the group "<chat id>~<random>" with the same devices
+ *  - Once everyone has chosen it and every device in the chat is able, one member creates the group "<chat id>~<random>" with the same devices
  *    and submits it through the chat's normal commit route, so the server's ordering lets exactly one such move win.
  *  - A device accepts the new group only for a chat it is in, only if it is post-quantum, and only if it holds the
  *    same people and no device that is not already in the chat with the same signature key. The chat keeps its id,
  *    history, members and settings; only the keys underneath change.
  *  - It is one-way. Nothing in the app moves a chat back to a classical group, and MLS itself refuses classical key
- *    packages in a post-quantum group.
+ *    packages in a post-quantum group. Turning the option off later only stops further chats from moving.
  *  - The old group is kept for 30 days (as long as the server holds undelivered messages), so a message sent by a
  *    device that had not yet heard of the move still arrives. Only messages are read from it, never commits, and
  *    only from a sender who is in the chat's current group; it is dropped as soon as anyone is removed from the chat.
@@ -29,30 +32,46 @@
 import type { MlsClient } from './mls';
 
 /**
- * off:   today's behaviour. No post-quantum key packages, no post-quantum groups.
- * ready: this device publishes post-quantum key packages and follows a chat that moves, but starts nothing itself.
- *        Ship this first and leave it for a while, so that every device understands a move before the first one happens.
- * on:    new chats are post-quantum where every device is able, and existing chats move.
- * Neither `ready` nor `on` may ship while the module still has the pre-final suite (OpenMLS 0.9): key packages
- * published under it would have to be purged, and groups made with it cannot be read by the next OpenMLS.
- * After a build with `ready` or `on` has been live, never go back to a build that lacks this code: such a build
- * would keep using the old groups of chats that have moved.
+ * Whether this build offers post-quantum encryption at all. It must stay false while the module still has the
+ * pre-final suite (OpenMLS 0.9): key packages published under it would have to be purged, and groups made with it
+ * cannot be read by the next OpenMLS. The server has its own switch (PQ_KEY_PACKAGES), and both must be on.
+ * After a build with this on has been live, never go back to a build that lacks this code: such a build would keep
+ * using the old groups of chats that have moved.
  */
-export type PqMode = 'off' | 'ready' | 'on';
-const PQ_MODE: PqMode = 'off';
+const PQ_AVAILABLE = false;
 
 /**
- * Tests set localStorage 'capetown.pq' to 'ready' or 'on'. Only the development server reads it: in a published
- * build nobody, and no script on the page, can turn this on from the browser.
+ * Tests set localStorage 'capetown.pq' to '1'. Only the development server reads it: in a published build nobody,
+ * and no script on the page, can make this available from the browser.
  */
-export function pqMode(): PqMode {
+export function pqAvailable(): boolean {
+  if (PQ_AVAILABLE) return true;
   if (import.meta.env?.DEV) {
     try {
-      const o = localStorage.getItem('capetown.pq');
-      if (o === 'off' || o === 'ready' || o === 'on') return o;
+      return localStorage.getItem('capetown.pq') === '1';
     } catch {}
   }
-  return PQ_MODE;
+  return false;
+}
+
+/** The person's choice in Settings, Privacy and Security (off unless they turn it on). Set by the engine. */
+let chosen = false;
+export function setPqChoice(on: boolean) {
+  chosen = on;
+}
+
+/**
+ * off:   not offered. No post-quantum key packages, no post-quantum groups.
+ * ready: offered, and the person has not turned it on. The device publishes post-quantum key packages and follows
+ *        a chat that moves, so that a chat can move as soon as the last person in it turns the option on, and so
+ *        that a device added later can join chats that already moved. It starts nothing itself.
+ * on:    the person turned it on. A chat moves once everyone in it has (they tell each other inside the chat, see
+ *        the `pq` message in the engine), and a new chat with people who have is post-quantum from the start.
+ */
+export type PqMode = 'off' | 'ready' | 'on';
+export function pqMode(): PqMode {
+  if (!pqAvailable()) return 'off';
+  return chosen ? 'on' : 'ready';
 }
 
 /** How long a chat's earlier group is kept after a move: the server's inbox keeps undelivered messages this long. */

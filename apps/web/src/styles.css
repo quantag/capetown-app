@@ -1185,3 +1185,8 @@ html.light .helptabs button.on { background: var(--accent-2); }
 /* The same words written into index.html for search engines (see vite.config.ts), shown until the app starts. */
 .seo .lseclist .lsecitem { display: block; }
 .lbox > h2:first-child { margin-top: 0; }
+
+/* Post-quantum encryption in use for this chat. */
+.pqchip { display: inline-block; margin-left: 6px; padding: 0 5px; border-radius: 5px; border: 1px solid var(--accent); color: var(--accent); font-size: 10px; font-weight: 700; line-height: 15px; vertical-align: 2px; letter-spacing: .04em; }
+
+.pqchip.wait { opacity: .55; border-style: dashed; }

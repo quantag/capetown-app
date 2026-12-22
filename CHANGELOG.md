@@ -3,6 +3,9 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.44.1 (2026-12-22)
+- Settings, Privacy and Security has a new row, "Post-quantum encryption". It is not available yet and cannot be turned on: it waits for the finished version of the encryption library. Once it is available it is optional and off by default; a chat and its calls use it when everyone in the chat has turned it on, and such a chat shows PQ next to its name.
+
 ## 1.44.0 (2026-12-22)
 - Draw on a photo before sending it: the wand button in the photo preview now opens an editor with four tabs. Draw (seven colours, three line widths), Text and Emoji (drag them where you want, change the size with the slider, Remove), next to Filters and masks. Undo takes back the last step.
 - The same editor for a photo in a new Story.

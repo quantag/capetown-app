@@ -16,7 +16,7 @@ import { NetworkError, api, ApiError, API_URL, setToken, onSuspendedAnswer, type
 import { b64, dec, enc, equal, pad, randomId, unb64, unpad, uuid } from './bytes';
 import { generateIdentityKey, makeChainCert, signDeviceCert, verifyDeviceChain } from './identity';
 import { loadMls, MlsClient, parseIdentity, type Member, type ProcessResult } from './mls';
-import { ChatMls, isSuccessorOf, OLD_GROUP_DAYS, PQ_KEY_PACKAGE_LOW, PQ_KEY_PACKAGE_TARGET, PQ_RETRY_MS, pqMode, successorId } from './pq';
+import { ChatMls, isSuccessorOf, OLD_GROUP_DAYS, PQ_KEY_PACKAGE_LOW, PQ_KEY_PACKAGE_TARGET, PQ_RETRY_MS, pqAvailable, pqMode, setPqChoice, successorId } from './pq';
 import { downloadAndDecrypt, encryptAndUpload } from './attachments';
 import { kvGet, kvSet, listMessages, putMessage, getMessage, deleteMessage, fileDelete, secureGet, secureGetBytes, secureSet, secureSetBytes, wipeAll } from './storage';
 
@@ -102,6 +102,8 @@ export interface Conversation {
   activeCall?: { callId: string; video: boolean; from: string; at: number; mode?: CallMode } | null;
   /** Which presence token (or its withdrawal) this chat's members have received. */
   presenceSent?: string;
+  /** Which post-quantum choice of mine this chat's members have been told. */
+  pqSent?: string;
   /** Which version of my profile photo was sent to which member list, so it is re-sent when members change. */
   profileSent?: string;
   /** My private group with only my own devices, used to hand chat history to a new device. Never listed. */
@@ -147,6 +149,8 @@ export interface Contact {
   avatarV?: number;
   /** The token they gave me to ask the server for their online status (see sharePresence). */
   presenceToken?: string;
+  /** They turned post-quantum encryption on or off, as their own message in one of our chats said. */
+  pq?: { on: boolean; v: number };
   /** They share no status with me and asked to be shown as away for long. */
   far?: boolean;
   /** In my contact list (synced across my devices). */
@@ -307,6 +311,7 @@ type Wire =
   | { t: 'profile'; avatar: string | null; v: number; about?: string | null; status?: string | null }
   | { t: 'history'; for: string; file: FileRef }
   | { t: 'archive'; v: number; ids: string[] }
+  | { t: 'pq'; on: boolean; v: number }
   /** To my own devices only: the photo I chose for a contact (null: removed). */
   | { t: 'contactphoto'; id: string; v: number; photo: string | null }
   /** To my own devices only: my folders of chats. */
@@ -415,6 +420,9 @@ export class Engine {
   /** This device has uploaded post-quantum key packages, so others may move chats it is in. Never unset. */
   private pqPublished = false;
   private pqTried = new Map<string, number>();
+  /** My choice in Settings (post-quantum encryption on or off) and when it was made; the newest one wins on all my devices. */
+  private pqChoice: { on: boolean; v: number } = { on: false, v: 0 };
+  private sharingPq = false;
   private pqPass = false;
   /** A move this device submitted and has not finished recording (see resolvePqMove). */
   private pqMove: { conv: string; gid: string; serverEpoch: number; hash: string } | null = null;
@@ -612,6 +620,8 @@ export class Engine {
     this.session = null;
     this.mls = null;
     this.pqPublished = false;
+    this.pqChoice = { on: false, v: 0 };
+    setPqChoice(false);
     this.pqMove = null;
     this.conversations.clear();
     this.contacts.clear();
@@ -671,6 +681,8 @@ export class Engine {
     if (!meta || !state) return;
     this.mls = this.chatMls(MlsClient.restore(state, meta.identity, unb64(meta.signaturePublicKey)));
     this.pqPublished = !!(await kvGet<boolean>('pqPublished'));
+    this.pqChoice = (await kvGet<{ on: boolean; v: number }>('pqChoice')) ?? { on: false, v: 0 };
+    setPqChoice(this.pqChoice.on);
     this.pqMove = (await kvGet<{ conv: string; gid: string; serverEpoch: number; hash: string }>('pqMove')) ?? null;
     this.cursor = (await kvGet<number>('cursor')) ?? 0;
     this.outbox = (await secureGet<typeof this.outbox>('outbox')) ?? [];
@@ -1076,6 +1088,7 @@ export class Engine {
   sync(): Promise<void> {
     return this.syncInbox().then(() => {
       this.adoptGooglePhoto().then(() => this.shareProfile()).catch(console.error);
+      this.sharePq().catch(console.error);
     });
   }
 
@@ -1298,7 +1311,8 @@ export class Engine {
    */
   private async moveToPq(c: Conversation, dir: Map<string, { devices: DirectoryUser['devices'] }>) {
     const mls = this.mls!;
-    if (pqMode() !== 'on' || !this.config.pq || !this.pqPublished || this.pqMove || c.left || c.request || c.activeCall || mls.isPq(c.id)) return;
+    if (pqMode() !== 'on' || !this.config.pq || !this.pqPublished || this.pqMove || c.left || c.request || c.isChannel || c.activeCall || mls.isPq(c.id)) return;
+    if (!this.pqChosenBy(c.userIds)) return; // not everyone in the chat has turned it on
     if (Date.now() - (this.pqTried.get(c.id) ?? 0) < PQ_RETRY_MS) return;
     const members = mls.members(c.id) as Member[];
     const others = members.filter((m) => m.identity !== this.myIdentity);
@@ -1485,6 +1499,21 @@ export class Engine {
           const m = typeof id === 'string' ? await getMessage<Message>(id) : undefined;
           if (m) await this.dropMessage(m);
         }
+        break;
+      }
+      case 'pq': {
+        if (typeof w.on !== 'boolean' || typeof w.v !== 'number' || w.v > Date.now() + 300_000) break;
+        if (mine) {
+          // My other device changed the choice: the newest one holds here too.
+          if (w.v > this.pqChoice.v) await this.applyPqChoice({ on: w.on, v: w.v });
+          break;
+        }
+        const ct = this.contacts.get(userId);
+        if (!ct || w.v <= (ct.pq?.v ?? 0)) break;
+        ct.pq = { on: w.on, v: w.v };
+        await this.saveContacts();
+        // They turned it on: a chat with them may be able to move now.
+        if (w.on && this.pqChoice.on) setTimeout(() => this.reconcileAll().catch(console.error), 0);
         break;
       }
       case 'presence': {
@@ -1783,6 +1812,7 @@ export class Engine {
         conversations: convs.map(({ id, kind, title, userIds, lastAt, lastText, saved, archived, timer }) => ({ id, kind, title, userIds, lastAt, lastText: old ? lastText : '', saved, archived, timer })),
         contacts: [...this.contacts.values()],
         profile: this.profile,
+        pq: this.pqChoice,
         messages,
       };
       const file = new File([JSON.stringify(bundle)], 'history.json', { type: 'application/json' });
@@ -1805,6 +1835,7 @@ export class Engine {
       conversations: Pick<Conversation, 'id' | 'kind' | 'title' | 'userIds' | 'lastAt' | 'lastText' | 'saved' | 'archived' | 'timer'>[];
       contacts: Contact[];
       profile: Profile;
+      pq?: { on: boolean; v: number };
       messages: Message[];
     };
     if (b.v !== 1) throw new Error('unknown history format');
@@ -1813,6 +1844,7 @@ export class Engine {
       if (!have) this.contacts.set(ct.id, ct);
       else {
         have.verified ||= ct.verified && have.identityKey === ct.identityKey;
+        if ((ct.pq?.v ?? 0) > (have.pq?.v ?? 0)) have.pq = ct.pq;
         if ((ct.avatarV ?? 0) > (have.avatarV ?? 0)) {
           have.avatar = ct.avatar;
           have.avatarV = ct.avatarV;
@@ -1824,6 +1856,7 @@ export class Engine {
         }
       }
     }
+    if (b.pq && typeof b.pq.on === 'boolean' && b.pq.v > this.pqChoice.v) await this.applyPqChoice({ on: b.pq.on, v: b.pq.v });
     if (b.profile && b.profile.v > this.profile.v) {
       this.profile = b.profile;
       await secureSet('profile', this.profile);
@@ -2389,7 +2422,7 @@ export class Engine {
     // Post-quantum from the start when every device that will be in the chat is able; otherwise the chat starts
     // classical and moves by itself once they are (see moveToPq).
     let pq = false;
-    if (pqMode() === 'on' && this.config.pq && this.pqPublished) {
+    if (pqMode() === 'on' && this.config.pq && this.pqPublished && this.pqChosenBy(userIds)) {
       const dir = await this.directory([...new Set([...userIds, this.me!.id])]).catch(() => null);
       pq = !!dir && [...dir.values()].every((e) => e.devices.every((d) => d.id === this.session!.deviceId || d.pq));
     }
@@ -2426,6 +2459,81 @@ export class Engine {
     const others = c.userIds.filter((u) => u !== this.me!.id);
     if (!others.length || others.some((u) => this.blocked.has(u))) return false;
     return this.lastSeenPolicy === 'everyone' || (c.kind === 'direct' && this.isContact(others[0]));
+  }
+
+  // ---------- post-quantum encryption: the person's choice ----------
+  /** This build and this server offer post-quantum encryption (see lib/pq.ts). */
+  get pqOffered(): boolean {
+    return pqAvailable() && !!this.config?.pq;
+  }
+  get pqOn(): boolean {
+    return this.pqOffered && this.pqChoice.on;
+  }
+  /** Chats that use post-quantum encryption now, of all my chats. */
+  get pqChats(): { pq: number; all: number } {
+    const list = [...this.conversations.values()].filter((c) => !c.left && !c.hidden && !c.isChannel);
+    return { pq: list.filter((c) => c.pq).length, all: list.length };
+  }
+  /** Everyone in `userIds` (me included) has turned the option on, as far as their own messages told this device. */
+  private pqChosenBy(userIds: string[]): boolean {
+    return this.pqChoice.on && userIds.every((u) => u === this.me!.id || this.contacts.get(u)?.pq?.on === true);
+  }
+  /** What a chat still waits for before it can use post-quantum encryption; empty when it uses it. */
+  /** Names of the people a chat still waits for, for the mark in its header; null when there is nothing to say. */
+  pqWaitingNames(convId: string): string[] | null {
+    const c = this.conversations.get(convId);
+    if (!c || c.pq || c.isChannel || c.left || !this.pqOn) return null;
+    const ids = this.pqWaitingFor(convId);
+    return ids.length ? ids.map((u) => this.contacts.get(u)?.name ?? 'someone') : null;
+  }
+
+  pqWaitingFor(convId: string): string[] {
+    const c = this.conversations.get(convId);
+    if (!c || c.pq) return [];
+    return c.userIds.filter((u) => (u === this.me!.id ? !this.pqChoice.on : this.contacts.get(u)?.pq?.on !== true));
+  }
+
+  /** Settings switch. The choice goes to my other devices and to the people I chat with, inside the chats. */
+  async setPq(on: boolean): Promise<void> {
+    if (!this.pqOffered) throw new Error('Post-quantum encryption is not available in this version yet.');
+    // Never below the last one sent, so a clock that was ahead and got corrected does not mute the choice.
+    await this.applyPqChoice({ on, v: Math.max(Date.now(), this.pqChoice.v + 1) });
+    await this.topUpKeyPackages().catch(console.error);
+    await this.sharePq();
+    if (on) this.reconcileAll().catch(console.error);
+  }
+
+  private async applyPqChoice(choice: { on: boolean; v: number }) {
+    this.pqChoice = choice;
+    setPqChoice(choice.on);
+    this.emit(); // before the write, so the switch shows the new state at once
+    await kvSet('pqChoice', choice);
+  }
+
+  /** Tells every chat my choice, once per choice and member list (so new members and new devices of mine hear it). */
+  private async sharePq() {
+    if (this.sharingPq || !this.session?.approved || !this.mls || !this.pqOffered || !this.pqChoice.v) return;
+    this.sharingPq = true;
+    try {
+      let changed = false;
+      for (const c of this.conversations.values()) {
+        if (c.left || c.request || c.isChannel || !this.mls.hasGroup(c.id)) continue;
+        const devices = (this.mls.members(c.id) as Member[]).map((m) => m.identity).sort();
+        if (devices.length < 2) continue;
+        const key = `${this.pqChoice.v}|${devices.join(',')}`;
+        if (c.pqSent === key) continue;
+        try {
+          await this.sendWire(c.id, { t: 'pq', on: this.pqChoice.on, v: this.pqChoice.v });
+          c.pqSent = key;
+          changed = true;
+        } catch (e) {
+          console.warn('post-quantum choice not sent to', c.id, e);
+        }
+      }
+      if (changed) await this.saveConversations();
+    } finally {
+      this.sharingPq = false;
+    }
   }
 
   private async rotatePresence() {

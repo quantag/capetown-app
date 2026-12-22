@@ -395,6 +395,15 @@ function Privacy({ onError }: { onError: (e: string) => void }) {
         {!engine.me!.username && ' Set a username to be able to go public.'}
       </div>
       <label className="checkrow">
+        Post-quantum encryption
+        <input type="checkbox" className="tick" name="pq" checked={engine.pqOn} disabled={!engine.pqOffered} onChange={(e) => engine.setPq(e.target.checked).catch((err) => onError(err.message))} />
+      </label>
+      <div className="muted small pqnote">
+        {!engine.pqOffered
+          ? 'Not available in this version yet. It protects chats and calls against being recorded now and decrypted later with a quantum computer, and will be offered here once the final standard is in the encryption library.'
+          : <>Adds ML-KEM-768 to today's X25519 key exchange, so chats and calls recorded now stay private even from future quantum computers. A chat and its calls use it once everyone in the chat has turned this on; the chat then shows <b>PQ</b> next to its name. A chat that has switched keeps it, even if someone turns this off later, and anyone added to it afterwards joins it post-quantum whatever their own setting. A chat that still waits for someone shows <b>PQ off</b>; point at it to see for whom. Your choice applies to all your devices.{engine.pqOn && ` In use in ${engine.pqChats.pq} of ${engine.pqChats.all} chats.`}</>}
+      </div>
+      <label className="checkrow">
         Allow urgent calls
         <input type="checkbox" className="tick" name="urgent" checked={engine.allowUrgent} onChange={(e) => engine.setAllowUrgent(e.target.checked)} />
       </label>

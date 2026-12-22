@@ -1,9 +1,33 @@
 # Post-quantum encryption
 
-Status: built and tested, **switched off** in two places: `PQ_MODE = 'off'` in `apps/web/src/lib/pq.ts`, and the
-server refuses post-quantum key packages unless it runs with `PQ_KEY_PACKAGES=1`. The browser override
-(`localStorage capetown.pq`) is read only by the development server, never by a published build. With both off the
-app behaves as before; the only difference is a larger MLS module (see Cost).
+Status: built and tested, **not offered yet**. Two switches keep it off: `PQ_AVAILABLE = false` in
+`apps/web/src/lib/pq.ts`, and the server refuses post-quantum key packages unless it runs with
+`PQ_KEY_PACKAGES=1`. The browser override (`localStorage capetown.pq = '1'`) is read only by the development
+server, never by a published build. Until then the switch in Settings, Privacy and Security is shown disabled
+with a line that says why.
+
+## Each person's choice
+
+Once offered, it is optional and off by default: Settings, Privacy and Security, "Post-quantum encryption".
+
+- A chat, and the calls in it, use it when **everyone in the chat** has turned it on. Until then the chat uses
+  today's encryption and works as before. For a group that means every member.
+- People tell each other their choice inside the chats, as an end-to-end encrypted message (`pq`). The server
+  neither learns the choice nor can fake it. The newest choice also reaches the person's other devices this way,
+  and a newly linked device gets it with the history.
+- "Everyone has it on" is the rule for the move, not for later additions: someone added afterwards to a chat
+  that already switched joins it post-quantum whatever their own switch says.
+- The rule rests on what this device has heard. A chat that waits shows **PQ off** next to its name, with the
+  names it waits for; each device announces its choice in every chat once per choice and per set of devices.
+- The choice carries a number (the time it was made, never lower than the last one sent). The newest wins;
+  one more than five minutes ahead of the receiver's clock is ignored.
+- A chat that uses it shows **PQ** next to its name, and a line in the chat marks the moment it switched.
+  Settings says in how many chats it is in use.
+- One-way: a chat that has switched keeps it. Turning the option off later only stops further chats from
+  switching; that person's devices still follow and can still be added to chats that already switched.
+- A device added later joins such a chat with a post-quantum key package or not at all; it is never added with a
+  weaker key. Devices of an app that offers it publish those key packages whatever the choice is, for this reason.
+- Channels are left out for now (hundreds of devices per move).
 
 ## What it is
 
@@ -78,18 +102,18 @@ Properties:
 
 ## Rollout
 
-0. First the OpenMLS update with the final suites. Neither `ready` nor `on` may ship on OpenMLS 0.9: key packages
+0. First the OpenMLS update with the final suites. It must not be offered on OpenMLS 0.9: key packages
    published under the old code point would have to be purged, and a device remembers for good that it has
    published some.
 1. Update the server (adds the `suite` column and the commit hashes) and start it with `PQ_KEY_PACKAGES=1`, which
    makes `/config` say `pq: true`. Old apps are unaffected: requests without a suite mean classical. An app never
    uploads post-quantum key packages to a server that does not announce `pq`.
-2. Ship `PQ_MODE = 'ready'`: devices publish key packages and can follow a move, none starts one. Leave it for
-   about two weeks so installed apps update.
-3. Ship `PQ_MODE = 'on'`: new chats are post-quantum, existing ones move when opened or at start-up.
+2. Ship `PQ_AVAILABLE = true`: the switch in Settings becomes usable. Devices publish key packages and can
+   follow a move; a chat moves when everyone in it has turned the switch on.
 
-Rollback: before step 3, any build can be restored. After step 3, go back only to builds that contain this code
-(`ready` stops new moves; moved chats keep working). A build without it would continue in the old groups of moved
+Rollback: before step 2, any build can be restored. After step 2, go back only to builds that contain this code
+(`PQ_AVAILABLE = false` again stops new moves only if no chat has moved yet; moved chats need the code and the
+key packages to keep working, so from the first move on it stays on). A build without it would continue in the old groups of moved
 chats. A moved chat cannot be moved back.
 
 ## Cost (measured, `node crates/mls-wasm/test/pq.test.mjs --sizes`)
