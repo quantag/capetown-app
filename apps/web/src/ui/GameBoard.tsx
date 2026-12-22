@@ -1,0 +1,156 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
+import { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { engine, type Message } from '../lib/engine';
+import { getMessage } from '../lib/storage';
+import { END_TEXT, gameName, replay, toMove, type Game } from '../lib/games';
+import { chessMoves, chessParse, chessText, inCheck, type ChessMove } from '../lib/games/chess';
+import { checkersMoves, checkersParse, checkersText } from '../lib/games/checkers';
+import { useEngine } from './App';
+import { I, Icon } from './icons';
+
+/** Chess pieces are plain text signs of the system font, drawn in our two colours; checkers pieces are CSS discs. */
+const GLYPH: Record<string, string> = { k: '\u265A', q: '\u265B', r: '\u265C', b: '\u265D', n: '\u265E', p: '\u265F' };
+const PIECE_NAME: Record<string, string> = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
+
+/** What the game is waiting for, in words, for the person looking at it. */
+export function gameStatus(g: Game, convUserIds: string[]): string {
+  const me = engine.me!.id, black = convUserIds.find((u) => u !== g.white) ?? '';
+  const other = convUserIds.find((u) => u !== me) ?? '';
+  if (g.over) {
+    const how = END_TEXT[g.over.why];
+    if (!g.over.winner) return `Draw: ${how.replace(/, a draw$/, '').replace(/^a draw /, '')}`;
+    return g.over.winner === me ? `You won by ${how}` : `${engine.nameOf(g.over.winner)} won by ${how}`;
+  }
+  if (g.offer) return g.offer === me ? 'You offered a draw' : `${engine.nameOf(g.offer)} offers a draw`;
+  return toMove(g, black) === me ? 'Your move' : `Waiting for ${engine.nameOf(other)}`;
+}
+
+/** The card of a game inside the chat. */
+export function GameCard({ m }: { m: Message }) {
+  const [open, setOpen] = useState(false);
+  const c = engine.conversations.get(m.conv);
+  const g = m.game!;
+  return (
+    <div className="card2 game" data-game={g.kind} data-moves={g.moves.length} data-over={g.over ? g.over.why : undefined}>
+      <span className="cardicon"><Icon d={g.kind === 'chess' ? I.chess : I.checkers} size={26} /></span>
+      <div>
+        <b>{gameName(g.kind)}</b>
+        <div className="muted small" data-gamestatus>{c ? gameStatus(g, c.userIds) : ''}</div>
+        <button name="gameopen" className="link" onClick={() => setOpen(true)}>{g.over ? 'Show the board' : 'Open the board'}</button>
+      </div>
+      {open && createPortal(<GameBoard msgId={m.id} onClose={() => setOpen(false)} />, document.body)}
+    </div>
+  );
+}
+
+export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => void }) {
+  const version = useEngine();
+  const [m, setM] = useState<Message | null>(null);
+  const [sel, setSel] = useState<number[]>([]);
+  const [promo, setPromo] = useState<ChessMove[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [ask, setAsk] = useState(false);
+  useEffect(() => { getMessage<Message>(msgId).then((x) => setM(x ?? null)).catch(() => setM(null)); }, [msgId, version]);
+  useEffect(() => { engine.gameNudge(msgId).catch(() => {}); }, [msgId]);
+  const g = m?.game;
+  const pos = useMemo(() => (g ? replay(g.kind, g.moves) : null), [g?.kind, g?.moves.length]);
+  useEffect(() => { setSel([]); setPromo(null); }, [g?.moves.length]);
+  const c = m ? engine.conversations.get(m.conv) : undefined;
+  if (!m || !g || !pos || !c) return null;
+  const me = engine.me!.id, black = c.userIds.find((u) => u !== g.white) ?? '', other = c.userIds.find((u) => u !== me) ?? '';
+  const myColour = g.white === me ? 'w' : 'b';
+  const myTurn = !g.over && toMove(g, black) === me;
+  const send = (text: string) => { setSel([]); setPromo(null); setErr(null); engine.gameMove(msgId, text).catch((e) => setErr(e.message)); };
+  const act = (a: 'resign' | 'offer' | 'accept' | 'decline') => { setErr(null); engine.gameAct(msgId, a).catch((e) => setErr(e.message)); };
+
+  // Which squares can be pressed next, and what the last move was.
+  let targets = new Set<number>(), starts = new Set<number>(), last: number[] = [], check = -1;
+  const lastText = g.moves[g.moves.length - 1];
+  if (pos.kind === 'chess') {
+    const all = myTurn ? chessMoves(pos.s) : [];
+    starts = new Set(all.map((x) => x.from));
+    if (sel.length) targets = new Set(all.filter((x) => x.from === sel[0]).map((x) => x.to));
+    const lm = lastText ? chessParse(lastText) : null;
+    if (lm) last = [lm.from, lm.to];
+    if (!g.over || g.over.why === 'mate') { if (inCheck(pos.s)) check = pos.s.b.indexOf(pos.s.turn === 'w' ? 'K' : 'k'); }
+  } else {
+    const all = myTurn ? checkersMoves(pos.s) : [];
+    starts = new Set(all.map((x) => x[0]));
+    const fit = all.filter((x) => sel.every((v, i) => x[i] === v));
+    if (sel.length) targets = new Set(fit.map((x) => x[sel.length]).filter((v) => v !== undefined));
+    last = lastText ? checkersParse(lastText) ?? [] : [];
+  }
+  const press = (sq: number) => {
+    if (!myTurn) return;
+    if (pos.kind === 'chess') {
+      if (sel.length && targets.has(sq)) {
+        const ms = chessMoves(pos.s).filter((x) => x.from === sel[0] && x.to === sq);
+        if (ms.length > 1) return setPromo(ms);
+        return send(chessText(ms[0]));
+      }
+      return setSel(starts.has(sq) && sel[0] !== sq ? [sq] : []);
+    }
+    if (sel.length && targets.has(sq)) {
+      const path = [...sel, sq];
+      const full = checkersMoves(pos.s).find((x) => x.length === path.length && x.every((v, i) => v === path[i]));
+      return full ? send(checkersText(full)) : setSel(path);
+    }
+    setSel(starts.has(sq) && sel[0] !== sq ? [sq] : []);
+  };
+  const flip = myColour === 'b';
+  const cells = Array.from({ length: 64 }, (_, d) => (flip ? 63 - d : d));
+  const mustTake = pos.kind === 'checkers' && myTurn && checkersMoves(pos.s).some((x) => Math.abs((x[1] >> 3) - (x[0] >> 3)) > 1 || x.length > 2 || pos.s.b.some((p, i) => p && i !== x[0] && between(x[0], x[1]).includes(i)));
+  return (
+    <div className="backdrop top" onClick={onClose}>
+      <div className="modal gamemodal" onClick={(e) => e.stopPropagation()} data-gameboard={g.kind} data-turn={g.over ? 'over' : myTurn ? 'mine' : 'theirs'}>
+        <header><b>{gameName(g.kind)} with {engine.nameOf(other)}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <div className="body">
+          <div className="gamestatus" data-gamestatus>
+            <span className={`pcdot ${myColour}`} /> You play {myColour === 'w' ? 'white' : 'black'}. <b>{gameStatus(g, c.userIds)}</b>
+            {!g.over && check >= 0 && <span> · Check</span>}
+            {mustTake && <span> · You must capture</span>}
+          </div>
+          <div className={`board ${g.kind}`} role="grid" aria-label={`${gameName(g.kind)} board`}>
+            {cells.map((sq) => {
+              const p = pos.s.b[sq], dark = (((sq >> 3) + (sq & 7)) & 1) === 1;
+              const cls = `sq ${dark ? 'dark' : 'light'}${sel.includes(sq) ? ' sel' : ''}${targets.has(sq) ? ' target' : ''}${last.includes(sq) ? ' last' : ''}${sq === check ? ' check' : ''}${myTurn && starts.has(sq) ? ' can' : ''}`;
+              const label = `${'abcdefgh'[sq & 7]}${8 - (sq >> 3)}${p ? `, ${p === p.toUpperCase() === (pos.kind === 'chess') || (pos.kind === 'checkers' && p.toLowerCase() === 'w') ? 'white' : 'black'} ${pos.kind === 'chess' ? PIECE_NAME[p.toLowerCase()] : p === p.toUpperCase() ? 'king' : 'man'}` : ''}`;
+              return (
+                <button key={sq} type="button" className={cls} data-sq={sq} data-p={p || undefined} aria-label={label} onClick={() => press(sq)}>
+                  {p && pos.kind === 'chess' && <span className={`pc ${p === p.toUpperCase() ? 'w' : 'b'}`}>{GLYPH[p.toLowerCase()]}{'\uFE0E'}</span>}
+                  {p && pos.kind === 'checkers' && <span className={`disc ${p.toLowerCase()}${p === p.toUpperCase() ? ' king' : ''}`} />}
+                </button>
+              );
+            })}
+          </div>
+          {promo && (
+            <div className="promo" data-promo>
+              <span className="muted small">Promote the pawn to</span>
+              {promo.map((x) => <button key={x.promo} name={`promo-${x.promo}`} className="secondary" onClick={() => send(chessText(x))}><span className={`pc ${myColour}`}>{GLYPH[x.promo!]}{'\uFE0E'}</span> {PIECE_NAME[x.promo!]}</button>)}
+            </div>
+          )}
+          {err && <p className="error small">{err}</p>}
+          {!g.over && (
+            <div className="gameacts">
+              {g.offer && g.offer !== me ? (
+                <><button name="drawaccept" onClick={() => act('accept')}>Accept the draw</button><button name="drawdecline" className="secondary" onClick={() => act('decline')}>Decline</button></>
+              ) : !g.offer && g.moves.length > 1 ? <button name="drawoffer" className="secondary" onClick={() => act('offer')}>Offer a draw</button> : null}
+              {ask ? <><button name="resignyes" className="danger" onClick={() => { setAsk(false); act('resign'); }}>Yes, give up</button><button className="secondary" onClick={() => setAsk(false)}>No</button></>
+                : <button name="resign" className="link danger" onClick={() => setAsk(true)}>Give up</button>}
+            </div>
+          )}
+          <p className="small muted">Move {Math.floor(g.moves.length / 2) + 1}. Every move is an end-to-end encrypted message in your chat, checked against the rules on both devices.</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+/** Squares strictly between two squares of one diagonal. */
+function between(a: number, b: number): number[] {
+  const dr = Math.sign((b >> 3) - (a >> 3)), dc = Math.sign((b & 7) - (a & 7)), out: number[] = [];
+  for (let q = a + dr * 8 + dc; q !== b && q >= 0 && q < 64; q += dr * 8 + dc) out.push(q);
+  return out;
+}

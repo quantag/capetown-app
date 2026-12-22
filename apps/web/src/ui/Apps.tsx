@@ -1,0 +1,87 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
+import { useEffect, useState } from 'react';
+import { engine, type Conversation, type Message } from '../lib/engine';
+import { getMessage } from '../lib/storage';
+import { GAME_KINDS, gameName, type GameKind } from '../lib/games';
+import { useEngine } from './App';
+import { Avatar } from './Avatar';
+import { GameBoard, gameStatus } from './GameBoard';
+import { I, Icon, Tile } from './icons';
+
+/** The Apps tab: CapeTown's own built-in apps. For now the Games section with Chess and Checkers. */
+export function Apps({ title, photo }: { title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined }) {
+  const version = useEngine();
+  const [start, setStart] = useState<GameKind | null>(null);
+  const [colour, setColour] = useState<'me' | 'them' | 'any'>('any');
+  const [board, setBoard] = useState<string | null>(null);
+  const [games, setGames] = useState<Message[]>([]);
+  const [err, setErr] = useState<string | null>(null);
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    let live = true;
+    Promise.all(engine.games.map((g) => getMessage<Message>(g.id).catch(() => undefined))).then((ms) => { if (live) setGames(ms.filter((x): x is Message => !!x?.game && !!engine.conversations.get(x.conv))); });
+    return () => { live = false; };
+  }, [version]);
+  const people = [...engine.conversations.values()]
+    .filter((c) => c.kind === 'direct' && !c.saved && !c.hidden && !c.left && !c.request && c.userIds.length === 2 && title(c).toLowerCase().includes(q.trim().toLowerCase()))
+    .sort((a, b) => b.lastAt - a.lastAt);
+  const go = (c: Conversation) => {
+    const k = start!;
+    const white = colour === 'any' ? (crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? 'me' : 'them') : colour;
+    setStart(null); setErr(null);
+    engine.startGame(c.id, k, white).then(setBoard).catch((e) => setErr(e.message));
+  };
+  const running = games.filter((m) => !m.game!.over), done = games.filter((m) => m.game!.over).slice(0, 10);
+  const row = (m: Message) => {
+    const c = engine.conversations.get(m.conv)!;
+    return (
+      <button key={m.id} className="rowbtn gamerow" data-gamerow={m.game!.kind} onClick={() => setBoard(m.id)}>
+        <Avatar name={title(c)} src={photo(c)} size={40} />
+        <span className="grow"><span className="rowtitle">{gameName(m.game!.kind)} with {title(c)}</span><span className="small muted">{gameStatus(m.game!, c.userIds)}</span></span>
+      </button>
+    );
+  };
+  return (
+    <div className="pagebody apps">
+      <h3 className="sect">Games</h3>
+      <div className="group">
+        {GAME_KINDS.map((k) => (
+          <button key={k.id} className="rowbtn" name={`app-${k.id}`} onClick={() => { setStart(k.id); setColour('any'); setQ(''); }}>
+            <Tile d={k.id === 'chess' ? I.chess : I.checkers} color={k.id === 'chess' ? '#5b6fd6' : '#c8643c'} />
+            <span className="grow"><span className="rowtitle">{k.name}</span><span className="small muted">{k.hint}</span></span>
+          </button>
+        ))}
+      </div>
+      <p className="small muted">You play with one person, inside your chat with them. Moves are end-to-end encrypted like every message; the server sees no board and no move.</p>
+      {err && <p className="error small">{err}</p>}
+      {running.length > 0 && <><h3 className="sect">Your games</h3><div className="group">{running.map(row)}</div></>}
+      {done.length > 0 && <><h3 className="sect">Finished</h3><div className="group">{done.map(row)}</div></>}
+      {start && (
+        <div className="backdrop top" onClick={() => setStart(null)}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} data-gamestart={start}>
+            <header><b>New game of {gameName(start)}</b><button className="round flat" aria-label="Close" onClick={() => setStart(null)}><Icon d={I.close} /></button></header>
+            <div className="body">
+              <div className="seg" role="radiogroup" aria-label="Your colour">
+                {([['any', 'Random'], ['me', 'I play white'], ['them', 'I play black']] as const).map(([v, t]) => <button key={v} type="button" role="radio" aria-checked={colour === v} name={`colour-${v}`} className={colour === v ? 'on' : ''} onClick={() => setColour(v)}>{t}</button>)}
+              </div>
+              <p className="small muted">White moves first. Choose who you play with:</p>
+              <input name="gamewho" placeholder="Search your chats" value={q} onChange={(e) => setQ(e.target.value)} />
+              <ul className="convlist picklist">
+                {people.map((c) => (
+                  <li key={c.id} onClick={() => go(c)}>
+                    <Avatar name={title(c)} src={photo(c)} size={40} />
+                    <div className="meta"><div className="row"><span className="title"><span className="name">{title(c)}</span></span></div></div>
+                  </li>
+                ))}
+              </ul>
+              {!people.length && <p className="small muted">No chat with one person yet. Start a chat first, then come back.</p>}
+            </div>
+          </div>
+        </div>
+      )}
+      {board && <GameBoard msgId={board} onClose={() => setBoard(null)} />}
+    </div>
+  );
+}

@@ -3,6 +3,12 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.47.0 (2026-12-22)
+- Apps. A new tab (and a row in the menu) for CapeTown's own built-in apps. First section: Games, with Chess and Checkers.
+- You play with one person, inside your chat with them: pick the game, your colour and the chat. The game is a card in the chat; "Open the board" shows it. The Apps tab lists your running and finished games.
+- Chess with all rules: check, mate, stalemate, castling, en passant, promotion, and the plain draws. Checkers: capturing is mandatory, a man captures backwards too, a king moves any distance, who cannot move loses.
+- Every move is an end-to-end encrypted message. Both devices check each move against the rules, the turn and the order, so a move that is not allowed is never shown. You can offer a draw or give up.
+
 ## 1.46.1 (2026-12-22)
 - A group and a channel can have a picture. Open the group or channel window (tap its name on top of the chat): Set picture, Change picture, Remove picture, above the name. You can also choose one while creating a group or channel, with the round button next to the name. The picture shows in the chat list, on top of the chat, in Calls and on the call screen, in place of the letters.
 - Who can change it: in a group every member, like the name. In a channel only the owner and the admins; every device checks that itself against the owner-signed list, so a changed app of a subscriber cannot replace it.

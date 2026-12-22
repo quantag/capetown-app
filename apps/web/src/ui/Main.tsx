@@ -14,6 +14,7 @@ import { Browse } from './Browse';
 import { Contacts } from './Contacts';
 import { Calls } from './Calls';
 import { I, Icon } from './icons';
+import { Apps } from './Apps';
 import { InlinePage } from './Modal';
 import { Settings } from './Settings';
 import { Profile } from './Profile';
@@ -53,9 +54,9 @@ function isEmptySelfGroup(c: Conversation): boolean {
   return c.kind === 'group' && !c.title && !c.lastText && c.userIds.every((u) => u === engine.me?.id);
 }
 
-type Tab = 'contacts' | 'calls' | 'chats' | 'settings';
-const TAB_TITLES: Record<Tab, string> = { contacts: 'Contacts', calls: 'Calls', chats: 'Chats', settings: 'Settings' };
-const TAB_ICONS: Record<Tab, ReactNode> = { contacts: I.user, calls: I.phone, chats: I.chats, settings: I.settings };
+type Tab = 'contacts' | 'calls' | 'chats' | 'apps' | 'settings';
+const TAB_TITLES: Record<Tab, string> = { contacts: 'Contacts', calls: 'Calls', chats: 'Chats', apps: 'Apps', settings: 'Settings' };
+const TAB_ICONS: Record<Tab, ReactNode> = { contacts: I.user, calls: I.phone, chats: I.chats, apps: I.apps, settings: I.settings };
 
 export function Main() {
   const [storyOwner, setStoryOwner] = useState<string | null>(null);
@@ -419,6 +420,7 @@ export function Main() {
                     {engine.config.channels && <button onClick={() => setModal('channel')}><Icon d={I.megaphone} /> New Channel</button>}
                     <button onClick={() => setTab('contacts')}><Icon d={I.contacts} /> Contacts</button>
                     <button onClick={() => setTab('calls')}><Icon d={I.phone} /> Calls</button>
+                    <button name="menuapps" onClick={() => setTab('apps')}><Icon d={I.apps} /> Apps</button>
                     <button onClick={() => { setSettingsStart(undefined); setTab('settings'); }}><Icon d={I.settings} /> Settings</button>
                     <button className="nightrow" role="switch" aria-checked={getTheme() === 'dark'} name="night" onClick={(e) => { e.stopPropagation(); setTheme(getTheme() === 'dark' ? 'light' : 'dark'); force((x) => x + 1); }}>
                       <Icon d={I.moon} /> <span className="grow">Night Mode</span><span className={`switch ${getTheme() === 'dark' ? 'on' : ''}`} />
@@ -547,12 +549,13 @@ export function Main() {
           )}
           <InlinePage.Provider value={true}>
             {tab === 'contacts' && <Contacts onClose={() => setTab('chats')} onOpen={(id) => { setTab('chats'); setOpen(id); }} onCall={(id, video) => { setOpen(id); startCall(id, video); }} />}
+            {tab === 'apps' && <Apps title={convTitle} photo={convAvatar} />}
             {tab === 'calls' && <Calls onCall={(id, video) => { setOpen(id); startCall(id, video, engine.conversations.get(id)?.activeCall?.callId); }} onOpen={(id, msg) => { setTab('chats'); setOpen(id); setJumpTo({ id: msg, n: Date.now() }); }} />}
             {tab === 'settings' && <Settings key={settingsStart ?? 'home'} start={settingsStart} onTab={setTab} />}
           </InlinePage.Provider>
         </div>
         <nav className="tabbar">
-          {(['contacts', 'calls', 'chats', 'settings'] as Tab[]).map((t) => (
+          {(['contacts', 'calls', 'chats', 'apps', 'settings'] as Tab[]).map((t) => (
             <button key={t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
               <Icon d={TAB_ICONS[t]} size={26} />
               <span>{TAB_TITLES[t]}</span>

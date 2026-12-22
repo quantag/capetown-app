@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { clock, dateTime } from '../lib/time';
+import { GameCard } from './GameBoard';
 import { LaterForm, LaterList, SchedCard, ScheduleForm } from './Schedule';
 import { ChatBgLayer } from './ChatBackground';
 import { STICKERS, Sticker, isSticker } from './Stickers';
@@ -656,7 +657,7 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
         {m.once ? <OnceBubble m={m} others={others} onOpen={onOpenOnce} /> : (
           <>
             {m.file && (m.voice ? <VoiceNote m={m} /> : m.round ? <RoundNote m={m} /> : <FileView m={m} />)}
-            {m.sched ? <SchedCard m={m} conv={conv} onJoin={(v) => onJoinSched?.(v)} /> : m.loc ? <PlaceCard loc={m.loc} id={m.id} mine={m.mine} /> : m.card ? <ContactCard card={m.card} /> : m.sticker && isSticker(m.sticker) ? <Sticker name={m.sticker} /> : m.text && <div className="text">{big ? splitEmoji(m.text).map((e, i) => <AnimatedEmoji key={i} emoji={e} />) : linkify(m.text)}</div>}
+            {m.sched ? <SchedCard m={m} conv={conv} onJoin={(v) => onJoinSched?.(v)} /> : m.game ? <GameCard m={m} /> : m.loc ? <PlaceCard loc={m.loc} id={m.id} mine={m.mine} /> : m.card ? <ContactCard card={m.card} /> : m.sticker && isSticker(m.sticker) ? <Sticker name={m.sticker} /> : m.text && <div className="text">{big ? splitEmoji(m.text).map((e, i) => <AnimatedEmoji key={i} emoji={e} />) : linkify(m.text)}</div>}
           </>
         )}
         <div className="foot">
@@ -682,7 +683,7 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
             <div className="menuactions">
               <button onClick={onReply}><Icon d={I.reply} size={18} /> Reply</button>
               {!m.mine && !conv.saved && engine.config.reports && <button name="report" onClick={() => { onCloseMenu(); openReport(m.from, m.type === 'text' ? m.id : undefined); }}><Icon d={I.flag} size={18} /> Report</button>}
-              {m.mine && !m.once && !m.voice && !m.round && !m.loc && !m.card && !m.sched && <button onClick={onEdit}><Icon d={I.edit} size={18} /> Edit</button>}
+              {m.mine && !m.once && !m.voice && !m.round && !m.loc && !m.card && !m.sched && !m.game && <button onClick={onEdit}><Icon d={I.edit} size={18} /> Edit</button>}
               {!m.once && (!m.expires || conv.pins?.some((x) => x.id === m.id)) && !conv.left && engine.canPost(conv) && <button name="pin" onClick={() => { engine.pinMessage(conv.id, m.id, !conv.pins?.some((x) => x.id === m.id)).catch(console.error); onCloseMenu(); }}><Icon d={I.pushpin} size={18} /> {conv.pins?.some((x) => x.id === m.id) ? 'Unpin' : 'Pin'}</button>}
               {engine.canForward(m) && <button name="forward" onClick={() => { onCloseMenu(); openForward(m.id); }}><Icon d={I.forward} size={18} /> Forward</button>}
               {!m.once && !m.expires && !conv.saved && <button onClick={onSave}><Icon d={I.bookmark} size={18} /> Save</button>}

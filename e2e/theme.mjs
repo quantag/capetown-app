@@ -34,7 +34,7 @@ try {
   // Menu layout
   await A.click('button[title="Menu"]');
   const items = await A.$$eval('.menu > button:not(.acct)', (els) => els.map((e) => e.textContent.trim()));
-  check('menu rows in the agreed order', items.join('|') === 'My Profile|New Group|New Channel|Contacts|Calls|Settings|Night Mode');
+  check('menu rows in the agreed order', items.join('|') === 'My Profile|New Group|New Channel|Contacts|Calls|Apps|Settings|Night Mode');
   check('dark by default', await A.evaluate(() => !document.documentElement.classList.contains('light')) && (await A.getAttribute('.menu button[name=night]', 'aria-checked')) === 'true');
   await shot(A, 'menu-dark');
   await A.click('.menu button[name=night]');

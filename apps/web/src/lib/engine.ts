@@ -6,6 +6,7 @@
  * The server only ever sees ciphertext; every conversation (1:1 included) is an MLS group
  * whose members are devices with credential identity "userId:deviceId".
  */
+import { endAfter, gameName, legalNext, MAX_MOVES, toMove, type Game, type GameKind } from './games';
 import { clock } from './time';
 import { validThumb } from './photo';
 import { forgetPositions } from './scrollpos';
@@ -289,6 +290,8 @@ export interface Message {
   card?: Card;
   /** One of CapeTown's own stickers, by name. */
   sticker?: string;
+  /** A game of Chess or Checkers that lives on this message (1:1 chats only). */
+  game?: Game;
   /** A call planned for later. `rsvp` holds who said Going (true) or Can't (false). */
   sched?: Sched;
   /** When its author last edited the text. */
@@ -327,13 +330,14 @@ export const STORY_MAX_BYTES = 50 * 1024 * 1024;
 
 /** Payload inside an MLS application message. Sender identity comes from the MLS credential, never from here. */
 type Wire =
-  | { t: 'text'; id: string; at: number; text: string; replyTo?: string; story?: string; once?: boolean; loc?: Place; card?: Card; fwd?: Fwd; fwdFrom?: string; sticker?: string; sched?: { when: number; video: boolean; topic?: string }; ttl?: number }
+  | { t: 'text'; id: string; at: number; text: string; replyTo?: string; story?: string; once?: boolean; loc?: Place; card?: Card; fwd?: Fwd; fwdFrom?: string; sticker?: string; game?: { kind: GameKind; white: string }; sched?: { when: number; video: boolean; topic?: string }; ttl?: number }
   | { t: 'sched-change'; target: string; at: number; when?: number; video?: boolean; topic?: string | null; cancel?: boolean }
   | { t: 'sched-rsvp'; target: string; going: boolean }
   | { t: 'pin'; target: string; on: boolean; at: number }
   | { t: 'channel'; owner: string; admins: string[]; v: number; by: string; sig: string; nonce: string }
   | { t: 'file'; id: string; at: number; file: FileRef; text?: string; replyTo?: string; once?: boolean; voice?: { dur: number; wave: number[] }; round?: { dur: number }; fwd?: Fwd; fwdFrom?: string; ttl?: number }
   | { t: 'timer'; secs: number }
+  | { t: 'move'; target: string; n: number; mv?: string; act?: 'resign' | 'offer' | 'accept' | 'decline' }
   | { t: 'loc'; target: string; lat?: number; lon?: number; acc?: number; at: number; stop?: boolean }
   | { t: 'edit'; target: string; text: string; at: number }
   | { t: 'delete'; target: string }
@@ -811,6 +815,7 @@ export class Engine {
     this.presenceTok = (await secureGet<{ token: string; v: number }>('presence')) ?? null;
     this.stories = new Map(((await secureGet<Story[]>('stories')) ?? []).map((x) => [x.id, x]));
     this.storyHidden = new Set((await secureGet<string[]>('storyHidden')) ?? []);
+    this.games = (await secureGet<typeof this.games>('games').catch(() => undefined)) ?? [];
     this.pruneStories();
     await this.sweepExpired().catch(console.error); // before anything is shown
     if (!localOnly) await this.afterDeviceReady();
@@ -1538,10 +1543,12 @@ export class Engine {
           ...(w.t === 'call' ? { call: { action: w.action, callId: w.callId, video: w.video, to: w.to, toCallId: w.toCallId, ...(callMode ? { mode: callMode } : {}) } } : {}),
         };
         if (await getMessage(msg.id)) return;
+        // A game is between the two people of a 1:1 chat, and white is one of them.
+        if (msg.game && (c.kind !== 'direct' || c.saved || c.hidden || c.userIds.length !== 2 || !c.userIds.includes(msg.game.white))) delete msg.game;
         // A photo's preview is kept only in the form our own app makes it, and never for a view-once file.
         if (msg.file && 'thumb' in msg.file && (w.t !== 'file' || w.once === true || !validThumb(msg.file.thumb))) { msg.file = { ...msg.file }; delete msg.file.thumb; }
         if ((w.t === 'text' || w.t === 'file') && typeof w.fwdFrom === 'string' && w.fwdFrom.trim()) msg.fwdFrom = w.fwdFrom.trim().slice(0, 80);
-        if ((w.t === 'text' || w.t === 'file') && !c.saved && !c.hidden && !msg.sched) {
+        if ((w.t === 'text' || w.t === 'file') && !c.saved && !c.hidden && !msg.sched && !msg.game) {
           // The sender's app took the time from the chat's timer. Without one in the message, this device applies the chat's.
           // A number outside the allowed range is pulled into it, so a huge one can't pass as "no timer".
           const ttl = typeof w.ttl === 'number' && Number.isFinite(w.ttl) && w.ttl > 0 ? Math.min(TIMER_MAX, Math.max(TIMER_MIN, Math.floor(w.ttl))) : c.timer?.secs;
@@ -1569,6 +1576,7 @@ export class Engine {
         }
         await putMessage(msg);
         if (msg.sched) this.indexSched(c, msg);
+        if (msg.game) await this.listGame(msg);
         // The first message this device learns of: the chat's time until now was only when it appeared here, which
         // is later than a message written before that (the list then showed a time and a tick no message had).
         c.lastAt = c.lastMsgAt === undefined && !c.lastText ? msg.at : Math.max(c.lastAt, msg.at);
@@ -1596,7 +1604,7 @@ export class Engine {
       case 'edit': {
         // Only the author can edit, and only the text of a normal message or a caption.
         const m = await getMessage<Message>(w.target);
-        if (!m || m.conv !== convId || m.from !== userId || m.once || m.voice || m.round || m.loc || m.card || m.sched) return;
+        if (!m || m.conv !== convId || m.from !== userId || m.once || m.voice || m.round || m.loc || m.card || m.sched || m.game) return;
         if (m.type !== 'text' && m.type !== 'file') return;
         const text = typeof w.text === 'string' ? w.text.slice(0, 16_000) : '';
         if (m.type === 'text' && !text.trim()) return;
@@ -1734,6 +1742,15 @@ export class Engine {
           m.loc = { lat: w.lat, lon: w.lon, acc: typeof w.acc === 'number' && w.acc >= 0 ? Math.round(w.acc) : undefined, live: { ...m.loc.live, at } };
         }
         await putMessage(m);
+        this.emit();
+        return;
+      }
+      case 'move': {
+        const m = await getMessage<Message>(w.target);
+        if (!m || m.conv !== convId || !m.game) return;
+        if (!this.applyGameStep(m, c, userId, w)) return;
+        await putMessage(m);
+        if (!mine && !c.archived) notifyLocal(this.nameOf(userId), undefined, m.game.over ? `${gameName(m.game.kind)}: the game is over` : w.mv ? `${gameName(m.game.kind)}: your move` : `${gameName(m.game.kind)}: ${w.act === 'offer' ? 'a draw is offered' : 'news in your game'}`);
         this.emit();
         return;
       }
@@ -3016,7 +3033,7 @@ export class Engine {
   private async sendStored(convId: string, w: Extract<Wire, { t: 'text' | 'file' | 'call' }>) {
     const ch = this.conversations.get(convId);
     if (ch?.isChannel && (!this.canPost(ch) || w.t === 'call')) throw new Error(w.t === 'call' ? 'Channels have no calls.' : 'Only the owner and admins can post in this channel.');
-    if (w.t !== 'call' && ch?.timer && !ch.saved && !ch.hidden && !(w.t === 'text' && w.sched)) w.ttl = ch.timer.secs;
+    if (w.t !== 'call' && ch?.timer && !ch.saved && !ch.hidden && !(w.t === 'text' && (w.sched || w.game))) w.ttl = ch.timer.secs;
     if (w.t === 'text') {
       const blocked = this.blockedBy(convId);
       if (blocked) throw new Error(`${blocked.name}'s security key changed. Review it before sending.`);
@@ -3503,6 +3520,88 @@ export class Engine {
     for (const l of left) if (!this.liveShares.has(l.id)) await this.stopLive(l.id).catch(() => {});
   }
 
+  /**
+   * Games (Apps tab). The card is an ordinary encrypted message in a 1:1 chat; each move is one more. A step is
+   * taken only if it is the next one in order, from the player whose turn it is, and the rules allow it. The same
+   * check runs for my own steps and for the other person's, on every device.
+   */
+  games: { id: string; conv: string; kind: GameKind; at: number }[] = [];
+  private async listGame(m: Message) {
+    if (!m.game || this.games.some((g) => g.id === m.id)) return;
+    this.games = [{ id: m.id, conv: m.conv, kind: m.game.kind, at: m.at }, ...this.games].slice(0, 60);
+    await secureSet('games', this.games);
+  }
+  private applyGameStep(m: Message, c: Conversation, userId: string, w: { n: number; mv?: unknown; act?: unknown }): boolean {
+    const g = m.game!;
+    if (g.over || c.kind !== 'direct' || !c.userIds.includes(userId)) return false;
+    const black = c.userIds.find((u) => u !== g.white);
+    if (!black) return false;
+    // Giving up and draw talk do not depend on the move count, so they come out the same on both sides
+    // whatever order they and a move cross in. An offer stands until it is answered: if a move cleared it, an
+    // offer and a move that cross would leave it standing on one side only, and an Accept there would end the
+    // game for one person and not for the other.
+    if (w.act === 'resign') { g.over = { why: 'resign', winner: userId === g.white ? black : g.white }; delete g.offer; return true; }
+    if (w.act === 'offer') {
+      if (g.offer === userId) return false;
+      if (g.offer) { g.over = { why: 'agreed' }; delete g.offer; return true; } // both offered at once: that is an agreement
+      g.offer = userId;
+      return true;
+    }
+    if (w.act === 'accept' || w.act === 'decline') {
+      if (!g.offer || g.offer === userId) return false;
+      if (w.act === 'accept') g.over = { why: 'agreed' };
+      delete g.offer;
+      return true;
+    }
+    if (w.act !== undefined) return false;
+    if (w.n !== g.moves.length) return false; // not the next move: late, repeated or made up
+    if (typeof w.mv !== 'string' || w.mv.length > 40 || g.moves.length >= MAX_MOVES) return false;
+    if (toMove(g, black) !== userId || !legalNext(g, w.mv)) return false;
+    g.moves = [...g.moves, w.mv];
+    const over = endAfter(g, black);
+    if (over) { g.over = over; delete g.offer; }
+    return true;
+  }
+  /** Starts a game with the other person of a 1:1 chat. `white`: who moves first. */
+  async startGame(convId: string, kind: GameKind, white: 'me' | 'them'): Promise<string> {
+    const c = this.conversations.get(convId);
+    if (!c || c.kind !== 'direct' || c.saved || c.hidden || c.userIds.length !== 2) throw new Error('Games are played in a chat with one person.');
+    const id = uuid(), them = c.userIds.find((u) => u !== this.me!.id)!;
+    await this.sendStored(convId, { t: 'text', id, at: Date.now(), text: `${gameName(kind)}: open CapeTown to play`, game: { kind, white: white === 'me' ? this.me!.id : them } });
+    return id;
+  }
+  private async gameStep(msgId: string, step: { mv?: string; act?: 'resign' | 'offer' | 'accept' | 'decline' }) {
+    const m = await getMessage<Message>(msgId);
+    const c = m && this.conversations.get(m.conv);
+    if (!m?.game || !c) throw new Error('This game is no longer here.');
+    if (this.withBlocked(c)) throw new Error('Unblock this person to go on with the game.');
+    const before: Game = { ...m.game, moves: [...m.game.moves] };
+    const w = { t: 'move' as const, target: msgId, n: m.game.moves.length, ...step };
+    if (!this.applyGameStep(m, c, this.me!.id, w)) throw new Error(step.mv ? 'That move is not possible.' : 'That is not possible now.');
+    // Kept first, then sent: if the app closes in between, the board still shows my move and sends it again when
+    // it is opened (gameNudge). If the server refuses, the step is taken back.
+    await putMessage(m);
+    this.emit();
+    try { await this.sendWire(m.conv, w); } catch (e) {
+      if (navigator.onLine !== false && !(e instanceof TypeError)) {
+        const now = await getMessage<Message>(msgId);
+        if (now?.game && now.game.moves.length === m.game.moves.length) { now.game = before; await putMessage(now); this.emit(); }
+        throw e;
+      }
+    }
+  }
+  gameMove(msgId: string, mv: string) { return this.gameStep(msgId, { mv }); }
+  gameAct(msgId: string, act: 'resign' | 'offer' | 'accept' | 'decline') { return this.gameStep(msgId, { act }); }
+  /** Sends my last move once more, in case it never left this device. The other side ignores a move it has. */
+  async gameNudge(msgId: string) {
+    const m = await getMessage<Message>(msgId);
+    const c = m && this.conversations.get(m.conv);
+    if (!m?.game || !c || m.game.over || !m.game.moves.length || this.withBlocked(c)) return;
+    const black = c.userIds.find((u) => u !== m.game!.white);
+    if (!black || toMove(m.game, black) === this.me!.id) return;
+    await this.sendWire(m.conv, { t: 'move', target: msgId, n: m.game.moves.length - 1, mv: m.game.moves[m.game.moves.length - 1] }, true).catch(() => {});
+  }
+
   /** Sends my position once. The text is what older app versions show. */
   async sendLocation(convId: string, loc: Place) {
     await this.sendStored(convId, { t: 'text', id: uuid(), at: Date.now(), text: `Location: ${loc.lat.toFixed(5)}, ${loc.lon.toFixed(5)}`, loc });
@@ -3937,7 +4036,9 @@ function validWhen(x: unknown): x is number {
   return typeof x === 'number' && Number.isFinite(x) && x > Date.now() - 366 * 86_400_000 && x < Date.now() + 2 * 366 * 86_400_000;
 }
 const tidyTopic = (x: unknown) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, SCHED_TOPIC_MAX) || undefined : undefined);
-function extras(w: { loc?: unknown; card?: unknown; sticker?: unknown; sched?: unknown }): { loc?: Place; card?: Card; sticker?: string; sched?: Sched } {
+function extras(w: { loc?: unknown; card?: unknown; sticker?: unknown; sched?: unknown; game?: unknown }): { loc?: Place; card?: Card; sticker?: string; sched?: Sched; game?: Game } {
+  const gm = w.game as { kind?: unknown; white?: unknown } | undefined;
+  if (gm && (gm.kind === 'chess' || gm.kind === 'checkers') && typeof gm.white === 'string') return { game: { kind: gm.kind, white: gm.white, moves: [] } };
   const l = w.loc as Place | undefined, c = w.card as Card | undefined;
   const sc = w.sched as { when?: unknown; video?: unknown; topic?: unknown } | undefined;
   if (sc && validWhen(sc.when)) return { sched: { when: sc.when, video: sc.video === true, topic: tidyTopic(sc.topic), rsvp: {} } };
@@ -3959,6 +4060,7 @@ function extras(w: { loc?: unknown; card?: unknown; sticker?: unknown; sched?: u
 function pinText(m: Message): string {
   if (m.sched) return 'Scheduled call';
   if (m.sticker) return 'Sticker';
+  if (m.game) return gameName(m.game.kind);
   if (m.loc) return m.loc.live ? 'Live location' : 'Location';
   if (m.card) return `Contact: ${m.card.name}`;
   if (m.voice) return 'Voice message';
@@ -3977,6 +4079,7 @@ function withoutOnceContent(m: Message): Message {
 function previewOf(m: Message, name: string): string {
   if (m.sched) return `${name}: ${m.sched.cancelled ? 'Cancelled call' : 'Scheduled call'}`;
   if (m.sticker) return `${name}: Sticker`;
+  if (m.game) return `${name}: ${gameName(m.game.kind)}`;
   if (m.loc) return `${name}: 📍 ${m.loc.live ? 'Live location' : 'Location'}`;
   if (m.card) return `${name}: 👤 ${m.card.name}`;
   if (m.voice) return `${name}: Voice message`;
