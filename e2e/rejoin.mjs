@@ -30,7 +30,9 @@ try {
   const inAll = (p) => p.waitForFunction((ids) => ids.every((id) => { const e = window.capetown, c = e.conversations.get(id); return c && !e.isOutside(c); }), ids, { timeout: 60000 }).then(() => true, () => false);
   check('the new device is in all 14 chats, the channel too', await inAll(A2));
   const serverRows = async (p) => (await p.evaluate(async () => { const r = await fetch('http://localhost:8080/conversations', { headers: { authorization: `Bearer ${window.capetown.session.token}` } }); return (await r.json()).map((x) => x.id); }));
-  check('and the server delivers all of them to it', ids.every((id) => true) && (await serverRows(A2)).filter((id) => ids.includes(id)).length === 14);
+  const rows = (await serverRows(A2)).filter((id) => ids.includes(id)).length;
+  if (rows !== 14) console.log('DEBUG', rows, JSON.stringify(await A2.evaluate((ids) => ids.map((id) => { const e = window.capetown, c = e.conversations.get(id); return [c.title, !!c.left, !!c.evicted, !!c.outside, e.mls.hasGroup(id)]; }), ids)), sql(`SELECT count(*) FROM conversation_devices WHERE device_id='${await A2.evaluate(() => window.capetown.session.deviceId)}'`));
+  check('and the server delivers all of them to it', rows === 14);
   await A2.click('.convlist li:has-text("Harbour Notes")'); await say(A2, 'posted from the second device');
   await A1.click('.convlist li:has-text("Harbour Notes")'); await A1.waitForSelector('.bubble:has-text("posted from the second device")', { timeout: 20000 });
   check('the owner posts in the channel from the new device', true);

@@ -3,6 +3,13 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.48.0 (2026-12-22)
+- Apps, Games: Doubles, a game for one player. Number tiles lie on a board; a swipe slides them all to one side, two equal tiles that meet join into one of twice the number, and a new tile appears. Try to make 2048, then go on for the best score. The game ends when nothing can move.
+- On a phone you swipe on the board; on a computer you use the arrow keys (or W A S D). A swipe on the board does not scroll the page.
+- Two boards, 4×4 and 5×5, each with its own running game and best score. Undo takes back the last move. New game asks first while a game is running.
+- The running game and the best score are kept on this device, in the encrypted local store. Nothing is sent to the server, so the game also works with no connection.
+- The rules, the code and the look are our own. The tiles take their colours from the skin you chose and follow Night Mode.
+- No server update needed.
 ## 1.47.3 (2026-12-22)
 - Fixed: a chat or channel could be shown on a device that was not in it, and posting or changing anything there answered "not a member". Two causes. A new device was added to at most ten chats in an hour and the rest were not tried again; now they are tried again by themselves, and your own devices are not limited (the second part needs the server update). And a device that missed being taken out of a chat ignored being added again; now it joins again, if the new group holds a device it knows.
 - Every start, the app checks that this device is in each chat it shows. Where it is not, it asks your other devices to add it, and says so in plain words in the chat until it is in.

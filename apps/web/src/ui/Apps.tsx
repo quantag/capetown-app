@@ -7,10 +7,11 @@ import { getMessage } from '../lib/storage';
 import { GAME_KINDS, gameName, type GameKind } from '../lib/games';
 import { useEngine } from './App';
 import { Avatar } from './Avatar';
+import { Doubles } from './Doubles';
 import { GameBoard, gameStatus } from './GameBoard';
 import { I, Icon, Tile } from './icons';
 
-/** The Apps tab: CapeTown's own built-in apps. For now the Games section with Chess and Checkers. */
+/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess and Checkers for two, Doubles for one. */
 export function Apps({ title, photo }: { title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined }) {
   const version = useEngine();
   const [start, setStart] = useState<GameKind | null>(null);
@@ -19,6 +20,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const [games, setGames] = useState<Message[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState('');
+  const [solo, setSolo] = useState(false);
   useEffect(() => {
     let live = true;
     Promise.all(engine.games.map((g) => getMessage<Message>(g.id).catch(() => undefined))).then((ms) => { if (live) setGames(ms.filter((x): x is Message => !!x?.game && !!engine.conversations.get(x.conv))); });
@@ -53,8 +55,12 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
             <span className="grow"><span className="rowtitle">{k.name}</span><span className="small muted">{k.hint}</span></span>
           </button>
         ))}
+        <button className="rowbtn" name="app-doubles" onClick={() => setSolo(true)}>
+          <Tile d={I.doubles} color="#2f8f9e" />
+          <span className="grow"><span className="rowtitle">Doubles</span><span className="small muted">Join equal tiles up to 2048. For one player, works offline</span></span>
+        </button>
       </div>
-      <p className="small muted">You play with one person, inside your chat with them. Moves are end-to-end encrypted like every message; the server sees no board and no move.</p>
+      <p className="small muted">Chess and Checkers you play with one person, inside your chat with them. Moves are end-to-end encrypted like every message; the server sees no board and no move.</p>
       {err && <p className="error small">{err}</p>}
       {running.length > 0 && <><h3 className="sect">Your games</h3><div className="group">{running.map(row)}</div></>}
       {done.length > 0 && <><h3 className="sect">Finished</h3><div className="group">{done.map(row)}</div></>}
@@ -81,6 +87,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
           </div>
         </div>
       )}
+      {solo && <Doubles onClose={() => setSolo(false)} />}
       {board && <GameBoard msgId={board} onClose={() => setBoard(null)} />}
     </div>
   );

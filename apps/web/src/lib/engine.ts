@@ -346,7 +346,7 @@ type Wire =
   | { t: 'edit'; target: string; text: string; at: number }
   | { t: 'delete'; target: string }
   | { t: 'hide'; targets: string[] }
-  | { t: 'rejoin'; convs: string[] }
+  | { t: 'rejoin'; convs: string[]; dead?: string[] }
   | { t: 'rejoined'; conv: string; proof: string }
   | { t: 'opened'; target: string }
   | { t: 'presence'; token: string | null; v: number; far?: boolean }
@@ -1372,9 +1372,9 @@ export class Engine {
       } finally { this.groupHint.delete(c.id); }
     }
     await this.saveMls();
-    if (!ok) { this.outsideAsked.delete(c.id); await this.saveConversations(); this.emit(); return; }
+    if (!ok) { this.outsideAsked.delete(c.id); this.outsideAsked.delete(`${c.id}|dead`); await this.saveConversations(); this.emit(); return; }
     c.outside = undefined; c.left = false; c.evicted = undefined;
-    this.outsideAsked.delete(c.id);
+    this.outsideAsked.delete(c.id); this.outsideAsked.delete(`${c.id}|dead`);
     await this.saveConversations();
     await this.noteLocally(c.id, 'This device was added to the chat again. Messages sent while it was out are not here.').catch(() => {});
     this.notifyEpoch(c.id);
@@ -1399,41 +1399,56 @@ export class Engine {
     const list = await api<{ id: string }[]>('GET', '/conversations');
     const mine = new Set(list.map((x) => x.id));
     let changed = false;
-    const ask: string[] = [];
+    const ask: string[] = [], dead: string[] = [];
     for (const c of this.conversations.values()) {
       if (c.left) continue;
       // Only ever set here, and only where a group is at stake; joinAgain alone clears it.
       if (!mine.has(c.id) && this.mls.hasGroup(c.id) && !c.outside && !c.hidden) { c.outside = true; changed = true; }
-      if (this.isOutside(c)) ask.push(c.id);
+      if (!this.isOutside(c)) { this.askedTimes.delete(c.id); continue; }
+      ask.push(c.id);
+      // "Dead": this device holds a group the server refuses, so a place it still has in the group is a leftover
+      // to clear away first. A chat without a group here is most likely on its way (a new device is being added,
+      // its Welcome has not arrived): nothing may be taken out for that, unless nothing has come after two requests.
+      if (c.outside || (this.askedTimes.get(c.id) ?? 0) >= 2) dead.push(c.id);
     }
     if (changed) { await this.saveConversations(); this.emit(); }
-    await this.askBackIn(ask);
+    await this.askBackIn(ask, dead);
   }
-  private async askBackIn(ids: string[]) {
+  private askedTimes = new Map<string, number>();
+  private async askBackIn(ids: string[], dead: string[]) {
     const self = this.ownDevicesGroup();
     if (!self || self.outside) return;
-    const due = ids.filter((id) => id !== self.id && Date.now() - (this.outsideAsked.get(id) ?? 0) > 10 * 60_000);
+    // One request per chat in ten minutes; a chat that has turned out dead since may ask once more at once.
+    const key = (id: string) => (dead.includes(id) ? `${id}|dead` : id);
+    const due = ids.filter((id) => id !== self.id && Date.now() - (this.outsideAsked.get(key(id)) ?? 0) > 10 * 60_000);
     if (!due.length) return;
-    for (const id of due) this.outsideAsked.set(id, Date.now());
-    for (let i = 0; i < due.length; i += 200) await this.sendWire(self.id, { t: 'rejoin', convs: due.slice(i, i + 200) }, true).catch((e) => console.warn('rejoin request', e));
+    for (const id of due) { this.outsideAsked.set(key(id), Date.now()); this.askedTimes.set(id, (this.askedTimes.get(id) ?? 0) + 1); }
+    for (let i = 0; i < due.length; i += 200) {
+      const part = due.slice(i, i + 200);
+      await this.sendWire(self.id, { t: 'rejoin', convs: part, dead: part.filter((id) => dead.includes(id)) }, true).catch((e) => console.warn('rejoin request', e));
+    }
   }
+  /** The server answered "not a member" for this chat. */
   private markOutside(convId: string) {
     const c = this.conversations.get(convId);
     if (!c || c.left || c.hidden) return;
-    if (!c.outside) { c.outside = true; this.saveConversations().catch(() => {}); this.emit(); }
-    this.askBackIn([convId]).catch(() => {});
+    if (!c.outside && this.mls?.hasGroup(convId)) { c.outside = true; this.saveConversations().catch(() => {}); this.emit(); }
+    if (this.mls?.hasGroup(convId)) this.askBackIn([convId], [convId]).catch(() => {});
+    else this.checkMembership(true).catch(() => {}); // no group here: the server's list decides whether it is on its way
   }
   private helpedAt = new Map<string, number>();
-  private async helpBackIn(identity: string, convs: string[]) {
+  private async helpBackIn(identity: string, convs: string[], dead: Set<string>) {
     for (const id of convs) {
       const c = this.conversations.get(id);
       if (!c || c.left || c.outside || !this.mls!.hasGroup(id)) continue;
-      const k = `${identity}|${id}`;
+      const k = `${identity}|${id}|${dead.has(id)}`;
       if (Date.now() - (this.helpedAt.get(k) ?? 0) < 5 * 60_000) continue;
       this.helpedAt.set(k, Date.now());
       try {
         // Still listed in the group although the server dropped it from the chat: take the dead entry out first.
-        if ((this.mls!.members(id) as Member[]).some((m) => m.identity === identity)) {
+        const listed = (this.mls!.members(id) as Member[]).some((m) => m.identity === identity);
+        if (listed && !dead.has(id)) continue; // already added; its Welcome is on the way
+        if (listed) {
           await this.groupOps.run(() => this.commit(id, () => ((this.mls!.members(id) as Member[]).some((m) => m.identity === identity)
             ? { commit: this.mls!.removeMembers(id, [identity]), removeDevices: [parseIdentity(identity).deviceId] } : null)));
         }
@@ -1767,7 +1782,8 @@ export class Engine {
       case 'rejoin': {
         // Another device of mine knows these chats but is not in them: add it, the way every new device is added.
         if (!mine || !c.hidden || !Array.isArray(w.convs) || senderIdentity === this.myIdentity) return;
-        this.helpBackIn(senderIdentity, w.convs.filter((x): x is string => typeof x === 'string').slice(0, 200)).catch(console.error);
+        const strs = (x: unknown) => (Array.isArray(x) ? x.filter((v): v is string => typeof v === 'string').slice(0, 200) : []);
+        this.helpBackIn(senderIdentity, strs(w.convs), new Set(strs(w.dead))).catch(console.error);
         return;
       }
       case 'rejoined': {

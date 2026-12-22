@@ -1330,6 +1330,38 @@ label.link { color: var(--accent-2); padding: 2px 6px; cursor: pointer; }
 .promo .pc { font-size: 22px; }
 .gameacts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .card2.game .cardicon { color: var(--accent-2); }
+/* Doubles, the game for one player. Tile colours are our own: the first steps are mixed from the skin's accent, so
+   they follow every skin and Night Mode; the higher ones are fixed colours with white numbers. */
+.doubles .dbltop { display: flex; gap: 8px; align-items: stretch; }
+.dblnum { display: flex; flex-direction: column; justify-content: center; min-width: 64px; padding: 4px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); }
+.dblnum b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.doubles .seg { align-self: center; } .doubles .seg button { padding: 7px 12px; }
+.dblarea { display: flex; justify-content: center; padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; cursor: grab; }
+.dblboard { position: relative; width: min(100%, max(200px, 90vh - 330px)); aspect-ratio: 1; border-radius: 16px; background: var(--bg); border: 1px solid var(--border); box-sizing: border-box; container-type: inline-size; overflow: hidden; }
+.dblcell, .dbltile { position: absolute; left: 1.5cqw; top: 1.5cqw; width: calc(97cqw / var(--n)); height: calc(97cqw / var(--n)); padding: calc(5cqw / var(--n)); box-sizing: border-box; transform: translate(calc(var(--x) * 100%), calc(var(--y) * 100%)); }
+.dblcell i, .dbltile i { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: 24%; font-style: normal; }
+.dblcell i { background: var(--card); opacity: .55; }
+.dbltile { z-index: 2; transition: transform .11s ease-out; }
+.dbltile.gone { z-index: 1; animation: dblgone .12s linear forwards; }
+.dbltile i { font-weight: 700; font-size: calc(40cqw / var(--n)); font-variant-numeric: tabular-nums; line-height: 1; color: var(--text); background: color-mix(in srgb, var(--accent) 14%, var(--card)); box-shadow: 0 1px 2px rgba(0,0,0,.25); }
+.dbltile[data-len="3"] i { font-size: calc(32cqw / var(--n)); } .dbltile[data-len="4"] i { font-size: calc(25cqw / var(--n)); }
+.dbltile[data-len="5"] i { font-size: calc(20cqw / var(--n)); } .dbltile[data-len="6"] i, .dbltile[data-len="7"] i { font-size: calc(16cqw / var(--n)); }
+.dbltile[data-lv="2"] i { background: color-mix(in srgb, var(--accent) 26%, var(--card)); }
+.dbltile[data-lv="3"] i { background: color-mix(in srgb, var(--accent) 38%, var(--card)); }
+.dbltile[data-lv="4"] i { background: color-mix(in srgb, var(--accent) 50%, var(--card)); }
+.dbltile[data-lv="5"] i { background: color-mix(in srgb, var(--accent) 62%, var(--card)); }
+.dbltile[data-lv="6"] i { background: #256dc0; color: #fff; } .dbltile[data-lv="7"] i { background: #3f5fd6; color: #fff; }
+.dbltile[data-lv="8"] i { background: #6a4fd0; color: #fff; } .dbltile[data-lv="9"] i { background: #9a45c4; color: #fff; }
+.dbltile[data-lv="10"] i { background: #bf3d90; color: #fff; }
+.dbltile[data-lv="11"] i { background: #c9415a; color: #fff; box-shadow: 0 0 0 .8cqw rgba(255,255,255,.55) inset, 0 1px 2px rgba(0,0,0,.25); }
+.dbltile[data-lv="12"] i { background: #1e2024; color: #fff; box-shadow: 0 0 0 .8cqw #2f9e8f inset; }
+.dbltile.new i { animation: dblnew .16s ease-out; } .dbltile.join i { animation: dbljoin .18s ease-out; }
+@keyframes dblnew { from { transform: scale(.2); opacity: 0; } }
+@keyframes dbljoin { 0% { transform: scale(.85); } 60% { transform: scale(1.1); } }
+@keyframes dblgone { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
+.dblover { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; background: color-mix(in srgb, var(--panel) 84%, transparent); font-size: 15px; cursor: default; }
+.dblover b { font-size: 20px; }
+@media (prefers-reduced-motion: reduce) { .dbltile { transition: none; } .dbltile i, .dbltile.gone { animation: none; } .dbltile.gone { opacity: 0; } }
 @media (max-width: 760px) { .tabbar button { font-size: 10.5px; } }
 
 /* Home page: how to install. */
