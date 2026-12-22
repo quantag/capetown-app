@@ -14,7 +14,7 @@ import { activeSlot, dbName, forgetActive, isBackground } from './accounts';
 import { confirmWithPasskey, passkeyAssertion, withConfirm } from './passkeys';
 import { isLocked } from './applock';
 import type { SasWire } from './sas';
-import { NetworkError, api, ApiError, API_URL, setToken, onSuspendedAnswer, type Suspension, type DirectoryUser, type InboxItem, type Privacy, type ServerConfig, type UserInfo } from './api';
+import { NetworkError, api, ApiError, API_URL, setToken, holdRequests, requestsOpen, onSuspendedAnswer, type Suspension, type DirectoryUser, type InboxItem, type Privacy, type ServerConfig, type UserInfo } from './api';
 import { b64, dec, enc, equal, pad, randomId, unb64, unpad, uuid } from './bytes';
 import { generateIdentityKey, makeChainCert, signDeviceCert, verifyDeviceChain } from './identity';
 import { loadMls, MlsClient, parseIdentity, type Member, type ProcessResult } from './mls';
@@ -25,6 +25,8 @@ import { kvGet, kvSet, listMessages, putMessage, getMessage, deleteMessage, file
 const KEY_PACKAGE_TARGET = 60;
 const KEY_PACKAGE_LOW = 20;
 const SELF_UPDATE_MS = 7 * 24 * 3600 * 1000;
+/** How long a start waits for the server's word on the session before it goes on as if offline. */
+const FAST_START_LIMIT = 10_000;
 const SELF_UPDATE_MESSAGES = 500;
 
 /** A scheduled call. `when` is an instant (UTC milliseconds); every reader sees it in their own time zone. */
@@ -470,6 +472,7 @@ export class Engine {
     const s = await kvGet<Session>('session');
     if (!s) return;
     setToken(s.token);
+    if (s.deviceId && s.approved && !s.user.needsPasskey && !(await kvGet<boolean>('slowStart'))) return this.fastStart(s);
     try {
       const me = await api('GET', '/me');
       this.session = { ...s, user: me.user, deviceId: me.device?.id ?? s.deviceId, approved: me.device?.approved ?? false, linkCode: me.device?.linkCode, passkeyOffer: !!me.passkeyOffer && s.passkeyOffer !== false };
@@ -486,6 +489,7 @@ export class Engine {
         return;
       }
       await kvSet('session', this.session);
+      if (this.session.approved && !me.user.needsPasskey) await kvSet('slowStart', false);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) {
         await this.wipe();
@@ -495,6 +499,80 @@ export class Engine {
     }
     if (this.session.deviceId) await this.loadDevice();
     this.emit();
+  }
+
+  /**
+   * Start of a device that was approved and in order when it last ran: the stored chats show at once and the
+   * server is asked in the background. Until it has answered, nothing leaves this device: every request waits
+   * (holdRequests) and the live connection is not opened. Anything other than "all as before" ends the way the
+   * slow start above ends it: a wipe when the session or the device is gone, and a fresh slow start (which loads
+   * nothing for a suspended account) for the rest. What waited is then dropped, never sent.
+   */
+  private async fastStart(s: Session): Promise<void> {
+    this.session = s;
+    let open!: () => void;
+    let fail!: (e: Error) => void;
+    const gate = new Promise<void>((a, b) => { open = a; fail = b; });
+    gate.catch(() => {});
+    holdRequests(gate);
+    let opened = false;
+    this.early = new Set();
+    const letGo = () => { if (!opened) { opened = true; this.early = null; holdRequests(null); open(); } };
+    const drop = () => { opened = true; holdRequests(null); fail(new ApiError(401, { error: 'This session is over.' })); };
+    const loaded = await this.loadDevice(true);
+    const online = async () => { if (over()) return stop(); letGo(); if (loaded) await this.afterDeviceReady(); this.emit(); };
+    // A server that neither answers nor fails counts as no network after a while, like an offline start.
+    const limit = setTimeout(() => online().catch(console.error), FAST_START_LIMIT);
+    // Signed out or another account meanwhile: this check is over, it must never touch a session it did not start.
+    const over = () => this.session?.token !== s.token;
+    const stop = () => { clearTimeout(limit); if (!opened) drop(); };
+    const check = async (attempt: number): Promise<void> => {
+      if (over()) return stop();
+      let me: any;
+      try {
+        me = await api('GET', '/me', undefined, { early: true });
+      } catch (e) {
+        if (over()) return stop();
+        if (e instanceof ApiError && e.status === 401) {
+          clearTimeout(limit);
+          await this.wipe();
+          return drop();
+        }
+        // No network (or the server is unwell): go on with what is stored, and ask again until it answers.
+        if (!opened) { clearTimeout(limit); await online(); }
+        setTimeout(() => check(attempt + 1).catch(console.error), Math.min(60_000, 5000 * 2 ** attempt));
+        return;
+      }
+      clearTimeout(limit);
+      if (over()) return stop();
+      if (me.user?.id !== s.user.id || me.device?.id !== s.deviceId) {
+        // Another account, or this device was removed on the server.
+        await this.wipe();
+        return drop();
+      }
+      if (me.suspended || !me.device.approved || me.user.needsPasskey) {
+        await kvSet('slowStart', true);
+        // What was written before this answer is taken back: it must not wait in the queue of an account that
+        // may not send.
+        for (const id of this.early ?? []) {
+          this.outbox = this.outbox.filter((o) => o.w.id !== id);
+          const m = await getMessage<Message>(id);
+          if (m) await this.dropMessage(m);
+        }
+        await secureSet('outbox', this.outbox);
+        await this.saveConversations();
+        drop();
+        this.ws?.close(4001);
+        return location.reload();
+      }
+      this.session = { ...this.session!, user: me.user, approved: true, linkCode: me.device.linkCode, passkeyOffer: !!me.passkeyOffer && s.passkeyOffer !== false };
+      this.role = me.role === 'admin' || me.role === 'moderator' ? me.role : 'user';
+      await kvSet('session', this.session);
+      if (!opened) await online();
+      else this.emit();
+    };
+    this.emit();
+    check(0).catch(console.error);
   }
 
   async loginDev(email: string): Promise<void> {
@@ -683,11 +761,12 @@ export class Engine {
     this.emit();
   }
 
-  private async loadDevice() {
+  /** Loads what this device stores. `localOnly`: without the server part, which the caller starts later. */
+  private async loadDevice(localOnly = false): Promise<boolean> {
     await loadMls();
     const meta = await kvGet<{ identity: string; signaturePublicKey: string }>('mlsMeta');
     const state = await secureGetBytes('mls');
-    if (!meta || !state) return;
+    if (!meta || !state) return false;
     this.mls = this.chatMls(MlsClient.restore(state, meta.identity, unb64(meta.signaturePublicKey)));
     this.pqPublished = !!(await kvGet<boolean>('pqPublished'));
     this.pqChoice = (await kvGet<{ on: boolean; v: number }>('pqChoice')) ?? { on: false, v: 0 };
@@ -706,7 +785,8 @@ export class Engine {
     this.storyHidden = new Set((await secureGet<string[]>('storyHidden')) ?? []);
     this.pruneStories();
     await this.sweepExpired().catch(console.error); // before anything is shown
-    await this.afterDeviceReady();
+    if (!localOnly) await this.afterDeviceReady();
+    return true;
   }
 
   /** Called when the page becomes visible again or the network comes back: reconnect now and catch up. */
@@ -2820,6 +2900,8 @@ export class Engine {
 
   /** Text messages written without a connection. They are kept across restarts and go out in order, once. */
   private outbox: { convId: string; w: Extract<Wire, { t: 'text' }> }[] = [];
+  /** Messages written before the server confirmed the session at a fast start (null: confirmed). See fastStart. */
+  private early: Set<string> | null = null;
   private flushing = false;
   private async flushOutbox() {
     if (this.flushing || !this.outbox.length || this.status !== 'online') return;
@@ -2890,6 +2972,7 @@ export class Engine {
       }
       if (queued) {
         this.outbox.push({ convId, w });
+        this.early?.add(w.id);
         await secureSet('outbox', this.outbox);
         this.flushOutbox().catch(console.error);
       } else {
@@ -3618,6 +3701,7 @@ export class Engine {
 
   async syncPush(force = false): Promise<boolean> {
     if (this.pushBlocker() || Notification.permission !== 'granted' || !this.session?.deviceId || !this.session.approved) return false;
+    await requestsOpen();
     const reg = await navigator.serviceWorker.ready;
     const key = this.config.vapidPublicKey.replace(/-/g, '+').replace(/_/g, '/');
     const sub = (await reg.pushManager.getSubscription()) ?? (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: unb64(key + '='.repeat((4 - (key.length % 4)) % 4)) }));

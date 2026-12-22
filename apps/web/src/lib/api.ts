@@ -30,7 +30,18 @@ let token: string | null = null;
 export const setToken = (t: string | null) => (token = t);
 export const getToken = () => token;
 
-export async function api<T = any>(method: string, path: string, body?: unknown): Promise<T> {
+/**
+ * While the app shows stored chats before the server has confirmed the session (see engine.init), every request
+ * waits here. The gate opens when the session is confirmed or the server can't be reached; it fails when the
+ * session turned out to be over, and then nothing that waited is sent.
+ */
+let hold: Promise<void> | null = null;
+export const holdRequests = (p: Promise<void> | null) => (hold = p);
+/** For what talks to another service on the account's behalf without api() (the browser's push service). */
+export const requestsOpen = async () => { if (hold) await hold; };
+
+export async function api<T = any>(method: string, path: string, body?: unknown, opts?: { early?: boolean }): Promise<T> {
+  if (hold && !opts?.early) await hold;
   const res = await fetch(API_URL + path, {
     method,
     headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },

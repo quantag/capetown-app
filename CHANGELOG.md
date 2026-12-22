@@ -3,6 +3,9 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.45.3 (2026-12-22)
+- The app opens on your chats at once, also on a slow connection. It used to wait for several answers from the server first, about 17 seconds on a slow line, although the chats are stored on the device. The server is now asked in the background, and until it has answered nothing leaves the device: a message written meanwhile waits with a clock. If the session turns out to be over, the device is signed out and wiped as before, a suspended account gets the same screen as before, and what was written meanwhile is not sent. App Lock still comes first.
+
 ## 1.45.2 (2026-12-22)
 - Fixed: in a voice call in a low window, on a phone held sideways or on a small phone, opening More pushed End and the other buttons off the screen, so the call could not be ended there. The buttons now always stay on screen: More shrinks and scrolls, and a low window puts the six buttons in one row.
 - Fixed: a long name ran across the top of the call screen and under its buttons, and squeezed the incoming call banner over Decline and Answer. Names are cut with dots, and the banner uses the full width of a phone.
