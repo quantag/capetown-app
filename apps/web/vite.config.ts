@@ -90,6 +90,7 @@ const seoHtml = (): Plugin => ({
       `<section class="lsec"><div class="lwrap"><h2>${esc(site.WHY_TITLE)}</h2><div class="lwhy">${list(site.WHY, 'lfeat')}</div></div></section>`,
       `<section class="lsec lalt"><div class="lwrap"><h2>${esc(site.MADE_TITLE)}</h2><p>${esc(site.MADE_TEXT)}</p></div></section>`,
       site.OPEN ? `<section class="lsec lalt"><div class="lwrap"><p>CapeTown is open source under the ${esc(site.LICENSE)} license. <a href="${esc(site.SOURCE_URL)}">Source code</a></p></div></section>` : '',
+      `<footer class="lfoot"><div class="lwrap"><span>${esc(site.COPYRIGHT)}</span></div></footer>`,
       `</div>`,
     ].join('');
     return html.replace('<title>CapeTown</title>', `<title>${esc(site.SEO_TITLE)}</title>`).replace('<!--seo-head-->', head).replace('<!--seo-body-->', body);

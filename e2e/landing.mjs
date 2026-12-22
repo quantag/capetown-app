@@ -22,6 +22,7 @@ try {
     if ((await p.locator('.lwhy .lfeat').count()) !== 3) throw new Error('alternatives section missing');
     if (!/alternative to Telegram and WhatsApp/.test(h1)) throw new Error(`headline: ${h1}`);
     if (!(await p.textContent('.landing')).includes('Made by AI for Humans')) throw new Error('motto missing');
+    if (!(await p.textContent('.lfoot')).includes('© 2026 Quantag IT Solutions GmbH')) throw new Error('copyright line missing');
     // Open source: said in the headline, with links to the code that all point at the same public address. While the
     // switch in lib/site.ts is off (the public copy is not confirmed yet), the page must not make the claim at all.
     const links = await p.$$eval('.landing a[href*="github.com"]:not(.lbug)', (l) => l.map((e) => e.href));

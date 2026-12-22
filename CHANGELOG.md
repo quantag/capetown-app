@@ -3,6 +3,9 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.43.1 (2026-12-22)
+- The home page footer names the copyright holder: © 2026 Quantag IT Solutions GmbH.
+
 ## 1.43.0 (2026-12-22)
 - Block now works the way people expect from other messengers. Someone you blocked sees you as "last seen a long time ago", never online and never with a time. They lose your photo, About and emoji status. What they write in your chat no longer reaches you and stays on one tick for them. Nothing tells them they are blocked.
 - Unblock gives it all back from that moment on. Messages they wrote while blocked do not arrive later.

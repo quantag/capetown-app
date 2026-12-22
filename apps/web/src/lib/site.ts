@@ -85,3 +85,4 @@ export const SEO_KEYWORDS = [
 ];
 export const MADE_TITLE = 'Written by AI, for humans';
 export const MADE_TEXT = 'CapeTown is designed, written and tested by AI. People decide what gets built, and every release has to pass a full set of automated tests in real browsers before it reaches you.';
+export const COPYRIGHT = '© 2026 Quantag IT Solutions GmbH';

@@ -8,7 +8,7 @@ import { VERSION } from '../lib/update';
 import { hasInvite } from '../lib/invite';
 import { Help } from './Help';
 import { Modal } from './Modal';
-import { DISCUSSIONS_URL, FEATURES, FEATURES_SUB, FEATURES_TITLE, HEADLINE, LEAD, LICENSE, MADE_TEXT, MADE_TITLE, MOTTO, OPEN, SECURITY, SECURITY_SUB, SECURITY_TITLE, SOURCE_URL, WHY, WHY_TITLE } from '../lib/site';
+import { COPYRIGHT, DISCUSSIONS_URL, FEATURES, FEATURES_SUB, FEATURES_TITLE, HEADLINE, LEAD, LICENSE, MADE_TEXT, MADE_TITLE, MOTTO, OPEN, SECURITY, SECURITY_SUB, SECURITY_TITLE, SOURCE_URL, WHY, WHY_TITLE } from '../lib/site';
 
 export { SOURCE_URL, DISCUSSIONS_URL };
 
@@ -151,6 +151,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
       <footer className="lfoot">
         <div className="lwrap">
           <span>CapeTown v{VERSION}</span>
+          <span>{COPYRIGHT}</span>
           <span>End-to-end encrypted with MLS</span>
           <span className="lnote">CapeTown is an independent project. It is not affiliated with Telegram, WhatsApp or Snapchat; those names belong to their owners.</span>
           <button className="link" onClick={() => showHelp(true)}>Help: install the app</button>
