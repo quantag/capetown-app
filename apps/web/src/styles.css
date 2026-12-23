@@ -1512,3 +1512,20 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
 @media (hover: none), (pointer: coarse) { .blkpad { display: flex; } .blkfield { width: min(100vw - 150px, 330px, max(150px, (90vh - 326px) * 0.5625)); } }
 @media (max-width: 600px), (max-height: 700px) { .blocks .blkabout { display: none; } }
 @media (max-width: 600px) and (hover: none), (max-width: 600px) and (pointer: coarse) { .blkfield { width: min(100vw - 150px, 330px, max(150px, (90vh - 296px) * 0.5625)); } }
+/* Claim, the land capture game for one player. The field is drawn on a canvas; its colours come from the skin. */
+.claim .clmtop { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+.clmnum { display: flex; flex-direction: column; justify-content: center; min-width: 44px; padding: 4px 8px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); }
+.clmnum b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.clmlives { display: flex; gap: 4px; align-items: center; margin-left: auto; }
+.clmlives i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); box-sizing: border-box; }
+.clmlives i.on { background: var(--accent); border-color: var(--accent); }
+.clmarea { display: flex; justify-content: center; padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; }
+.clmfield { position: relative; width: min(100%, max(180px, (90vh - 300px) * 0.7692)); aspect-ratio: 40 / 52; border-radius: 14px; border: 1px solid var(--border); box-sizing: border-box; overflow: hidden; background: var(--bg); }
+.clmfield canvas { display: block; width: 100%; height: 100%; outline: none; }
+.clmhint, .clmnote { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
+.clmhint { top: 46%; font-size: 15px; color: var(--text); text-shadow: 0 0 6px var(--bg), 0 0 6px var(--bg); }
+.clmnote { top: 6px; font-size: 12.5px; color: var(--muted); }
+.clmover { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; background: color-mix(in srgb, var(--panel) 84%, transparent); font-size: 15px; }
+.clmover b { font-size: 20px; }
+/* On a phone the room goes to the field. */
+@media (max-width: 600px), (max-height: 700px) { .claim .clmabout, .claim .clmof { display: none; } .clmfield { width: min(100%, max(180px, (90vh - 282px) * 0.7692)); } }

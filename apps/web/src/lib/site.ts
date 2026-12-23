@@ -104,5 +104,6 @@ export const GAMES: { img: string; title: string; text: string; alt: string }[] 
   { img: '/shots/sudoku.png', title: 'Sudoku', text: 'The number puzzle for one player, in three levels. Your game and best times are kept on your device.', alt: 'Screenshot of a Sudoku puzzle in CapeTown' },
   { img: '/shots/maze.png', title: 'Maze', text: 'A maze chase game for one player: pick up every dot and keep away from the chasers. Played on your device, nothing is sent.', alt: 'Screenshot of the Maze game in CapeTown' },
   { img: '/shots/blocks.png', title: 'Blocks', text: 'A falling-pieces game for one player: turn the pieces, fill the rows, and keep up as they fall faster. It works with no connection too.', alt: 'Screenshot of the Blocks game in CapeTown' },
+  { img: '/shots/claim.png', title: 'Claim', text: 'A land capture game for one player: cut off the water piece by piece while the balls fly around. Played on your device, nothing is sent.', alt: 'Screenshot of the Claim game in CapeTown' },
   { img: '/shots/doubles.png', title: 'Doubles', text: 'A tile game for one player. The game and your best score stay on your device, and it works with no connection too.', alt: 'Screenshot of the Doubles tile game in CapeTown' },
 ];

@@ -9,6 +9,7 @@ import { useEngine } from './App';
 import { Avatar } from './Avatar';
 import { Blocks } from './Blocks';
 import { Bricks } from './Bricks';
+import { Claim } from './Claim';
 import { Doubles } from './Doubles';
 import { GameBoard, gameStatus } from './GameBoard';
 import { I, Icon, Tile } from './icons';
@@ -16,7 +17,7 @@ import { Maze } from './Maze';
 import { Mines } from './Mines';
 import { Sudoku } from './Sudoku';
 
-/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess and Checkers for two, Doubles, Mines, Bricks, Sudoku, Maze and Blocks for one. */
+/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess and Checkers for two, Doubles, Mines, Bricks, Sudoku, Maze, Blocks and Claim for one. */
 export function Apps({ title, photo }: { title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined }) {
   const version = useEngine();
   const [start, setStart] = useState<GameKind | null>(null);
@@ -31,6 +32,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const [sudoku, setSudoku] = useState(false);
   const [maze, setMaze] = useState(false);
   const [blocks, setBlocks] = useState(false);
+  const [claim, setClaim] = useState(false);
   useEffect(() => {
     let live = true;
     Promise.all(engine.games.map((g) => getMessage<Message>(g.id).catch(() => undefined))).then((ms) => { if (live) setGames(ms.filter((x): x is Message => !!x?.game && !!engine.conversations.get(x.conv))); });
@@ -89,6 +91,10 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
           <Tile d={I.blocks} color="#4f7fd0" />
           <span className="grow"><span className="rowtitle">Blocks</span><span className="small muted">Turn the falling pieces and fill the rows. For one player, works offline</span></span>
         </button>
+        <button className="rowbtn" name="app-claim" onClick={() => setClaim(true)}>
+          <Tile d={I.claim} color="#4a8fd0" />
+          <span className="grow"><span className="rowtitle">Claim</span><span className="small muted">Cut off the water, away from the balls. For one player, works offline</span></span>
+        </button>
       </div>
       <p className="small muted">Chess and Checkers you play with one person, inside your chat with them. Moves are end-to-end encrypted like every message; the server sees no board and no move.</p>
       {err && <p className="error small">{err}</p>}
@@ -123,6 +129,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
       {sudoku && <Sudoku onClose={() => setSudoku(false)} />}
       {maze && <Maze onClose={() => setMaze(false)} />}
       {blocks && <Blocks onClose={() => setBlocks(false)} />}
+      {claim && <Claim onClose={() => setClaim(false)} />}
       {board && <GameBoard msgId={board} onClose={() => setBoard(null)} />}
     </div>
   );

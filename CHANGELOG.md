@@ -3,6 +3,17 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.54.0 (2026-12-23)
+- Apps, Games: Claim, a land capture game for one player. The field is water with a strip of land around it. You walk on the land, and when you leave it you draw a line across the water. Reach land again and the line turns into land, together with every piece of water that has no ball in it. Claim 75% of the water and the next level waits.
+- Balls fly over the water. A ball that touches your unfinished line costs a life, and so does walking into your own line. Out on the water there is no turning straight back.
+- Every level adds a ball (two on level 1, eight at most) and the balls get faster. From level 3 on, crawlers walk over the land and must not touch you. Three lives to start with, one more after every second level, five at most.
+- A point for every cell claimed, half as much again for a big piece (5% of the water or more in one go), and a bonus for finishing a level.
+- On a phone you steer with swipes: the player keeps walking the way you swiped, one finger can stay down and steer on, and a tap makes it stand still. A finger on the field does not scroll the page. On a computer the arrow keys or W, A, S, D walk while they are held; Space and P pause.
+- The game pauses by itself when you leave the window or the app. New game asks first while a game is running.
+- The running game (level, score, lives, the land claimed) and the best score are kept on this device, in the encrypted local store. Nothing is sent to the server, so the game also works with no connection.
+- The rules, the numbers, the code and the look are our own. The field takes its colours from the skin you chose and follows Night Mode.
+- Home page: Claim joined the games section, with a screenshot from the app.
+
 ## 1.53.0 (2026-12-23)
 - Apps, Games: Blocks, a falling-pieces game for one player. Pieces fall into the field one after another; move and turn them so that they fill a row from side to side. A full row vanishes and everything above it comes down. The game ends when a new piece has no room.
 - It is a game of our own: a field of 9 by 16, thirteen pieces of one to five cells (from a single cell to a cross), our own colours, scoring and look. The two pieces that come next are shown beside the field, and a dashed outline shows where the piece will land.
