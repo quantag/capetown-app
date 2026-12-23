@@ -1362,6 +1362,36 @@ label.link { color: var(--accent-2); padding: 2px 6px; cursor: pointer; }
 .dblover { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; background: color-mix(in srgb, var(--panel) 84%, transparent); font-size: 15px; cursor: default; }
 .dblover b { font-size: 20px; }
 @media (prefers-reduced-motion: reduce) { .dbltile { transition: none; } .dbltile i, .dbltile.gone { animation: none; } .dbltile.gone { opacity: 0; } }
+/* Mines, the mine-clearing game for one player. Our own look: flat rounded cells in the skin's colours. The colours of
+   the numbers are variables with a value for Night Mode and one for the light look. */
+.mines { --mf1: #6fb2ff; --mf2: #4fd0a0; --mf3: #ffb454; --mf4: #c7a0ff; --mf5: #ff8f9f; --mf6: #58d6e6; --mf7: #f29ad6; --mf8: #c9d0d8; }
+html.light .mines { --mf1: #1c5fc0; --mf2: #0f7556; --mf3: #9a5600; --mf4: #6b3fc4; --mf5: #c02b45; --mf6: #0b6f80; --mf7: #a3327c; --mf8: #4a525c; }
+.mines > .body > .seg button { flex-direction: column; gap: 0; padding: 5px 8px; line-height: 1.25; }
+.gamemodal.mines { max-width: 520px; }
+.mftop { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+.mftop .dblnum { min-width: 44px; padding: 4px 8px; } .mftop .dblnum .small { white-space: nowrap; }
+.mftop .seg { align-self: center; margin-left: auto; } .mftop .seg button { padding: 7px 10px; gap: 5px; }
+.mfglyph { display: inline-flex; width: 15px; height: 15px; } .mfglyph svg { width: 100%; height: 100%; }
+.mfarea { display: flex; justify-content: center; padding: 2px 0; }
+.mfboard { display: grid; grid-template-columns: repeat(var(--w), 1fr); grid-template-rows: repeat(var(--h), 1fr); gap: calc(7% / var(--w)); width: min(100%, max(240px, 100vh - 380px)); aspect-ratio: 1; padding: 1.2%; box-sizing: border-box; border-radius: 12px; background: var(--bg); border: 1px solid var(--border); container-type: inline-size; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.mfc { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; padding: 0; overflow: hidden; border-radius: 22%; font-weight: 700; font-size: calc(58cqw / var(--w)); line-height: 1; font-variant-numeric: tabular-nums; color: var(--text); -webkit-tap-highlight-color: transparent; }
+.mfc.shut { background: color-mix(in srgb, var(--accent-2) 30%, var(--card)); box-shadow: 0 1px 1.5px rgba(0,0,0,.28); }
+.mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { background: color-mix(in srgb, var(--accent-2) 44%, var(--card)); }
+.mfboard.won .mfc, .mfboard.lost .mfc { cursor: default; }
+.mfc.open { background: var(--panel); box-shadow: inset 0 0 0 1px var(--border); cursor: default; }
+html.light .mfc.shut:not([data-s="flag"]):not(.wrong) { background: color-mix(in srgb, var(--accent-2) 55%, var(--card)); }
+html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { background: color-mix(in srgb, var(--accent-2) 70%, var(--card)); }
+.mfc[data-n]:not([data-n="0"]) { cursor: pointer; }
+.mfc:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 1px; }
+.mfc svg { width: 62%; height: 62%; }
+.mfc[data-s="flag"] { background: var(--danger); color: #fff; }
+.mfboard.won .mfc[data-s="flag"] { background: var(--accent); }
+.mfc[data-mine] { color: var(--text); }
+.mfc.hit { background: var(--danger); color: #fff; box-shadow: inset 0 0 0 2px var(--text); }
+.mfc.wrong { position: relative; background: var(--card); color: var(--muted); }
+.mfc.wrong::after { content: ''; position: absolute; left: 12%; right: 12%; top: calc(50% - 1.5px); height: 3px; border-radius: 2px; background: var(--text); transform: rotate(-45deg); }
+.mfc[data-n="1"] { color: var(--mf1); } .mfc[data-n="2"] { color: var(--mf2); } .mfc[data-n="3"] { color: var(--mf3); } .mfc[data-n="4"] { color: var(--mf4); }
+.mfc[data-n="5"] { color: var(--mf5); } .mfc[data-n="6"] { color: var(--mf6); } .mfc[data-n="7"] { color: var(--mf7); } .mfc[data-n="8"] { color: var(--mf8); }
 @media (max-width: 760px) { .tabbar button { font-size: 10.5px; } }
 
 /* Home page: how to install. */

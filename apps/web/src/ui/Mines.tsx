@@ -1,0 +1,165 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
+import { useEffect, useRef, useState } from 'react';
+import { CLOSED, FLAG, LEVELS, MAX_SECS, OPEN, around, loadMines, minesLeft, newField, open, openAround, saveMines, toggleFlag, type Field, type LevelId, type MinesState } from '../lib/games/mines';
+import { I, Icon } from './icons';
+
+/** A finger must rest this long (ms) on a cell to put a flag on it, and may not travel further than this (px). */
+const HOLD = 380, SLACK = 10;
+const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+const Flag = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21V3.500" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /><path d="M8 4.500h10.500l-2.800 4 2.800 4H8z" fill="currentColor" /></svg>;
+const Mine = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.500v19M2.500 12h19M5.300 5.300l13.400 13.400M18.700 5.300L5.300 18.700" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><circle cx="12" cy="12" r="6.200" fill="currentColor" /></svg>;
+
+/**
+ * Mines, the mine-clearing game for one player (rules and storage in lib/games/mines.ts). A tap or click opens a
+ * cell; holding a finger on it, a right-click, or the "Flag" switch puts a flag. Nothing leaves the device.
+ */
+export function Mines({ onClose }: { onClose: () => void }) {
+  const [st, setSt] = useState<MinesState | null>(null);
+  const [mode, setMode] = useState<'open' | 'flag'>('open');
+  const [ask, setAsk] = useState(false);
+  const [fresh, setFresh] = useState(false);
+  const [cur, setCur] = useState(0);
+  const ref = useRef<MinesState | null>(null);
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  const hold = useRef<{ timer: number; x: number; y: number } | null>(null);
+  const skipClick = useRef(false);
+  const lastPointer = useRef('mouse');
+  const boardEl = useRef<HTMLDivElement>(null);
+
+  // One write after the other, so that an older state can never land on top of a newer one.
+  const save = () => { const s = ref.current; if (s) saving.current = saving.current.then(() => saveMines(s)).catch(() => {}); };
+  const put = (next: MinesState) => { ref.current = next; setSt(next); setAsk(false); save(); };
+  useEffect(() => {
+    let live = true;
+    loadMines().then((s) => {
+      if (!live) return;
+      if (!s.fields[s.level]) s.fields[s.level] = newField(s.level);
+      ref.current = s; setSt(s);
+    });
+    return () => { live = false; save(); };
+  }, []);
+
+  // The clock: runs from the first opened cell to the end of the game, only while the app is on screen.
+  useEffect(() => {
+    const t = window.setInterval(() => {
+      const s = ref.current, f = s?.fields[s.level];
+      if (!s || !f || !f.mines || f.over || f.secs >= MAX_SECS || document.visibilityState !== 'visible') return;
+      const secs = f.secs + 1;
+      const next = { ...s, fields: { ...s.fields, [s.level]: { ...f, secs } } };
+      ref.current = next; setSt(next);
+      if (secs % 10 === 0) save();
+    }, 1000);
+    return () => window.clearInterval(t);
+  }, []);
+
+  const act = (i: number, what: 'open' | 'flag') => {
+    const s = ref.current, f = s?.fields[s.level];
+    if (!s || !f || f.over) return;
+    const nf = f.st[i] === OPEN ? openAround(f, i) : what === 'flag' ? toggleFlag(f, i) : open(f, i);
+    if (nf === f) return;
+    const best = { ...s.best };
+    let record = false;
+    if (nf.over === 'won' && (!best[s.level] || nf.secs < best[s.level])) { best[s.level] = Math.max(1, nf.secs); record = true; }
+    setFresh(record);
+    put({ ...s, fields: { ...s.fields, [s.level]: nf }, best });
+  };
+  const again = () => { const s = ref.current; if (s) { setFresh(false); put({ ...s, fields: { ...s.fields, [s.level]: newField(s.level) } }); } };
+  const pick = (lv: LevelId) => { const s = ref.current; if (s && s.level !== lv) { setFresh(false); setCur(0); put({ ...s, level: lv, fields: { ...s.fields, [lv]: s.fields[lv] ?? newField(lv) } }); } };
+
+  const cellOf = (t: EventTarget | null) => { const el = (t as HTMLElement | null)?.closest?.('[data-i]') as HTMLElement | null; return el ? Number(el.dataset.i) : -1; };
+  const drop = () => { if (hold.current) { window.clearTimeout(hold.current.timer); hold.current = null; } };
+  const onDown = (e: React.PointerEvent) => {
+    lastPointer.current = e.pointerType; skipClick.current = false; drop();
+    const i = cellOf(e.target);
+    if (i < 0 || e.pointerType === 'mouse') return;
+    hold.current = {
+      x: e.clientX, y: e.clientY,
+      timer: window.setTimeout(() => {
+        hold.current = null; skipClick.current = true;
+        const f = ref.current?.fields[ref.current.level];
+        if (f && !f.over && f.st[i] !== OPEN) { act(i, 'flag'); try { navigator.vibrate?.(15); } catch { /* not on this device */ } }
+      }, HOLD),
+    };
+  };
+  const onMove = (e: React.PointerEvent) => { const h = hold.current; if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) > SLACK) drop(); };
+  const onClick = (e: React.MouseEvent) => {
+    if (skipClick.current) { skipClick.current = false; return; }
+    const i = cellOf(e.target);
+    if (i >= 0) act(i, mode);
+  };
+  // A right-click puts a flag. A phone sends this event for a held finger too; there the timer above has done it already.
+  const onMenu = (e: React.MouseEvent) => {
+    e.preventDefault();
+    const i = cellOf(e.target);
+    if (i >= 0 && lastPointer.current === 'mouse') act(i, 'flag');
+  };
+  useEffect(() => drop, []);
+
+  const f = st?.fields[st.level];
+  // Arrow keys walk over the field, Enter or Space opens (the cells are buttons), F puts a flag.
+  const onKey = (e: React.KeyboardEvent) => {
+    if (!f || e.ctrlKey || e.metaKey || e.altKey) return;
+    const i = cellOf(e.target); if (i < 0) return;
+    const x = i % f.w, y = Math.floor(i / f.w);
+    const to = e.key === 'ArrowLeft' ? (x > 0 ? i - 1 : i) : e.key === 'ArrowRight' ? (x < f.w - 1 ? i + 1 : i) : e.key === 'ArrowUp' ? (y > 0 ? i - f.w : i) : e.key === 'ArrowDown' ? (y < f.h - 1 ? i + f.w : i) : -1;
+    if (to >= 0) { e.preventDefault(); setCur(to); (boardEl.current?.querySelector(`[data-i="${to}"]`) as HTMLElement | null)?.focus(); }
+    else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); act(i, 'flag'); }
+  };
+
+  const running = !!f?.mines && !f.over;
+  const status = !f ? '' : f.over === 'won' ? `Field cleared in ${mmss(f.secs)}.${fresh ? ' Your best time!' : ''}` : f.over === 'lost' ? 'That was a mine.' : mode === 'flag' ? 'Tap a cell to put a flag on it or take it off.' : 'Tap a cell to open it. Hold it, or right-click, to put a flag.';
+  const label = (i: number, s: number, n: number, mine: boolean) => {
+    const at = `Row ${Math.floor(i / f!.w) + 1}, column ${(i % f!.w) + 1}: `;
+    if (s === OPEN) return at + (mine ? 'mine' : n ? `${n}` : 'empty');
+    if (f!.over === 'lost' && mine && s !== FLAG) return at + 'mine';
+    return at + (s === FLAG ? (f!.over === 'lost' && !mine ? 'flag, no mine here' : 'flag') : 'closed');
+  };
+  return (
+    <div className="backdrop top" onClick={onClose}>
+      <div className="modal gamemodal mines" onClick={(e) => e.stopPropagation()} data-mines={st?.level ?? ''} data-over={f?.over ?? '0'} data-laid={f?.mines ? '1' : '0'}>
+        <header><b>Mines</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <div className="body">
+          {st && f && <>
+            <div className="seg" role="radiogroup" aria-label="Field size">
+              {LEVELS.map((l) => <button key={l.id} type="button" role="radio" aria-checked={st.level === l.id} name={`mf-${l.id}`} className={st.level === l.id ? 'on' : ''} onClick={() => pick(l.id)}>{l.name}<span className="small muted">{l.w}×{l.h}</span></button>)}
+            </div>
+            <div className="mftop">
+              <div className="dblnum"><span className="small muted">Mines</span><b data-left>{minesLeft(f)}</b></div>
+              <div className="dblnum"><span className="small muted">Time</span><b data-time>{mmss(f.secs)}</b></div>
+              <div className="dblnum"><span className="small muted">Best</span><b data-best>{st.best[st.level] ? mmss(st.best[st.level]) : '–'}</b></div>
+              <div className="seg" role="radiogroup" aria-label="What a tap does">
+                <button type="button" role="radio" aria-checked={mode === 'open'} name="mf-mode-open" className={mode === 'open' ? 'on' : ''} onClick={() => setMode('open')}>Open</button>
+                <button type="button" role="radio" aria-checked={mode === 'flag'} name="mf-mode-flag" className={mode === 'flag' ? 'on' : ''} onClick={() => setMode('flag')}><span className="mfglyph"><Flag /></span>Flag</button>
+              </div>
+            </div>
+            <div className="mfarea">
+              <div className={`mfboard${f.over ? ` ${f.over}` : ''}`} ref={boardEl} style={{ '--w': f.w, '--h': f.h } as React.CSSProperties} role="group" aria-label={`Field ${f.w} by ${f.h} with ${f.count} mines`}
+                onPointerDown={onDown} onPointerMove={onMove} onPointerUp={drop} onPointerCancel={drop} onPointerLeave={drop} onClick={onClick} onContextMenu={onMenu} onKeyDown={onKey}>
+                {f.st.map((s, i) => {
+                  const mine = !!f.mines?.[i], n = s === OPEN && !mine ? around(f, i) : 0;
+                  const shown = f.over === 'lost' && mine && s !== FLAG;
+                  const wrong = f.over === 'lost' && s === FLAG && !mine;
+                  return (
+                    <button key={i} type="button" data-i={i} tabIndex={i === cur ? 0 : -1} onFocus={() => setCur(i)} aria-label={label(i, s, n, mine)}
+                      className={`mfc ${s === OPEN || shown ? 'open' : 'shut'}${f.hit === i ? ' hit' : ''}${wrong ? ' wrong' : ''}`} data-s={s === OPEN ? 'open' : s === FLAG ? 'flag' : 'closed'} data-n={s === OPEN && !mine ? n : undefined} data-mine={s === OPEN && mine || shown ? '1' : undefined}>
+                      {s === OPEN && mine || shown ? <Mine /> : s === FLAG ? <Flag /> : n ? n : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="small muted" data-mfstatus aria-live="polite">{status}</div>
+            <div className="gameacts">
+              {ask
+                ? <><span className="small">Start over? This game will be dropped.</span><button name="mf-new-yes" className="danger" onClick={again}>Start over</button><button name="mf-new-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
+                : <button name="mf-new" className={f.over ? '' : 'secondary'} onClick={() => (running ? setAsk(true) : again())}>New game</button>}
+            </div>
+            <p className="small muted">A number says how many mines touch that cell. Tap a number with all its flags set to open the cells around it. The game and your best times stay on this device.</p>
+          </>}
+        </div>
+      </div>
+    </div>
+  );
+}

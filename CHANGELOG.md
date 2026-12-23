@@ -3,6 +3,15 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.49.0 (2026-12-23)
+- Apps, Games: Mines, a mine-clearing game for one player. Some cells of the field hide a mine. Open a cell and it shows how many mines touch it; open every cell without a mine to clear the field. Opening a mine ends the game.
+- Three fields: Small (9×9, 10 mines), Medium (12×12, 24 mines) and Large (16×16, 40 mines), each with its own running game and best time. The first cell you open is never a mine and always opens an area.
+- On a computer a click opens a cell and a right-click puts a flag; the arrow keys walk over the field, Enter opens, F puts a flag. On a phone a tap opens and a held finger puts a flag, or use the Open / Flag switch above the field. A tap on a number with all its flags set opens the cells around it.
+- A counter shows the mines still without a flag, a clock runs from the first opened cell. New game asks first while a game is running.
+- The running game and the best times are kept on this device, in the encrypted local store. Nothing is sent to the server, so the game also works with no connection.
+- The rules, the code and the look are our own. The field takes its colours from the skin you chose and follows Night Mode.
+- No server update needed.
+
 ## 1.48.1 (2026-12-23)
 - Home page: a new section about the games, with screenshots of Chess, Checkers and Doubles taken from the app itself.
 

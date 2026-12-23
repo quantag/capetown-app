@@ -10,8 +10,9 @@ import { Avatar } from './Avatar';
 import { Doubles } from './Doubles';
 import { GameBoard, gameStatus } from './GameBoard';
 import { I, Icon, Tile } from './icons';
+import { Mines } from './Mines';
 
-/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess and Checkers for two, Doubles for one. */
+/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess and Checkers for two, Doubles and Mines for one. */
 export function Apps({ title, photo }: { title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined }) {
   const version = useEngine();
   const [start, setStart] = useState<GameKind | null>(null);
@@ -21,6 +22,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [solo, setSolo] = useState(false);
+  const [mines, setMines] = useState(false);
   useEffect(() => {
     let live = true;
     Promise.all(engine.games.map((g) => getMessage<Message>(g.id).catch(() => undefined))).then((ms) => { if (live) setGames(ms.filter((x): x is Message => !!x?.game && !!engine.conversations.get(x.conv))); });
@@ -59,6 +61,10 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
           <Tile d={I.doubles} color="#2f8f9e" />
           <span className="grow"><span className="rowtitle">Doubles</span><span className="small muted">Join equal tiles up to 2048. For one player, works offline</span></span>
         </button>
+        <button className="rowbtn" name="app-mines" onClick={() => setMines(true)}>
+          <Tile d={I.mines} color="#7a5fc4" />
+          <span className="grow"><span className="rowtitle">Mines</span><span className="small muted">Clear the field without touching a mine. For one player, works offline</span></span>
+        </button>
       </div>
       <p className="small muted">Chess and Checkers you play with one person, inside your chat with them. Moves are end-to-end encrypted like every message; the server sees no board and no move.</p>
       {err && <p className="error small">{err}</p>}
@@ -88,6 +94,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
         </div>
       )}
       {solo && <Doubles onClose={() => setSolo(false)} />}
+      {mines && <Mines onClose={() => setMines(false)} />}
       {board && <GameBoard msgId={board} onClose={() => setBoard(null)} />}
     </div>
   );
