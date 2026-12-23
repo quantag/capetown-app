@@ -58,6 +58,8 @@ export const I = {
   sudoku: <><rect x="3.5" y="3.5" width="17" height="17" rx="2.5" /><path d="M9.200 3.500v17M14.800 3.500v17M3.500 9.200h17M3.500 14.800h17" /></>,
   maze: <><path d="M4 4h16v16H10M4 8v12h2M8 8h8v8h-4M8 12v4" /><circle cx="12" cy="12" r="1.200" /></>,
   blocks: <><rect x="4" y="14.500" width="5" height="5" rx="1.200" /><rect x="9.500" y="14.500" width="5" height="5" rx="1.200" /><rect x="15" y="14.500" width="5" height="5" rx="1.200" /><rect x="15" y="9" width="5" height="5" rx="1.200" /><rect x="5.500" y="3.500" width="5" height="5" rx="1.200" /></>,
+  solitaire: <><rect x="3.500" y="6.500" width="10.500" height="14" rx="2" transform="rotate(-10 8.750 13.500)" /><rect x="10.500" y="3.500" width="10.500" height="14" rx="2" transform="rotate(8 15.750 10.500)" fill="currentColor" fillOpacity=".18" /><path d="M15.900 7.600l1.900 2.700-1.900 2.700-1.900-2.700z" transform="rotate(8 15.750 10.500)" /></>,
+  solTurn: <><path d="M19.500 12a7.500 7.500 0 1 1-2.400-5.500" /><path d="M19.800 3.800v4h-4" /></>,
   blkLeft: <path d="M14.500 6l-6 6 6 6" />,
   blkRight: <path d="M9.500 6l6 6-6 6" />,
   blkDown: <path d="M6 9.500l6 6 6-6" />,

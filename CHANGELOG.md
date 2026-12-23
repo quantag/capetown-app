@@ -3,6 +3,17 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.58.0 (2026-12-23)
+- Apps, Games: Solitaire, the classic card patience for one player (Klondike). 28 cards are dealt into seven columns, the other 24 are the stock. Build the columns downwards in alternating colours, and each suit upwards from its ace on the four foundations. The game is won when all 52 cards are there.
+- Two modes: the stock turns one card at a time, or three. The stock can be turned over as often as you like.
+- Tap a card and it goes where it can: to its foundation first, else onto another column. Or drag it, with the mouse or a finger; a card takes the cards lying on it along. Only a king may start an empty column. A finger on a card does not scroll the page.
+- Undo takes back as many moves as you like. Start again lays out the same deal once more. When every card is face up, Finish plays out the rest by itself. The game tells you when it sees no useful move left.
+- On a computer the cards can be reached with Tab and played with Enter; D turns the stock, Ctrl+Z or U takes a move back.
+- The cards, the table and the code are our own drawing and work: light card faces in every skin, backs and table in the colours of the skin you chose.
+- The running game, the number of solved games, the best time and the fewest moves are kept on this device, in the encrypted local store. Nothing is sent to the server, so the game also works with no connection. The cards are shuffled on the device; as in any Klondike, not every deal can be solved.
+- Home page: Solitaire joined the games section, with a screenshot from the app.
+- No server update needed.
+
 ## 1.57.0 (2026-12-23)
 - Apps, Games: Fives, a bead puzzle for one player. Coloured beads lie on a 9×9 board. Choose a bead, then a free cell: the bead goes there if free cells lead to it. Five or more beads of one colour in a straight line, also a slanted one, leave the board.
 - A move that clears a line is free. After any other move three new beads land; small dots on the board and the Next box show beforehand where and in which colour. A line made by a landing bead is cleared too. The game ends when the board is full.
@@ -12,6 +23,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - The running game and the best score are kept on this device, in the encrypted local store. Nothing is sent to the server, so the game also works with no connection.
 - The rules, the code and the look are our own. The board takes its colours from the skin you chose and follows Night Mode.
 - Home page: Fives joined the games section, with a screenshot from the app.
+
 ## 1.56.0 (2026-12-23)
 - Games, multiplayer: challenges. Doubles, Mines, Bricks, Sudoku, Maze and Blocks now have a button "Challenge a chat". Choose a person or a group: a card lands in the chat, everyone there plays the very same game, and the card ranks the results. You play first, right after sending.
 - The same game for everyone: the challenge carries a seed, and every random choice of the game comes from it. In Doubles all players get the same start and, move for move, the same new tiles. In Mines everyone gets the same field with the same first area already open, and the clock runs from the moment the challenge is opened. In Bricks everyone starts at level 1 with three lives and the same bonuses. In Sudoku everyone gets the same puzzle, without hints. In Blocks everyone gets the same pieces in the same order. In Maze everyone starts at level 1 and the chasers take their turns from the same seed.
@@ -22,6 +34,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - Challenges work in chats with one person and in groups, not in channels and not in Saved Messages. An older app version shows a line of text instead of the card. Disappearing-message timers do not remove a challenge card.
 - For the next games: the layer is shared (lib/games/duel.ts, ui/Duel.tsx). A game joins with one entry in the list there, once its random choices go through one function and it can be put away and taken up again.
 - No server update needed.
+
 ## 1.55.0 (2026-12-23)
 - Apps, Games: Sky Guard, a sky defence game for one player. Your tower stands in the middle of the ground and turns its barrel. Airships cross the sky and let drifters down under canopies; a drifter that lands walks to the tower and takes one of its lives. Shoot the airship, the pod, or the canopy (then the pod falls and never walks).
 - Waves of our own, each a little faster and fuller than the one before. From the third wave on, fast darts throw a weight at the tower: shoot it before it arrives. A finished wave gives a bonus for good aim and one life back. Four lives to start with, six at most.
@@ -112,6 +125,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - The running game and the best score are kept on this device, in the encrypted local store. Nothing is sent to the server, so the game also works with no connection.
 - The rules, the code and the look are our own. The tiles take their colours from the skin you chose and follow Night Mode.
 - No server update needed.
+
 ## 1.47.3 (2026-12-22)
 - Fixed: a chat or channel could be shown on a device that was not in it, and posting or changing anything there answered "not a member". Two causes. A new device was added to at most ten chats in an hour and the rest were not tried again; now they are tried again by themselves, and your own devices are not limited (the second part needs the server update). And a device that missed being taken out of a chat ignored being added again; now it joins again, if the new group holds a device it knows.
 - Every start, the app checks that this device is in each chat it shows. Where it is not, it asks your other devices to add it, and says so in plain words in the chat until it is in.

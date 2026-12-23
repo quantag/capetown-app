@@ -107,5 +107,6 @@ export const GAMES: { img: string; title: string; text: string; alt: string }[] 
   { img: '/shots/claim.png', title: 'Claim', text: 'A land capture game for one player: cut off the water piece by piece while the balls fly around. Played on your device, nothing is sent.', alt: 'Screenshot of the Claim game in CapeTown' },
   { img: '/shots/skyguard.png', title: 'Sky Guard', text: 'A sky defence game for one player: turn the barrel, stop what the airships let down, wave after wave. Played on your device, nothing is sent.', alt: 'Screenshot of the Sky Guard game in CapeTown' },
   { img: '/shots/fives.png', title: 'Fives', text: 'A bead puzzle for one player: move the beads and line up five of one colour before the board fills. It stays on your device.', alt: 'Screenshot of the Fives bead puzzle in CapeTown' },
+  { img: '/shots/solitaire.png', title: 'Solitaire', text: 'The classic card patience for one player, Klondike: turn one card or three, tap or drag. It works with no connection too.', alt: 'Screenshot of the Solitaire card game in CapeTown' },
   { img: '/shots/doubles.png', title: 'Doubles', text: 'A tile game for one player. The game and your best score stay on your device, and it works with no connection too.', alt: 'Screenshot of the Doubles tile game in CapeTown' },
 ];
