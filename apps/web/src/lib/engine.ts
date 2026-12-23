@@ -4927,7 +4927,7 @@ function notifyLocal(from: string, group?: string, body?: string, tag = 'capetow
   const account = isBackground ? ` · for ${engine.me?.name ?? 'your other account'}` : '';
   // While App Lock is closed, a notification names nobody.
   if (isLocked()) { group = undefined; body = body && !from ? body : 'New message'; }
-  new Notification(group ? `${group}` : 'CapeTown', { body: (body ?? `New message from ${from}`) + account, tag: isBackground ? `${tag}-${activeSlot}` : tag });
+  new Notification(group ? `${group}` : 'CapeTown', { body: (body ?? `New message from ${from}`) + account, tag: isBackground ? `${tag}-${activeSlot}` : tag, icon: '/icon-192.png' });
 }
 
 export const engine = new Engine();

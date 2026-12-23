@@ -35,7 +35,7 @@ export function PasskeyFirst() {
   return (
     <div className="center">
       <div className="card login passkeyfirst">
-        <img src="/icon.svg" width={72} height={72} alt="" />
+        <img src="/icon-192.png" width={72} height={72} alt="" />
         {codes ? (
           <>
             <h1>Passkey added</h1>
@@ -86,7 +86,7 @@ export function PasskeyOffer() {
   return (
     <div className="center">
       <div className="card login passkeyoffer">
-        <img src="/icon.svg" width={72} height={72} alt="" />
+        <img src="/icon-192.png" width={72} height={72} alt="" />
         {done ? (
           <>
             <h1>Passkey added</h1>

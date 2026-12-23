@@ -78,7 +78,7 @@ export function Login({ bare }: { bare?: boolean } = {}) {
   if (engine.passkeyTicket) return (
     <div className="center">
       <div className="card login">
-        <img src="/icon.svg" width={72} height={72} alt="" />
+        <img src="/icon-192.png" width={72} height={72} alt="" />
         <h1>One more step</h1>
         <p className="muted">This account is protected by a passkey. Confirm with Face ID, Touch ID, Windows Hello or your security key.</p>
         {!useCode ? (
@@ -105,7 +105,7 @@ export function Login({ bare }: { bare?: boolean } = {}) {
   if (!bare && service) return (
     <div className="center">
       <div className="card login">
-        <img src="/icon.svg" width={72} height={72} alt="" />
+        <img src="/icon-192.png" width={72} height={72} alt="" />
         <h1>{fromDevice ? 'Code from another device' : 'Service code'}</h1>
         {fromDevice
           ? <p className="muted">For the official CapeTown account. On a device where it is open, go to Settings, Devices, Add a device with a code, and enter that code here.</p>
@@ -139,7 +139,7 @@ export function Login({ bare }: { bare?: boolean } = {}) {
   const card = (
       <div className="card login">
         {!bare && <>
-          <img src="/icon.svg" width={72} height={72} alt="" />
+          <img src="/icon-192.png" width={72} height={72} alt="" />
           <h1>CapeTown</h1>
           <p className="muted">Private chat and calls. Messages, files and calls are end-to-end encrypted: only your devices hold the keys.</p>
         </>}

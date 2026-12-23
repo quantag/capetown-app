@@ -41,7 +41,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
       <div ref={top} />
       <header className="lhead">
         <div className="lwrap">
-          <span className="lbrand"><img src="/icon.svg" width={32} height={32} alt="" />CapeTown</span>
+          <span className="lbrand"><img src="/icon-192.png" width={32} height={32} alt="" />CapeTown</span>
           <nav className={back ? 'lmember' : undefined}>
             <button className="link" onClick={() => go(features.current)}>Features</button>
             <button className="link" onClick={() => go(security.current)}>Security</button>

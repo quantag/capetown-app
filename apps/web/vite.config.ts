@@ -74,8 +74,11 @@ const seoHtml = (): Plugin => ({
       `<meta property="og:description" content="${esc(site.SEO_DESCRIPTION)}" />`,
       `<meta property="og:type" content="website" />`,
       `<meta property="og:url" content="${site.SITE_URL}/" />`,
-      `<meta property="og:image" content="${site.SITE_URL}/icon-512.png" />`,
-      `<meta name="twitter:card" content="summary" />`,
+      `<meta property="og:image" content="${site.SITE_URL}/og.png" />`,
+      `<meta property="og:image:width" content="1200" />`,
+      `<meta property="og:image:height" content="630" />`,
+      `<meta name="twitter:card" content="summary_large_image" />`,
+      `<meta name="twitter:image" content="${site.SITE_URL}/og.png" />`,
       `<meta name="twitter:title" content="${esc(site.SEO_TITLE)}" />`,
       `<meta name="twitter:description" content="${esc(site.SEO_DESCRIPTION)}" />`,
       `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`,
@@ -91,7 +94,7 @@ const seoHtml = (): Plugin => ({
     }).join('');
     const body = [
       `<div class="landing seo">`,
-      `<header class="lhead"><div class="lwrap"><span class="lbrand"><img src="/icon.svg" width="32" height="32" alt="" />CapeTown</span></div></header>`,
+      `<header class="lhead"><div class="lwrap"><span class="lbrand"><img src="/icon-192.png" width="32" height="32" alt="" />CapeTown</span></div></header>`,
       `<section class="lhero"><div class="lwrap"><div class="lpitch"><p class="leyebrow">${esc(site.MOTTO)}</p><h1>${esc(site.HEADLINE)}</h1><p class="llead">${esc(site.LEAD)}</p></div></div></section>`,
       `<section class="lsec"><div class="lwrap"><h2>${esc(site.FEATURES_TITLE)}</h2><p class="lsub">${esc(site.FEATURES_SUB)}</p><div class="lgrid">${list(site.FEATURES, 'lfeat')}</div></div></section>`,
       `<section class="lsec lalt linst"><div class="lwrap"><h2>${esc(guides.INSTALL_TITLE)}</h2><p class="lsub">${esc(guides.INSTALL_INTRO)}</p><div class="lways">${howto}</div></div></section>`,

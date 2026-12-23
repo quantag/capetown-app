@@ -3,6 +3,11 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.66.1 (2026-12-23)
+- New icon: a white mountain with a speech bubble on teal. It is on the Home Screen and desktop icon, the browser tab, notifications, the log-in screen and the home page, and on the picture that messengers and social networks show for a link to the site.
+- Android draws the icon in its own shape (a circle, a rounded square), so there is a version with room around the mountain. For the smallest sizes, such as a browser tab, the icon is a flat drawing of the same shape, which stays readable at 16 px. Notifications on Android carry the mountain as the small one-colour sign in the status bar.
+- An app that is already installed: Android replaces the icon by itself within a day or two. Chrome on a computer offers it in the app's ⋮ menu as "Review app update". An iPhone or iPad keeps the icon it was installed with.
+
 ## 1.66.0 (2026-12-23)
 - Apps, Games: Cellars, a small first-person game for one player. You walk through the cellars under an old house and see them with your own eyes, in 3D: corridors, rooms, a locked door. In every cellar you find the key, open the door and reach the way down. Four levels, each larger than the one before.
 - Three kinds of slime live there. A small green one crawls up to you, a tall purple one spits from a distance (its spit flies slowly, so you can step aside), and a big orange one is fast and takes six sparks. Your spark wand pops them; nothing in this game bleeds. They sleep until they see you.

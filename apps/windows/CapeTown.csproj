@@ -1,0 +1,53 @@
+<!-- Copyright 2026 Quantag IT Solutions GmbH
+     SPDX-License-Identifier: Apache-2.0 -->
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- Windows 10 version 2004 is the oldest system the app starts on; the Windows APIs (toasts, start with
+         Windows, the number on the taskbar icon) come from this target. -->
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AssemblyName>CapeTown</AssemblyName>
+    <RootNamespace>CapeTown.Desktop</RootNamespace>
+    <ApplicationIcon>Assets\app.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationVisualStyles>true</ApplicationVisualStyles>
+    <!-- The version of this Windows program, not of the messenger inside it (that one comes from the site).
+         The Store wants four numbers with a zero at the end. -->
+    <Version>1.0.0</Version>
+    <Company>Quantag IT Solutions GmbH</Company>
+    <Product>CapeTown</Product>
+    <Copyright>Copyright 2026 Quantag IT Solutions GmbH</Copyright>
+    <!-- The package carries its own .NET, so nothing else has to be installed. -->
+    <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.4402.50" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="package\**;tools\**;out\**" />
+    <EmbeddedResource Include="Assets\app.ico" LogicalName="app.ico" />
+  </ItemGroup>
+
+  <!-- The WebView2 package also brings its part for another kind of Windows program, which this one is not.
+       Left in, it comes with a version warning and travels in the package unused. -->
+  <Target Name="DropUnusedWebView2Part" BeforeTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <Reference Remove="@(Reference)" Condition="'%(Reference.Filename)' == 'Microsoft.Web.WebView2.Wpf'" />
+    </ItemGroup>
+  </Target>
+
+</Project>
