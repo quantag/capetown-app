@@ -3,6 +3,15 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.65.0 (2026-12-23)
+- Apps, Games: Rooftops, a run-and-jump game for one player. A runner with a red scarf crosses the roofs of a town from left to right, to the door at the end of each level. Five short levels, each a little harder: gaps between the houses, spikes, loose planks that hold only a moment, and sweepers, small machines that patrol a roof. Jump on a sweeper to switch it off; from the side it costs a life.
+- Three lives, up to five with the hearts along the way. A flag in the middle of a level is where the next life starts. Coins (10), switched-off sweepers (50), every finished level (100) and every second saved on it (5) bring points; the lives left at the last door count 200 each.
+- On a computer: arrow keys or A and D run, Space, the up arrow or W jump, and the longer you hold the higher the jump; P pauses. On a phone: three large buttons under the picture, left and right for one thumb and jump for the other.
+- The game pauses when you leave the window. Closing keeps it: you come back to the level you were in, with your lives and the score you entered it with. Your best score is kept too. All of it stays on the device, encrypted like the rest; nothing is sent, so it works with no connection.
+- "Challenge a chat" works as in the other games: everyone in the chat runs the same five levels, one try each, and the card ranks the scores.
+- The game, its levels, figures and name are our own. The home page shows it among the games.
+- No server update needed.
+
 ## 1.64.0 (2026-12-23)
 - Public channels. A channel is private (by invitation) or public, as its owner chooses, and the owner can switch at any time, both ways: in the channel's window, "Who can join". A new channel is private unless you choose public when you create it. Channels that exist stay private.
 - A public channel is listed under Menu, Public Channels, with its name, picture, description and number of subscribers. Anyone on CapeTown can search the list and join with one button, without an invitation.

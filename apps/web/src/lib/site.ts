@@ -110,5 +110,6 @@ export const GAMES: { img: string; title: string; text: string; alt: string }[] 
   { img: '/shots/fives.png', title: 'Fives', text: 'A bead puzzle for one player: move the beads and line up five of one colour before the board fills. It stays on your device.', alt: 'Screenshot of the Fives bead puzzle in CapeTown' },
   { img: '/shots/solitaire.png', title: 'Solitaire', text: 'The classic card patience for one player, Klondike: turn one card or three, tap or drag. It works with no connection too.', alt: 'Screenshot of the Solitaire card game in CapeTown' },
   { img: '/shots/python.png', title: 'Python', text: 'The snake game for one player: eat apples, grow longer and faster, and keep clear of the stones and your own tail. Played on your device, nothing is sent.', alt: 'Screenshot of the Python snake game in CapeTown' },
+  { img: '/shots/rooftops.png', title: 'Rooftops', text: 'A run-and-jump game for one player: cross the roofs of a town, over gaps, spikes and loose planks, to the door at the end of each level. Played on your device, nothing is sent.', alt: 'Screenshot of the Rooftops game in CapeTown' },
   { img: '/shots/doubles.png', title: 'Doubles', text: 'A tile game for one player. The game and your best score stay on your device, and it works with no connection too.', alt: 'Screenshot of the Doubles tile game in CapeTown' },
 ];

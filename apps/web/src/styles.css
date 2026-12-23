@@ -1660,3 +1660,19 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 .chantype p { margin: 0; }
 .modchannel { margin: 6px 0; padding: 8px; border-radius: 10px; background: var(--card); }
 .channels .chanabout { white-space: normal; }
+/* Rooftops, the run-and-jump game for one player. The numbers and notes are laid out like Maze (the same .mz* parts); the field is drawn on a canvas in the skin's colours. */
+.rooftops .mztop { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+.rooftops .mznum { min-width: 44px; padding: 4px 8px; }
+.rooftops .mzlives { margin-left: auto; }
+.rfarea { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; }
+.rffield { position: relative; width: min(100%, max(220px, (90vh - 300px) * 1.4)); aspect-ratio: 14 / 10; border-radius: 14px; border: 1px solid var(--border); box-sizing: border-box; overflow: hidden; background: var(--bg); }
+.rffield canvas { display: block; width: 100%; height: 100%; outline: none; }
+.rffield .mzhint { top: 30%; }
+.rffield .mznote { top: 8px; }
+/* The three buttons are for thumbs: left and right under the left thumb, jump under the right one. With keys they would only take room. */
+.rfpad { display: none; gap: 10px; width: 100%; }
+.rfpad button { width: 72px; height: 60px; padding: 0; border-radius: 16px; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.rfpad button[name=rf-jump] { width: 96px; }
+.rfpad button:active { background: var(--accent); color: #fff; }
+@media (hover: none), (pointer: coarse) { .rfpad { display: flex; } }
+@media (max-width: 600px), (max-height: 700px) { .rooftops .rfabout { display: none; } }
