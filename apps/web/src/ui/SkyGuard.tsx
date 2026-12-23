@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from 'react';
+import { fameBest } from '../lib/fame';
 import { CHARGE, DART, DRIFTER, FOOT, GROUND, H, MAX_LIVES, SHIP, SHOT, TX, TY, W, WEIGHT, aimAt, begin, gameFrom, loadSkyGuard, newGame, pulse, run, saveSkyGuard, setAngle, tip, type Game, type Happened } from '../lib/games/skyguard';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
@@ -35,6 +36,7 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
     const g = game.current; if (!g) return;
     if (duel && !sent.current) duel.live?.(g.score);
     best.current = Math.max(best.current, g.score);
+    if (!duel) fameBest('skyguard', '', best.current);
     const n: Hud = { score: g.score, best: best.current, wave: g.wave, lives: g.lives, phase: g.phase, paused: paused.current, note: note.current, charge: g.charge, ground: g.walkers.length };
     setHud((h) => (h && (Object.keys(n) as (keyof Hud)[]).every((k) => h[k] === n[k]) ? h : n));
   };

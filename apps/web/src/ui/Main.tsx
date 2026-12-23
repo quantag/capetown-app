@@ -16,6 +16,7 @@ import { Contacts } from './Contacts';
 import { Calls } from './Calls';
 import { I, Icon } from './icons';
 import { Apps } from './Apps';
+import { fameStart } from '../lib/fame';
 import { InlinePage } from './Modal';
 import { Settings } from './Settings';
 import { Profile } from './Profile';
@@ -88,6 +89,9 @@ export function Main() {
   useEffect(() => engine.onSchedReminder((r) => { setSchedNote(r); if (!call) playTone('ring-quiet'); }), [!!call]);
   useEffect(() => { if (!schedNote) return; const t = setTimeout(() => setSchedNote(null), 5 * 60_000); return () => clearTimeout(t); }, [schedNote]);
   useEffect(() => { takeShared().then((s) => s && setShared(s)); }, []);
+  // Halls of fame of the games: only with a server that has them.
+  const fameOk = !!engine.config?.fame, fameWho = engine.me?.id ?? '';
+  useEffect(() => { if (fameWho) fameStart(fameOk, fameWho); }, [fameOk, fameWho]);
   const [settingsStart, setSettingsStart] = useState<'profile' | undefined>();
   const [bgChat, setBgChat] = useState<string | null>(null);
   useEffect(() => onBackground(setBgChat), []);

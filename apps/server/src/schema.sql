@@ -282,3 +282,31 @@ CREATE TABLE IF NOT EXISTS channel_bans (
 
 -- A report about a public channel: `target` is its owner, `channel` the channel.
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS channel uuid;
+
+-- ---------- halls of fame ----------
+-- The best results of the games, across everyone who chose to be listed (fame.ts). `fame_name` is the name a
+-- person picked for the tables; NULL means they are in none and the server holds no result of theirs.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS fame_name text;
+CREATE UNIQUE INDEX IF NOT EXISTS users_fame_name ON users (lower(fame_name));
+-- Taken out by a moderator: cannot join again.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS fame_removed boolean NOT NULL DEFAULT false;
+-- One row per person, game and variant (board size, level): the best number. For the games for two it is the
+-- number of games won.
+CREATE TABLE IF NOT EXISTS fame_scores (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game    text NOT NULL,
+  opt     text NOT NULL DEFAULT '',
+  v       integer NOT NULL,
+  at      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, game, opt)
+);
+CREATE INDEX IF NOT EXISTS fame_scores_top ON fame_scores (game, opt, v);
+-- Which games for two were already counted as won (a hash the app makes of the game; says nothing about the chat).
+CREATE TABLE IF NOT EXISTS fame_wins (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game    text NOT NULL,
+  ref     bytea NOT NULL,
+  at      timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, game, ref)
+);
+CREATE INDEX IF NOT EXISTS fame_wins_day ON fame_wins (user_id, at);

@@ -1,0 +1,84 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
+import Foundation
+import WebKit
+
+/// Started with "-selftest": the check the build machine runs in an iPhone simulator. It opens the site as
+/// the app does, asks the page what works inside this window, prints the answers as one line and quits.
+/// It signs in nowhere and changes nothing.
+enum SelfTest {
+    static let requested = ProcessInfo.processInfo.arguments.contains("-selftest")
+    private static var started = false
+
+    private static let questions = """
+    const out = {
+      href: location.href, title: document.title, agent: navigator.userAgent,
+      app: window.capetownApp || null, standalone: navigator.standalone === true,
+      wasm: typeof WebAssembly === 'object', crypto: !!(window.crypto && crypto.subtle),
+      indexedDB: typeof indexedDB === 'object', serviceWorker: 'serviceWorker' in navigator,
+      webPush: 'PushManager' in window, notifications: typeof Notification !== 'undefined',
+      camera: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
+      calls: typeof RTCPeerConnection === 'function', callEncryption: typeof RTCRtpScriptTransform === 'function',
+      recorder: typeof MediaRecorder === 'function', passkeys: typeof PublicKeyCredential === 'function',
+      signInForm: !!document.querySelector('.gbtn'), googleButton: !!document.querySelector('.gbtn iframe'),
+      homePage: !!document.querySelector('.landing'),
+      safeTop: getComputedStyle(document.documentElement).getPropertyValue('padding-top'),
+      text: (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 240),
+    };
+    const within = (p, ms) => Promise.race([p, new Promise((r) => setTimeout(() => r('timeout'), ms))]);
+    try { out.serviceWorkerReady = (await within(navigator.serviceWorker.ready.then(() => true), 8000)) === true; } catch (e) { out.serviceWorkerReady = String(e); }
+    try { out.serviceWorkers = (await within(navigator.serviceWorker.getRegistrations(), 3000)).length; } catch (e) { out.serviceWorkers = String(e); }
+    if (out.serviceWorkers === 0) {
+      try { out.serviceWorkerRegisters = await within(navigator.serviceWorker.register('/sw.js').then(() => true), 8000); } catch (e) { out.serviceWorkerRegisters = String(e); }
+    }
+    try {
+      out.indexedDBOpens = await within(new Promise((res) => {
+        const r = indexedDB.open('capetown-selftest');
+        r.onsuccess = () => { r.result.close(); indexedDB.deleteDatabase('capetown-selftest'); res(true); };
+        r.onerror = () => res(String(r.error));
+      }), 6000);
+    } catch (e) { out.indexedDBOpens = String(e); }
+    try { out.storagePersisted = await within(navigator.storage.persisted(), 3000); } catch (e) { out.storagePersisted = String(e); }
+    return JSON.stringify(out);
+    """
+
+    static func say(_ line: String) {
+        print(line)
+        fflush(stdout)
+    }
+
+    /// Never lets the build wait for ever.
+    static func arm() {
+        guard requested else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 100) { finish("SELFTEST-FAIL timeout", code: 1) }
+    }
+
+    static func pageLoaded(_ web: WKWebView) {
+        guard requested, !started else { return }
+        started = true
+        // The page needs a moment to start its own code and draw the first screen.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            web.callAsyncJavaScript(questions, arguments: [:], in: nil, in: .page) { result in
+                switch result {
+                case .success(let value): finish("SELFTEST-RESULT \(value as? String ?? "{}")", code: 0)
+                case .failure(let error): finish("SELFTEST-FAIL script: \(error.localizedDescription)", code: 1)
+                }
+            }
+        }
+    }
+
+    static func failed(_ why: String) {
+        guard requested else { return }
+        finish("SELFTEST-FAIL \(why)", code: 1)
+    }
+
+    private static var finished = false
+    private static func finish(_ line: String, code: Int32) {
+        guard !finished else { return }
+        finished = true
+        say(line)
+        // The build machine takes its picture of the screen in this pause.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20) { exit(code) }
+    }
+}

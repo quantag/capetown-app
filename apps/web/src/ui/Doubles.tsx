@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from 'react';
+import { fameBest } from '../lib/fame';
 import { GOAL, SIZES, boardFrom, canMove, cells, loadDoubles, newBoard, play, saveDoubles, type Board, type Dir, type DoublesState, type Size } from '../lib/games/doubles';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
@@ -21,6 +22,8 @@ const SWIPE = 24;
  */
 export function Doubles({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void }) {
   const [st, setSt] = useState<DoublesState | null>(null);
+  // The bests go to the hall of fame, if the player is in it (lib/fame.ts); never from a challenge.
+  useEffect(() => { if (st && !duel) { for (const n of [4, 5] as const) fameBest('doubles', n, st.best[n]); } }, [st, duel]);
   const [undo, setUndo] = useState<Board | null>(null);
   const [ask, setAsk] = useState(false);
   const ref = useRef<DoublesState | null>(null);
@@ -123,7 +126,7 @@ export function Doubles({ onClose, duel, onChallenge }: { onClose: () => void; d
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal doubles" onClick={(e) => e.stopPropagation()} data-doubles={st?.size ?? ''} data-over={over ? '1' : '0'} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="doubles" title={duel ? 'Doubles challenge' : 'Doubles'} about={<>{duel ? 'A challenge: everyone in the chat gets the same board and the same new tiles. You have one try; your score goes into the chat, end-to-end encrypted.' : 'The game and your best score stay on this device; nothing is sent, so it works with no connection too. With "Challenge" your friends play the same board and the chat ranks the scores.'}</>} onClose={onClose} />
+        <GameHead game="doubles" fameOpt={duel ? duel.opt : st?.size} title={duel ? 'Doubles challenge' : 'Doubles'} about={<>{duel ? 'A challenge: everyone in the chat gets the same board and the same new tiles. You have one try; your score goes into the chat, end-to-end encrypted.' : 'The game and your best score stay on this device; nothing is sent, so it works with no connection too. With "Challenge" your friends play the same board and the chat ranks the scores.'}</>} onClose={onClose} />
         <div className="body">
           {st && b && <>
             <div className="dbltop gstats">

@@ -1,9 +1,14 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { I, Icon } from './icons';
 import { onSound, setSound, sfx, soundOn } from '../lib/gameSound';
+import { fameState, onFame } from '../lib/fame';
+
+// The hall of fame is only loaded when somebody opens it (and never on the public games pages).
+const FameTable = lazy(() => import('./Fame'));
 
 /**
  * The parts every game window shares, so that all the games look like one set: the head of the window (the game's
@@ -12,9 +17,16 @@ import { onSound, setSound, sfx, soundOn } from '../lib/gameSound';
  */
 export type GameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates';
 
-/** The head of a game window. `about` is the text that used to stand under the buttons: it opens from the (i) button. */
-export function GameHead({ game, title, about, onClose }: { game: GameId; title: string; about?: ReactNode; onClose: () => void }) {
+/**
+ * The head of a game window. `about` is the text that used to stand under the buttons: it opens from the (i) button.
+ * The cup opens the game's hall of fame (`fameOpt`: the board or level being played); `fame={false}` leaves it out.
+ */
+export function GameHead({ game, title, about, fame = true, fameOpt, onClose }: { game: GameId; title: string; about?: ReactNode; fame?: boolean; fameOpt?: string | number; onClose: () => void }) {
   const [open, setOpen] = useState(false);
+  const [hall, setHall] = useState(false);
+  const [fm, setFm] = useState(fameState);
+  useEffect(() => onFame(setFm), []);
+  const fameOn = fm.on;
   // The sounds are one setting for all the games (lib/gameSound.ts), so every open window follows it.
   const [sound, setSnd] = useState(soundOn);
   useEffect(() => onSound(setSnd), []);
@@ -31,6 +43,7 @@ export function GameHead({ game, title, about, onClose }: { game: GameId; title:
         <span className="gmark" aria-hidden="true"><Icon d={I[game]} size={20} stroke={2} /></span>
         <b>{title}</b>
         <button className="round flat" name="game-sound" aria-label={sound ? 'Sound on' : 'Sound off'} title={sound ? 'Turn the sounds off' : 'Turn the sounds on'} aria-pressed={sound} onClick={() => { setSound(!sound); if (!sound) sfx('score'); }}><Icon d={sound ? I.speaker : G.quiet} /></button>
+        {fame && fameOn && <button className="round flat" name="game-fame" aria-label="Hall of fame" title="Hall of fame" onClick={() => setHall(true)}><Icon d={G.cup} /></button>}
         {about && <button className="round flat" name="game-about" aria-label="How to play" aria-expanded={open} onClick={() => setOpen(!open)}><Icon d={I.info} /></button>}
         <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
       </header>
@@ -39,10 +52,12 @@ export function GameHead({ game, title, about, onClose }: { game: GameId; title:
           <div className="gabout" role="note" onClick={(e) => e.stopPropagation()}>
             <b>How to play</b>
             <p>{about}</p>
+            {fame && fameOn && fm.name && <p className="small" data-fame-note>One thing is sent: you joined the halls of fame, so your best result of this game goes to its table under the name {fm.name}.</p>}
             <button name="game-about-ok" onClick={() => setOpen(false)}>Got it</button>
           </div>
         </div>
       )}
+      {hall && createPortal(<Suspense fallback={null}><FameTable game={game} opt={fameOpt === undefined ? undefined : String(fameOpt)} onClose={() => setHall(false)} /></Suspense>, document.body)}
     </>
   );
 }

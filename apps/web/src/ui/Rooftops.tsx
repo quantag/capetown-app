@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from 'react';
+import { fameBest } from '../lib/fame';
 import { COIN, DOOR, FLAG, H, HEART, LEVELS, MAX_LIVES, PLANK, PLANK_TIME, ROOF, ROWS, SH, SPIKE, SW, TOP, VIEW, begin, gameFrom, kept, loadRooftops, newGame, nothing, run, saveRooftops, setInput, type Game } from '../lib/games/rooftops';
 import type { DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
@@ -38,6 +39,7 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
     const g = game.current; if (!g) return;
     if (duel && !sent.current) duel.live?.(g.score);
     best.current = Math.max(best.current, g.score);
+    if (!duel) fameBest('rooftops', '', best.current);
     setHud((h) => (h && h.score === g.score && h.best === best.current && h.level === g.level && h.lives === g.lives && h.coins === g.coins && h.phase === g.phase && h.paused === paused.current && h.note === note.current && h.won === g.won
       ? h : { score: g.score, best: best.current, level: g.level, lives: g.lives, coins: g.coins, coinsAll: g.coinsAll, phase: g.phase, paused: paused.current, note: note.current, won: g.won }));
   };

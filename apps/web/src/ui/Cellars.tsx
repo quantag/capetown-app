@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from 'react';
+import { fameBest } from '../lib/fame';
 import { LEVELS, MAX_LIVES, begin, gameFrom, kept, loadCellars, newGame, nothing, run, saveCellars, setInput, turnBy, type Game } from '../lib/games/cellars';
 import { cellarsView } from './cellarsView';
 import type { DuelRun } from '../lib/games/duel';
@@ -37,6 +38,7 @@ export function Cellars({ onClose, duel, onChallenge }: { onClose: () => void; d
     const g = game.current; if (!g) return;
     if (duel && !sent.current) duel.live?.(g.score);
     best.current = Math.max(best.current, g.score);
+    if (!duel) fameBest('cellars', '', best.current);
     const health = Math.ceil(g.health);
     setHud((h) => (h && h.score === g.score && h.best === best.current && h.level === g.level && h.lives === g.lives && h.health === health && h.left === g.left && h.key === g.key && h.phase === g.phase && h.paused === paused.current && h.note === note.current && h.won === g.won
       ? h : { score: g.score, best: best.current, level: g.level, lives: g.lives, health, left: g.left, key: g.key, phase: g.phase, paused: paused.current, note: note.current, won: g.won }));

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { fameBest } from '../lib/fame';
 import { seeded, type DuelRun } from '../lib/games/duel';
 import { DRAWS, RANKS, anyMove, bestTarget, canFinish, cardName, deviceRandom, drawCards, finishStep, gameFrom, gameKept, gameTime, home, loadSolitaire, move, newGame, deal, rank, red, saveSolitaire, suit, taken, withWin, won, type Draw, type Game, type Place, type SolState } from '../lib/games/solitaire';
 import { G, GameHead, Lbl } from './GameKit';
@@ -34,6 +35,8 @@ interface Press { from: Place; n: number; x: number; y: number; moved: boolean }
 /** As a challenge (`duel`): the deck is shuffled from the challenge's seed, so everyone gets the same deal. The result is the time when all cards are home, else the number of cards home. */
 export function Solitaire({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void }) {
   const [st, setSt] = useState<SolState | null>(null);
+  // The bests go to the hall of fame, if the player is in it (lib/fame.ts); never from a challenge.
+  useEffect(() => { if (st && !duel) { for (const d of [1, 3] as const) fameBest('solitaire', d, st.best[d].t); } }, [st, duel]);
   const [ask, setAsk] = useState<'new' | 'again' | Draw | null>(null);
   const [undoN, setUndoN] = useState(0);
   const [drag, setDrag] = useState<Drag | null>(null);
@@ -230,7 +233,7 @@ export function Solitaire({ onClose, duel, onChallenge }: { onClose: () => void;
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal solitaire" onClick={(e) => e.stopPropagation()} data-solitaire={st?.draw ?? ''} data-done={done ? '1' : '0'} data-home={g ? home(g) : ''} data-moves={g?.moves ?? ''} data-stuck={stuck ? '1' : '0'} data-duel={duel ? (gone ? 'done' : 'play') : undefined}>
-        <GameHead game="solitaire" title={duel ? 'Solitaire challenge' : 'Solitaire'} about={<>{duel ? 'A challenge: everyone in the chat gets this same deal, and the clock runs from the moment you open it. You have one try; your time goes into the chat, end-to-end encrypted. ' : ''}Tap a card and it goes where it can, or drag it. Only a king may start an empty column. The cards are shuffled on this device, and not every deal can be solved. The game and your best results stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
+        <GameHead game="solitaire" fameOpt={duel ? duel.opt : st?.draw} title={duel ? 'Solitaire challenge' : 'Solitaire'} about={<>{duel ? 'A challenge: everyone in the chat gets this same deal, and the clock runs from the moment you open it. You have one try; your time goes into the chat, end-to-end encrypted. ' : ''}Tap a card and it goes where it can, or drag it. Only a king may start an empty column. The cards are shuffled on this device, and not every deal can be solved. The game and your best results stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {st && g && <>
             <div className="soltop gstats">

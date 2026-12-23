@@ -23,6 +23,7 @@ import { isPushEndpoint, pushWake, vapidPublicKey } from './push.js';
 import { kickUntilGone } from './calls.js';
 import { cancelReset, pendingReset, resetGate } from './resets.js';
 import { channelRoutes, joinsServed, keptOut, mayChangeMembers, resetJoinLimits } from './channels.js';
+import { fameRoutes } from './fame.js';
 import { notOfficial, officialMessageAllowed, officialRoutes, reservedUsername } from './official.js';
 
 const B64 = z.string().max(4 * 1024 * 1024);
@@ -222,7 +223,7 @@ export async function api(app: FastifyInstance) {
     vapidPublicKey: vapidPublicKey(),
     livekitUrl: config.livekit.url,
     passkeys: true,
-    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true,
+    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, fame: true,
     // This server keeps post-quantum key packages apart from classical ones. An app must see this before it
     // uploads any: an older server would hand them out to apps that cannot use them.
     pq: config.pq,
@@ -231,6 +232,7 @@ export async function api(app: FastifyInstance) {
   passkeyRoutes(app, userInfo);
   await modRoutes(app);
   channelRoutes(app);
+  fameRoutes(app);
   officialRoutes(app, userInfo, createSession, requireDevice);
 
   app.post('/auth/logout', { preHandler: requireUser }, async (req) => {

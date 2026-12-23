@@ -57,6 +57,8 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
 }
 
 export interface ServerConfig {
+  /** The server keeps halls of fame for the games (older servers don't send this). */
+  fame?: boolean;
   /** The server can skip push for chats the person silenced (older servers don't send this). */
   quietChats?: boolean;
   /** The server takes `quiet` on a message: delivered as usual, but no push to closed apps. */

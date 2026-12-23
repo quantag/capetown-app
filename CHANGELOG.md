@@ -3,6 +3,15 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.72.0 (2026-12-23)
+- Games: every game has a hall of fame, one table of the best results across everyone in CapeTown. The cup in the head of each game window opens it, and so does the new row "Halls of fame" on top of the Apps page; inside, any of the seventeen games can be chosen.
+- The one-player games rank the best score (Doubles per board size), or the fastest time (Mines, Sudoku without hints and Solitaire, per level); Crates ranks the levels solved. Chess, Checkers and Reversi rank the games won against another person, counting games of ten moves or more.
+- Nobody is listed unless they join. Joining means choosing a name for the tables (it need not be your profile's name); from then on your best results are sent as you play, and the best you already had in a game enters when you open that game. The tables show that name and the number, nothing else about the account.
+- This is the one part of the games that is not encrypted: the server keeps the name and the best numbers, and everyone signed in can read the tables. The window says so before you join, and nothing is sent before that. The server gets each result when you make it. "Leave" erases your name and all your results.
+- Results are reported by each player's own app and are not checked by the server beyond what a game can produce. Moderators can take an account out of the halls (a name that breaks the rules); that is written to the staff log.
+- Challenges in chats and the public games pages (/games) are as before: challenge results stay in the chat, and the public pages have no hall and send nothing.
+- Needs the server update: until it is applied, the app shows no cup and no row.
+
 ## 1.71.0 (2026-12-23)
 - Games: all seventeen games have sound now. A tile that joins, a card that lands, a brick that breaks, a coin, a jump, a shot, a lost life, a finished level and the end of a game each have their own short sound. In Doubles a bigger tile sounds higher; in Blocks more rows at once make a longer run of notes.
 - Chess, Checkers and Reversi: a move, a capture, a check and turned discs sound different, also when the other person moves while the board is open. A game you lost ends on falling notes.

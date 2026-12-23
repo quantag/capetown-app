@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useMemo, useState } from 'react';
+import { fameWin } from '../lib/fame';
 import { createPortal } from 'react-dom';
 import { engine, type Message } from '../lib/engine';
 import { getMessage } from '../lib/storage';
@@ -43,6 +44,9 @@ export function GameCard({ m }: { m: Message }) {
   const [open, setOpen] = useState(false);
   const c = engine.conversations.get(m.conv);
   const g = m.game!;
+  // A game I won counts in the game's hall of fame, if I am in it (lib/fame.ts).
+  const won = !!g.over?.winner && g.over.winner === engine.me?.id;
+  useEffect(() => { if (won) fameWin(g.kind, m.id, g.moves.length); }, [won, g.kind, m.id, g.moves.length]);
   return (
     <div className="card2 game" data-game={g.kind} data-moves={g.moves.length} data-over={g.over ? g.over.why : undefined}>
       <span className={`cardicon gmark g-${g.kind}`}><Icon d={I[GAME_ICON[g.kind]]} size={24} stroke={1.9} /></span>

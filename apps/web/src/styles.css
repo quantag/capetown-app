@@ -1825,3 +1825,25 @@ a.gbtn:hover, a.lplay:hover { filter: brightness(1.08); }
 @media (prefers-reduced-motion: reduce) { a.gplay { transition: none; } a.gplay:hover { transform: none; } }
 .lplayrow { margin-top: 22px !important; }
 .lgame h3 a { color: inherit; text-decoration: none; } .lgame h3 a:hover { text-decoration: underline; }
+
+/* Halls of fame: the table of a game's best results (ui/Fame.tsx), and its row on the Apps page. */
+.gamedialog.fame { max-height: min(720px, 100% - 16px); }
+.gamedialog.fame .body { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+.gamedialog.fame select { width: 100%; min-height: 44px; border-radius: 14px; padding: 0 12px; font-size: 16px; font-weight: 650; background: color-mix(in srgb, var(--game) 14%, var(--panel)); color: var(--text); border: 1px solid color-mix(in srgb, var(--game) 40%, transparent); }
+.famelist { margin: 0; }
+.famelist li:nth-child(2) .place { background: #b9c0c9; color: #1c2126; }
+.famelist li:nth-child(3) .place { background: #c98a55; color: #2a1505; }
+.famelist li.me.apart { margin-top: 8px; position: relative; }
+.famelist li.me.apart::before { content: '⋯'; position: absolute; left: 50%; top: -15px; transform: translateX(-50%); opacity: .5; font-weight: 400; }
+.famelist li button { flex: none; }
+.famenone { text-align: center; padding: 22px 8px; border-radius: 14px; background: color-mix(in srgb, currentColor 6%, transparent); }
+.famejoin { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: color-mix(in srgb, var(--game) 10%, transparent); }
+.famejoin p { margin: 0; line-height: 1.45; }
+.famerow { display: flex; gap: 8px; align-items: center; }
+.famerow input { flex: 1; min-width: 0; }
+.famerow button { flex: none; display: inline-flex; align-items: center; gap: 6px; }
+.fameask { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, currentColor 7%, transparent); }
+.fameask span { flex: 1 1 100%; }
+.famemine { margin: 0; }
+.apps .famerowbtn { border-radius: 16px; margin-bottom: 6px; background: color-mix(in srgb, #e2a92c 14%, var(--panel)); }
+.apps .famerowbtn .gmark { width: 40px; height: 40px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: #e2a92c; color: #2a1c00; flex: none; }

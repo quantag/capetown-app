@@ -1,0 +1,179 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
+// The public games pages must not load the API client (they belong to no account), so it is fetched only when
+// something is really asked of the server, which happens only in the signed-in app.
+const api = async <T = unknown>(method: string, path: string, body?: unknown): Promise<T> => (await import('./api')).api<T>(method, path, body);
+const failed = (e: unknown): { status?: number; code?: string } => { const x = e as { status?: unknown; body?: { code?: unknown } } | null; return { status: typeof x?.status === 'number' ? x.status : undefined, code: typeof x?.body?.code === 'string' ? x.body.code : undefined }; };
+
+/**
+ * Halls of fame: for every game one table of the best results of everyone in CapeTown who chose to be listed.
+ *
+ * Unlike everything else about the games, this is not private and not encrypted: a hall is a public list kept
+ * by the server. So nothing is sent until the person joins, under a name they pick for the tables. From then on
+ * each game hands its best result to `fameBest` (and a won game for two to `fameWin`), and this module sends
+ * what is new. Leaving erases the name and the results on the server.
+ *
+ * Results are what this app reports; the server refuses only numbers a game cannot produce.
+ *
+ * This module knows nothing of the engine, so the public games pages (no account) can load the game windows:
+ * there `fameStart` is never called and nothing here does anything.
+ */
+export type FameGameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates';
+export interface FameSpec {
+  id: FameGameId; name: string;
+  /** 'score': the higher number wins. 'time': seconds, fewer is better. 'wins': games won against another person. */
+  mode: 'score' | 'time' | 'wins';
+  /** Board sizes or levels, each with its own table; the first is shown first. */
+  opts: { id: string; name: string }[];
+  /** What the table ranks, in words. */
+  what: string;
+}
+const ONE = [{ id: '', name: '' }];
+const LEVELS = [{ id: 'easy', name: 'Easy' }, { id: 'medium', name: 'Medium' }, { id: 'hard', name: 'Hard' }];
+const WON = 'Games won against another person';
+export const FAME_GAMES: FameSpec[] = [
+  { id: 'chess', name: 'Chess', mode: 'wins', opts: ONE, what: WON },
+  { id: 'checkers', name: 'Checkers', mode: 'wins', opts: ONE, what: WON },
+  { id: 'reversi', name: 'Reversi', mode: 'wins', opts: ONE, what: WON },
+  { id: 'doubles', name: 'Doubles', mode: 'score', opts: [{ id: '4', name: '4×4' }, { id: '5', name: '5×5' }], what: 'Highest score' },
+  { id: 'mines', name: 'Mines', mode: 'time', opts: [{ id: 'small', name: 'Small' }, { id: 'medium', name: 'Medium' }, { id: 'large', name: 'Large' }], what: 'Fastest cleared field' },
+  { id: 'bricks', name: 'Bricks', mode: 'score', opts: ONE, what: 'Highest score' },
+  { id: 'sudoku', name: 'Sudoku', mode: 'time', opts: LEVELS, what: 'Fastest puzzle solved without hints' },
+  { id: 'maze', name: 'Maze', mode: 'score', opts: ONE, what: 'Highest score' },
+  { id: 'blocks', name: 'Blocks', mode: 'score', opts: ONE, what: 'Highest score' },
+  { id: 'claim', name: 'Claim', mode: 'score', opts: ONE, what: 'Highest score' },
+  { id: 'skyguard', name: 'Sky Guard', mode: 'score', opts: ONE, what: 'Highest score' },
+  { id: 'fives', name: 'Fives', mode: 'score', opts: ONE, what: 'Highest score' },
+  { id: 'solitaire', name: 'Solitaire', mode: 'time', opts: [{ id: '1', name: 'Turn 1' }, { id: '3', name: 'Turn 3' }], what: 'Fastest game solved' },
+  { id: 'python', name: 'Python', mode: 'score', opts: ONE, what: 'Highest score' },
+  { id: 'rooftops', name: 'Rooftops', mode: 'score', opts: ONE, what: 'Highest score' },
+  { id: 'cellars', name: 'Cellars', mode: 'score', opts: ONE, what: 'Highest score' },
+  { id: 'crates', name: 'Crates', mode: 'score', opts: ONE, what: 'Most levels solved' },
+];
+export const fameSpec = (id: string): FameSpec | undefined => FAME_GAMES.find((g) => g.id === id);
+/** A game for two counts as won only when it had at least this many moves (a game given up at once is no win). */
+export const WIN_MIN_MOVES = 10;
+export const FAME_NAME_MAX = 24;
+
+/** A result as a table shows it. */
+export function fameText(mode: FameSpec['mode'], v: number): string {
+  if (mode !== 'time') return v.toLocaleString('en-US').replace(/,/g, '\u2009');
+  const p = (n: number) => String(n).padStart(2, '0');
+  return v >= 3600 ? `${Math.floor(v / 3600)}:${p(Math.floor(v / 60) % 60)}:${p(v % 60)}` : `${Math.floor(v / 60)}:${p(v % 60)}`;
+}
+
+// ---- state ----
+export interface FameState {
+  /** The server has halls of fame and this is the signed-in app. */
+  on: boolean;
+  /** My name in the halls; null: not joined; undefined: not known yet. */
+  name: string | null | undefined;
+  /** A moderator took this account out. */
+  removed: boolean;
+}
+let state: FameState = { on: false, name: undefined, removed: false };
+const listeners = new Set<(s: FameState) => void>();
+const set = (p: Partial<FameState>) => { state = { ...state, ...p }; for (const l of listeners) l(state); };
+export const fameState = () => state;
+export const onFame = (f: (s: FameState) => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
+
+/** Bests seen in this session (key "game/opt"), what the server has from us, and what still has to go. */
+const seen = new Map<string, number>(), sent = new Map<string, number>(), wins = new Map<string, FameGameId>(), winsSent = new Set<string>();
+let who = '', asked = false, timer: ReturnType<typeof setTimeout> | undefined, first = 0, busy = false;
+const better = (mode: FameSpec['mode'], a: number, b: number | undefined) => b === undefined || (mode === 'time' ? a < b : a > b);
+
+/** Called by the signed-in app once the server's abilities are known. `account` tells one account from another. */
+export function fameStart(on: boolean, account: string): void {
+  if (account !== who) { who = account; asked = false; seen.clear(); sent.clear(); wins.clear(); winsSent.clear(); set({ name: undefined, removed: false }); }
+  if (state.on !== on) set({ on });
+  if (!on || asked) return;
+  asked = true;
+  api<{ name: string | null; removed?: boolean }>('GET', '/fame/me').then((r) => { set({ name: r.name, removed: !!r.removed }); plan(); }).catch(() => { asked = false; });
+}
+
+/** A game tells its best result so far (0 or less: none yet). Cheap: call it as often as the number is at hand. */
+export function fameBest(game: FameGameId, opt: string | number, v: number): void {
+  if (!state.on || !(v > 0) || !Number.isInteger(v)) return;
+  const spec = fameSpec(game), key = `${game}/${opt}`;
+  if (!spec || spec.mode === 'wins' || !better(spec.mode, v, seen.get(key))) return;
+  seen.set(key, v);
+  plan();
+}
+
+/** A game for two is over and I won it. `id` is the game's message; only a hash of it leaves the device. */
+export function fameWin(game: FameGameId, id: string, moves: number): void {
+  if (!state.on || moves < WIN_MIN_MOVES || wins.has(id) || winsSent.has(id) || fameSpec(game)?.mode !== 'wins') return;
+  wins.set(id, game);
+  plan();
+}
+
+// A score that is still climbing is sent when it has stood still for a moment, or after a while at the latest.
+const QUIET = 3000, LATEST = 30_000;
+function plan(): void {
+  if (!state.on || !state.name) return;
+  if (![...seen].some(([k, v]) => sent.get(k) !== v) && !wins.size) return;
+  const now = Date.now();
+  if (!first) first = now;
+  clearTimeout(timer);
+  timer = setTimeout(() => { void flush(); }, Math.max(0, Math.min(QUIET, first + LATEST - now)));
+}
+async function ref(id: string): Promise<string> {
+  const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`capetown-fame:${id}`)));
+  return [...h.slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+async function flush(): Promise<void> {
+  if (busy) return;
+  busy = true; first = 0;
+  try {
+    for (const [key, v] of [...seen]) {
+      if (!state.name) break;
+      if (sent.get(key) === v) continue;
+      const i = key.indexOf('/');
+      await api('POST', '/fame/score', { game: key.slice(0, i), opt: key.slice(i + 1), v });
+      sent.set(key, v);
+    }
+    for (const [id, game] of [...wins]) {
+      if (!state.name) break;
+      await api('POST', '/fame/win', { game, ref: await ref(id) });
+      wins.delete(id); winsSent.add(id);
+    }
+  } catch (e) {
+    // Not in the halls after all (left on another device): stop sending. Anything else: the next result tries again.
+    const f = failed(e);
+    if (f.code === 'not_joined') set({ name: null });
+    else if (f.status === 400) { for (const [k, v] of seen) sent.set(k, v); }
+    else if (f.status === 429) wins.clear();
+  } finally { busy = false; }
+}
+/** Sends what waits, now (before a table is read, so that it shows the newest). */
+export async function fameFlush(): Promise<void> { clearTimeout(timer); await flush(); }
+
+/** Join the halls under this name, or change the name. Everything already seen in this session is sent. */
+export async function fameJoin(name: string): Promise<void> {
+  const r = await api<{ name: string }>('POST', '/fame/me', { name });
+  sent.clear();
+  set({ name: r.name });
+  await fameFlush();
+}
+/** Leave: the server erases the name and every result. */
+export async function fameLeave(): Promise<void> {
+  await api('DELETE', '/fame/me');
+  sent.clear(); winsSent.clear();
+  set({ name: null });
+}
+
+export interface FameRow { name: string; v: number; me: boolean; id?: string }
+export interface FameTop { rows: FameRow[]; mine: { v: number; place: number } | null; total: number; staff: boolean }
+export const fameTop = (game: FameGameId, opt: string) => api<FameTop>('GET', `/fame/top?game=${encodeURIComponent(game)}&opt=${encodeURIComponent(opt)}`);
+/** Staff only. Like every staff call it needs the passkey, used in the last few minutes: asked for when the server says so. */
+export async function fameRemove(id: string): Promise<void> {
+  try { await api('POST', '/fame/remove', { id }); } catch (e) {
+    if (failed(e).code !== 'passkey_required') throw e;
+    await (await import('./passkeys')).confirmWithPasskey();
+    await api('POST', '/fame/remove', { id });
+  }
+}
+
+// For the browser tests (e2e/fame.mjs): the running app's own copy of this module.
+if (import.meta.env.DEV) (globalThis as unknown as { __capetownFame?: unknown }).__capetownFame = { fameWin, fameFlush, fameState };

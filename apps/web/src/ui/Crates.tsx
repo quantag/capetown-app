@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from 'react';
-import { BANDS, LEVELS, MAX_SECS, cornered, crateAt, duelLevel, gameFrom, home, keptFrom, loadCrates, newGame, nextTo, reachable, room, saveCrates, solved, step, undo, wayTo, type CratesState, type Dir, type Game } from '../lib/games/crates';
+import { fameBest } from '../lib/fame';
+import { BANDS, LEVELS, MAX_SECS, cornered, crateAt, doneCount, duelLevel, gameFrom, home, keptFrom, loadCrates, newGame, nextTo, reachable, room, saveCrates, solved, step, undo, wayTo, type CratesState, type Dir, type Game } from '../lib/games/crates';
 import { seeded, type DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
 import { sfx } from '../lib/gameSound';
@@ -43,6 +44,7 @@ export function Crates({ onClose, duel, onChallenge }: { onClose: () => void; du
 
   const show = () => {
     const g = game.current, s = st.current; if (!g || !s) return;
+    if (!duel) fameBest('crates', '', doneCount(s));
     setHud({ level: g.lv, steps: g.steps.length, pushes: g.pushes, home: home(g), count: g.crates.length, best: s.best[g.lv], top: reachable(s), solved: solved(g), record: record.current, stuck: cornered(g) >= 0, secs: secs.current, allDone: s.best.every((b) => b > 0) });
   };
   const end = () => {

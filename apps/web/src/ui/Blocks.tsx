@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from 'react';
+import { fameBest } from '../lib/fame';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { COLS, ROWS, boxSize, cellsOf, down, drop, gameFrom, levelOf, loadBlocks, move, newGame, nothing, pieceColour, pieceName, resting, saveBlocks, shape, tick, turn, type Game, type Happened } from '../lib/games/blocks';
 import { G, GameHead, Lbl } from './GameKit';
@@ -48,6 +49,7 @@ export function Blocks({ onClose, duel, onChallenge }: { onClose: () => void; du
     const g = game.current; if (!g) return;
     if (duel && !sent.current) duel.live?.(g.score);
     best.current = Math.max(best.current, g.score);
+    if (!duel) fameBest('blocks', '', best.current);
     const next = g.next.join(), fresh = g.score === 0;
     setHud((h) => (h && h.score === g.score && h.best === best.current && h.rows === g.rows && h.next === next && h.phase === g.phase && h.paused === paused.current && h.fresh === fresh && h.note === note.current
       ? h : { score: g.score, best: best.current, rows: g.rows, next, phase: g.phase, paused: paused.current, fresh, note: note.current }));

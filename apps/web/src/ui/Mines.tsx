@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from 'react';
+import { fameBest } from '../lib/fame';
 import { CLOSED, FLAG, LEVELS, MAX_SECS, OPEN, around, fieldFrom, loadMines, minesLeft, newField, open, openAround, saveMines, toggleFlag, type Field, type LevelId, type MinesState } from '../lib/games/mines';
 import { seeded, type DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
@@ -24,6 +25,8 @@ const Mine = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.50
  */
 export function Mines({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void }) {
   const [st, setSt] = useState<MinesState | null>(null);
+  // The bests go to the hall of fame, if the player is in it (lib/fame.ts); never from a challenge.
+  useEffect(() => { if (st && !duel) { for (const l of ['small', 'medium', 'large'] as const) fameBest('mines', l, st.best[l]); } }, [st, duel]);
   const [mode, setMode] = useState<'open' | 'flag'>('open');
   const [ask, setAsk] = useState(false);
   const [fresh, setFresh] = useState(false);
@@ -150,7 +153,7 @@ export function Mines({ onClose, duel, onChallenge }: { onClose: () => void; due
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal mines" onClick={(e) => e.stopPropagation()} data-mines={st?.level ?? ''} data-over={f?.over ?? '0'} data-laid={f?.mines ? '1' : '0'} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="mines" title={duel ? 'Mines challenge' : 'Mines'} about={<>{duel ? 'A challenge: everyone in the chat gets the same field with the same first area open, and the clock runs from the moment you open it. You have one try; your time goes into the chat, end-to-end encrypted.' : 'A number says how many mines touch that cell. Tap a number with all its flags set to open the cells around it. The game and your best times stay on this device. With "Challenge" your friends clear the same field and the chat ranks the times.'}</>} onClose={onClose} />
+        <GameHead game="mines" fameOpt={duel ? duel.opt : st?.level} title={duel ? 'Mines challenge' : 'Mines'} about={<>{duel ? 'A challenge: everyone in the chat gets the same field with the same first area open, and the clock runs from the moment you open it. You have one try; your time goes into the chat, end-to-end encrypted.' : 'A number says how many mines touch that cell. Tap a number with all its flags set to open the cells around it. The game and your best times stay on this device. With "Challenge" your friends clear the same field and the chat ranks the times.'}</>} onClose={onClose} />
         <div className="body">
           {st && f && <>
             {!duel && <div className="seg" role="radiogroup" aria-label="Field size">

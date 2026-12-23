@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from 'react';
+import { fameBest } from '../lib/fame';
 import { LEVELS, LEVEL_NAMES, conflicts, digitCounts, gameTime, hint, loadSudoku, newPuzzle, puzzleFrom, saveSudoku, setCell, solved, started, toggleNote, withWin, type Level, type Puzzle, type SudokuState } from '../lib/games/sudoku';
 import { seeded, type DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
@@ -24,6 +25,8 @@ const BOXES = Array.from({ length: 9 }, (_, b) => Array.from({ length: 9 }, (_, 
  */
 export function Sudoku({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void }) {
   const [st, setSt] = useState<SudokuState | null>(null);
+  // The bests go to the hall of fame, if the player is in it (lib/fame.ts); never from a challenge.
+  useEffect(() => { if (st && !duel) { for (const l of ['easy', 'medium', 'hard'] as const) fameBest('sudoku', l, st.best[l]); } }, [st, duel]);
   const [sel, setSel] = useState<number | null>(null);
   const [noting, setNoting] = useState(false);
   const [ask, setAsk] = useState(false);
@@ -167,7 +170,7 @@ export function Sudoku({ onClose, duel, onChallenge }: { onClose: () => void; du
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal sudoku" onClick={(e) => e.stopPropagation()} data-sudoku={st?.level ?? ''} data-done={done ? '1' : '0'} data-left={p ? left : ''} data-duel={duel ? (gone ? 'done' : 'play') : undefined}>
-        <GameHead game="sudoku" title={duel ? 'Sudoku challenge' : 'Sudoku'} about={<>{duel ? 'A challenge: everyone in the chat gets this same puzzle, without hints, and the clock runs from the moment you open it. You have one try; your time goes into the chat, end-to-end encrypted.' : 'Every puzzle is made on this device and has exactly one solution. Puzzles and best times stay on this device; nothing is sent, so it works with no connection too. A time with hints is not kept as a best time. With "Challenge" your friends solve the same puzzle and the chat ranks the times.'}</>} onClose={onClose} />
+        <GameHead game="sudoku" fameOpt={duel ? duel.opt : st?.level} title={duel ? 'Sudoku challenge' : 'Sudoku'} about={<>{duel ? 'A challenge: everyone in the chat gets this same puzzle, without hints, and the clock runs from the moment you open it. You have one try; your time goes into the chat, end-to-end encrypted.' : 'Every puzzle is made on this device and has exactly one solution. Puzzles and best times stay on this device; nothing is sent, so it works with no connection too. A time with hints is not kept as a best time. With "Challenge" your friends solve the same puzzle and the chat ranks the times.'}</>} onClose={onClose} />
         <div className="body">
           {st && p && <>
             <div className="sdktop gstats">

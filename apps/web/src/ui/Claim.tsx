@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from 'react';
+import { fameBest } from '../lib/fame';
 import { COLS, LAND, LINE, MAX_LIVES, R, ROWS, TARGET, gameFrom, launch, loadClaim, newGame, run, saveClaim, setDir, stop, type Dir, type Game, type Happened } from '../lib/games/claim';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
@@ -34,6 +35,7 @@ export function Claim({ onClose, duel, onChallenge }: { onClose: () => void; due
     const g = game.current; if (!g) return;
     if (duel && !sent.current) duel.live?.(g.score);
     best.current = Math.max(best.current, g.score);
+    if (!duel) fameBest('claim', '', best.current);
     setHud((h) => (h && h.score === g.score && h.best === best.current && h.level === g.level && h.lives === g.lives && h.percent === g.percent && h.phase === g.phase && h.paused === paused.current && h.note === note.current
       ? h : { score: g.score, best: best.current, level: g.level, lives: g.lives, percent: g.percent, phase: g.phase, paused: paused.current, note: note.current }));
   };

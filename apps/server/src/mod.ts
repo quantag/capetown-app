@@ -48,7 +48,7 @@ declare module 'fastify' {
   }
 }
 
-const staff = (min: 'moderator' | 'admin') => async (req: FastifyRequest, reply: FastifyReply) => {
+export const staff = (min: 'moderator' | 'admin') => async (req: FastifyRequest, reply: FastifyReply) => {
   const s = req.session!;
   const role = await activeRole(s.userId);
   // The same answer whether the route exists for this person or not.

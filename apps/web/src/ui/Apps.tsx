@@ -16,7 +16,11 @@ import { Doubles } from './Doubles';
 import { Fives } from './Fives';
 import { DuelPicker, DuelPlay, DuelTable, duelStatus } from './Duel';
 import { GameBoard, colourName, gameStatus } from './GameBoard';
-import { GameHead, type GameId } from './GameKit';
+import { G, GameHead, type GameId } from './GameKit';
+import { fameWin } from '../lib/fame';
+import { Suspense, lazy } from 'react';
+
+const FameTable = lazy(() => import('./Fame'));
 import { I, Icon } from './icons';
 import { Maze } from './Maze';
 import { Mines } from './Mines';
@@ -72,6 +76,9 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
     Promise.all(engine.games.map((g) => getMessage<Message>(g.id).catch(() => undefined))).then((ms) => { if (live) setGames(ms.filter((x): x is Message => !!x?.game && !!engine.conversations.get(x.conv))); });
     return () => { live = false; };
   }, [version]);
+  // Games for two that I won count in their halls of fame (also the ones finished before I joined).
+  useEffect(() => { for (const m of games) { const g = m.game!; if (g.over?.winner && g.over.winner === engine.me?.id) fameWin(g.kind, m.id, g.moves.length); } }, [games]);
+  const [hall, setHall] = useState(false);
   const people = [...engine.conversations.values()]
     .filter((c) => c.kind === 'direct' && !c.saved && !c.hidden && !c.left && !c.request && c.userIds.length === 2 && title(c).toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => b.lastAt - a.lastAt);
@@ -101,6 +108,12 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   );
   return (
     <div className="pagebody apps">
+      {engine.config.fame && (
+        <button className="rowbtn famerowbtn" name="app-fame" onClick={() => setHall(true)}>
+          <span className="gmark" aria-hidden="true"><Icon d={G.cup} size={22} stroke={2} /></span>
+          <span className="grow"><span className="rowtitle">Halls of fame</span><span className="small muted">The best results of every game, across CapeTown</span></span>
+        </button>
+      )}
       <h3 className="sect">Games for two</h3>
       <div className="gamegrid">
         {GAME_KINDS.map((k) => card(k.id, k.name, TWO_HINT[k.id], () => { setStart(k.id); setColour('any'); setQ(''); }))}
@@ -122,7 +135,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
         {card('cellars', 'Cellars', 'First person: find the key, pop the slimes', () => setCellars(true))}
         {card('crates', 'Crates', 'Push every crate onto its spot', () => setCrates(true))}
       </div>
-      <p className="small muted">Chess, Checkers and Reversi you play with one person, inside your chat with them. The other games you play alone, or you challenge a chat: a friend or a whole group plays the same game and the chat ranks the results. Moves and results are end-to-end encrypted like every message; the server sees no board, no move and no score.</p>
+      <p className="small muted">Chess, Checkers and Reversi you play with one person, inside your chat with them. The other games you play alone, or you challenge a chat: a friend or a whole group plays the same game and the chat ranks the results. Moves and results are end-to-end encrypted like every message; the server sees no board, no move and no score{engine.config.fame ? ', unless you join the halls of fame: then it keeps your best results under the name you chose' : ''}.</p>
       {err && <p className="error small">{err}</p>}
       {running.length > 0 && <><h3 className="sect">Your games</h3><div className="group">{running.map(row)}</div></>}
       {duels.length > 0 && <><h3 className="sect">Challenges</h3><div className="group">{duels.map((m) => {
@@ -175,6 +188,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
       {duelAsk && <DuelPicker game={duelAsk.game} opt={duelAsk.opt} title={title} photo={photo} onPick={challenge} onClose={() => setDuelAsk(null)} />}
       {duelPlay && <DuelPlay msgId={duelPlay} onClose={() => setDuelPlay(null)} />}
       {duelOpen && <DuelTable msgId={duelOpen} title={title} onClose={() => setDuelOpen(null)} />}
+      {hall && <Suspense fallback={null}><FameTable game="chess" onClose={() => setHall(false)} /></Suspense>}
       {board && <GameBoard msgId={board} onClose={() => setBoard(null)} />}
     </div>
   );

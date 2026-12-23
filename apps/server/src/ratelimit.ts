@@ -36,6 +36,10 @@ const rules: Rule[] = [
   { name: 'appeal', match: (m, p) => m === 'POST' && p === '/me/appeal', max: 5, windowMs: 60 * MIN },
   // Moderation is done by hand: a low limit costs staff nothing and slows a stolen session.
   { name: 'mod', match: (_m, p) => p.startsWith('/mod/'), max: 60, windowMs: MIN },
+  // Halls of fame: a result is sent when a best changes, a name is chosen once.
+  { name: 'fame-write', match: (m, p) => m === 'POST' && (p === '/fame/score' || p === '/fame/win'), max: 30, windowMs: MIN },
+  { name: 'fame-name', match: (m, p) => m === 'POST' && p === '/fame/me', max: 10, windowMs: 60 * MIN },
+  { name: 'fame-read', match: (m, p) => m === 'GET' && p === '/fame/top', max: 60, windowMs: MIN },
   { name: 'services', match: (m, p) => m === 'POST' && p === '/me/services', max: 30, windowMs: 60 * MIN },
   { name: 'quiet-chats', match: (m, p) => m === 'PUT' && p === '/me/quiet-chats', max: 30, windowMs: 60 * MIN },
   { name: 'push-test', match: (m, p) => m === 'POST' && p === '/push/test', max: 10, windowMs: 10 * MIN },

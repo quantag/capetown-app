@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { fameBest } from '../lib/fame';
 import { DROP, N, NEED, gameFrom, loadFives, move, newGame, saveFives, toKept, type Coming, type FivesState, type Game } from '../lib/games/fives';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
@@ -34,6 +35,8 @@ const where = (p: number) => `row ${Math.floor(p / N) + 1}, column ${(p % N) + 1
 /** As a challenge (`duel`): the first beads and every bead that lands come from the challenge's seed. The score at the end is the result. */
 export function Fives({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
   const [st, setSt] = useState<FivesState | null>(null);
+  // The bests go to the hall of fame, if the player is in it (lib/fame.ts); never from a challenge.
+  useEffect(() => { if (st && !duel) { fameBest('fives', '', st.best); } }, [st, duel]);
   const [sel, setSel] = useState<number | null>(null);
   const [cur, setCur] = useState<number | null>(null);
   const [fly, setFly] = useState<{ from: number; at: number } | null>(null);
