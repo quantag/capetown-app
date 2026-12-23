@@ -10,7 +10,7 @@ const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream',
 const errors = [];
 async function page() {
   const ctx = await browser.newContext({ permissions: ['camera', 'microphone'], viewport: { width: 1000, height: 700 } });
-  const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.goto(URL); return p;
+  const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.goto(`${URL}/app`); return p;
 }
 async function user(email) {
   const p = await page();

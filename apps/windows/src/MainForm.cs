@@ -190,7 +190,7 @@ internal sealed partial class MainForm : Form
         open.Click += (_, _) => ShowWindow();
         _autostartItem.Click += async (_, _) => await ToggleAutostart();
         var reload = new ToolStripMenuItem("Reload");
-        reload.Click += (_, _) => { if (_web.CoreWebView2 != null) _web.CoreWebView2.Navigate(Program.Origin + "/"); };
+        reload.Click += (_, _) => { if (_web.CoreWebView2 != null) _web.CoreWebView2.Navigate(Program.Start); };
         var quit = new ToolStripMenuItem("Quit CapeTown");
         quit.Click += (_, _) => Quit();
 
@@ -300,7 +300,7 @@ internal sealed partial class MainForm : Form
             catch (Exception) { }
         };
 
-        core.Navigate(Program.Origin + "/");
+        core.Navigate(Program.Start);
         if (_selfTestDir != null) _ = SelfTest(_selfTestDir);
     }
 
@@ -361,7 +361,7 @@ internal sealed partial class MainForm : Form
         {
             case CoreWebView2ProcessFailedKind.RenderProcessExited:
             case CoreWebView2ProcessFailedKind.RenderProcessUnresponsive:
-                _web.CoreWebView2.Navigate(Program.Origin + "/");
+                _web.CoreWebView2.Navigate(Program.Start);
                 break;
             case CoreWebView2ProcessFailedKind.BrowserProcessExited:
                 // The whole engine is gone; only a fresh start of the program brings it back. One fresh start,

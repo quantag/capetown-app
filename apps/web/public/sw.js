@@ -118,7 +118,7 @@ self.addEventListener('notificationclick', (e) => {
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clients) => {
       const c = clients[0];
-      return c ? c.focus() : self.clients.openWindow('/');
+      return c ? c.focus() : self.clients.openWindow('/app');
     }),
   );
 });

@@ -14,8 +14,6 @@ import { WINDOWS_APP_BUTTON, WINDOWS_APP_NOTE, WINDOWS_APP_URL, GAMES, GAMES_PLA
 
 export { SOURCE_URL, DISCUSSIONS_URL };
 
-/** The address of this page for someone who is signed in: the site itself opens their chats. */
-export const ABOUT_HASH = '#about';
 
 /** `back`: shown to a signed-in person over the app; the sign-in is replaced by a way back to the chats. */
 export function Landing({ back }: { back?: () => void } = {}) {
@@ -33,7 +31,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
   const showHelp = (on: boolean) => {
-    history.replaceState(null, '', location.pathname + location.search + (on ? '#help' : back ? ABOUT_HASH : ''));
+    history.replaceState(history.state, '', location.pathname + location.search + (on ? '#help' : ''));
     setHelp(on);
   };
   return (
@@ -47,7 +45,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
             <button className="link lwide" onClick={() => go(security.current)}>Security</button>
             <button className="link" onClick={() => go(installRef.current)}>Install</button>
             <a className="lgamesnav" href="/games/">Games</a>
-            {back && <button className="lbackbtn" onClick={back}>Back to chats</button>}
+            {back && <button className="lbackbtn" onClick={back}>Open chats</button>}
             {open && <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code</a>}
           </nav>
         </div>
@@ -69,9 +67,9 @@ export function Landing({ back }: { back?: () => void } = {}) {
           </div>
           {back ? (
             <div className="card login">
-              <h2>You are already in</h2>
-              <p className="muted small">This is the page people see before they join. Send them the site's address, or your own invite link from the menu.</p>
-              <button className="wide" onClick={back}>Back to chats</button>
+              <h2>You are signed in</h2>
+              <p className="muted small">Your chats are one step away. This is the page people see before they join: send them the site's address, or your own invite link from the menu.</p>
+              <button className="wide" onClick={back}>Open chats</button>
             </div>
           ) : <Login bare />}
         </div>
@@ -168,7 +166,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
         <div className="lwrap">
           <h2>{back ? 'Bring your people over' : 'Start your first private chat'}</h2>
           <p className="lsub">{back ? 'Send this page, or your personal invite link from the menu, to the people you want to talk to.' : 'It takes less than a minute, and it is free.'}</p>
-          <button className="lbtn" onClick={back ?? (() => go(top.current))}>{back ? 'Back to chats' : 'Get started'}</button>
+          <button className="lbtn" onClick={back ?? (() => go(top.current))}>{back ? 'Open chats' : 'Get started'}</button>
         </div>
       </section>
 

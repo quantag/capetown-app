@@ -17,5 +17,10 @@ It bundles the following third-party material, which stays under its own licence
   By Google. Apache License, Version 2.0, as stated in Google's model cards. Unchanged;
   see apps/web/public/mediapipe/NOTICE.
 
+- Court card pictures of the Solitaire deck (apps/web/src/assets/cards/*.svg)
+  From the SVG playing cards by Adrian Kennard, https://www.me.uk/cards/ , which he released under
+  Creative Commons CC0 1.0 (public domain). Cropped to the picture and recoloured; taken from the
+  npm package @letele/playing-cards 0.1.0 (CC0-1.0).
+
 Libraries installed from npm and crates.io are not part of this repository and keep
 their own licences (mostly MIT, Apache-2.0, ISC and BSD; hpke-rs and web-push are MPL-2.0).

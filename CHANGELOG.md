@@ -3,6 +3,18 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.74.0 (2026-12-23)
+- The messenger has its own address: capetown-app.site/app. The site's address itself, capetown-app.site, is now always the home page, also for someone who is signed in; its button "Open chats" leads into the messenger.
+- Nothing is lost by this: it is the same site, so your keys, accounts and chats on the device are the same. Signing in on the home page takes you to the messenger.
+- The installed app (on a phone's Home Screen, a computer's desktop, the iPhone app, the Windows app) keeps opening straight into the chats.
+- A way back to the home page from inside the messenger: the link "CapeTown home page" at the bottom of the empty pane next to the chat list, and the row of the same name in Settings. The browser's Back and Forward move between the two.
+- A notification opens the messenger. Invite links work as before; on a device that already has an account they open the messenger.
+- No server update needed.
+
+## 1.73.1 (2026-12-23)
+- Solitaire: jack, queen and king now carry traditional court pictures, double-headed as on a printed deck, in place of the small figures of 1.73.0. The pictures come from Adrian Kennard's public-domain deck (CC0, traced by him from a deck of about 1870); see NOTICE. They are fetched when the game is opened and kept for playing with no connection.
+- Solitaire: the ace of spades is the show card of the deck, a large spade with our mountain in it. The red of the deck is a little brighter.
+
 ## 1.73.0 (2026-12-23)
 - Solitaire: a new deck, drawn by us. The number cards carry their marks laid out as on a printed deck, the ace one large mark in a ring, and jack, queen and king are small figures in a frame: a jack with a feathered cap, a queen with a tiara, a king with crown and beard. The rank stands large in the corner with the suit beside it, so a fanned column still reads at a glance.
 - The card backs have a lattice with our mountain in the middle, in the game's green. The cards have a paper sheen and a softer shadow, and a card you can play lights up under the mouse.

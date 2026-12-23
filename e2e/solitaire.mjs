@@ -100,7 +100,11 @@ try {
   // The deck: every card is a drawing of its own, the face-down ones share one picture of the back.
   const deck = await A.evaluate(() => ({ faces: [...document.querySelectorAll('.solpile .solcard:not(.back)')].every((c) => c.querySelector('svg.solart text') && c.querySelectorAll('svg.solart path, svg.solart circle').length > 0), backs: [...document.querySelectorAll('.solcard.back')].every((c) => c.querySelector('svg.solart use')), art: !!document.querySelector('#solback') }));
   check('every card shows its drawing, and the backs their picture', deck.faces && deck.backs && deck.art);
-  // Full screen, from the button in the head of the window.
+  // Jack, queen and king carry a court picture, which is a file of its own and must really load.
+  await setGame(A, table({ piles: [{ up: [C('K', 'S')] }, { up: [C('Q', 'H')] }, { up: [C('J', 'C')] }, { up: [C('K', 'D')] }] }));
+  const courts = await A.evaluate(async () => { const urls = [...document.querySelectorAll('.solpile .solcard image')].map((i) => i.getAttribute('href')); const ok = await Promise.all(urls.map((u) => new Promise((res) => { const im = new Image(); im.onload = () => res(im.naturalWidth > 0); im.onerror = () => res(false); im.src = u; }))); return { n: urls.length, different: new Set(urls).size, ok: ok.every(Boolean) }; });
+  check('the four court cards on the table show four different pictures that load', courts.n === 4 && courts.different === 4 && courts.ok);
+  await A.click('button[name=sol-new]'); if (await A.locator('button[name=sol-yes]').count()) await A.click('button[name=sol-yes]');
   const small = await A.evaluate(() => ({ w: document.querySelector('.solitaire').getBoundingClientRect().width, card: document.querySelector('.solcard').getBoundingClientRect().width }));
   await A.click('.solitaire button[name=game-full]');
   await A.waitForFunction(() => document.querySelector('.solitaire').getBoundingClientRect().width >= innerWidth - 1);

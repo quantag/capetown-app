@@ -74,30 +74,49 @@ try {
     console.log(name, 'home page:', h1, '|', feats, 'features,', secs, 'security points');
     await p.fill('input[type=email]', `la${name}${s}@x.com`); await p.click('text=Sign in');
     await p.waitForSelector('.welcome'); await p.click('.welcome button:has-text("Continue")'); await p.waitForSelector('.sidebar');
+    // Signing in leads into the messenger, which has its own address: /app. A reload stays there.
+    const path = () => new globalThis.URL(p.url()).pathname;
+    if (path() !== '/app') throw new Error(`after signing in the address is ${path()}, expected /app`);
     await p.reload(); await p.waitForSelector('.sidebar');
-    if (await p.$('.landing')) throw new Error('home page shown to a signed-in person');
+    if (await p.$('.landing')) throw new Error('home page shown inside the messenger');
     if (!/^(\(\d+\) )?CapeTown v\d/.test(await p.title())) throw new Error(`signed-in title: ${await p.title()}`);
-    // With an account on the device, the words in index.html stay hidden from the first moment.
-    if (!(await p.evaluate(() => document.documentElement.classList.contains('known')))) throw new Error('boot script did not mark a known device');
-    console.log(name, 'signed in from the home page; not shown again after reload');
-    // Signed in, the page is still reachable: from Settings and at the address ending in #about.
-    await p.goto(`${URL}/#about`); await p.reload();
-    await p.waitForSelector('.aboutover .landing h1');
+    // In the messenger the words in index.html stay hidden from the first moment.
+    if (!(await p.evaluate(() => document.documentElement.classList.contains('known')))) throw new Error('boot script did not mark the messenger window');
+    console.log(name, 'signed in from the home page: the messenger opens at /app and stays there after a reload');
+    // The site's own address is the home page, for a signed-in person too, with a way into the chats.
+    await p.goto(URL); await p.waitForSelector('.aboutover .landing h1');
     if (await p.$('.aboutover input[type=email]')) throw new Error('sign-in shown to a signed-in person');
     const over = await p.evaluate(() => { const l = document.querySelector('.landing'); return l.scrollWidth - l.clientWidth; });
     if (over > 1) throw new Error(`${name}: signed-in page is ${over}px wider than the screen`);
     // The header stays one row high.
     const headH = await p.evaluate(() => document.querySelector('.lhead').getBoundingClientRect().height);
     if (headH > 80) throw new Error(`${name}: header is ${headH}px high`);
-    await p.click('.lhead button:has-text("Back to chats")');
+    await p.click(name === 'desktop' ? '.lhead button:has-text("Open chats")' : '.lhero button:has-text("Open chats")');
     await p.waitForSelector('.aboutover', { state: 'detached' }); await p.waitForSelector('.sidebar');
-    if (new globalThis.URL(p.url()).hash) throw new Error('address keeps #about after going back');
+    if (path() !== '/app') throw new Error(`"Open chats" led to ${path()}`);
+    // Back in the browser returns to the home page, forward to the chats.
+    await p.goBack(); await p.waitForSelector('.aboutover .landing h1');
+    await p.goForward(); await p.waitForSelector('.aboutover', { state: 'detached' });
+    // From inside the messenger: Settings, and on a wide screen the empty pane next to the chat list.
     if (name === 'desktop') {
-      await settingsPage(p, 'About CapeTown');
+      await p.click('button[name=gohome]'); await p.waitForSelector('.aboutover .landing h1');
+      if (path() !== '/') throw new Error(`the home page link led to ${path()}`);
+      await p.goBack(); await p.waitForSelector('.aboutover', { state: 'detached' });
+      await settingsPage(p, 'CapeTown home page');
       await p.waitForSelector('.aboutover .landing h1');
       await p.goBack(); await p.waitForSelector('.aboutover', { state: 'detached' });
     }
-    console.log(name, 'signed in: opens at #about and from Settings, and goes back to the chats');
+    // The old address of the home page still works.
+    await p.goto(`${URL}/app#about`); await p.waitForSelector('.aboutover .landing h1');
+    if (path() !== '/' || new globalThis.URL(p.url()).hash) throw new Error(`#about left the address at ${p.url()}`);
+    // The installed app starts at the site's own address and must open the chats, not the home page.
+    const inst = await p.context().newPage();
+    await inst.addInitScript(() => { Object.defineProperty(Navigator.prototype, 'standalone', { get: () => true, configurable: true }); });
+    await inst.goto(URL); await inst.waitForSelector('.sidebar');
+    if (await inst.$('.landing')) throw new Error('the installed app shows the home page at start');
+    if (new globalThis.URL(inst.url()).pathname !== '/') throw new Error('the installed app left its start address');
+    await inst.close();
+    console.log(name, 'signed in: the site address is the home page, Open chats leads to /app, the installed app opens the chats');
     await p.context().close();
   }
   // What a search engine or a link preview reads, without running the app.

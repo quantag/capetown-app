@@ -22,3 +22,9 @@ group-info-fit
 avatar
 help
 rejoin
+solitaire
+doubles
+bricks
+sudoku
+duel
+games-site

@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { goHome } from '../lib/place';
 import { clock, dateTime } from '../lib/time';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { COPY_HISTORY_DEFAULT, CopyHistoryChoice } from './CopyHistory';
@@ -584,7 +585,7 @@ export function Main() {
             onJump={(convId, id) => { if (engine.conversations.has(convId)) { setOpen(convId); setJumpTo({ id, n: Date.now() }); } }}
           />
         ) : (
-          <div className="center muted">Select a chat. Everything here is end-to-end encrypted.</div>
+          <div className="center muted emptypane"><span>Select a chat. Everything here is end-to-end encrypted.</span><button className="link" name="gohome" onClick={goHome}>CapeTown home page</button></div>
         )}
       </main>
       {folderDlg && <FolderDialog conv={folderDlg.conv ? engine.conversations.get(folderDlg.conv) : undefined} title={folderDlg.conv && engine.conversations.get(folderDlg.conv) ? convTitle(engine.conversations.get(folderDlg.conv)!) : undefined} onClose={() => setFolderDlg(null)} />}

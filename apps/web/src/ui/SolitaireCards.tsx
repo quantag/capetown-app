@@ -6,7 +6,7 @@ import { RANKS, rank, suit } from '../lib/games/solitaire';
 
 /**
  * The deck of Solitaire, drawn by us as vector pictures: the four suit marks, the number cards with their marks
- * laid out as on a printed deck, an ace with one large mark, jack, queen and king as small figures, and the back.
+ * laid out as on a printed deck, an ace with one large mark, and the back. Jack, queen and king show a traditional court picture.
  * A card is drawn on a sheet of 100 by 142 units and scaled to whatever size the table gives it.
  */
 const W = 100, H = 142;
@@ -41,56 +41,12 @@ const LAYOUT: Record<number, { size: number; at: [number, number][] }> = {
   10: { size: 19, at: [[L, third(0)], [R, third(0)], [C, third(0.5)], [L, third(1)], [R, third(1)], [L, third(2)], [R, third(2)], [C, third(2.5)], [L, third(3)], [R, third(3)]] },
 };
 
-const GOLD = '#e0ad2e', GOLD_DARK = '#9a7212', SKIN = '#f3d6b6', SKIN_SHADE = '#dcb891';
-/** Jack, queen and king: a small figure in a frame, in the colour of its suit. `r` is 10, 11 or 12. */
-function court(r: number, s: number) {
-  const isRed = s === 1 || s === 2;
-  const hair = isRed ? '#7a4a22' : '#33302e';
-  const id = `solframe${r}${s}`;
-  return (
-    <>
-      <clipPath id={id}><rect x="15" y="42" width="70" height="88" rx="6" /></clipPath>
-      <rect x="15" y="42" width="70" height="88" rx="6" fill={isRed ? '#fdeeea' : '#eaeef6'} />
-      <g clipPath={`url(#${id})`}>
-        {/* a quiet pattern of the suit behind the figure */}
-        <g opacity=".13">{[[26, 54], [74, 54], [24, 84], [76, 84]].map(([x, y], k) => mark(s, x, y, 13, false, k))}</g>
-        {/* shoulders and robe */}
-        <path d="M17 132C18 108 33 99 50 99s32 9 33 33z" />
-        <path d="M17 132C18 108 33 99 50 99s32 9 33 33z" fill="#000" opacity=".12" transform="translate(0 6)" />
-        <path d="M37 100.500L50 116l13-15.500" fill="none" stroke={GOLD} strokeWidth="3.200" strokeLinejoin="round" strokeLinecap="round" />
-        <g fill="#fff" opacity=".95">{mark(s, 50, 124.500, 10)}</g>
-        {/* neck and head */}
-        <rect x="44.500" y="86" width="11" height="15" rx="3" fill={SKIN_SHADE} />
-        {r === 11 && <path d="M33.500 78C29 50 71 50 66.500 78c1.500 12 0 20-4 24.500L62 76c-4-9-20-9-24 0l-.5 26.500c-4-4.500-5.500-12.500-4-24.500z" fill={hair} />}
-        <circle cx="50" cy="75" r="13" fill={SKIN} />
-        {r === 12 && <path d="M37 73c0 21 26 21 26 0-3.500 6.500-8 8-13 8s-9.500-1.500-13-8z" fill={hair} />}
-        {r === 12 && <path d="M43.500 80.500c3 2.200 10 2.200 13 0" fill="none" stroke={SKIN} strokeWidth="1.600" strokeLinecap="round" />}
-        {r === 10 && <path d="M36.500 70c-1.500 8 0 13 3.500 16l.5-15zM63.500 70c1.500 8 0 13-3.500 16l-.5-15z" fill={hair} />}
-        {r === 11 && <path d="M37.500 73c2-9 9-11.500 16-8 3 1.500 6 4 9 8-1-10-6-15-12.500-15S38.500 63 37.500 73z" fill={hair} />}
-        <circle cx="45" cy="75.500" r="1.500" fill="#2b2622" /><circle cx="55" cy="75.500" r="1.500" fill="#2b2622" />
-        {r !== 12 && <path d="M46.500 81.500c2 1.600 5 1.600 7 0" fill="none" stroke="#b0574a" strokeWidth="1.400" strokeLinecap="round" />}
-        {/* what they wear on the head */}
-        {r === 12 && <>
-          <path d="M34 63.500V47l8 8 8-11.500L58 55l8-8v16.500z" fill={GOLD} stroke={GOLD_DARK} strokeWidth="1" strokeLinejoin="round" />
-          <rect x="34" y="60" width="32" height="4.500" rx="1.200" fill={GOLD_DARK} />
-          <circle cx="50" cy="52.500" r="2.200" /><circle cx="34.500" cy="47" r="1.800" fill={GOLD} stroke={GOLD_DARK} strokeWidth=".6" /><circle cx="65.500" cy="47" r="1.800" fill={GOLD} stroke={GOLD_DARK} strokeWidth=".6" /><circle cx="50" cy="43.500" r="1.800" fill={GOLD} stroke={GOLD_DARK} strokeWidth=".6" />
-        </>}
-        {r === 11 && <>
-          <path d="M38.500 62l3-9 4 6 4.500-9.500L54.500 59l4-6 3 9c-7.500-2.500-15.500-2.500-23 0z" fill={GOLD} stroke={GOLD_DARK} strokeWidth=".9" strokeLinejoin="round" />
-          <circle cx="50" cy="56.500" r="1.900" />
-          <path d="M40 97.500c5 5.500 15 5.500 20 0" fill="none" stroke={GOLD} strokeWidth="1.800" strokeLinecap="round" strokeDasharray=".2 3.300" />
-        </>}
-        {r === 10 && <>
-          <path d="M35 68c-1.500-17 31.500-17 30 0z" />
-          <rect x="34.500" y="64.500" width="31" height="4.500" rx="1.500" fill={GOLD} stroke={GOLD_DARK} strokeWidth=".7" />
-          <path d="M61 58c4-13 14-14 18-7-6 0-11 4-14.500 10z" fill={GOLD} stroke={GOLD_DARK} strokeWidth=".8" strokeLinejoin="round" />
-        </>}
-      </g>
-      <rect x="15" y="42" width="70" height="88" rx="6" fill="none" stroke="currentColor" strokeWidth="1.300" opacity=".55" />
-      <rect x="17.800" y="44.800" width="64.400" height="82.400" rx="4" fill="none" stroke={GOLD} strokeWidth=".9" opacity=".9" />
-    </>
-  );
-}
+// Jack, queen and king carry a traditional double-headed court picture. The twelve pictures are files of their own
+// (assets/cards, from Adrian Kennard's public-domain deck, see NOTICE), loaded when the game is first opened.
+const COURT_URLS = import.meta.glob('../assets/cards/*.svg', { eager: true, query: '?url', import: 'default' }) as Record<string, string>;
+const courtUrl = (r: number, s: number) => COURT_URLS[`../assets/cards/${'SHDC'[s]}${'JQK'[r - 10]}.svg`];
+/** Fetch the court pictures ahead of their first use, so that a card that is turned up shows its picture at once. */
+export function preloadCourts() { for (const u of Object.values(COURT_URLS)) { const im = new Image(); im.src = u; } }
 
 /** The face of card `c`. It takes the colour of its suit from the CSS `color` of the card. */
 export function CardFace({ c }: { c: number }) {
@@ -100,12 +56,18 @@ export function CardFace({ c }: { c: number }) {
       <text x={r === 9 ? 5 : 8} y="31" fontSize="31" fontWeight="800" letterSpacing={r === 9 ? -3.5 : 0} style={{ fontVariantNumeric: 'lining-nums' }}>{RANKS[r]}</text>
       {mark(s, 82, 20, 22)}
       {r === 0 && <>
-        <circle cx={C} cy={MID} r="33" fill="none" stroke="currentColor" strokeWidth=".9" opacity=".3" />
-        <circle cx={C} cy={MID} r="36.500" fill="none" stroke="currentColor" strokeWidth=".5" opacity=".22" strokeDasharray="1.500 3" />
-        {mark(s, C, MID, 46)}
+        <circle cx={C} cy={MID} r={s === 0 ? 40 : 33} fill="none" stroke="currentColor" strokeWidth=".9" opacity=".3" />
+        <circle cx={C} cy={MID} r={s === 0 ? 43.500 : 36.500} fill="none" stroke="currentColor" strokeWidth=".5" opacity=".22" strokeDasharray="1.500 3" />
+        {mark(s, C, MID, s === 0 ? 62 : 46)}
+        {/* the ace of spades is the show card of a deck: ours carries the mountain */}
+        {s === 0 && <g fill="none" stroke="#fdfcf7" strokeLinejoin="round">
+          <g strokeWidth=".7" opacity=".9">{mark(0, C, MID - 1, 47)}</g>
+          <path d="M40.500 95.500l7-12.500 3.200 5 2.500-3.200 6.300 10.700z" fill="#fdfcf7" stroke="none" />
+          <circle cx="55.800" cy="80.500" r="1.700" fill="#fdfcf7" stroke="none" />
+        </g>}
       </>}
       {n >= 2 && n <= 10 && LAYOUT[n].at.map(([x, y], k) => mark(s, x, y, LAYOUT[n].size, y > MID + 1, k))}
-      {r >= 10 && <g transform="translate(0 3)">{court(r, s)}</g>}
+      {r >= 10 && <image href={courtUrl(r, s)} x="14.800" y="38" width="70.400" height="101" preserveAspectRatio="xMidYMid meet" />}
     </svg>
   );
 }

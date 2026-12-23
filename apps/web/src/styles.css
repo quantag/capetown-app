@@ -1855,6 +1855,11 @@ a.gbtn:hover, a.lplay:hover { filter: brightness(1.08); }
 /* Home page: the link to the public games pages stays in the header on a phone too. */
 @media (max-width: 760px) { .lhead nav a.lgamesnav { display: inline-block; font-size: 14px; padding: 8px 6px; } .lhead nav.lmember a.lgamesnav { display: none; } }
 @media (max-width: 520px) { .lhead nav button.link.lwide { display: none; } }
+
+/* The empty right pane of the messenger: a way to the home page, at its bottom edge (tests and people click the
+   middle of the pane to close menus). */
+.emptypane { position: relative; }
+.emptypane button[name=gohome] { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); }
 /* Full screen, from the button in the head of a game window: the window takes the whole screen. On a phone a game
    is the whole screen already, so the button is not shown there. */
 .backdrop.top:has(> .gamemodal.gfull) { padding: 0; }
@@ -1862,7 +1867,7 @@ a.gbtn:hover, a.lplay:hover { filter: brightness(1.08); }
 @media (max-width: 760px) { .ghead > .gfullbtn { display: none; } }
 /* Solitaire, the deck (ui/SolitaireCards.tsx): every card is one vector picture that fills it. Paper with a soft
    sheen, deeper red and black, and a back with a lattice and our mountain in the game's colour. */
-.solitaire { --sol-face: #fdfcf7; --sol-red: #c2202f; --sol-black: #1a1e26; --sol-edge: rgba(30, 34, 40, .34); --sol-back: color-mix(in srgb, var(--game) 70%, #0c2a22); --sol-back-ink: #f4ecd2; }
+.solitaire { --sol-face: #fdfcf7; --sol-red: #d01c2c; --sol-black: #1a1e26; --sol-edge: rgba(30, 34, 40, .34); --sol-back: color-mix(in srgb, var(--game) 70%, #0c2a22); --sol-back-ink: #f4ecd2; }
 .solcard { border-radius: 1.700cqw; background-image: linear-gradient(158deg, #fff 0%, rgba(255, 255, 255, 0) 38%), linear-gradient(338deg, rgba(120, 100, 60, .13) 0%, rgba(120, 100, 60, 0) 42%); box-shadow: 0 0.300cqw 0.700cqw rgba(0, 0, 0, .34), 0 0 0 0.500px rgba(0, 0, 0, .12); font-weight: 800; }
 .solcard.back { background: var(--sol-face); background-image: none; border-color: rgba(0, 0, 0, .28); box-shadow: 0 0.300cqw 0.700cqw rgba(0, 0, 0, .34); }
 .solart { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }

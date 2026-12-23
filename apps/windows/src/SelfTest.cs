@@ -50,6 +50,8 @@ internal sealed partial class MainForm
             encodedTransforms: 'RTCRtpScriptTransform' in window || ('RTCRtpSender' in window && 'createEncodedStreams' in RTCRtpSender.prototype),
             appBadge: 'setAppBadge' in navigator,
             bridgeToProgram: !!(window.chrome && window.chrome.webview && window.chrome.webview.hostObjects && Object.keys(window.chrome.webview.hostObjects).length),
+            seenAsApp: !!(window.chrome && window.chrome.webview),
+            homePageShown: !!document.querySelector('.landing:not(.seo)'),
             googleButton: !!document.querySelector('iframe[src*="accounts.google.com"]'),
             visibility: document.visibilityState,
           };

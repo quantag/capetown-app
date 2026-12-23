@@ -8,7 +8,7 @@ import { DRAWS, anyMove, bestTarget, canFinish, cardName, deviceRandom, drawCard
 import { G, GameHead, Lbl } from './GameKit';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
-import { CardBack, CardBackArt, CardFace, SuitMark } from './SolitaireCards';
+import { CardBack, CardBackArt, CardFace, SuitMark, preloadCourts } from './SolitaireCards';
 
 /** How many moves Undo can take back (kept in memory only). */
 const UNDO = 500;
@@ -186,6 +186,7 @@ export function Solitaire({ onClose, duel, onChallenge }: { onClose: () => void;
     return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); };
   }, []);
 
+  useEffect(() => { preloadCourts(); }, []);
   // The table takes the room the window leaves it. Its width is the room's width, or less when the room is not
   // high enough for the two rows of cards; whatever height is left over lets long columns lie more loosely.
   const roomRef = useRef<HTMLDivElement>(null);

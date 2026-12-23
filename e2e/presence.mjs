@@ -9,7 +9,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
 const b = await chromium.launch();
 const errors = [];
-async function open(ctx) { const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.goto(URL); return p; }
+async function open(ctx) { const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.goto(`${URL}/app`); return p; }
 async function user(email) { const ctx = await b.newContext({ viewport: { width: 1000, height: 760 } }); const p = await open(ctx); await p.fill('input[type=email]', email); await p.click('text=Sign in'); await p.waitForSelector('.sidebar, .welcome', { timeout: 20000 }); if (await p.$('.welcome')) await p.click('.welcome button:has-text("Continue")'); await p.waitForSelector('.sidebar'); return { p, ctx }; }
 const s = Date.now();
 const a = await user(`na${s}@x.com`), bb = await user(`nb${s}@x.com`);

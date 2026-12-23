@@ -4,7 +4,8 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { engine } from '../lib/engine';
 import { Login } from './Login';
-import { ABOUT_HASH, Landing } from './Landing';
+import { Landing } from './Landing';
+import { atHome, onPlace, openApp, wrapped } from '../lib/place';
 import { SEO_TITLE } from '../lib/site';
 import { VERSION } from '../lib/update';
 import { DeviceSetup } from './DeviceSetup';
@@ -14,7 +15,6 @@ import { LockScreen } from './LockScreen';
 import { Suspended } from './Suspended';
 import { PasskeyFirst, PasskeyOffer } from './Official';
 import { isLocked, loadLock, onLock } from '../lib/applock';
-import { nativeApp } from '../lib/nativeApp';
 import { accounts, activeSlot, addAccount, otherAccounts, rememberActive, switchTo } from '../lib/accounts';
 
 export function useEngine() {
@@ -24,15 +24,15 @@ export function useEngine() {
   );
 }
 
-const installed = () => !!nativeApp() || matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
 
 export function App() {
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
   useEngine();
 
-  // The home page stays reachable after signing in, at the site's address followed by #about.
-  const [about, setAbout] = useState(location.hash === ABOUT_HASH);
+  // The site's own address is the home page, also for someone who is signed in; the messenger is at /app
+  // (lib/place.ts). Signed in, the messenger keeps running under the home page.
+  const home = useSyncExternalStore(onPlace, atHome);
   // #service is the sign-in of the official account. On a device where somebody is signed in already it opens
   // as one more account, on a free place; the open account stays as it is.
   const [service, setService] = useState(location.hash === '#service');
@@ -43,11 +43,17 @@ export function App() {
     if (service && signedIn && location.hash === '#service' && !addAccount()) setNoRoom(true);
   }, [service, signedIn]);
   useEffect(() => {
-    const onHash = () => { setAbout(location.hash === ABOUT_HASH); setService(location.hash === '#service'); };
+    const onHash = () => setService(location.hash === '#service');
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
-  const closeAbout = () => { history.replaceState(null, '', location.pathname + location.search); setAbout(false); };
+  // Signing in on the home page leads into the messenger. Someone who was signed in already stays on the page
+  // they opened.
+  useEffect(() => {
+    if (!ready) return;
+    let was = !!engine.session;
+    return engine.subscribe(() => { const now = !!engine.session; if (now && !was) openApp(true); was = now; });
+  }, [ready]);
 
   // Window title: the version for someone who is signed in (installed apps show it in their title bar; the
   // unread count in front of it is kept), the home page's own title for a visitor.
@@ -82,7 +88,9 @@ export function App() {
     : <div className="center"><div className="spinner" /></div>;
   // A visitor who has no account here yet gets the home page, with the same sign-in on it. The installed app,
   // the passkey step and adding another account keep the plain sign-in screen.
-  if (!s) return service || engine.passkeyTicket || otherAccounts().length > 0 || installed() ? <Login /> : <Landing />;
+  if (!s) return service || engine.passkeyTicket || otherAccounts().length > 0 || wrapped() || !home ? <Login /> : <Landing />;
+  // Not in the chats yet (a step of setting up is open): the home page stands alone, and its button leads to that step.
+  if (home && (engine.suspended || !s.deviceId || !s.approved || s.user.needsPasskey || s.passkeyOffer || engine.welcomePending)) return <Landing back={() => openApp()} />;
   if (engine.suspended) return <Suspended />;
   if (!s.deviceId || !s.approved) return (
     <>
@@ -98,7 +106,7 @@ export function App() {
   return (
     <>
       <div className={locked ? 'appwrap lockedunder' : 'appwrap'} ref={(el) => { if (el) el.inert = locked; }}><Main /></div>
-      {about && !locked && <div className="aboutover"><Landing back={closeAbout} /></div>}
+      {home && !locked && <div className="aboutover"><Landing back={() => openApp()} /></div>}
       {locked && <LockScreen />}
     </>
   );

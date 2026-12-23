@@ -14,6 +14,12 @@ internal static class Program
     /// <summary>The only site this program ever shows, and the only one it gives any permission to.</summary>
     public const string Origin = "https://capetown-app.site";
 
+    /// <summary>
+    /// The address the window opens: the messenger. The site's root is its home page for visitors; the
+    /// messenger lives at /app (apps/web/src/lib/place.ts).
+    /// </summary>
+    public const string Start = Origin + "/app";
+
     /// <summary>When this copy was started by an earlier one whose engine had failed (Unix seconds), else 0.</summary>
     public static long RestartedAt { get; private set; }
 

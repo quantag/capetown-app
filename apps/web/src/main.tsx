@@ -9,11 +9,13 @@ import './styles.css';
 import './emoji-font.css';
 import { APPLE } from './lib/emoji';
 import { captureInvite } from './lib/invite';
+import { initPlace } from './lib/place';
 
 import { activeSlot, isBackground } from './lib/accounts';
 import { runBackground } from './lib/background';
 import { startLockTimer } from './lib/applock';
 
+initPlace();
 if (!isBackground) captureInvite();
 import { unlockAudioOnGesture } from './lib/tones';
 import { startAudioSession } from './lib/audioSession';

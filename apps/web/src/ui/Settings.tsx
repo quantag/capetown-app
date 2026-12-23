@@ -4,7 +4,8 @@
 import { dateTime } from '../lib/time';
 import { Help } from './Help';
 import { COPY_HISTORY_DEFAULT, CopyHistoryChoice } from './CopyHistory';
-import { ABOUT_HASH, SOURCE_URL } from './Landing';
+import { SOURCE_URL } from './Landing';
+import { goHome } from '../lib/place';
 import { SKINS, getSkin, getTheme, setSkin, setTheme } from '../lib/theme';
 import { animWanted, setAnimWanted } from '../lib/animEmoji';
 import { EmojiPicker } from './EmojiPicker';
@@ -363,7 +364,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
       </div>
       <div className="group">
         <Row icon={<Tile d={I.info} color="#3390ec" />} label="Help" onClick={() => setPage('help')} />
-        <Row icon={<Tile d={I.chats} color="#0f6e8c" />} label="About CapeTown" onClick={() => { location.hash = ABOUT_HASH; }} />
+        <Row icon={<Tile d={I.chats} color="#0f6e8c" />} label="CapeTown home page" onClick={goHome} />
       </div>
       <div className="group">
         <button className="rowbtn danger" onClick={() => confirm('Sign out of this device? Its keys and history are deleted.') && engine.logout()}>
