@@ -1,8 +1,10 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import type { ReactNode } from 'react';
-import type { GameKind } from '../lib/games';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { replay, type Game, type GameKind } from '../lib/games';
+import { inCheck } from '../lib/games/chess';
+import { sfx } from '../lib/gameSound';
 
 // What the two board windows share: the one inside a chat (GameBoard.tsx) and the one for two people at one device
 // on the public games pages (LocalBoard.tsx). Nothing here knows about accounts or messages.
@@ -32,4 +34,28 @@ export function between(a: number, b: number): number[] {
   const dr = Math.sign((b >> 3) - (a >> 3)), dc = Math.sign((b & 7) - (a & 7)), out: number[] = [];
   for (let q = a + dr * 8 + dc; q !== b && q >= 0 && q < 64; q += dr * 8 + dc) out.push(q);
   return out;
+}
+
+/**
+ * The sounds of a board for two: one for every new move (a capture, a check and turned discs each sound their own
+ * way), one for a move taken back, one for the end. Opening a board is silent. `me` is the user id of the person
+ * at this device when the game is played in a chat: a lost game then ends on the falling notes.
+ */
+export function useBoardSound(g: Game | null | undefined, me?: string) {
+  const seen = useRef<{ n: number; over: boolean } | null>(null);
+  const n = g?.moves.length, over = !!g?.over;
+  useEffect(() => {
+    if (!g || n === undefined) return;
+    const was = seen.current;
+    seen.current = { n, over };
+    if (!was) return;
+    if (over && !was.over) { sfx(me && g.over?.winner && g.over.winner !== me ? 'over' : 'win'); return; }
+    if (n < was.n) { sfx(n ? 'undo' : 'start'); return; }
+    if (n === was.n) return;
+    if (g.kind === 'reversi') { sfx('flip'); return; }
+    const now = replay(g.kind, g.moves), before = replay(g.kind, g.moves.slice(0, -1));
+    const count = (b: string[]) => b.reduce((k, p) => k + (p ? 1 : 0), 0);
+    if (now.kind === 'chess' && inCheck(now.s)) sfx('check');
+    else sfx(count(now.s.b) < count(before.s.b) ? 'take' : 'place');
+  }, [n, over]);
 }

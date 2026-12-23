@@ -25,7 +25,7 @@ try {
     if (!(await p.textContent('.lfoot')).includes('© 2026 Quantag IT Solutions GmbH')) throw new Error('copyright line missing');
     // Open source: said in the headline, with links to the code that all point at the same public address. While the
     // switch in lib/site.ts is off (the public copy is not confirmed yet), the page must not make the claim at all.
-    const links = await p.$$eval('.landing a[href*="github.com"]:not(.lbug)', (l) => l.map((e) => e.href));
+    const links = await p.$$eval('.landing a[href*="github.com"]:not(.lbug):not(.lwinapp a)', (l) => l.map((e) => e.href));
     if (links.length) {
       if (!/open source/i.test(h1)) throw new Error(`headline does not say open source: ${h1}`);
       const bug = await p.getAttribute('.lbug', 'href');
@@ -48,6 +48,13 @@ try {
       if (w > 1) throw new Error(`${name}/${t}: install steps are ${w}px wider than the screen`);
     }
     if (!(await p.textContent('.linst')).includes('Add to Dock')) throw new Error('Mac steps miss Add to Dock');
+    // The Windows program is offered with the Windows steps only, as a plain link to the release file.
+    if (await p.locator('.lwinapp').count()) throw new Error('the Windows download shows with the Mac steps');
+    await p.click('.ltabs button:has-text("Windows")');
+    const dl = await p.getAttribute('.lwinapp a.lbtn', 'href');
+    if (dl !== 'https://github.com/quantag/capetown-app/releases/download/windows/CapeTown-Windows.zip') throw new Error(`Windows download link: ${dl}`);
+    const ww = await p.evaluate(() => { const l = document.querySelector('.landing'); return l.scrollWidth - l.clientWidth; });
+    if (ww > 1) throw new Error(`${name}: the Windows download block is ${ww}px wider than the screen`);
     await p.screenshot({ path: `/tmp/e2e/landing-install-${name}.png` });
     // Games: a screenshot of each, and every picture really loads.
     // The pictures load as they come near the screen; on a phone the list is long, so walk down it once.

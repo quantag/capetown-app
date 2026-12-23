@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BERRY, COLS, ROWS, cellX, cellY, gameFrom, keptFrom, launch, loadPython, newGame, run, savePython, turn, type Dir, type Game, type Happened } from '../lib/games/python';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 import { alpha, ball, darker, ground, halo, lighter, mix, readPal, slab, type Pal } from './paint';
 
@@ -49,7 +50,7 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
     if (g) { const b = Math.max(best.current, g.score); saving.current = saving.current.then(() => savePython(b, g)).catch(() => {}); }
   };
   const pause = (on: boolean) => { const g = game.current; if (!g || paused.current === on || (on && g.phase !== 'play')) return; paused.current = on; if (on) keep(); show(); };
-  const go = () => { const g = game.current; if (!g) return; if (paused.current) pause(false); else if (g.phase === 'ready') { note.current = ''; launch(g); show(); } };
+  const go = () => { const g = game.current; if (!g) return; if (paused.current) pause(false); else if (g.phase === 'ready') { note.current = ''; launch(g); sfx('start'); show(); } };
   /** A turn from the keys or a swipe. It also starts a waiting game and ends a pause. */
   const steer = (d: Dir) => { const g = game.current; if (!g || g.phase === 'over') return; turn(g, d); go(); };
   const fresh = () => { game.current = newGame(); paused.current = false; note.current = ''; setAsk(false); show(); keep(); canvas.current?.focus(); };
@@ -148,6 +149,7 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
       if (!paused.current && g.phase === 'play') {
         const had = g.berry >= 0;
         const what: Happened = run(g, dt, rnd);
+        if (what.over) sfx('over'); else if (what.berry) sfx('star'); else if (what.ate) sfx('coin'); else if (what.stone) sfx('wall');
         if (what.berry) note.current = `+${BERRY}`;
         else if (what.stone) note.current = 'A stone';
         else if (what.ate) note.current = '';

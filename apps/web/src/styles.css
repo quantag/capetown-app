@@ -1413,6 +1413,9 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
 /* Home page: how to install. */
 .linstok { color: var(--accent); font-weight: 600; margin-top: 18px !important; }
 .linstnow { margin-top: 22px; }
+.lwinapp { margin-top: 22px; max-width: 760px; }
+.lwinapp p { margin: 0; line-height: 1.5; font-size: 15px; color: var(--muted); }
+.lwinapp .lbtn { margin-top: 14px; }
 .ltabs { max-width: 520px; margin-top: 28px; background: var(--bg); border: 1px solid var(--border); }
 .ltabs button { padding: 10px 4px; font-size: 15px; font-weight: 600; border-radius: 9px; }
 .ltabs button.on, html.light .ltabs button.on { background: var(--accent-2); color: #fff; box-shadow: none; }

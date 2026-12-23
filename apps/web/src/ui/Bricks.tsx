@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BH, BW, COLS, CRACKED, DROP, H, HARD, MAX_LIVES, PH, PY, R, SOLID, TOP, W, barWidth, gameFrom, launch, loadBricks, newGame, run, saveBricks, setBar, type Bonus, type Game, type Happened } from '../lib/games/bricks';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 import { alpha, ball, ground, halo, mix, readPal, slab, type Pal } from './paint';
 
@@ -57,7 +58,7 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
     if (g) { const b = Math.max(best.current, g.score); saving.current = saving.current.then(() => saveBricks(b, g)).catch(() => {}); }
   };
   const pause = (on: boolean) => { const g = game.current; if (!g || paused.current === on || (on && g.phase !== 'play')) return; paused.current = on; if (on) keep(); show(); };
-  const go = () => { const g = game.current; if (!g) return; if (paused.current) pause(false); else if (g.phase === 'ready') { note.current = ''; launch(g, rnd); show(); } };
+  const go = () => { const g = game.current; if (!g) return; if (paused.current) pause(false); else if (g.phase === 'ready') { note.current = ''; launch(g, rnd); sfx('start'); show(); } };
   const fresh = () => { game.current = newGame(); paused.current = false; note.current = ''; setAsk(false); show(); keep(); canvas.current?.focus(); };
 
   useEffect(() => {
@@ -139,6 +140,7 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
         if (g.phase === 'play') {
           const what: Happened = { broke: 0, lost: false, cleared: false, over: false };
           carry = run(g, carry + dt, rnd, what);
+          if (what.over) sfx('over'); else if (what.lost) sfx('hurt'); else if (what.cleared) sfx('level'); else if (what.caught) sfx(what.caught === 'life' ? 'life' : 'star'); else if (what.broke) sfx('brick'); else if (what.bar) sfx('bounce'); else if (what.knock || what.wall) sfx('wall');
           if (what.caught) note.current = BONUS[what.caught].name;
           if (what.lost) note.current = '';
           if (what.cleared) note.current = `Level ${g.level - 1} done`;

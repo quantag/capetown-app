@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { LEVELS, LEVEL_NAMES, conflicts, digitCounts, gameTime, hint, loadSudoku, newPuzzle, puzzleFrom, saveSudoku, setCell, solved, started, toggleNote, withWin, type Level, type Puzzle, type SudokuState } from '../lib/games/sudoku';
 import { seeded, type DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 
 const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -78,6 +79,7 @@ export function Sudoku({ onClose, duel, onChallenge }: { onClose: () => void; du
     const s = ref.current; if (!s || sent.current) return;
     const p = s.puzzles[s.level]!, np = f(p);
     if (np === p) return;
+    sfx(solved(np) ? 'win' : np.cells.some((v, i) => v && v !== p.cells[i]) ? 'place' : 'tap');
     let next: SudokuState = { ...s, puzzles: { ...s.puzzles, [s.level]: np } };
     if (solved(np)) { if (!duel) next = withWin(next, np); put(next, null); end(np); } else put(next, p);
   };
@@ -93,12 +95,13 @@ export function Sudoku({ onClose, duel, onChallenge }: { onClose: () => void; du
     const s = ref.current, u = undo.current[undo.current.length - 1];
     if (!s || !u || u.level !== s.level) return;
     undo.current = undo.current.slice(0, -1);
+    sfx('undo');
     const now = s.puzzles[s.level]!;
     // Undo gives back the digits and notes; the clock and the count of hints do not run backwards.
     put({ ...s, puzzles: { ...s.puzzles, [s.level]: { ...u, seconds: now.seconds, hints: now.hints } } });
   };
   const help = () => change((p) => { const h = hint(p, selRef.current ?? undefined); if (!h) return p; pick(h.at); return h.puzzle; });
-  const fresh = () => { const s = ref.current; if (!s) return; pick(null); put({ ...s, puzzles: { ...s.puzzles, [s.level]: newPuzzle(s.level) } }, null); };
+  const fresh = () => { const s = ref.current; if (!s) return; sfx('start'); pick(null); put({ ...s, puzzles: { ...s.puzzles, [s.level]: newPuzzle(s.level) } }, null); };
   const level = (l: Level) => { const s = ref.current; if (!s || s.level === l) return; pick(null); put({ ...s, level: l, puzzles: { ...s.puzzles, [l]: s.puzzles[l] ?? newPuzzle(l) } }, null); };
 
   // The clock runs while the puzzle is on screen and not solved. It is written down every ten seconds and on leaving.

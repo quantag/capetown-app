@@ -10,7 +10,7 @@ import { Help, rich } from './Help';
 import { canInstall, install, isInstalled, onInstallChange, platform, type Platform } from '../lib/install';
 import { GUIDES, INSTALL_ALWAYS, INSTALL_INTRO, INSTALL_TITLE, PLATFORMS } from '../lib/guides';
 import { Modal } from './Modal';
-import { GAMES, GAMES_PLAY, GAMES_PLAY_URL, GAMES_SUB, GAMES_TITLE, gamePlayUrl, COPYRIGHT, DISCUSSIONS_URL, FEATURES, FEATURES_SUB, FEATURES_TITLE, HEADLINE, LEAD, LICENSE, MADE_TEXT, MADE_TITLE, MOTTO, OPEN, OPEN_TEXT, OPEN_TITLE, SECURITY, SECURITY_SUB, SECURITY_TITLE, SOURCE_URL, WHY, WHY_TITLE } from '../lib/site';
+import { WINDOWS_APP_BUTTON, WINDOWS_APP_NOTE, WINDOWS_APP_URL, GAMES, GAMES_PLAY, GAMES_PLAY_URL, GAMES_SUB, GAMES_TITLE, gamePlayUrl, COPYRIGHT, DISCUSSIONS_URL, FEATURES, FEATURES_SUB, FEATURES_TITLE, HEADLINE, LEAD, LICENSE, MADE_TEXT, MADE_TITLE, MOTTO, OPEN, OPEN_TEXT, OPEN_TITLE, SECURITY, SECURITY_SUB, SECURITY_TITLE, SOURCE_URL, WHY, WHY_TITLE } from '../lib/site';
 
 export { SOURCE_URL, DISCUSSIONS_URL };
 
@@ -219,6 +219,12 @@ function InstallGuide({ help }: { help: () => void }) {
           </div>
         ))}
       </div>
+      {tab === 'windows' && WINDOWS_APP_URL !== '' && (
+        <div className="lwinapp">
+          <p>{WINDOWS_APP_NOTE}</p>
+          <a className="lbtn ghost" href={WINDOWS_APP_URL} target="_blank" rel="noopener noreferrer">{WINDOWS_APP_BUTTON}</a>
+        </div>
+      )}
       <ul className="linstnotes">
         {g.notes.map((n, i) => <li key={i}>{rich(n)}</li>)}
         <li>{INSTALL_ALWAYS}</li>

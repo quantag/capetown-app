@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CHARGE, DART, DRIFTER, FOOT, GROUND, H, MAX_LIVES, SHIP, SHOT, TX, TY, W, WEIGHT, aimAt, begin, gameFrom, loadSkyGuard, newGame, pulse, run, saveSkyGuard, setAngle, tip, type Game, type Happened } from '../lib/games/skyguard';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 import { alpha, ball, darker, ground, halo, lighter, mix, readPal, type Pal } from './paint';
 
@@ -52,9 +53,9 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
     if (g) { const b = Math.max(best.current, g.score); saving.current = saving.current.then(() => saveSkyGuard(b, g)).catch(() => {}); }
   };
   const pause = (on: boolean) => { const g = game.current; if (!g || paused.current === on || (on && g.phase !== 'play')) return; paused.current = on; g.trigger = false; if (on) keep(); show(); };
-  const go = () => { const g = game.current; if (!g) return; if (paused.current) pause(false); else if (g.phase === 'ready') { note.current = ''; begin(g); show(); } };
+  const go = () => { const g = game.current; if (!g) return; if (paused.current) pause(false); else if (g.phase === 'ready') { note.current = ''; begin(g); sfx('start'); show(); } };
   const fresh = () => { game.current = newGame(); if (import.meta.env.DEV) (window as unknown as { __skyguard?: unknown }).__skyguard = game; paused.current = false; note.current = ''; setAsk(false); show(); keep(); canvas.current?.focus(); };
-  const blast = () => { const g = game.current; if (g && !paused.current && pulse(g)) show(); canvas.current?.focus(); };
+  const blast = () => { const g = game.current; if (g && !paused.current && pulse(g)) { sfx('pulse'); show(); } canvas.current?.focus(); };
 
   useEffect(() => {
     let live = true;
@@ -165,8 +166,9 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
         if (dir && g.phase !== 'over') setAngle(g, g.angle + dir * KEY_TURN * dt);
         if (g.phase === 'play') {
           const what: Happened = { hits: 0, lost: false, cleared: false, over: false };
-          const ground = g.walkers.length, charge = g.charge;
+          const ground = g.walkers.length, charge = g.charge, fired = g.fired;
           carry = run(g, carry + dt, rnd, what);
+          if (what.over) sfx('over'); else if (what.lost) sfx('boom'); else if (what.cleared) sfx('level'); else if (what.hits) sfx('pop'); else if (g.fired !== fired) sfx('shoot');
           if (what.cleared) note.current = `Wave ${g.wave - 1} done, +${what.bonus}`;
           if (what.cleared) waveN.current = rng.current?.n ?? 0;
           if (what.cleared || what.over) keep();
@@ -193,7 +195,7 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
       if (e.repeat) return;
       if (e.key === 'Enter') { e.preventDefault(); if (g.phase === 'play' && !paused.current) pause(true); else go(); }
       else if (e.key.toLowerCase() === 'p') pause(!paused.current);
-      else if (e.key.toLowerCase() === 'x' || e.key === 'ArrowDown') { e.preventDefault(); if (!paused.current && pulse(g)) show(); }
+      else if (e.key.toLowerCase() === 'x' || e.key === 'ArrowDown') { e.preventDefault(); if (!paused.current && pulse(g)) { sfx('pulse'); show(); } }
     };
     const onUp = (e: KeyboardEvent) => { const k = name(e); if (k) keys.delete(k); const g = game.current; if (g && isFire(e)) g.trigger = false; };
     const away = () => { keys.clear(); held = null; const g = game.current; if (g) g.trigger = false; pause(true); };

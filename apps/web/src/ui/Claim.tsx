@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { COLS, LAND, LINE, MAX_LIVES, R, ROWS, TARGET, gameFrom, launch, loadClaim, newGame, run, saveClaim, setDir, stop, type Dir, type Game, type Happened } from '../lib/games/claim';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 import { alpha, ball, darker, ground, halo, lighter, readPal, type Pal } from './paint';
 
@@ -49,7 +50,7 @@ export function Claim({ onClose, duel, onChallenge }: { onClose: () => void; due
     if (g) { const b = Math.max(best.current, g.score); saving.current = saving.current.then(() => saveClaim(b, g)).catch(() => {}); }
   };
   const pause = (on: boolean) => { const g = game.current; if (!g || paused.current === on || (on && g.phase !== 'play')) return; paused.current = on; if (on) keep(); show(); };
-  const go = () => { const g = game.current; if (!g) return; if (paused.current) pause(false); else if (g.phase === 'ready') { note.current = ''; launch(g); show(); } };
+  const go = () => { const g = game.current; if (!g) return; if (paused.current) pause(false); else if (g.phase === 'ready') { note.current = ''; launch(g); sfx('start'); show(); } };
   /** A direction from the keys or a swipe. It also starts a waiting level and ends a pause. */
   const steer = (d: Dir) => { const g = game.current; if (!g || g.phase === 'over') return; go(); setDir(g, d); };
   const fresh = () => { game.current = newGame(); paused.current = false; note.current = ''; setAsk(false); show(); keep(); canvas.current?.focus(); };
@@ -128,6 +129,7 @@ export function Claim({ onClose, duel, onChallenge }: { onClose: () => void; due
       if (!paused.current && g.phase === 'play') {
         const what: Happened = { claimed: 0, lost: false, cleared: false, over: false };
         carry = run(g, carry + dt, rnd, what);
+        if (what.over) sfx('over'); else if (what.lost) sfx('hurt'); else if (what.cleared) sfx('level'); else if (what.claimed) sfx('score');
         if (what.claimed) note.current = `+${what.claimed}`;
         if (what.lost) { note.current = ''; held.length = 0; }
         if (what.cleared) { note.current = `Level ${g.level - 1} done`; held.length = 0; }

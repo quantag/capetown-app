@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { GOAL, SIZES, boardFrom, canMove, cells, loadDoubles, newBoard, play, saveDoubles, type Board, type Dir, type DoublesState, type Size } from '../lib/games/doubles';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 
 const KEYS: Record<string, Dir> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', a: 'left', d: 'right', w: 'up', s: 'down' };
@@ -67,10 +68,13 @@ export function Doubles({ onClose, duel, onChallenge }: { onClose: () => void; d
     if (sent.current) return;
     const b = s.boards[s.size]!, nb = play(b, dir, rng.current?.rnd);
     if (!nb) return;
+    // The highest tile made by this move sets the note: bigger tiles sound higher.
+    const made = nb.tiles.reduce((m, t) => (t.born === 'join' ? Math.max(m, t.v) : m), 0);
+    if (!canMove(nb)) sfx('over'); else if (!b.goal && nb.goal) sfx('win'); else if (made) sfx('join', Math.log2(made) - 2); else sfx('slide');
     put({ ...s, boards: { ...s.boards, [s.size]: nb }, best: { ...s.best, [s.size]: Math.max(s.best[s.size], nb.score) } }, b);
   };
-  const fresh = () => { const s = ref.current; if (s) put({ ...s, boards: { ...s.boards, [s.size]: newBoard(s.size) } }, null); };
-  const back = () => { const s = ref.current, u = undoRef.current; if (s && u) put({ ...s, boards: { ...s.boards, [s.size]: { ...u, tiles: u.tiles.filter((t) => !t.gone).map(({ id, v, p }) => ({ id, v, p })) } } }, null); };
+  const fresh = () => { const s = ref.current; if (s) sfx('start'); if (s) put({ ...s, boards: { ...s.boards, [s.size]: newBoard(s.size) } }, null); };
+  const back = () => { const s = ref.current, u = undoRef.current; if (s && u) sfx('undo'); if (s && u) put({ ...s, boards: { ...s.boards, [s.size]: { ...u, tiles: u.tiles.filter((t) => !t.gone).map(({ id, v, p }) => ({ id, v, p })) } } }, null); };
   const resize = (n: Size) => { const s = ref.current; if (s && s.size !== n) put({ ...s, size: n, boards: { ...s.boards, [n]: s.boards[n] ?? newBoard(n) } }, null); };
 
   // Arrow keys (and W A S D) on a computer.

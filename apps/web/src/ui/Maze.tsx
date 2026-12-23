@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { COLS, DOT, DX, DY, MAX_LIVES, ROWS, STAR, WALL, gameFrom, loadMaze, newGame, nothing, place, run, saveMaze, steer, type Dir, type Game } from '../lib/games/maze';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 import { alpha, darker, ground, halo, lighter, mix, readPal, slab, type Pal } from './paint';
 
@@ -149,6 +150,7 @@ export function Maze({ onClose, duel, onChallenge }: { onClose: () => void; duel
       if (!paused.current && g.phase === 'play') {
         const what = nothing();
         carry = run(g, carry + dt, rnd, what);
+        if (what.over) sfx('over'); else if (what.lost) sfx('hurt'); else if (what.cleared) sfx('level'); else if (what.life) sfx('life'); else if (what.caught) sfx('stomp'); else if (what.star) sfx('star'); else if (what.ate) sfx('dot');
         if (what.life) note.current = 'One more life';
         if (what.lost) note.current = '';
         if (what.cleared) note.current = `Level ${g.level - 1} done`;

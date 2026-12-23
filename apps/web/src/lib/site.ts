@@ -21,6 +21,11 @@ export const LICENSE = 'Apache 2.0';
  * Where "Found a bug? Tell us" leads: the Discussions of the public repository. If it is emptied, the line
  * opens Help with Contact support instead, so the page never shows a dead link.
  */
+/** CapeTown for Windows (apps/windows): the file the Windows build keeps in the open repository's releases. Empty hides the button. */
+export const WINDOWS_APP_URL: string = 'https://github.com/quantag/capetown-app/releases/download/windows/CapeTown-Windows.zip';
+export const WINDOWS_APP_BUTTON = 'Download for Windows';
+export const WINDOWS_APP_NOTE = 'Or take CapeTown as a Windows program: its own window, an icon by the clock, and notifications while the window is closed. Unpack the file and start CapeTown.exe. It is not signed yet, so Windows asks once before the first start: choose More info, then Run anyway.';
+
 export const DISCUSSIONS_URL: string = 'https://github.com/quantag/capetown-app/discussions';
 
 // Only what is live in the app belongs in these lists.

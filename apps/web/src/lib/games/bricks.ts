@@ -41,7 +41,8 @@ export interface Game {
   idle: number;
 }
 /** What one step or a run of steps did. */
-export interface Happened { broke: number; lost: boolean; cleared: boolean; over: boolean; caught?: Bonus }
+/** What a step did. `bar`, `wall` and `knock` (a hit that broke nothing) are only there for the sounds. */
+export interface Happened { broke: number; lost: boolean; cleared: boolean; over: boolean; caught?: Bonus; bar?: boolean; wall?: boolean; knock?: boolean }
 
 // Our own levels. '.' empty, a to f plain bricks, H hard (two hits), X a block that never breaks.
 const LEVELS: string[][] = [
@@ -145,9 +146,9 @@ function hitBricks(g: Game, b: Ball, rnd: () => number, out: Happened) {
   }
   if (Math.abs(nx) > Math.abs(ny)) { b.vx = Math.abs(b.vx) * (nx > 0 ? 1 : -1); } else { b.vy = Math.abs(b.vy) * (ny > 0 ? 1 : -1); }
   const v = g.cells[at];
-  if (v === SOLID) return;
+  if (v === SOLID) { out.knock = true; return; }
   g.idle = 0;
-  if (v === HARD) { g.cells[at] = CRACKED; g.score += 5; return; }
+  if (v === HARD) { g.cells[at] = CRACKED; g.score += 5; out.knock = true; return; }
   g.cells[at] = 0; g.left--; out.broke++;
   g.score += v === CRACKED ? 20 : 10;
   if (g.left > 0 && rnd() < 0.14) g.drops.push({ x: (at % COLS) * BW + BW / 2, y: TOP + Math.floor(at / COLS) * BH + BH / 2, kind: pickBonus(g, rnd) });
@@ -169,14 +170,14 @@ export function step(g: Game, rnd: () => number = Math.random, out: Happened = {
     if (nudge) { const a = (rnd() - 0.5) * 0.5, c = Math.cos(a), s = Math.sin(a), vx = b.vx; b.vx = vx * c - b.vy * s; b.vy = vx * s + b.vy * c; }
     trim(b, speed);
     b.x += b.vx * dt; b.y += b.vy * dt;
-    if (b.x < R) { b.x = R; b.vx = Math.abs(b.vx); } else if (b.x > W - R) { b.x = W - R; b.vx = -Math.abs(b.vx); }
-    if (b.y < R) { b.y = R; b.vy = Math.abs(b.vy); }
+    if (b.x < R) { b.x = R; b.vx = Math.abs(b.vx); out.wall = true; } else if (b.x > W - R) { b.x = W - R; b.vx = -Math.abs(b.vx); out.wall = true; }
+    if (b.y < R) { b.y = R; b.vy = Math.abs(b.vy); out.wall = true; }
     hitBricks(g, b, rnd, out);
     // The bar: where the ball lands on it decides the angle it leaves at.
     if (b.vy > 0 && b.y + R >= PY && b.y - R <= PY + PH && b.x >= g.px - half - R && b.x <= g.px + half + R && b.y <= PY + PH / 2) {
       const t = Math.max(-1, Math.min(1, (b.x - g.px) / half)), a = t * 1.05;
       b.vx = speed * Math.sin(a); b.vy = -speed * Math.cos(a); b.y = PY - R;
-      g.hits++; g.idle = 0;
+      g.hits++; g.idle = 0; out.bar = true;
     }
     if (b.y - R > H) g.balls.splice(i, 1);
   }

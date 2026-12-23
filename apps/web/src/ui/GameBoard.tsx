@@ -10,7 +10,7 @@ import { chessMoves, chessParse, chessText, inCheck, type ChessMove } from '../l
 import { checkersMoves, checkersParse, checkersText } from '../lib/games/checkers';
 import { reversiCount, reversiMoves, reversiParse, reversiText, type Reversi } from '../lib/games/reversi';
 import { useEngine } from './App';
-import { PIECE_NAME, Piece, between, colourName } from './boardParts';
+import { PIECE_NAME, Piece, between, colourName, useBoardSound } from './boardParts';
 import { GameHead } from './GameKit';
 import { I, Icon } from './icons';
 
@@ -68,6 +68,7 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
   const g = m?.game;
   const pos = useMemo(() => (g ? replay(g.kind, g.moves) : null), [g?.kind, g?.moves.length]);
   useEffect(() => { setSel([]); setPromo(null); }, [g?.moves.length]);
+  useBoardSound(g, engine.me?.id);
   const c = m ? engine.conversations.get(m.conv) : undefined;
   if (!m || !g || !pos || !c) return null;
   const me = engine.me!.id, black = c.userIds.find((u) => u !== g.white) ?? '', other = c.userIds.find((u) => u !== me) ?? '';

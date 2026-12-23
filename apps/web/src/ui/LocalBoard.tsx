@@ -7,7 +7,7 @@ import { END_TEXT, endAfter, firstColour, gameName, legalNext, replay, type Game
 import { chessMoves, chessParse, chessText, inCheck, type ChessMove } from '../lib/games/chess';
 import { checkersMoves, checkersParse, checkersText } from '../lib/games/checkers';
 import { reversiCount, reversiMoves, reversiParse, reversiText, type Reversi } from '../lib/games/reversi';
-import { PIECE_NAME, Piece, between, colourName } from './boardParts';
+import { PIECE_NAME, Piece, between, colourName, useBoardSound } from './boardParts';
 import { G, GameHead, Lbl } from './GameKit';
 
 /**
@@ -50,6 +50,7 @@ export function LocalBoard({ kind, onClose }: { kind: GameKind; onClose: () => v
     secureSet(key, { moves: n.moves, gaveUp: n.over?.why === 'resign' ? (n.over.winner === FIRST ? SECOND : FIRST) : undefined }).catch(() => {});
   };
   const pos = useMemo(() => (g ? replay(g.kind, g.moves) : null), [g?.moves.length, g?.kind]);
+  useBoardSound(g);
   if (!g || !pos) return null;
   const first = firstColour(kind), other = first === 'w' ? 'b' : 'w';
   const colourOf = (side: string) => (side === FIRST ? first : other);

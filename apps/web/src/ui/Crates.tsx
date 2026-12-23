@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { BANDS, LEVELS, MAX_SECS, cornered, crateAt, duelLevel, gameFrom, home, keptFrom, loadCrates, newGame, nextTo, reachable, room, saveCrates, solved, step, undo, wayTo, type CratesState, type Dir, type Game } from '../lib/games/crates';
 import { seeded, type DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { sfx } from '../lib/gameSound';
 import { Icon } from './icons';
 import { alpha, ball, darker, ground, halo, lighter, mix, readPal, slab, type Pal } from './paint';
 
@@ -68,10 +69,10 @@ export function Crates({ onClose, duel, onChallenge }: { onClose: () => void; du
     } else if (pushed) keep();
     show();
   };
-  const open = (lv: number) => { todo.current = []; record.current = false; game.current = newGame(lv); setAsk(null); keep(); show(); canvas.current?.focus(); };
+  const open = (lv: number) => { sfx('start'); todo.current = []; record.current = false; game.current = newGame(lv); setAsk(null); keep(); show(); canvas.current?.focus(); };
   /** Asks first when steps would be lost. */
   const leave = (text: string, yes: string, go: () => void) => { const g = game.current; if (g && g.pushes > 0 && !solved(g)) { todo.current = []; setAsk({ text, yes, go }); } else go(); };
-  const back = () => { const g = game.current; if (!g || sent.current || (solved(g) && !!duel)) return; todo.current = []; if (undo(g)) { record.current = false; after(true); } };
+  const back = () => { const g = game.current; if (!g || sent.current || (solved(g) && !!duel)) return; todo.current = []; if (undo(g)) { sfx('undo'); record.current = false; after(true); } };
   const restart = () => { const g = game.current; if (g && !sent.current) leave('Start this level again? Your steps here are dropped.', 'Start again', () => open(g.lv)); };
   const pick = (lv: number) => { const s = st.current, g = game.current; if (!s || !g || duel || lv < 0 || lv > reachable(s) || lv === g.lv) return; leave(`Go to level ${lv + 1}? Your steps here are dropped.`, 'Go', () => open(lv)); };
   /** The next level that is not done yet (after this one, else from the start); -1 when all are done. */
@@ -191,8 +192,11 @@ export function Crates({ onClose, duel, onChallenge }: { onClose: () => void; du
       const dt = Math.min(0.05, lastT ? (t - lastT) / 1000 : 0); lastT = t;
       if (todo.current.length && t - lastStep >= PACE && !sent.current) {
         lastStep = t;
+        const was = home(g);
         const how = step(g, todo.current.shift()!);
         if (!how) todo.current = [];
+        // A crate that comes to rest on a spot rings; the last one ends the level.
+        if (solved(g)) sfx('win'); else if (how === 2) sfx(home(g) > was ? 'score' : 'slide'); else if (how === 1) sfx('tap'); else sfx('nope');
         after(how === 2);
       }
       draw(g, dt, t);

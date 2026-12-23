@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CLOSED, FLAG, LEVELS, MAX_SECS, OPEN, around, fieldFrom, loadMines, minesLeft, newField, open, openAround, saveMines, toggleFlag, type Field, type LevelId, type MinesState } from '../lib/games/mines';
 import { seeded, type DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 
 /** A finger must rest this long (ms) on a cell to put a flag on it, and may not travel further than this (px). */
@@ -87,6 +88,7 @@ export function Mines({ onClose, duel, onChallenge }: { onClose: () => void; due
     if (!s || !f || f.over || sent.current) return;
     const nf = f.st[i] === OPEN ? openAround(f, i) : what === 'flag' ? toggleFlag(f, i) : open(f, i);
     if (nf === f) return;
+    sfx(nf.over === 'won' ? 'win' : nf.over === 'lost' ? 'boom' : what === 'flag' && f.st[i] !== OPEN ? 'flag' : 'tap');
     const best = { ...s.best };
     let record = false;
     if (nf.over === 'won' && (!best[s.level] || nf.secs < best[s.level])) { best[s.level] = Math.max(1, nf.secs); record = true; }
@@ -94,7 +96,7 @@ export function Mines({ onClose, duel, onChallenge }: { onClose: () => void; due
     put({ ...s, fields: { ...s.fields, [s.level]: nf }, best });
     if (nf.over) end(nf);
   };
-  const again = () => { const s = ref.current; if (s) { setFresh(false); put({ ...s, fields: { ...s.fields, [s.level]: newField(s.level) } }); } };
+  const again = () => { const s = ref.current; if (s) { sfx('start'); setFresh(false); put({ ...s, fields: { ...s.fields, [s.level]: newField(s.level) } }); } };
   const pick = (lv: LevelId) => { const s = ref.current; if (s && s.level !== lv) { setFresh(false); setCur(0); put({ ...s, level: lv, fields: { ...s.fields, [lv]: s.fields[lv] ?? newField(lv) } }); } };
 
   const cellOf = (t: EventTarget | null) => { const el = (t as HTMLElement | null)?.closest?.('[data-i]') as HTMLElement | null; return el ? Number(el.dataset.i) : -1; };

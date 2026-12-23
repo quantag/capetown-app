@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { COLS, ROWS, boxSize, cellsOf, down, drop, gameFrom, levelOf, loadBlocks, move, newGame, nothing, pieceColour, pieceName, resting, saveBlocks, shape, tick, turn, type Game, type Happened } from '../lib/games/blocks';
 import { G, GameHead, Lbl } from './GameKit';
+import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 import { alpha, darker, ground, mix, readPal, slab, type Pal } from './paint';
 
@@ -71,14 +72,15 @@ export function Blocks({ onClose, duel, onChallenge }: { onClose: () => void; du
     const what = nothing(); f(g, what); after(what);
   };
   const after = (what: Happened) => {
+    if (what.over) sfx('over'); else if (what.rows) sfx('line', what.rows); else if (what.landed) sfx('land');
     if (what.rows) { note.current = what.rows === 1 ? '1 row' : `${what.rows} rows`; noteAt.current = performance.now(); }
     if (what.rows || what.over || (duel && what.landed)) keep();
     if (what.over) end();
     if (what.landed || what.over) show();
   };
-  const left = () => act((g) => { move(g, -1); });
-  const right = () => act((g) => { move(g, 1); });
-  const round = () => act((g) => { turn(g); });
+  const left = () => act((g) => { if (move(g, -1)) sfx('tap'); });
+  const right = () => act((g) => { if (move(g, 1)) sfx('tap'); });
+  const round = () => act((g) => { if (turn(g)) sfx('turn'); });
   const lower = () => act((g, what) => { down(g, rnd, what); });
   const fall = () => act((g, what) => drop(g, rnd, what));
 

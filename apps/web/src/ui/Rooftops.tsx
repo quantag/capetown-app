@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { COIN, DOOR, FLAG, H, HEART, LEVELS, MAX_LIVES, PLANK, PLANK_TIME, ROOF, ROWS, SH, SPIKE, SW, TOP, VIEW, begin, gameFrom, kept, loadRooftops, newGame, nothing, run, saveRooftops, setInput, type Game } from '../lib/games/rooftops';
 import type { DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 import { alpha, ball, darker, ground, halo, lighter, readPal, slab, type Pal } from './paint';
 
@@ -196,6 +197,7 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
       if (!paused.current && g.phase === 'play') {
         const what = nothing(), level = g.level;
         carry = run(g, carry + dt, what);
+        if (what.over) sfx('over'); else if (what.lost) sfx('hurt'); else if (what.cleared) sfx('level'); else if (what.heart) sfx('life'); else if (what.flag) sfx('flag'); else if (what.stomped) sfx('stomp'); else if (what.coins) sfx('coin'); else if (what.jumped) sfx('jump');
         if (what.heart) note.current = 'One more life';
         if (what.flag) note.current = 'Flag reached';
         if (what.lost) note.current = '';

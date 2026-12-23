@@ -6,6 +6,7 @@ import { LEVELS, MAX_LIVES, begin, gameFrom, kept, loadCellars, newGame, nothing
 import { cellarsView } from './cellarsView';
 import type { DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 
 interface Hud { score: number; best: number; level: number; lives: number; health: number; left: number; key: boolean; phase: Game['phase']; paused: boolean; note: string; won: boolean }
@@ -108,6 +109,7 @@ export function Cellars({ onClose, duel, onChallenge }: { onClose: () => void; d
         // A tap is kept until its spark is out. A frame that comes too early to make a step (a fast
         // screen, an uneven frame) must not swallow it, and a tap during the reload waits for its end.
         if (what.shot || what.lost || what.cleared || g.phase !== 'play') press.current.tap = false;
+        if (what.over) sfx('over'); else if (what.lost) sfx('hurt'); else if (what.cleared) sfx('level'); else if (what.hurt) sfx('hurt'); else if (what.key) sfx('key'); else if (what.door) sfx('door'); else if (what.heart) sfx('life'); else if (what.gems) sfx('coin'); else if (what.popped) sfx('pop'); else if (what.shot) sfx('shoot'); else if (what.locked && !g.key && note.current !== 'Locked. Find the key') sfx('nope');
         if (what.locked && !g.key) note.current = 'Locked. Find the key';
         if (what.gems) note.current = 'A gem';
         if (what.heart) note.current = 'That feels better';

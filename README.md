@@ -22,7 +22,12 @@ Short version of the architecture:
 | `crates/mls-wasm` | Rust wasm-bindgen wrapper around OpenMLS with persistent state |
 | `apps/server` | Relay, auth (Google OIDC), KeyPackage service, LiveKit tokens, attachments, Web Push |
 | `apps/web` | PWA client |
+| `apps/windows` | Windows program around the web client: own window, icon by the clock, notifications |
 | `deploy` | Docker Compose, Apache vhosts, LiveKit config for capetown-app.site |
+
+CapeTown for Windows can be downloaded from the
+[releases](https://github.com/quantag/capetown-app/releases/tag/windows): unpack the zip and start
+`CapeTown.exe`.
 
 Other platforms: native apps would go next to the web client, as `apps/ios` and `apps/android`. None exists
 today. The MLS layer is OpenMLS in Rust, so it can be built for those platforms too, but `crates/mls-wasm` is

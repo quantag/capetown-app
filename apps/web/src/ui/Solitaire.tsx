@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 
 import { seeded, type DuelRun } from '../lib/games/duel';
 import { DRAWS, RANKS, anyMove, bestTarget, canFinish, cardName, deviceRandom, drawCards, finishStep, gameFrom, gameKept, gameTime, home, loadSolitaire, move, newGame, deal, rank, red, saveSolitaire, suit, taken, withWin, won, type Draw, type Game, type Place, type SolState } from '../lib/games/solitaire';
 import { G, GameHead, Lbl } from './GameKit';
+import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 
 /** How many moves Undo can take back (kept in memory only). */
@@ -90,11 +91,12 @@ export function Solitaire({ onClose, duel, onChallenge }: { onClose: () => void;
     const s = ref.current, g = s?.game; if (!s || !g || sent.current) return false;
     const ng = f(g);
     if (ng === g) return false;
+    sfx(won(ng) ? 'win' : home(ng) > home(g) ? 'score' : 'card');
     let next: SolState = { ...s, game: ng };
     if (won(ng)) { if (!duel) next = withWin(next, ng); stopFinish(); put(next, null); end(ng); } else put(next, g);
     return true;
   };
-  const shake = (c: number) => { setNope(c); setTimeout(() => setNope((x) => (x === c ? null : x)), 320); };
+  const shake = (c: number) => { sfx('nope'); setNope(c); setTimeout(() => setNope((x) => (x === c ? null : x)), 320); };
   /** A tap on a card: it goes to the best place it may go to. */
   const tap = (from: Place, n: number) => {
     if (finishing.current || from[0] === 'f') return;
@@ -107,12 +109,13 @@ export function Solitaire({ onClose, duel, onChallenge }: { onClose: () => void;
     const s = ref.current, u = undo.current[undo.current.length - 1];
     if (!s?.game || !u || finishing.current) return;
     undo.current = undo.current.slice(0, -1);
+    sfx('undo');
     // Undo gives back the cards; the clock and the count of moves do not run backwards.
     put({ ...s, game: { ...u, moves: s.game.moves + 1, seconds: s.game.seconds } });
   };
-  const fresh = (draw?: Draw) => { const s = ref.current; if (!s) return; stopFinish(); const d = draw ?? s.draw; put({ ...s, draw: d, game: newGame(deviceRandom, d) }, null); };
+  const fresh = (draw?: Draw) => { const s = ref.current; if (!s) return; stopFinish(); sfx('start'); const d = draw ?? s.draw; put({ ...s, draw: d, game: newGame(deviceRandom, d) }, null); };
   // In a challenge the deal can be started again too, but the clock and the count of moves go on.
-  const again = () => { const s = ref.current; if (!s?.game || sent.current) return; stopFinish(); const g = deal(s.game.deck, s.draw); put({ ...s, game: duel ? { ...g, moves: s.game.moves, seconds: s.game.seconds } : g }, null); };
+  const again = () => { const s = ref.current; if (!s?.game || sent.current) return; stopFinish(); sfx('start'); const g = deal(s.game.deck, s.draw); put({ ...s, game: duel ? { ...g, moves: s.game.moves, seconds: s.game.seconds } : g }, null); };
   const finish = () => {
     if (finishing.current) return;
     finishing.current = window.setInterval(() => { if (!change(finishStep)) stopFinish(); }, 70);

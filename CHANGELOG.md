@@ -3,6 +3,20 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.71.0 (2026-12-23)
+- Games: all seventeen games have sound now. A tile that joins, a card that lands, a brick that breaks, a coin, a jump, a shot, a lost life, a finished level and the end of a game each have their own short sound. In Doubles a bigger tile sounds higher; in Blocks more rows at once make a longer run of notes.
+- Chess, Checkers and Reversi: a move, a capture, a check and turned discs sound different, also when the other person moves while the board is open. A game you lost ends on falling notes.
+- A speaker button in the head of every game window turns the sounds off and on. It is one setting for all games and is kept on this device. The sounds are on at first.
+- The sounds are made in the app itself (no sound files, nothing is downloaded), so they work with no connection too, and on the public games pages (/games) as well.
+- The games do not stop music from another app: their sounds mix with it, and the audio is let go a moment after the last sound. On an iPhone the ring switch set to silent keeps the games quiet.
+- No server update needed.
+
+## 1.70.1 (2026-12-23)
+- CapeTown for Windows can be downloaded. On the home page, under Install, the Windows steps now have a "Download for Windows" button: a zip file from the releases of the open repository, no account needed. Unpack it and start CapeTown.exe.
+- It is CapeTown in a window of its own, with an icon in the notification area by the clock. Closing the window keeps it running there, with the number of unread messages on the icon; messages and calls arrive as Windows notifications, and the icon's menu can start it together with Windows. The messenger inside is always the current one, since it comes from the site.
+- The file is not signed yet, so Windows asks once before the first start (More info, then Run anyway). A version in the Microsoft Store is in preparation.
+- No server update needed.
+
 ## 1.70.0 (2026-12-23)
 - Apps, Games: Crates, a crate-pushing puzzle for one player. A worker walks through a store room and pushes the crates onto the marked spots. A crate can only be pushed, never pulled, and only one at a time, so a crate in a corner stays there.
 - Thirty levels of our own, from one crate in a small room to four crates in a larger one. Every level can be finished: the levels were made by playing each room backwards from its end (tools/crates/levels.mjs), and a test plays a way through all thirty. You may open up to three levels past the first one you have not done, so one hard level does not stop the game.

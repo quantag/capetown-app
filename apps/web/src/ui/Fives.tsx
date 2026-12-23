@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DROP, N, NEED, gameFrom, loadFives, move, newGame, saveFives, toKept, type Coming, type FivesState, type Game } from '../lib/games/fives';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 
 /** Every colour also has its own sign, so the beads can be told apart without seeing colours. */
@@ -81,6 +82,7 @@ export function Fives({ onClose, duel, onChallenge }: { onClose: () => void; due
   const fresh = () => {
     for (const t of timers.current) clearTimeout(t);
     timers.current = []; busy.current = false;
+    sfx('start');
     const s: FivesState = { best: ref.current?.best ?? 0, game: newGame() };
     keep(s); setSt(s); choose(null); setFly(null); setFx({ gone: [], fresh: [] }); setAsk(false); setNope(null);
   };
@@ -88,16 +90,17 @@ export function Fives({ onClose, duel, onChallenge }: { onClose: () => void; due
     const s = ref.current, g = s?.game;
     if (!s || !g || g.over || busy.current || sent.current) return;
     setAsk(false); setNope(null);
-    if (g.cells[p]) { choose(selRef.current === p ? null : p); return; }
+    if (g.cells[p]) { sfx('pick'); choose(selRef.current === p ? null : p); return; }
     const from = selRef.current;
     if (from === null) return;
     const r = rng.current ? move(g, from, p, rng.current.rnd) : move(g, from, p);
-    if (!r) { setNope(p); later(() => setNope((x) => (x === p ? null : x)), 900); return; }
+    if (!r) { sfx('nope'); setNope(p); later(() => setNope((x) => (x === p ? null : x)), 900); return; }
     const next: FivesState = { game: r.game, best: Math.max(s.best, r.game.score) };
     keep(next); choose(null); busy.current = true;
     const land = () => {
       busy.current = false;
       const gone = [...r.cleared, ...r.cleared2];
+      sfx(r.game.over ? 'over' : gone.length ? 'line' : 'place', gone.length - 3);
       setFly(null); setSt(next);
       setFx({ gone, fresh: r.landed.map((b) => b.p).filter((q) => r.game.cells[q]) });
       later(() => setFx({ gone: [], fresh: [] }), 320);
