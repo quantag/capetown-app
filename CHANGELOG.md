@@ -3,6 +3,17 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.52.0 (2026-12-23)
+- Apps, Games: Maze, a maze chase game for one player. You run through a maze and pick up every dot, while chasers come after you. A chaser that touches you costs a life. Pick up everything and the next maze waits.
+- A star freezes the chasers for a few seconds. Touch a frozen chaser and it goes back to where it started: 200 points, and double for each further one with the same star.
+- Three mazes of our own, then they come round again with faster chasers and a shorter freeze. Three chasers on level 1, four after that; each one hunts in its own way. Three lives to start with, one more at every 5000 points, five at most.
+- On a phone you steer with swipes, and one long stroke can turn several times; a finger on the field does not scroll the page. On a computer you steer with the arrow keys or W, A, S, D; Space and P pause. A turn you ask for early is taken at the next opening.
+- The game pauses by itself when you leave the window or the app. New game asks first while a game is running.
+- The running game (level, score, lives, dots left) and the best score are kept on this device, in the encrypted local store. Nothing is sent to the server, so the game also works with no connection.
+- The rules, the mazes, the figures, the code and the look are our own. The field takes its colours from the skin you chose and follows Night Mode.
+- Home page: Maze joined the games section, with a screenshot from the app.
+- No server update needed.
+
 ## 1.51.1 (2026-12-23)
 - Home page: Sudoku joined the games section, with a screenshot from the app. Six games are shown now.
 
