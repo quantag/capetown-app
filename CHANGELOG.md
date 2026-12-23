@@ -3,6 +3,10 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.61.1 (2026-12-23)
+- Home page: it now says "PQC enabled messenger". Post-quantum encryption can be turned on by everyone, so the texts (also the ones search engines read) say how: optional, off by default, and a chat and its calls use it once everyone in the chat has turned it on.
+- Home page: the games section mentions challenges in a chat.
+
 ## 1.61.0 (2026-12-23)
 - Challenges, live: while someone plays a challenge, the others in the chat see it. The card shows "… is playing" with their score so far (in Mines, Sudoku and Solitaire the cells or cards so far), and it moves as they play. Open the same challenge at the same time and it is a race you can watch.
 - Inside a challenge game a small strip at the top shows the best result so far and who else is playing right now, with their numbers.

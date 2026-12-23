@@ -44,7 +44,7 @@ export const SECURITY: { title: string; text: string }[] = [
   { title: 'Your account stays yours', text: 'Add a passkey as a second step, lock the app with a passcode, see and remove your devices, and delete your account whenever you like.' },
   { title: 'Private until you say otherwise', text: "No phone number. Your email is never shown to other people. Other users don't see a private profile in Browse and can find it by its exact email." },
   // Built and tested, but switched off (PQ_MODE in lib/pq.ts). Say "ready", never that chats are protected this way today.
-  { title: 'Post-quantum ready (PQC)', text: 'CapeTown is a post-quantum ready messenger. Hybrid post-quantum cryptography (PQC: ML-KEM-768 together with X25519) is already built in and tested. It is not switched on yet: we turn it on once the standard for it is final.' },
+  { title: 'Post-quantum encryption (PQC)', text: 'CapeTown is a PQC enabled messenger. Hybrid post-quantum encryption (ML-KEM-768 together with X25519) is built in. It is optional and off by default: turn it on in Settings, under Privacy and Security. A chat and the calls in it use it once everyone in the chat has turned it on.' },
 ];
 
 
@@ -78,12 +78,12 @@ export const WHY: { title: string; text: string }[] = [
 ];
 
 export const SEO_TITLE = OPEN ? 'CapeTown: open source alternative to Telegram and WhatsApp' : 'CapeTown: private alternative to Telegram and WhatsApp';
-export const SEO_DESCRIPTION = `CapeTown is ${OPEN ? 'an open source' : 'a private'} messenger: a Telegram alternative and WhatsApp alternative with end-to-end encrypted chats, groups, channels, voice and video calls. No phone number, runs in the browser on any device. Post-quantum ready (PQC).`;
+export const SEO_DESCRIPTION = `CapeTown is ${OPEN ? 'an open source' : 'a private'} messenger: a Telegram alternative and WhatsApp alternative with end-to-end encrypted chats, groups, channels, voice and video calls. No phone number, runs in the browser on any device. PQC enabled: optional post-quantum encryption.`;
 export const SEO_KEYWORDS = [
   ...(OPEN ? ['open source messenger', 'open source Telegram alternative', 'open source WhatsApp alternative'] : []),
   'Telegram alternative', 'WhatsApp alternative', 'Snapchat alternative', 'private messenger', 'secure messenger',
   'end-to-end encrypted messenger', 'encrypted group chat', 'encrypted video calls', 'messenger without phone number',
-  'web messenger', 'MLS messenger', 'post-quantum ready messenger', 'PQC messenger', 'PQC ready messenger', 'post-quantum cryptography', 'ML-KEM', 'CapeTown',
+  'web messenger', 'MLS messenger', 'PQC enabled messenger', 'PQC messenger', 'post-quantum messenger', 'post-quantum encryption', 'post-quantum cryptography', 'ML-KEM', 'CapeTown',
 ];
 export const MADE_TITLE = 'Written by AI, for humans';
 export const MADE_TEXT = 'CapeTown is designed, written and tested by AI. People decide what gets built, and every release has to pass a full set of automated tests in real browsers before it reaches you.';
@@ -95,7 +95,7 @@ export const OPEN_TEXT = `Don't take our word for it. The whole messenger is ope
 // Games on the home page. The pictures are screenshots of the app itself, taken from a test run with made-up
 // accounts (boards only, no names). When a new game ships, add its screenshot to public/shots and a line here.
 export const GAMES_TITLE = 'Games, right inside your chats';
-export const GAMES_SUB = 'CapeTown has its own built-in games in the Apps tab. Nothing to install, no ads, no accounts elsewhere.';
+export const GAMES_SUB = 'CapeTown has its own built-in games in the Apps tab. Nothing to install, no ads, no accounts elsewhere. Challenge a chat, and everyone there plays the very same game while a card in the chat ranks the results.';
 export const GAMES: { img: string; title: string; text: string; alt: string }[] = [
   { img: '/shots/chess.png', title: 'Chess', text: 'Play a friend inside your chat. Every move is an end-to-end encrypted message, checked against the rules on both devices.', alt: 'Screenshot of a chess game in CapeTown' },
   { img: '/shots/checkers.png', title: 'Checkers', text: 'The classic board game for two, in the same chat where you talk. Offer a draw, or come back to the game later.', alt: 'Screenshot of a checkers game in CapeTown' },

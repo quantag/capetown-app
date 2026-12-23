@@ -103,8 +103,9 @@ try {
     if (new Set(says).size !== 1 || says[0] !== !!raw.ld.license) throw new Error(`open source wording differs between places: ${says}`);
     for (const k of ['Add to Home Screen', 'Install CapeTown on Android with Chrome', 'Add to Dock']) if (!raw.text.includes(k)) throw new Error(`install steps: "${k}" missing from the static page`);
     if ((await q.locator('.lgame img').count()) < 3) throw new Error('game screenshots missing from the static page');
-    for (const k of ['post-quantum ready messenger', 'PQC']) if (!raw.keys.includes(k) || !raw.text.includes(k)) throw new Error(`"${k}" missing from the static page`);
-    if (!/Post-quantum ready \(PQC\)/.test(raw.desc) || !/not switched on yet/.test(raw.text)) throw new Error('post-quantum wording: must say ready, and that it is not switched on yet');
+    for (const k of ['PQC enabled messenger', 'post-quantum encryption']) if (!raw.keys.includes(k)) throw new Error(`"${k}" missing from the keywords`);
+    // Post-quantum encryption is a switch each person turns on: the page must say so wherever it says "enabled".
+    if (!/PQC enabled/.test(raw.desc) || !/optional/.test(raw.desc) || !/PQC enabled messenger/.test(raw.text) || !/off by default/.test(raw.text) || !/everyone in the chat has turned it on/.test(raw.text)) throw new Error('post-quantum wording: must say enabled, optional, and when a chat uses it');
     if (/sign in/i.test(raw.text)) throw new Error('static text contains "sign in" (tests click that text)');
     const robots = await (await ctx.request.get(`${URL}/robots.txt`)).text(), map = await (await ctx.request.get(`${URL}/sitemap.xml`)).text();
     if (!/Sitemap: https:\/\/\S+\/sitemap\.xml/.test(robots) || !map.includes('<urlset')) throw new Error('robots.txt or sitemap.xml wrong');
