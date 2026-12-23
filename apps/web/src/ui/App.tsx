@@ -14,6 +14,7 @@ import { LockScreen } from './LockScreen';
 import { Suspended } from './Suspended';
 import { PasskeyFirst, PasskeyOffer } from './Official';
 import { isLocked, loadLock, onLock } from '../lib/applock';
+import { nativeApp } from '../lib/nativeApp';
 import { accounts, activeSlot, addAccount, otherAccounts, rememberActive, switchTo } from '../lib/accounts';
 
 export function useEngine() {
@@ -23,7 +24,7 @@ export function useEngine() {
   );
 }
 
-const installed = () => matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
+const installed = () => !!nativeApp() || matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
 
 export function App() {
   const [ready, setReady] = useState(false);

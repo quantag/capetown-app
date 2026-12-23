@@ -3,6 +3,13 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.73.0 (2026-12-23)
+- Solitaire: a new deck, drawn by us. The number cards carry their marks laid out as on a printed deck, the ace one large mark in a ring, and jack, queen and king are small figures in a frame: a jack with a feathered cap, a queen with a tiara, a king with crown and beard. The rank stands large in the corner with the suit beside it, so a fanned column still reads at a glance.
+- The card backs have a lattice with our mountain in the middle, in the game's green. The cards have a paper sheen and a softer shadow, and a card you can play lights up under the mouse.
+- All games: a Full screen button in the head of the game window, on computers. The window takes the whole screen and the browser hides its bars; the same button or Escape brings it back. On a phone a game is the whole screen already, so the button is not shown there.
+- Solitaire: the table now fills the window, and the cards are as large as the window allows. In full screen they are clearly bigger, and long columns lie more loosely when there is room.
+- No server update needed.
+
 ## 1.72.1 (2026-12-23)
 - Home page: the top menu has a new entry, Games, which opens the games pages at /games.
 

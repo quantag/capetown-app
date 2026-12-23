@@ -33,7 +33,9 @@ const google = new OAuth2Client();
 /** Verifies a Google ID token (from Google Identity Services) and returns its claims. */
 export async function verifyGoogleIdToken(idToken: string) {
   if (!config.googleClientId) throw new Error('GOOGLE_CLIENT_ID not configured');
-  const ticket = await google.verifyIdToken({ idToken, audience: config.googleClientId });
+  // A token is made out to one client: the site's, or the iPhone app's when the server has been given one.
+  const audience = config.googleIosClientId ? [config.googleClientId, config.googleIosClientId] : config.googleClientId;
+  const ticket = await google.verifyIdToken({ idToken, audience });
   const p = ticket.getPayload();
   if (!p?.sub || !p.email || !p.email_verified) throw new Error('unverified Google account');
   return { sub: p.sub, email: p.email, name: p.name?.trim() || 'CapeTown user', picture: p.picture ?? '' };

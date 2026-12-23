@@ -28,6 +28,8 @@ export DEV_LOGIN=1 NODE_ENV=test PQ_KEY_PACKAGES=1
 export RESET_DELAY_SECONDS=${RESET_DELAY_SECONDS:-15}
 # One account's hourly budget for filling other devices' queues is 1 GB in production; limits.mjs needs to reach it.
 export RELAY_BYTES_PER_HOUR=${RELAY_BYTES_PER_HOUR:-67108864}
+# The iPhone app signs in with a Google client of its own; native-app.mjs needs the server to name one.
+export GOOGLE_IOS_CLIENT_ID=${GOOGLE_IOS_CLIENT_ID:-100000000000-e2etestclient0000000000000000000.apps.googleusercontent.com}
 
 # Small fixtures the tests upload.
 node -e '

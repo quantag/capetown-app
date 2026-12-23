@@ -6,6 +6,8 @@
  * install it; we keep that offer so Help can show a one-tap Install button. Safari and Firefox have no such
  * offer, there the person follows the written steps.
  */
+import { nativeApp } from './nativeApp';
+
 export type Platform = 'ios' | 'android' | 'windows' | 'mac';
 
 interface InstallEvent extends Event {
@@ -52,7 +54,7 @@ export async function install(): Promise<boolean> {
 }
 
 /** True inside the installed app (opened from the Home Screen, Dock, Start menu or taskbar). */
-export const isInstalled = () => matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
+export const isInstalled = () => !!nativeApp() || matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
 
 /** The platform whose steps Help opens on. iPadOS reports itself as a Mac, with touch. */
 export function platform(): Platform {

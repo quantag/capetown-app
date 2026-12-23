@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { Suspense, lazy, useEffect, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { I, Icon } from './icons';
 import { onSound, setSound, sfx, soundOn } from '../lib/gameSound';
@@ -30,6 +30,28 @@ export function GameHead({ game, title, about, fame = true, fameOpt, onClose }: 
   // The sounds are one setting for all the games (lib/gameSound.ts), so every open window follows it.
   const [sound, setSnd] = useState(soundOn);
   useEffect(() => onSound(setSnd), []);
+  // Full screen: the window takes the whole screen, and the browser hides its own bars where it can (an iPhone
+  // cannot, and there a game is the whole screen anyway). Small dialogs with this head get no such button.
+  const head = useRef<HTMLElement>(null);
+  const [canFull, setCanFull] = useState(false);
+  const [full, setFull] = useState(false);
+  useEffect(() => {
+    const m = head.current?.closest('.gamemodal');
+    setCanFull(!!m && !m.classList.contains('gamedialog'));
+    // Leaving the browser's full screen (Escape, or the browser's own button) makes the window small again too.
+    const onChange = () => { if (!document.fullscreenElement) setFull(false); };
+    document.addEventListener('fullscreenchange', onChange);
+    return () => { document.removeEventListener('fullscreenchange', onChange); if (m?.classList.contains('gfull') && document.fullscreenElement) void document.exitFullscreen?.().catch(() => {}); };
+  }, []);
+  useEffect(() => { head.current?.closest('.gamemodal')?.classList.toggle('gfull', full); }, [full]);
+  const toggleFull = () => {
+    const on = !full;
+    setFull(on);
+    try {
+      if (on) void document.documentElement.requestFullscreen?.().catch(() => {});
+      else if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
+    } catch { /* no full screen in this browser: the window still fills the page */ }
+  };
   // Escape closes the note first, before the window (lib/escape.ts presses the topmost backdrop).
   useEffect(() => {
     if (!open) return;
@@ -39,12 +61,13 @@ export function GameHead({ game, title, about, fame = true, fameOpt, onClose }: 
   }, [open]);
   return (
     <>
-      <header className="ghead">
+      <header className="ghead" ref={head}>
         <span className="gmark" aria-hidden="true"><Icon d={I[game]} size={20} stroke={2} /></span>
         <b>{title}</b>
         <button className="round flat" name="game-sound" aria-label={sound ? 'Sound on' : 'Sound off'} title={sound ? 'Turn the sounds off' : 'Turn the sounds on'} aria-pressed={sound} onClick={() => { setSound(!sound); if (!sound) sfx('score'); }}><Icon d={sound ? I.speaker : G.quiet} /></button>
         {fame && fameOn && <button className="round flat" name="game-fame" aria-label="Hall of fame" title="Hall of fame" onClick={() => setHall(true)}><Icon d={G.cup} /></button>}
         {about && <button className="round flat" name="game-about" aria-label="How to play" aria-expanded={open} onClick={() => setOpen(!open)}><Icon d={I.info} /></button>}
+        {canFull && <button className="round flat gfullbtn" name="game-full" aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'} aria-pressed={full} onClick={toggleFull}><Icon d={full ? G.small : G.full} /></button>}
         <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
       </header>
       {open && about && (
@@ -70,6 +93,8 @@ export const G = {
   undo: <path d="M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3" />,
   cup: <><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3.500 3.500 0 0 0 3.500 3.500M17 6h3v1a3.500 3.500 0 0 1-3.500 3.500" /><path d="M12 14v4M8.500 20h7" /></>,
   quiet: <><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="M16.500 9.500l5 5M21.500 9.500l-5 5" /></>,
+  full: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
+  small: <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />,
   flag: <path d="M6 21V4M6 5h11l-2.500 4 2.500 4H6" />,
 };
 

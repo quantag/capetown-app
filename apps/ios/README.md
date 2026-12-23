@@ -3,13 +3,16 @@
 A native program (Swift) that shows CapeTown on the whole screen and adds what a web page on an iPhone
 cannot do by itself. It is built for the App Store.
 
-State: first step. The app builds, starts in a simulator and opens the messenger. Signing in, notifications
-and incoming calls with the app closed are the next steps, see "What comes next".
+State: second step. The app builds, starts in a simulator, opens the messenger and can bring up the
+system's Google sign-in. A whole sign-in has not been done yet: it needs a Google client of the type "iOS"
+on the server (`APPSTORE.md`). Notifications and incoming calls with the app closed are the next steps,
+see "What comes next".
 
 ## What it does today
 
 - Opens CapeTown on the whole screen, to the edges, in the site's own colours; the status bar follows the skin.
 - Opens on the sign-in form, not on the visitors' home page.
+- "Continue with Google" opens the sign-in sheet of iOS (see "Signing in with Google").
 - The page's storage (keys, messages) is kept inside the app. The site is named as the app's own domain, so
   the page may run its service worker, which is what opens the app with no connection. In the simulator a
   service worker can be registered, but the page's own one was not there after 16 seconds; why is open.
@@ -30,17 +33,62 @@ encryption lives.
 
 - It shows one site, `https://capetown-app.site`, and nothing else (`WKAppBoundDomains` plus the checks in
   `MainViewController.swift`). Any other address goes to Safari.
-- Today the page has no channel into the program: there are no message handlers. The program reads two
-  things from the page, both of which a browser shows anyway: its title (for the unread number) and its
-  theme colour.
+- The page can ask the program for exactly what "The channel" below lists, and only the site's own top
+  page is answered. Besides that the program reads two things from the page, both of which a browser shows
+  anyway: its title (for the unread number) and its theme colour.
 - One script of the program runs in the site's pages before their own code (`Site.startScript`). It sets
   `window.capetownApp = { platform: 'ios', version }` and reports the page as installed
   (`navigator.standalone`). It passes no data.
 - Frames from other sites are refused the camera and the microphone. Motion sensors are refused to all.
 - The web inspector is on only in Debug builds.
 
-Sign-in and notifications will need a narrow channel between the page and the program (a sign-in result
-in, a push address out). It is to be reviewed before it is added, and described here.
+## The channel between the page and the program
+
+One message handler, `window.webkit.messageHandlers.capetown`, answered with a promise
+(`Bridge` in `MainViewController.swift`; the page's side is `apps/web/src/lib/nativeApp.ts`).
+A message from a frame, or from a page of any other origin, is refused. The program never calls into the
+page and never sends it anything it did not ask for.
+
+| The page sends | The program answers |
+| --- | --- |
+| `{ t: "hello" }` | `{ platform: "ios", version, can: ["google"] }` |
+| `{ t: "google", clientId }` | `{ credential }` (Google's ID token), or `{ cancelled: true }`, or an error in words |
+
+Anything else is refused. Notifications will add one more request (the push address of this device).
+
+## Signing in with Google
+
+Google refuses to sign people in inside an app's own web view, so its button from the site cannot work
+here. Instead (`GoogleSignIn.swift`):
+
+1. Inside the app the page shows its own "Continue with Google" button, when the server names a Google
+   client for the app (`googleIosClientId` in `/config`, from `GOOGLE_IOS_CLIENT_ID`).
+2. A tap asks the program, which opens `ASWebAuthenticationSession`: a sheet of iOS with Google's page and
+   its address, in a browser the app cannot look into. iOS first asks whether CapeTown may use google.com
+   to sign in. The app never sees the password.
+3. Google hands back a one-time code. The program exchanges it at Google for an ID token (authorisation
+   code with PKCE, plus `state` and `nonce`; a client of the type "iOS" has no secret).
+4. The page gets the token and sends it to the server at `/auth/google`, the same call as in a browser. The
+   server checks Google's signature and that the token is made out to the site's client or to the app's.
+
+The server names the client ID, and the program accepts only a value of the shape Google issues, because
+it becomes part of an address. Once the real client exists it also goes into the app (`GoogleClientID` in
+`Info.plist`); the program then refuses a request that names any other, so the page no longer chooses
+which Google client the sheet shows. Left empty, the app works with any server's client.
+
+The sheet cannot be put up again within two seconds of the last one.
+
+Known limit, shared by every app that signs in with Google this way: a client of the type "iOS" has no
+secret, and the answer comes back through an address scheme, not through a web address that only this app
+can claim. Another app on the same phone could run the same sign-in under CapeTown's client ID, show
+Google's page for "CapeTown", and get a token this server accepts. The person would have to install that
+app and choose their account in it, and it gives the first step of a sign-in only: reading chats still
+needs an approved device, and an account with a passkey needs the passkey. The answer of this app's own
+sheet cannot be taken by another app. To be closed with a claimed https callback once there is an Apple
+developer account (it needs the Team ID).
+
+A whole sign-in has not been tried yet. It must be, on a real iPhone, before anything is sent to the Store.
+Passkeys, recovery codes and approving the new device work in the page as everywhere else.
 
 ## Build
 
@@ -58,8 +106,7 @@ and prints what the page reports (one `SELFTEST-RESULT` line) and a small pictur
 
 ## What comes next
 
-1. Sign-in. Google does not sign people in inside an app's web view, so the app has to use the system
-   sign-in sheet. Apple also asks for a second, private way to sign in next to Google (guideline 4.8).
+1. A second, private way to sign in next to Google, which Apple asks for (guideline 4.8).
 2. Notifications through Apple's push service, since web push does not exist inside an app.
 3. Incoming calls with the app closed (CallKit), and calls that go on with the screen locked.
 4. Passkeys and links that open the app (both need the site to name the app, which needs the developer

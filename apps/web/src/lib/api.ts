@@ -64,6 +64,8 @@ export interface ServerConfig {
   /** The server takes `quiet` on a message: delivered as usual, but no push to closed apps. */
   quietSend?: boolean;
   googleClientId: string;
+  /** Google's client for the iPhone app, when the server has one: the app signs in with it (lib/nativeApp.ts). */
+  googleIosClientId?: string;
   devLogin: boolean;
   /** The server supports passkeys (older servers don't send this). */
   passkeys?: boolean;

@@ -8,7 +8,10 @@ import WebKit
 /// the app does, asks the page what works inside this window, prints the answers as one line and quits.
 /// It signs in nowhere and changes nothing.
 enum SelfTest {
-    static let requested = ProcessInfo.processInfo.arguments.contains("-selftest")
+    /// "-selftest-signin" goes one step further: it asks for the Google sign-in sheet as the page would, with
+    /// a client ID that belongs to nobody, so that the build machine's picture shows the system sheet coming up.
+    static let signIn = ProcessInfo.processInfo.arguments.contains("-selftest-signin")
+    static let requested = signIn || ProcessInfo.processInfo.arguments.contains("-selftest")
     private static var started = false
 
     private static let questions = """
@@ -21,7 +24,8 @@ enum SelfTest {
       camera: !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia),
       calls: typeof RTCPeerConnection === 'function', callEncryption: typeof RTCRtpScriptTransform === 'function',
       recorder: typeof MediaRecorder === 'function', passkeys: typeof PublicKeyCredential === 'function',
-      signInForm: !!document.querySelector('.gbtn'), googleButton: !!document.querySelector('.gbtn iframe'),
+      signInForm: !!document.querySelector('.card.login'), googleFrame: !!document.querySelector('.gbtn iframe'),
+      googleNative: !!document.querySelector('.gnative'),
       homePage: !!document.querySelector('.landing'),
       safeTop: getComputedStyle(document.documentElement).getPropertyValue('padding-top'),
       text: (document.body.innerText || '').replace(/\\s+/g, ' ').slice(0, 240),
@@ -40,6 +44,10 @@ enum SelfTest {
       }), 6000);
     } catch (e) { out.indexedDBOpens = String(e); }
     try { out.storagePersisted = await within(navigator.storage.persisted(), 3000); } catch (e) { out.storagePersisted = String(e); }
+    const ask = (m) => within(window.webkit.messageHandlers.capetown.postMessage(m), 3000);
+    try { out.bridgeHello = await ask({ t: 'hello' }); } catch (e) { out.bridgeHello = 'failed: ' + String(e); }
+    try { out.bridgeUnknown = await ask({ t: 'nothing' }); } catch (e) { out.bridgeUnknown = 'refused: ' + String(e.message || e); }
+    try { out.bridgeBadClient = await ask({ t: 'google', clientId: 'https://example.org/' }); } catch (e) { out.bridgeBadClient = 'refused: ' + String(e.message || e); }
     return JSON.stringify(out);
     """
 
@@ -61,7 +69,11 @@ enum SelfTest {
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
             web.callAsyncJavaScript(questions, arguments: [:], in: nil, in: .page) { result in
                 switch result {
-                case .success(let value): finish("SELFTEST-RESULT \(value as? String ?? "{}")", code: 0)
+                case .success(let value):
+                    if signIn {
+                        web.evaluateJavaScript("window.webkit.messageHandlers.capetown.postMessage({ t: 'google', clientId: '100000000000-selftestselftestselftestselftest.apps.googleusercontent.com' }).catch(function () {}); 0")
+                    }
+                    finish("SELFTEST-RESULT \(value as? String ?? "{}")", code: 0)
                 case .failure(let error): finish("SELFTEST-FAIL script: \(error.localizedDescription)", code: 1)
                 }
             }

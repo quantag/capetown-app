@@ -7,6 +7,13 @@ function env(name: string, fallback?: string): string {
   return v;
 }
 
+/** A Google client ID as Google issues them, or nothing. A value of any other shape is not used. */
+function googleClient(v: string | undefined): string {
+  const id = (v ?? '').trim();
+  if (id && !/^[0-9]{6,30}-[a-z0-9]{10,60}\.apps\.googleusercontent\.com$/.test(id)) throw new Error('GOOGLE_IOS_CLIENT_ID is not a Google client ID');
+  return id;
+}
+
 export const config = {
   port: Number(env('PORT', '8080')),
   /**
@@ -27,6 +34,11 @@ export const config = {
   keepBytesTotal: Number(env('KEEP_BYTES_TOTAL', String(10 * 1024 ** 3))),
   webauthn: { rpId: process.env.WEBAUTHN_RP_ID || new URL(env('CORS_ORIGINS', 'http://localhost:5173').split(',')[0].trim()).hostname },
   googleClientId: env('GOOGLE_CLIENT_ID', '22941756719-ubgt39t5odj6v83n5gkpuh53vrvgmgio.apps.googleusercontent.com'),
+  /**
+   * Google's client of the type "iOS" for the iPhone app (apps/ios), from the same Google Cloud project. With it
+   * set, sign-ins made in the app are accepted too. Empty: the app cannot sign in with Google.
+   */
+  googleIosClientId: googleClient(process.env.GOOGLE_IOS_CLIENT_ID),
   /** Allows POST /auth/dev with just an email. Never enable in production. */
   devLogin: env('DEV_LOGIN', '0') === '1',
   sessionDays: Number(env('SESSION_DAYS', '30')),

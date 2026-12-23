@@ -30,6 +30,8 @@ services:
       REDIS_URL: redis://redis:6379
       CORS_ORIGINS: https://${DOMAIN},https://www.${DOMAIN}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
+      # Google's client of the type "iOS", for the iPhone app. Empty until there is one.
+      GOOGLE_IOS_CLIENT_ID: ${GOOGLE_IOS_CLIENT_ID:-}
       LIVEKIT_URL: wss://livekit.${DOMAIN}
       # Post-quantum key packages (docs/POST-QUANTUM.md). Set PQ_KEY_PACKAGES=0 in .env only before any chat has moved.
       PQ_KEY_PACKAGES: ${PQ_KEY_PACKAGES:-1}

@@ -94,6 +94,10 @@ textarea { resize: none; max-height: 140px; }
 .card { background: var(--panel); border-radius: 18px; padding: 28px; max-width: 420px; width: 100%; box-shadow: 0 4px 24px rgba(0,0,0,.08); display: flex; flex-direction: column; gap: 12px; align-items: center; }
 .card h1, .card h2 { margin: 4px 0; }
 .gbtn { min-height: 44px; }
+/* "Continue with Google" inside the iPhone app: our own button in the look of Google's (ui/Login.tsx). */
+.gnative { display: inline-flex; align-items: center; gap: 12px; min-height: 44px; padding: 2px 18px 2px 2px; border: 0; border-radius: 22px; background: #1a73e8; color: #fff; font: 500 15px/1 system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; cursor: pointer; }
+.gnative svg { box-sizing: content-box; padding: 10px; border-radius: 50%; background: #fff; }
+.gnative:disabled { opacity: 0.6; }
 .devlogin { display: flex; flex-direction: column; gap: 8px; width: 100%; border-top: 1px solid var(--border); padding-top: 12px; }
 .linkcode { font-size: 40px; letter-spacing: 8px; font-weight: 700; font-family: ui-monospace, monospace; }
 .warn { background: var(--warn-bg); color: var(--warn-text); border-radius: 12px; padding: 12px; text-align: left; }
@@ -1851,3 +1855,25 @@ a.gbtn:hover, a.lplay:hover { filter: brightness(1.08); }
 /* Home page: the link to the public games pages stays in the header on a phone too. */
 @media (max-width: 760px) { .lhead nav a.lgamesnav { display: inline-block; font-size: 14px; padding: 8px 6px; } .lhead nav.lmember a.lgamesnav { display: none; } }
 @media (max-width: 520px) { .lhead nav button.link.lwide { display: none; } }
+/* Full screen, from the button in the head of a game window: the window takes the whole screen. On a phone a game
+   is the whole screen already, so the button is not shown there. */
+.backdrop.top:has(> .gamemodal.gfull) { padding: 0; }
+.gamemodal.gfull { width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: 0; }
+@media (max-width: 760px) { .ghead > .gfullbtn { display: none; } }
+/* Solitaire, the deck (ui/SolitaireCards.tsx): every card is one vector picture that fills it. Paper with a soft
+   sheen, deeper red and black, and a back with a lattice and our mountain in the game's colour. */
+.solitaire { --sol-face: #fdfcf7; --sol-red: #c2202f; --sol-black: #1a1e26; --sol-edge: rgba(30, 34, 40, .34); --sol-back: color-mix(in srgb, var(--game) 70%, #0c2a22); --sol-back-ink: #f4ecd2; }
+.solcard { border-radius: 1.700cqw; background-image: linear-gradient(158deg, #fff 0%, rgba(255, 255, 255, 0) 38%), linear-gradient(338deg, rgba(120, 100, 60, .13) 0%, rgba(120, 100, 60, 0) 42%); box-shadow: 0 0.300cqw 0.700cqw rgba(0, 0, 0, .34), 0 0 0 0.500px rgba(0, 0, 0, .12); font-weight: 800; }
+.solcard.back { background: var(--sol-face); background-image: none; border-color: rgba(0, 0, 0, .28); box-shadow: 0 0.300cqw 0.700cqw rgba(0, 0, 0, .34); }
+.solart { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
+.solcard.can:hover:not(.lift) { box-shadow: 0 0.300cqw 0.700cqw rgba(0, 0, 0, .34), 0 0 0 0.350cqw color-mix(in srgb, var(--game) 55%, #fff); }
+.solcard.lift { box-shadow: 0 1.600cqw 3.200cqw rgba(0, 0, 0, .45); }
+.solstock.solcard.back { border: 1px solid rgba(0, 0, 0, .28); }
+.solstock i { position: absolute; left: 50%; bottom: 7%; transform: translateX(-50%); z-index: 1; background: rgba(0, 0, 0, .55); }
+/* The table fills the room the window leaves it (measured in ui/Solitaire.tsx): the piles take what is left under
+   the top row, so a bigger window, or full screen, means bigger cards. */
+.gamemodal .body > .solroom { position: relative; flex: 1 1 640px; min-height: 280px; }
+.solroom > .solarea { position: absolute; top: 0; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 560px); margin: 0; display: block; }
+.solroom .solboard { height: 100%; grid-template-rows: auto minmax(0, 1fr); }
+.solroom .solpile { height: auto; }
+.solstock i { font-size: 3.200cqw; bottom: 4%; }

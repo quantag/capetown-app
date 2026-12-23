@@ -97,6 +97,20 @@ try {
   check('28 cards on the table: 7 face up, 21 face down', (await A.locator('.solpile .solcard:not(.back)').count()) === 7 && (await A.locator('.solpile .solcard.back').count()) === 21);
   check('24 cards in the stock', (await A.getAttribute('button[name=sol-stock]', 'data-stock')) === '24');
   await shot(A, 'solitaire-desktop');
+  // The deck: every card is a drawing of its own, the face-down ones share one picture of the back.
+  const deck = await A.evaluate(() => ({ faces: [...document.querySelectorAll('.solpile .solcard:not(.back)')].every((c) => c.querySelector('svg.solart text') && c.querySelectorAll('svg.solart path, svg.solart circle').length > 0), backs: [...document.querySelectorAll('.solcard.back')].every((c) => c.querySelector('svg.solart use')), art: !!document.querySelector('#solback') }));
+  check('every card shows its drawing, and the backs their picture', deck.faces && deck.backs && deck.art);
+  // Full screen, from the button in the head of the window.
+  const small = await A.evaluate(() => ({ w: document.querySelector('.solitaire').getBoundingClientRect().width, card: document.querySelector('.solcard').getBoundingClientRect().width }));
+  await A.click('.solitaire button[name=game-full]');
+  await A.waitForFunction(() => document.querySelector('.solitaire').getBoundingClientRect().width >= innerWidth - 1);
+  await A.waitForTimeout(200);
+  const big = await A.evaluate(() => { const m = document.querySelector('.solitaire').getBoundingClientRect(), t = document.querySelector('.solboard').getBoundingClientRect(); return { w: m.width, h: m.height, card: document.querySelector('.solcard').getBoundingClientRect().width, inside: t.bottom <= m.bottom && t.top >= m.top, pressed: document.querySelector('button[name=game-full]').getAttribute('aria-pressed') }; });
+  check(`full screen: the window fills the screen and the cards grow (${small.card.toFixed(0)} to ${big.card.toFixed(0)} px)`, big.w >= 999 && big.h >= 759 && big.card > small.card * 1.04 && big.inside && big.pressed === 'true');
+  await shot(A, 'solitaire-full');
+  await A.click('.solitaire button[name=game-full]');
+  await A.waitForFunction((w) => Math.abs(document.querySelector('.solitaire').getBoundingClientRect().width - w) < 2, small.w);
+  check('the same button makes the window small again', (await A.getAttribute('button[name=game-full]', 'aria-pressed')) === 'false');
   await A.click('button[name=sol-stock]');
   check('a click on the stock turns one card', (await A.getAttribute('.solwaste', 'data-waste')) === '1' && (await attr(A, 'data-moves')) === '1');
   await A.keyboard.press('d');
@@ -201,6 +215,7 @@ try {
     const fit = await P.evaluate(() => { const m = document.querySelector('.solitaire').getBoundingClientRect(), t = document.querySelector('.solboard').getBoundingClientRect(), c = document.querySelector('.solcard').getBoundingClientRect(); return { inside: m.left >= 0 && m.right <= innerWidth && t.left >= m.left && t.right <= m.right, card: c.width, wide: document.documentElement.scrollWidth <= innerWidth }; });
     check(`${w}×${h}: the table fits the screen, a card is ${fit.card.toFixed(0)} px wide`, fit.inside && fit.wide && fit.card >= 34);
     if (w === 390) await shot(P, 'solitaire-phone');
+    check(`${w}×${h}: no full screen button, the game is the whole screen already`, !(await P.locator('button[name=game-full]').isVisible()));
     await ctx.setOffline(true);
     await P.tap('button[name=sol-stock]');
     check(`${w}×${h}: a tap on the stock turns a card, with no connection`, (await P.getAttribute('.solwaste', 'data-waste')) === '1');

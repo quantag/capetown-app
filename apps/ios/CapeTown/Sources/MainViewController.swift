@@ -10,8 +10,9 @@ import WebKit
 ///
 /// Rules this screen keeps (the same ones the Windows program keeps):
 /// - It shows one site and nothing else. Any other address opens in the person's browser.
-/// - The page gets no channel into the program. The program reads two things from the page, both of which
-///   a browser shows on a tab anyway: its title (for the unread number) and its theme colour.
+/// - The page can ask the program for exactly what is listed in `Bridge` below (today: a Google sign-in), and
+///   only the site's own top page can ask. Besides that the program reads two things from the page, both of
+///   which a browser shows on a tab anyway: its title (for the unread number) and its theme colour.
 /// - Only the site's own top page may use the camera and the microphone; frames from elsewhere get nothing.
 final class MainViewController: UIViewController {
     private var web: WKWebView!
@@ -21,6 +22,7 @@ final class MainViewController: UIViewController {
     private var shownOnce = false
     private var barStyle: UIStatusBarStyle = .lightContent
     private var saving: [ObjectIdentifier: URL] = [:]
+    private let google = GoogleSignIn()
 
     override var preferredStatusBarStyle: UIStatusBarStyle { barStyle }
 
@@ -41,6 +43,7 @@ final class MainViewController: UIViewController {
         setup.applicationNameForUserAgent = "Mobile/15E148 CapeTownApp/\(Site.version)"
         setup.preferences.javaScriptCanOpenWindowsAutomatically = false
         setup.preferences.isFraudulentWebsiteWarningEnabled = true
+        setup.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: Bridge.name)
         setup.userContentController.addUserScript(WKUserScript(source: Site.startScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
 
         web = WKWebView(frame: view.bounds, configuration: setup)
@@ -234,9 +237,9 @@ extension MainViewController: WKUIDelegate {
         if Site.isOurs(url) {
             webView.load(URLRequest(url: url))
         } else if url.host?.lowercased() == "accounts.google.com" {
-            // Google does not sign people in inside an app's web view. The sign-in that iOS offers for this
-            // (a system sheet that shows the address) is the next step of this app and is not in it yet.
-            ask({ $0.addAction(UIAlertAction(title: "OK", style: .default)) }, title: "Sign-in is not ready yet", message: "Signing in with Google inside the app comes with the next build.", ifNotShown: {})
+            // Google does not sign people in inside an app's web view. The page reaches this only when the
+            // server has no Google client for the app yet; otherwise it asks for the system sheet (Bridge).
+            ask({ $0.addAction(UIAlertAction(title: "OK", style: .default)) }, title: "Not switched on yet", message: "Signing in with Google is not switched on for the app yet.", ifNotShown: {})
         } else if let scheme = url.scheme?.lowercased(), ["https", "http", "mailto", "tel"].contains(scheme) {
             openOutside(url)
         }
@@ -294,5 +297,51 @@ extension MainViewController: WKDownloadDelegate {
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         if let file = saving.removeValue(forKey: ObjectIdentifier(download)) { Downloads.remove(file) }
+    }
+}
+
+// MARK: - What the page may ask the program to do
+
+/// The whole channel from the page to the program. The page calls
+/// `window.webkit.messageHandlers.capetown.postMessage({ t: ... })` and gets an answer back as a promise.
+/// The program never calls into the page and never sends it anything it did not ask for.
+///
+/// - `{ t: "hello" }` answers `{ platform, version, can: [...] }`: what this build of the app can do.
+/// - `{ t: "google", clientId }` opens the system sign-in sheet for Google and answers `{ credential }`
+///   (Google's ID token, for the page to send to the server), or `{ cancelled: true }`, or fails with words
+///   for the person.
+enum Bridge {
+    static let name = "capetown"
+    static let can = ["google"]
+}
+
+extension MainViewController: WKScriptMessageHandlerWithReply {
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+        // Only the site's own top page is answered: not a frame, and not a page from anywhere else.
+        let from = message.frameInfo
+        let origin = from.securityOrigin
+        guard from.isMainFrame, origin.protocol == "https", origin.host.lowercased() == Site.host, origin.port == 0 || origin.port == 443,
+              let body = message.body as? [String: Any], let kind = body["t"] as? String else {
+            replyHandler(nil, "refused")
+            return
+        }
+        switch kind {
+        case "hello":
+            replyHandler(["platform": "ios", "version": Site.version, "can": Bridge.can], nil)
+        case "google":
+            guard let clientID = body["clientId"] as? String, let window = view.window else {
+                replyHandler(nil, "Google sign-in is not set up for the app.")
+                return
+            }
+            google.start(clientID: clientID, in: window) { outcome in
+                switch outcome {
+                case .token(let token): replyHandler(["credential": token], nil)
+                case .cancelled: replyHandler(["cancelled": true], nil)
+                case .failed(let why): replyHandler(nil, why)
+                }
+            }
+        default:
+            replyHandler(nil, "unknown request")
+        }
     }
 }

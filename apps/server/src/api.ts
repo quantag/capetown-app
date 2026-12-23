@@ -219,6 +219,8 @@ export async function api(app: FastifyInstance) {
 
   app.get('/config', async () => ({
     googleClientId: config.googleClientId,
+    // Only when set: the iPhone app then signs in through iOS's own sheet with this client.
+    googleIosClientId: config.googleIosClientId || undefined,
     devLogin: config.devLogin,
     vapidPublicKey: vapidPublicKey(),
     livekitUrl: config.livekit.url,

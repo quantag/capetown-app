@@ -2,6 +2,7 @@
 # The basics, always (sign-in, messages, a call), and everything about keys, devices, passkeys and moderation,
 # which a small fix can break quietly (audit):
 landing
+native-app
 chat
 call
 compose

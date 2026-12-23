@@ -1,29 +1,24 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { fameBest } from '../lib/fame';
 import { seeded, type DuelRun } from '../lib/games/duel';
-import { DRAWS, RANKS, anyMove, bestTarget, canFinish, cardName, deviceRandom, drawCards, finishStep, gameFrom, gameKept, gameTime, home, loadSolitaire, move, newGame, deal, rank, red, saveSolitaire, suit, taken, withWin, won, type Draw, type Game, type Place, type SolState } from '../lib/games/solitaire';
+import { DRAWS, anyMove, bestTarget, canFinish, cardName, deviceRandom, drawCards, finishStep, gameFrom, gameKept, gameTime, home, loadSolitaire, move, newGame, deal, red, saveSolitaire, taken, withWin, won, type Draw, type Game, type Place, type SolState } from '../lib/games/solitaire';
 import { G, GameHead, Lbl } from './GameKit';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
+import { CardBack, CardBackArt, CardFace, SuitMark } from './SolitaireCards';
 
 /** How many moves Undo can take back (kept in memory only). */
 const UNDO = 500;
 /** How far a column is fanned, in card heights: a face-down card shows this much, a face-up card at most FAN_UP. */
-const FAN_DOWN = 0.11, FAN_UP = 0.3, PILE_H = 4.25;
+const FAN_DOWN = 0.11, FAN_UP = 0.3, PILE_H = 3.6;
+/** The table's measures as parts of its width: a card's height, and the rims and the gap between the rows together. */
+const CARD_H = 0.1765, RIMS = 0.07;
 /** A finger or the mouse must travel this far (px) before a press becomes a drag. */
 const DRAG_FROM = 7;
 
-/** The four suit marks, drawn by us (spades, hearts, diamonds, clubs). */
-const SUITS: ReactNode[] = [
-  <path d="M12 2c5 5 9 8.500 9 12.300 0 2.500-1.900 4.200-4.200 4.200-1.500 0-2.800-.6-3.700-1.700.3 2 1.200 3.700 2.900 5.200H8c1.700-1.500 2.600-3.200 2.900-5.200-.9 1.100-2.200 1.700-3.700 1.700C4.900 18.500 3 16.800 3 14.300 3 10.500 7 7 12 2z" />,
-  <path d="M12 21.500C5 15.500 2 11.800 2 8.100 2 5.200 4.200 3 6.900 3c2 0 3.800 1.100 5.100 3 1.300-1.900 3.100-3 5.100-3C19.800 3 22 5.200 22 8.100c0 3.700-3 7.400-10 13.400z" />,
-  <path d="M12 1.500l7.800 10.500L12 22.500 4.200 12z" />,
-  <><circle cx="12" cy="7" r="4.500" /><circle cx="6.600" cy="13.800" r="4.500" /><circle cx="17.400" cy="13.800" r="4.500" /><path d="M12 11c.2 4.500 1 7.800 3 11H9c2-3.200 2.800-6.500 3-11z" /></>,
-];
-const Suit = ({ s }: { s: number }) => <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">{SUITS[s]}</svg>;
 
 interface Drag { from: Place; n: number; dx: number; dy: number }
 interface Press { from: Place; n: number; x: number; y: number; moved: boolean }
@@ -191,6 +186,23 @@ export function Solitaire({ onClose, duel, onChallenge }: { onClose: () => void;
     return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', onUp); window.removeEventListener('pointercancel', onUp); };
   }, []);
 
+  // The table takes the room the window leaves it. Its width is the room's width, or less when the room is not
+  // high enough for the two rows of cards; whatever height is left over lets long columns lie more loosely.
+  const roomRef = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 0, rows: PILE_H });
+  const shown = !!st?.game;
+  useEffect(() => {
+    const el = roomRef.current; if (!el) return;
+    const measure = () => {
+      const W = el.clientWidth, Hh = el.clientHeight; if (!W || !Hh) return;
+      const w = Math.floor(Math.min(W, Hh / (RIMS + CARD_H * (1 + PILE_H))));
+      const rows = (Hh - RIMS * w) / (CARD_H * w) - 1.02;
+      setSize((o) => (o.w === w && Math.abs(o.rows - rows) < 0.01 ? o : { w, rows }));
+    };
+    measure();
+    const ro = new ResizeObserver(measure); ro.observe(el);
+    return () => ro.disconnect();
+  }, [shown]);
   const g = st?.game;
   const done = !!g && won(g);
   const stuck = !!g && !done && !anyMove(g);
@@ -204,20 +216,19 @@ export function Solitaire({ onClose, duel, onChallenge }: { onClose: () => void;
         aria-label={cardName(c)} aria-disabled={!play}
         onPointerDown={play ? (e) => { if (e.button === 0 && !finishing.current) press.current = { from: from!, n, x: e.clientX, y: e.clientY, moved: false }; } : undefined}
         onClick={play ? (e) => { if (e.detail === 0 || performance.now() > quiet.current) tap(from!, n); } : undefined}>
-        <span className="solcorner"><b>{RANKS[rank(c)]}</b><Suit s={suit(c)} /></span>
-        <span className="solpip"><Suit s={suit(c)} /></span>
+        <CardFace c={c} />
       </button>
     );
   };
   const lifted = (from: Place, k: number) => !!drag && drag.from === from && k < drag.n;
   const pile = (i: number) => {
     const p = g!.piles[i], from = `t${i}`;
-    const room = PILE_H - 1 - p.down.length * FAN_DOWN;
+    const room = Math.max(PILE_H, size.rows) - 1 - p.down.length * FAN_DOWN;
     const step = p.up.length > 1 ? Math.min(FAN_UP, room / (p.up.length - 1)) : 0;
     return (
       <div key={i} className="solpile" data-drop={from} data-pile={i} data-down={p.down.length} data-up={p.up.join(' ')} role="group" aria-label={`Column ${i + 1}: ${p.down.length ? `${p.down.length} face down, ` : ''}${p.up.length ? p.up.map(cardName).join(', ') : p.down.length ? '' : 'empty'}`}>
         <span className="solslot" />
-        {p.down.map((_, k) => <span key={`d${k}`} className="solcard back" style={top(k * FAN_DOWN)} />)}
+        {p.down.map((_, k) => <span key={`d${k}`} className="solcard back" style={top(k * FAN_DOWN)}><CardBack /></span>)}
         {p.up.map((c, k) => face(c, top(p.down.length * FAN_DOWN + k * step), from, p.up.length - k, lifted(from, p.up.length - 1 - k)))}
       </div>
     );
@@ -244,12 +255,14 @@ export function Solitaire({ onClose, duel, onChallenge }: { onClose: () => void;
               <div className="solnum gstat" aria-label={`Moves ${g.moves}`}><b data-moves>{g.moves}</b><span className="small muted">Moves</span></div>
               <div className="solnum gstat" aria-label={`Time ${gameTime(g.seconds)}`}><b data-time>{gameTime(g.seconds)}</b>{duel ? <span className="small muted">Time</span> : <span className="small muted">Best <span data-best>{best?.t ? gameTime(best.t) : '–'}</span></span>}</div>
             </div>
-            <div className="solarea">
+            <div className="solroom" ref={roomRef}>
+            <div className="solarea" style={{ width: size.w ? `${size.w}px` : undefined }}>
               <div className={`solboard${drag ? ' dragging' : ''}`}>
+                <CardBackArt />
                 <div className="solplace">
                   <button type="button" className={`solstock${g.stock.length ? ' solcard back' : ''}`} name="sol-stock" disabled={done || (!g.stock.length && !g.waste.length)} data-stock={g.stock.length}
                     aria-label={g.stock.length ? `Stock, ${g.stock.length} cards. Turn ${g.draw === 1 ? 'a card' : 'three cards'}` : g.waste.length ? 'Stock is empty. Turn the waste over' : 'Stock is empty'} onPointerDown={(e) => { if (e.button === 0) press.current = { from: 's', n: 0, x: e.clientX, y: e.clientY, moved: false }; }} onClick={(e) => { if (e.detail === 0 || performance.now() > quiet.current) turnStock(); }}>
-                    {g.stock.length ? <i>{g.stock.length}</i> : g.waste.length ? <Icon d={I.solTurn} /> : null}
+                    {g.stock.length ? <><CardBack /><i>{g.stock.length}</i></> : g.waste.length ? <Icon d={I.solTurn} /> : null}
                   </button>
                 </div>
                 <div className="solplace solwaste" data-waste={g.waste.length} data-wastetop={g.waste.length ? g.waste[g.waste.length - 1] : ''}>
@@ -263,12 +276,13 @@ export function Solitaire({ onClose, duel, onChallenge }: { onClose: () => void;
                 <div className="solplace" />
                 {g.found.map((f, s) => (
                   <div key={s} className="solplace solfound" data-drop={`f${s}`} data-found={f.length} role="group" aria-label={`Foundation of ${['spades', 'hearts', 'diamonds', 'clubs'][s]}: ${f.length ? cardName(f[f.length - 1]) : 'empty'}`}>
-                    <span className={`solslot ${s === 1 || s === 2 ? 'red' : 'black'}`}><Suit s={s} /></span>
+                    <span className={`solslot ${s === 1 || s === 2 ? 'red' : 'black'}`}><SuitMark s={s} /></span>
                     {f.slice(-2).map((c, k, a) => face(c, {}, k === a.length - 1 ? `f${s}` : undefined, 1, k === a.length - 1 && lifted(`f${s}`, 0)))}
                   </div>
                 ))}
                 {g.piles.map((_, i) => pile(i))}
               </div>
+            </div>
             </div>
             <div className="gstatus" data-solstatus aria-live="polite">{status}</div>
             <div className="gameacts">

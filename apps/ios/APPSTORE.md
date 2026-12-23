@@ -10,8 +10,11 @@ Checked against Apple's App Review Guidelines as published in December 2026.
 2. After that, in App Store Connect: an app record with the bundle ID `site.capetown-app.messenger`
    (it can still be changed before the first upload), and an API key so that the build machine can sign
    and upload builds. No Mac is needed on the owner's side.
-3. **A Google sign-in client of the type "iOS"** in the same Google Cloud project as the site's client,
-   for the same bundle ID. It needs no Apple account.
+3. **A Google sign-in client of the type "iOS"**. It needs no Apple account. In Google Cloud Console, in
+   the same project as the site's client: APIs and Services, Credentials, Create credentials, OAuth client
+   ID, application type iOS, bundle ID `site.capetown-app.messenger`. Then put the client ID it shows into
+   `deploy/.env` on the server as `GOOGLE_IOS_CLIENT_ID=...` and run the server apply. From then on the app
+   offers its own "Continue with Google". Without it, sign-in with Google does not work in the app.
 4. **A push key** (APNs, a .p8 file) from the developer account, for the server.
 5. A privacy policy page and a rules page on the site, an age rating, and a test account for Apple's
    reviewers. The Windows Store submission needs the same pages.

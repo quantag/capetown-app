@@ -4,7 +4,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { engine } from '../lib/engine';
 import { lockConfig, resetLockAfterSignIn, unlock, unlockWithBiometric, waitSeconds } from '../lib/applock';
-import { loadGis } from './Login';
+import { loadGis, NativeGoogleButton } from './Login';
+import { nativeGoogle } from '../lib/nativeApp';
 import { listPasskeys } from '../lib/passkeys';
 import { Icon, I } from './icons';
 
@@ -54,9 +55,11 @@ export function LockScreen() {
     listPasskeys().then((l) => setHasPasskeys(l.passkeys.length > 0)).catch(() => setHasPasskeys(false));
   }, [forgot]);
   const gbtn = useRef<HTMLDivElement>(null);
+  const iosClient = engine.config?.googleIosClientId;
+  const viaApp = nativeGoogle(iosClient);
   useEffect(() => {
     const id = engine.config?.googleClientId;
-    if (!forgot || !id || !hasPasskeys) return;
+    if (!forgot || !id || !hasPasskeys || viaApp) return;
     loadGis().then(() => {
       window.google.accounts.id.initialize({ client_id: id, callback: (r: { credential: string }) => proved({ credential: r.credential }) });
       if (gbtn.current) window.google.accounts.id.renderButton(gbtn.current, { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'continue_with', locale: 'en' });
@@ -86,7 +89,7 @@ export function LockScreen() {
             {hasPasskeys && (
               <>
                 <p className="muted small">Sign in to your account once more and confirm with your passkey to remove the passcode. Your chats and history on this device stay as they are.</p>
-                <div ref={gbtn} />
+                {viaApp ? <NativeGoogleButton clientId={iosClient!} disabled={busy} failed={setError} done={(credential) => proved({ credential })} /> : <div ref={gbtn} />}
                 {engine.config?.devLogin && (
                   <form className="devlogin" onSubmit={(e) => { e.preventDefault(); proved({ email }); }}>
                     <input type="email" placeholder="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
