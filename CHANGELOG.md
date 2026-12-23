@@ -3,6 +3,9 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.51.1 (2026-12-23)
+- Home page: Sudoku joined the games section, with a screenshot from the app. Six games are shown now.
+
 ## 1.51.0 (2026-12-23)
 - Apps, Games: Sudoku, the number puzzle for one player. A 9×9 board with some digits given; fill every row, every column and every 3×3 box with the digits 1 to 9, each once.
 - Three levels: Easy, Medium and Hard, each with its own running puzzle and its own best time. Every puzzle is made on your device and has exactly one solution. Easy and Medium never need guessing.
@@ -12,9 +15,9 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - The clock runs only while the puzzle is open. Puzzles, notes, times and best times are kept on this device, in the encrypted local store. Nothing is sent to the server, so the game also works with no connection.
 - The digits take their colours from the skin you chose and follow Night Mode.
 - No server update needed.
+
 ## 1.50.2 (2026-12-23)
 - Home page: the games are shown three in a row, and the Bricks screenshot fills its frame.
-
 
 ## 1.50.1 (2026-12-23)
 - Home page: the texts that search engines read now say "post-quantum ready messenger" and "PQC" (description, keywords and the security part). The wording stays exact: post-quantum encryption is built in and tested, and not switched on yet.

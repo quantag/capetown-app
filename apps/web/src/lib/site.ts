@@ -101,5 +101,6 @@ export const GAMES: { img: string; title: string; text: string; alt: string }[] 
   { img: '/shots/checkers.png', title: 'Checkers', text: 'The classic board game for two, in the same chat where you talk. Offer a draw, or come back to the game later.', alt: 'Screenshot of a checkers game in CapeTown' },
   { img: '/shots/mines.png', title: 'Mines', text: 'A mine-clearing game for one player, with three field sizes and your best times. It stays on your device too.', alt: 'Screenshot of the Mines game in CapeTown' },
   { img: '/shots/bricks.png', title: 'Bricks', text: 'A ball-and-bar game for one player: clear the bricks level after level. Played on your device, nothing is sent.', alt: 'Screenshot of the Bricks game in CapeTown' },
+  { img: '/shots/sudoku.png', title: 'Sudoku', text: 'The number puzzle for one player, in three levels. Your game and best times are kept on your device.', alt: 'Screenshot of a Sudoku puzzle in CapeTown' },
   { img: '/shots/doubles.png', title: 'Doubles', text: 'A tile game for one player. The game and your best score stay on your device, and it works with no connection too.', alt: 'Screenshot of the Doubles tile game in CapeTown' },
 ];
