@@ -5,12 +5,14 @@ import { useEffect, useState } from 'react';
 import { engine, type Conversation, type Message } from '../lib/engine';
 import { getMessage } from '../lib/storage';
 import { GAME_KINDS, gameName, type GameKind } from '../lib/games';
+import { duelName, optName, type DuelGameId } from '../lib/games/duel';
 import { useEngine } from './App';
 import { Avatar } from './Avatar';
 import { Blocks } from './Blocks';
 import { Bricks } from './Bricks';
 import { Claim } from './Claim';
 import { Doubles } from './Doubles';
+import { DuelPicker, DuelPlay, DuelTable, duelStatus } from './Duel';
 import { GameBoard, gameStatus } from './GameBoard';
 import { I, Icon, Tile } from './icons';
 import { Maze } from './Maze';
@@ -30,6 +32,21 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const [solo, setSolo] = useState(false);
   const [mines, setMines] = useState(false);
   const [bricks, setBricks] = useState(false);
+  // Challenges: which game asks for a chat, which card is being played, which card's results are open.
+  const [duelAsk, setDuelAsk] = useState<{ game: DuelGameId; opt: string } | null>(null);
+  const [duelPlay, setDuelPlay] = useState<string | null>(null);
+  const [duelOpen, setDuelOpen] = useState<string | null>(null);
+  const [duels, setDuels] = useState<Message[]>([]);
+  useEffect(() => {
+    let live = true;
+    Promise.all(engine.duels.slice(0, 12).map((g) => getMessage<Message>(g.id).catch(() => undefined))).then((ms) => { if (live) setDuels(ms.filter((x): x is Message => !!x?.duel && !!engine.conversations.get(x.conv))); });
+    return () => { live = false; };
+  }, [version]);
+  const challenge = (c: Conversation) => {
+    const a = duelAsk!;
+    setDuelAsk(null); setErr(null);
+    engine.startDuel(c.id, a.game, a.opt).then((id) => { setSolo(false); setMines(false); setBricks(false); setSudoku(false); setMaze(false); setBlocks(false); setDuelPlay(id); }).catch((e) => setErr(e.message));
+  };
   const [sudoku, setSudoku] = useState(false);
   const [maze, setMaze] = useState(false);
   const [blocks, setBlocks] = useState(false);
@@ -71,27 +88,27 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
         ))}
         <button className="rowbtn" name="app-doubles" onClick={() => setSolo(true)}>
           <Tile d={I.doubles} color="#2f8f9e" />
-          <span className="grow"><span className="rowtitle">Doubles</span><span className="small muted">Join equal tiles up to 2048. For one player, works offline</span></span>
+          <span className="grow"><span className="rowtitle">Doubles</span><span className="small muted">Join equal tiles up to 2048. Alone, or as a challenge to a chat</span></span>
         </button>
         <button className="rowbtn" name="app-mines" onClick={() => setMines(true)}>
           <Tile d={I.mines} color="#7a5fc4" />
-          <span className="grow"><span className="rowtitle">Mines</span><span className="small muted">Clear the field without touching a mine. For one player, works offline</span></span>
+          <span className="grow"><span className="rowtitle">Mines</span><span className="small muted">Clear the field without touching a mine. Alone, or as a challenge to a chat</span></span>
         </button>
         <button className="rowbtn" name="app-bricks" onClick={() => setBricks(true)}>
           <Tile d={I.bricks} color="#c2528d" />
-          <span className="grow"><span className="rowtitle">Bricks</span><span className="small muted">Break the bricks with a ball and a bar. For one player, works offline</span></span>
+          <span className="grow"><span className="rowtitle">Bricks</span><span className="small muted">Break the bricks with a ball and a bar. Alone, or as a challenge to a chat</span></span>
         </button>
         <button className="rowbtn" name="app-sudoku" onClick={() => setSudoku(true)}>
           <Tile d={I.sudoku} color="#3f9a5c" />
-          <span className="grow"><span className="rowtitle">Sudoku</span><span className="small muted">The number puzzle, three levels. For one player, works offline</span></span>
+          <span className="grow"><span className="rowtitle">Sudoku</span><span className="small muted">The number puzzle, three levels. Alone, or as a challenge to a chat</span></span>
         </button>
         <button className="rowbtn" name="app-maze" onClick={() => setMaze(true)}>
           <Tile d={I.maze} color="#c99a1e" />
-          <span className="grow"><span className="rowtitle">Maze</span><span className="small muted">Pick up every dot and keep away from the chasers. For one player, works offline</span></span>
+          <span className="grow"><span className="rowtitle">Maze</span><span className="small muted">Pick up every dot and keep away from the chasers. Alone, or as a challenge to a chat</span></span>
         </button>
         <button className="rowbtn" name="app-blocks" onClick={() => setBlocks(true)}>
           <Tile d={I.blocks} color="#4f7fd0" />
-          <span className="grow"><span className="rowtitle">Blocks</span><span className="small muted">Turn the falling pieces and fill the rows. For one player, works offline</span></span>
+          <span className="grow"><span className="rowtitle">Blocks</span><span className="small muted">Turn the falling pieces and fill the rows. Alone, or as a challenge to a chat</span></span>
         </button>
         <button className="rowbtn" name="app-claim" onClick={() => setClaim(true)}>
           <Tile d={I.claim} color="#4a8fd0" />
@@ -102,9 +119,18 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
           <span className="grow"><span className="rowtitle">Sky Guard</span><span className="small muted">Guard your tower against what comes down from the sky. For one player, works offline</span></span>
         </button>
       </div>
-      <p className="small muted">Chess and Checkers you play with one person, inside your chat with them. Moves are end-to-end encrypted like every message; the server sees no board and no move.</p>
+      <p className="small muted">Chess and Checkers you play with one person, inside your chat with them. The other games you play alone, or you challenge a chat: a friend or a whole group plays the same game and the chat ranks the results. Moves and results are end-to-end encrypted like every message; the server sees no board, no move and no score.</p>
       {err && <p className="error small">{err}</p>}
       {running.length > 0 && <><h3 className="sect">Your games</h3><div className="group">{running.map(row)}</div></>}
+      {duels.length > 0 && <><h3 className="sect">Challenges</h3><div className="group">{duels.map((m) => {
+        const c = engine.conversations.get(m.conv)!, d = m.duel!, what = optName(d.game, d.opt);
+        return (
+          <button key={m.id} className="rowbtn gamerow" data-duelrow={d.game} onClick={() => setDuelOpen(m.id)}>
+            <Avatar name={title(c)} src={photo(c)} size={40} />
+            <span className="grow"><span className="rowtitle">{duelName(d.game)}{what ? ` ${what}` : ''} in {title(c)}</span><span className="small muted">{duelStatus(d)}</span></span>
+          </button>
+        );
+      })}</div></>}
       {done.length > 0 && <><h3 className="sect">Finished</h3><div className="group">{done.map(row)}</div></>}
       {start && (
         <div className="backdrop top" onClick={() => setStart(null)}>
@@ -129,14 +155,17 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
           </div>
         </div>
       )}
-      {solo && <Doubles onClose={() => setSolo(false)} />}
-      {mines && <Mines onClose={() => setMines(false)} />}
-      {bricks && <Bricks onClose={() => setBricks(false)} />}
-      {sudoku && <Sudoku onClose={() => setSudoku(false)} />}
-      {maze && <Maze onClose={() => setMaze(false)} />}
-      {blocks && <Blocks onClose={() => setBlocks(false)} />}
+      {solo && <Doubles onClose={() => setSolo(false)} onChallenge={(opt) => setDuelAsk({ game: 'doubles', opt })} />}
+      {mines && <Mines onClose={() => setMines(false)} onChallenge={(opt) => setDuelAsk({ game: 'mines', opt })} />}
+      {bricks && <Bricks onClose={() => setBricks(false)} onChallenge={() => setDuelAsk({ game: 'bricks', opt: '' })} />}
+      {sudoku && <Sudoku onClose={() => setSudoku(false)} onChallenge={(opt) => setDuelAsk({ game: 'sudoku', opt })} />}
+      {maze && <Maze onClose={() => setMaze(false)} onChallenge={() => setDuelAsk({ game: 'maze', opt: '' })} />}
+      {blocks && <Blocks onClose={() => setBlocks(false)} onChallenge={() => setDuelAsk({ game: 'blocks', opt: '' })} />}
       {claim && <Claim onClose={() => setClaim(false)} />}
       {sky && <SkyGuard onClose={() => setSky(false)} />}
+      {duelAsk && <DuelPicker game={duelAsk.game} opt={duelAsk.opt} title={title} photo={photo} onPick={challenge} onClose={() => setDuelAsk(null)} />}
+      {duelPlay && <DuelPlay msgId={duelPlay} onClose={() => setDuelPlay(null)} />}
+      {duelOpen && <DuelTable msgId={duelOpen} title={title} onClose={() => setDuelOpen(null)} />}
       {board && <GameBoard msgId={board} onClose={() => setBoard(null)} />}
     </div>
   );

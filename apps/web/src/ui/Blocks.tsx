@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from 'react';
-import { COLS, ROWS, boxSize, cellsOf, down, drop, levelOf, loadBlocks, move, newGame, nothing, pieceColour, pieceName, resting, saveBlocks, shape, tick, turn, type Game, type Happened } from '../lib/games/blocks';
+import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
+import { COLS, ROWS, boxSize, cellsOf, down, drop, gameFrom, levelOf, loadBlocks, move, newGame, nothing, pieceColour, pieceName, resting, saveBlocks, shape, tick, turn, type Game, type Happened } from '../lib/games/blocks';
 import { I, Icon } from './icons';
 
 /** Our own colours for the pieces. They are mid tones, so they show on a dark and on a light field. */
@@ -27,7 +28,7 @@ function Mini({ k, size }: { k: number; size: number }) {
  * Blocks, the game for one player (rules and storage in lib/games/blocks.ts). Keys on a computer, a finger on the
  * field or the buttons under it on a phone. Nothing leaves the device, so it also works with no connection.
  */
-export function Blocks({ onClose }: { onClose: () => void }) {
+export function Blocks({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
   const [hud, setHud] = useState<Hud | null>(null);
   const [ask, setAsk] = useState(false);
   const game = useRef<Game | null>(null);
@@ -48,7 +49,17 @@ export function Blocks({ onClose }: { onClose: () => void }) {
       ? h : { score: g.score, best: best.current, rows: g.rows, next, phase: g.phase, paused: paused.current, fresh, note: note.current }));
   };
   // One write after the other, so that an older state can never land on top of a newer one.
-  const keep = () => { const g = game.current; if (g) { const b = Math.max(best.current, g.score); saving.current = saving.current.then(() => saveBlocks(b, g)).catch(() => {}); } };
+  // As a challenge: the row of pieces comes from the challenge's seed, so everyone gets the same pieces in the same order. The score at the end is the result.
+  const rng = useRef<Seeded | null>(null);
+  const rnd = () => (rng.current ? rng.current.rnd() : Math.random());
+  const sent = useRef(false);
+  const [done, setDone] = useState(false);
+  const end = () => { const g = game.current; if (!duel || !g || sent.current) return; sent.current = true; paused.current = false; if (g.phase !== 'over') g.phase = 'over'; setDone(true); setAsk(false); duel.finish({ v: g.score }); show(); };
+  const keep = () => {
+    const g = game.current;
+    if (duel) { if (g && !sent.current && g.phase === 'play' && g.cur) duel.save({ cells: [...g.cells], cur: { ...g.cur }, next: [...g.next], score: g.score, rows: g.rows, n: rng.current?.n ?? 0 }); return; }
+    if (g) { const b = Math.max(best.current, g.score); saving.current = saving.current.then(() => saveBlocks(b, g)).catch(() => {}); }
+  };
   const pause = (on: boolean) => { const g = game.current; if (!g || paused.current === on || g.phase !== 'play') return; paused.current = on; if (on) keep(); else note.current = ''; show(); };
   const fresh = () => { game.current = newGame(); paused.current = false; note.current = ''; setAsk(false); show(); keep(); canvas.current?.focus(); };
   /** A move of the player. Nothing moves while the game is paused or over. */
@@ -58,17 +69,27 @@ export function Blocks({ onClose }: { onClose: () => void }) {
   };
   const after = (what: Happened) => {
     if (what.rows) { note.current = what.rows === 1 ? '1 row' : `${what.rows} rows`; noteAt.current = performance.now(); }
-    if (what.rows || what.over) keep();
+    if (what.rows || what.over || (duel && what.landed)) keep();
+    if (what.over) end();
     if (what.landed || what.over) show();
   };
   const left = () => act((g) => { move(g, -1); });
   const right = () => act((g) => { move(g, 1); });
   const round = () => act((g) => { turn(g); });
-  const lower = () => act((g, what) => { down(g, Math.random, what); });
-  const fall = () => act((g, what) => drop(g, Math.random, what));
+  const lower = () => act((g, what) => { down(g, rnd, what); });
+  const fall = () => act((g, what) => drop(g, rnd, what));
 
   useEffect(() => {
     let live = true;
+    if (duel) {
+      const sv = duel.saved as (Parameters<typeof gameFrom>[0] & { n?: unknown }) | undefined;
+      const old = gameFrom(sv);
+      rng.current = seeded(duel.seed, old ? Number(sv?.n) : 0);
+      game.current = old ?? newGame(rng.current.rnd);
+      if (import.meta.env.DEV) (window as unknown as { __blocks?: unknown }).__blocks = game;
+      show();
+      return () => { keep(); };
+    }
     loadBlocks().then((s) => { if (!live) return; best.current = s.best; game.current = s.game ?? newGame(); if (import.meta.env.DEV) (window as unknown as { __blocks?: unknown }).__blocks = game; show(); });
     return () => { live = false; release(); keep(); };
   }, []);
@@ -112,7 +133,7 @@ export function Blocks({ onClose }: { onClose: () => void }) {
       const g = game.current; if (!g) { last = t; return; }
       // A long gap (the tab was in the background) must not let the piece jump.
       const dt = Math.min(0.1, last ? (t - last) / 1000 : 0); last = t;
-      if (!paused.current && g.phase === 'play') { const what = nothing(); tick(g, dt, Math.random, what); after(what); }
+      if (!paused.current && g.phase === 'play') { const what = nothing(); tick(g, dt, rnd, what); after(what); }
       // The word about the rows just cleared stays for a moment only.
       if (note.current && t - noteAt.current > 1600) { note.current = ''; show(); }
       draw(g);
@@ -189,11 +210,11 @@ export function Blocks({ onClose }: { onClose: () => void }) {
 
   const over = hud?.phase === 'over';
   const level = hud ? levelOf(hud.rows) : 1;
-  const status = !hud ? '' : over ? 'No room for the next piece.' : hud.paused ? (hud.fresh ? 'Tap the field or press Space to start.' : 'Paused.') : 'Fill a row from side to side and it vanishes.';
+  const status = !hud ? '' : done ? 'Your result is in the chat.' : over ? 'No room for the next piece.' : hud.paused ? (hud.fresh ? 'Tap the field or press Space to start.' : 'Paused.') : 'Fill a row from side to side and it vanishes.';
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal blocks" onClick={(e) => e.stopPropagation()} data-blocks={hud ? (over ? 'over' : hud.paused ? 'paused' : 'play') : ''}>
-        <header><b>Blocks</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+      <div className="modal gamemodal blocks" onClick={(e) => e.stopPropagation()} data-blocks={hud ? (over ? 'over' : hud.paused ? 'paused' : 'play') : ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
+        <header><b>{duel ? 'Blocks challenge' : 'Blocks'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
           {hud && <>
             <div className="blkrow">
@@ -206,7 +227,7 @@ export function Blocks({ onClose }: { onClose: () => void }) {
                     <div className="blkover">
                       <b>Game over</b>
                       <span>Score {hud.score}, {hud.rows === 1 ? '1 row' : `${hud.rows} rows`}</span>
-                      <button name="blk-again" onClick={fresh}>New game</button>
+                      {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="blk-again" onClick={fresh}>New game</button>}
                     </div>
                   )}
                 </div>
@@ -214,7 +235,7 @@ export function Blocks({ onClose }: { onClose: () => void }) {
               <div className="blkside">
                 <div className="blknum blknext" data-next={hud.next}><span className="small muted">Next</span>{hud.next.split(',').map((k, i) => <span key={i} className="blkslot"><Mini k={Number(k)} size={i ? 9 : 13} /></span>)}</div>
                 <div className="blknum"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
-                <div className="blknum"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>
+                {!duel && <div className="blknum"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
                 <div className="blknum"><span className="small muted">Level</span><b data-level>{level}</b></div>
                 <div className="blknum"><span className="small muted">Rows</span><b data-rows>{hud.rows}</b></div>
               </div>
@@ -228,12 +249,16 @@ export function Blocks({ onClose }: { onClose: () => void }) {
             </div>
             <div className="small muted" data-blkstatus aria-live="polite">{status}</div>
             <div className="gameacts">
-              {ask
+              {duel ? (done ? null : ask
+                ? <><span className="small">Finish with {hud.score}? You have one try.</span><button name="duel-finish-yes" onClick={end}>Finish</button><button name="duel-finish-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
+                : <><button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}>Finish now</button>
+                  <button name="blk-pause" className="secondary" disabled={over} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? (hud.fresh ? 'Start' : 'Go on') : 'Pause'}</button></>)
+                : ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="blk-new-yes" className="danger" onClick={fresh}>Start over</button><button name="blk-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
                 : <><button name="blk-new" className="secondary" onClick={() => { if (hud.score > 0 && !over) { pause(true); setAsk(true); } else fresh(); }}>New game</button>
-                  <button name="blk-pause" className="secondary" disabled={over} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? (hud.fresh ? 'Start' : 'Go on') : 'Pause'}</button></>}
+                  <button name="blk-pause" className="secondary" disabled={over} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? (hud.fresh ? 'Start' : 'Go on') : 'Pause'}</button>{onChallenge && <button name="blk-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}>Challenge a chat</button>}</>}
             </div>
-            <p className="small muted blkabout">For one player. Arrow keys move and turn the piece, Space lets it fall; on a phone tap to turn, drag to move, swipe down to let it fall. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</p>
+            <p className="small muted blkabout">{duel ? 'A challenge: everyone in the chat gets the same pieces in the same order. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Arrow keys move and turn the piece, Space lets it fall; on a phone tap to turn, drag to move, swipe down to let it fall. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</p>
           </>}
         </div>
       </div>

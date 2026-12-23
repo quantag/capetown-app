@@ -1330,6 +1330,16 @@ label.link { color: var(--accent-2); padding: 2px 6px; cursor: pointer; }
 .promo .pc { font-size: 22px; }
 .gameacts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .card2.game .cardicon { color: var(--accent-2); }
+/* Challenges: the card in the chat with the ranked results. */
+.card2.duel { align-items: flex-start; }
+.card2.duel .cardicon { color: var(--accent-2); }
+.duelbody { min-width: 0; display: flex; flex-direction: column; gap: 3px; align-items: flex-start; }
+.duelrank { list-style: none; margin: 4px 0 2px; padding: 0; display: flex; flex-direction: column; gap: 2px; width: 100%; min-width: 200px; }
+.duelrank li { display: flex; gap: 8px; align-items: baseline; padding: 3px 8px; border-radius: 8px; font-size: 14px; }
+.duelrank li.me { background: var(--tint); font-weight: 600; }
+.duelrank .place { flex: none; min-width: 1.4em; text-align: right; font-variant-numeric: tabular-nums; opacity: .75; }
+.duelrank .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.duelrank .res { flex: none; font-variant-numeric: tabular-nums; }
 /* Doubles, the game for one player. Tile colours are our own: the first steps are mixed from the skin's accent, so
    they follow every skin and Night Mode; the higher ones are fixed colours with white numbers. */
 .doubles .dbltop { display: flex; gap: 8px; align-items: stretch; }

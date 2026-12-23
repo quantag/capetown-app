@@ -1,0 +1,231 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
+// Challenges: one person sends a game into a chat, everyone plays the same board, the card ranks the results.
+// The seed really gives the same game on two devices; one try each; a game put away goes on; and what a
+// device does with a result that is a second one, out of range, or from a channel subscriber.
+import { createRequire } from 'node:module';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const URL = process.env.APP_URL ?? 'http://localhost:5173';
+const SHOTS = '/mnt/project-files/capetown/redesign';
+const b = await chromium.launch();
+const errors = [];
+let ok = true;
+const check = (name, v) => { console.log(`${name}:`, v); if (!v) ok = false; };
+const s = Date.now();
+const mk = async (name) => { const p = await (await b.newContext({ viewport: { width: 1000, height: 820 } })).newPage(); p.on('pageerror', (e) => errors.push(e.message)); p.on('dialog', (d) => d.accept()); await p.goto(URL); await p.fill('input[type=email]', `${name}${s}@x.com`); await p.click('.devlogin button:has-text("Sign in")'); await p.waitForSelector('.welcome'); await p.click('.welcome button:has-text("Continue")'); await p.waitForSelector('.sidebar'); return p; };
+const pick = async (p, names) => { for (const n of names) { await p.fill('.modal input[name=who]', `${n}${s}@x.com`); await p.click('.modal button:has-text("Add")'); await p.waitForSelector(`.modal .person:has-text("${n}${s}") input:checked`); } };
+const open = async (p, title) => { await p.click(`.convlist li:has-text("${title}")`); await p.waitForFunction((t) => document.querySelector('.chathead .title')?.textContent.includes(t), title); };
+const shot = (p, name) => p.screenshot({ path: `${SHOTS}/${name}.png` }).catch(() => {});
+const apps = async (p) => { if (await p.$('.apps')) return; await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.waitForSelector('.apps'); };
+const raw = (p, title, wire) => p.evaluate(async ([t, wire]) => { const e = globalThis.capetown; const c = [...e.conversations.values()].find((x) => x.title === t); await e.sendWire(c.id, wire); }, [title, wire]);
+const board = (p) => p.evaluate(() => { const n = Number(document.querySelector('.doubles').dataset.doubles), c = Array(n * n).fill(0); for (const t of document.querySelectorAll('.dbltile[data-v]')) c[Number(t.dataset.p)] = Number(t.dataset.v); return c.join(); });
+const score = (p) => p.evaluate(() => Number(document.querySelector('.doubles [data-score]').textContent));
+const rank = (p, sel = '.card2.duel >> nth=-1') => p.$eval(sel, (el) => [...el.querySelectorAll('.duelrank li')].map((li) => `${li.dataset.place} ${li.querySelector('.who').textContent} ${li.querySelector('.res').textContent}`).join(' | ')).catch(() => '');
+const scores = (p, n, sel = '.card2.duel') => p.waitForFunction(([sel, n]) => Number([...document.querySelectorAll(sel)].pop()?.dataset.scores ?? -1) === n, [sel, n], { timeout: 15000 }).then(() => true, () => false);
+const KEYS = ['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowDown'];
+const GR = 'Game Night', CH = 'Game News';
+try {
+  // The rules of the layer itself.
+  const A = await mk('ann');
+  const unit = await A.evaluate(async () => {
+    const d = await import('/src/lib/games/duel.ts');
+    const row = (seed, n, from = 0) => { const r = d.seeded(seed, from); return Array.from({ length: n }, () => r.rnd()); };
+    const a = row('00112233445566aa', 50), again = row('00112233445566aa', 50), other = row('00112233445566ab', 50);
+    const later = row('00112233445566aa', 20, 30);
+    const duel = (game, list) => ({ game, opt: '', seed: '0'.repeat(16), scores: Object.fromEntries(list.map(([u, v, done], i) => [u, { v, done, at: i }])) });
+    return {
+      same: a.join() === again.join(), differs: a.join() !== other.join(), range: a.every((x) => x >= 0 && x < 1), spread: new Set(a.map((x) => Math.floor(x * 10))).size >= 8,
+      resume: later.join() === a.slice(30).join(),
+      seed: /^[0-9a-f]{16}$/.test(d.newSeed()) && d.newSeed() !== d.newSeed(),
+      good: !!d.duelFrom({ game: 'doubles', opt: '5', seed: 'ab'.repeat(8) }) && d.duelFrom({ game: 'bricks', seed: 'ab'.repeat(8) })?.opt === '',
+      bad: [{ game: 'chess', seed: 'ab'.repeat(8) }, { game: 'doubles', opt: '9', seed: 'ab'.repeat(8) }, { game: 'doubles', opt: '4', seed: 'xyz' }, { game: 'mines', opt: 'small', seed: 'AB'.repeat(8) }, { game: 'mines', opt: 'small' }, null, 'x', { game: 'doubles', opt: '4', seed: 'ab'.repeat(8) + '0' }].every((x) => d.duelFrom(x) === undefined),
+      badResult: [{ v: -1 }, { v: 1.5 }, { v: '7' }, { v: 1e12 }, {}, { v: NaN }].every((w) => d.resultFrom('doubles', w) === undefined) && d.resultFrom('mines', { v: 6000, done: true }) === undefined,
+      doneOnlyForTime: d.resultFrom('doubles', { v: 5, done: true }).done === undefined && d.resultFrom('mines', { v: 5, done: true }).done === true,
+      scoreRank: d.ranking(duel('doubles', [['a', 10], ['b', 300], ['c', 10], ['d', 0]])).map((r) => `${r.place}${r.user}`).join(),
+      timeRank: d.ranking(duel('mines', [['a', 30], ['b', 90, true], ['c', 41, true], ['d', 55], ['e', 41, true]])).map((r) => `${r.place}${r.user}`).join(),
+      text: [d.resultText('doubles', { v: 1234 }), d.resultText('mines', { v: 75, done: true }), d.resultText('mines', { v: 12 })].join('; '),
+    };
+  });
+  check('seed: the same seed gives the same numbers, another seed other ones, all from 0 up to 1', unit.same && unit.differs && unit.range && unit.spread);
+  check('seed: a game put away goes on with the same numbers', unit.resume && unit.seed);
+  check('a challenge that names no real game, option or seed is none', unit.good && unit.bad);
+  check('a result out of range is none; "finished" only counts where time is the result', unit.badResult && unit.doneOnlyForTime);
+  check('ranking by score: higher first, equal results share a place', unit.scoreRank === '1b,2a,2c,4d');
+  check('ranking by time: finished first (faster first), then who got further', unit.timeRank === '1c,1e,3b,4d,5a');
+  check('results in words', unit.text === '1234; 1:15; not finished, 12 cells');
+
+  const [B, C] = await Promise.all(['bea', 'cal'].map(mk));
+  await A.click('button[title="Menu"]'); await A.click('.menu button:has-text("New Group")');
+  await A.fill('.modal input[name=newtitle]', GR); await pick(A, ['bea', 'cal']); await A.click('.modal button[name=creategroup]');
+  await A.waitForFunction((t) => document.querySelector('.chathead .title')?.textContent.includes(t), GR, { timeout: 20000 });
+  for (const p of [B, C]) { await p.waitForSelector(`.convlist li:has-text("${GR}")`, { timeout: 20000 }); await open(p, GR); }
+
+  // Doubles: A challenges the group from the game and plays first.
+  await apps(A);
+  check('the rows of the six games say they can be a challenge', (await A.$$eval('.apps button[name=app-doubles], .apps button[name=app-mines], .apps button[name=app-bricks], .apps button[name=app-sudoku], .apps button[name=app-maze], .apps button[name=app-blocks]', (els) => els.filter((e) => /challenge/.test(e.textContent)).length)) === 6);
+  await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile');
+  await A.keyboard.press('ArrowLeft'); await A.waitForTimeout(60);
+  const ownBoard = await board(A), ownScore = await score(A);
+  await A.click('.doubles button[name=dbl-duel]'); await A.waitForSelector('[data-duelstart=doubles]');
+  check('the chat picker offers the group', !!(await A.$(`[data-duelstart] .picklist li:has-text("${GR}")`)));
+  await shot(A, 'duel-picker');
+  await A.click(`[data-duelstart] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.doubles[data-duel=play] .dbltile');
+  check('the challenge is a game of its own: no Undo, no size switch, no best score', !(await A.$('.doubles button[name=dbl-undo]')) && !(await A.$('.doubles button[name=size-5]')) && !(await A.$('.doubles [data-best]')) && (await score(A)) === 0);
+  const startA = await board(A);
+  const trail = [];
+  for (const k of KEYS) { await A.keyboard.press(k); await A.waitForTimeout(50); trail.push(await board(A)); }
+  await shot(A, 'duel-doubles-play');
+
+  // B gets the card and the very same game.
+  await B.waitForSelector('.card2.duel[data-duel=doubles]', { timeout: 15000 });
+  check('the others get a card with Play', /challenges you/.test(await B.textContent('.card2.duel')) && !!(await B.$('.card2.duel button[name=duelplay]')));
+  await B.click('.card2.duel button[name=duelplay]'); await B.waitForSelector('.doubles[data-duel=play] .dbltile');
+  check('same seed, same start: B has the board A started with', (await board(B)) === startA);
+  let same = true;
+  for (let i = 0; i < 6; i++) { await B.keyboard.press(KEYS[i]); await B.waitForTimeout(50); if ((await board(B)) !== trail[i]) same = false; }
+  // Put away and taken up again: the board, the score and the tiles still to come are the same.
+  const midScore = await score(B);
+  await B.click('.doubles button[aria-label=Close]'); await B.waitForSelector('.doubles', { state: 'detached' });
+  await B.reload(); await B.waitForSelector('.sidebar'); await open(B, GR);
+  await B.waitForSelector('.card2.duel button[name=duelplay]'); await B.click('.card2.duel button[name=duelplay]'); await B.waitForSelector('.doubles[data-duel=play] .dbltile');
+  check('a challenge put away is still there after a restart', (await board(B)) === trail[5] && (await score(B)) === midScore);
+  for (let i = 6; i < KEYS.length; i++) { await B.keyboard.press(KEYS[i]); await B.waitForTimeout(50); if ((await board(B)) !== trail[i]) same = false; }
+  check('same moves, same new tiles on both devices, also after the restart', same);
+  // B plays on a little, so the two results differ.
+  for (const k of ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown']) { await B.keyboard.press(k); await B.waitForTimeout(40); }
+  const scoreA = await score(A), scoreB = await score(B);
+
+  await A.click('.doubles button[name=duel-finish]'); await A.click('.doubles button[name=duel-finish-yes]');
+  await A.waitForSelector('.doubles[data-duel=done]');
+  check('Finish ends my try: the board takes no more moves', await (async () => { const x = await board(A); await A.keyboard.press('ArrowUp'); await A.keyboard.press('ArrowRight'); await A.waitForTimeout(80); return (await board(A)) === x; })());
+  await A.click('.doubles button[name=duel-close]'); await A.waitForSelector('.doubles', { state: 'detached' });
+  check('B sees the first result on the card', (await scores(B, 1)) && (await rank(B)).includes(`${scoreA}`));
+  await B.click('.doubles button[name=duel-finish]'); await B.click('.doubles button[name=duel-finish-yes]'); await B.click('.doubles button[name=duel-close]');
+  check('both results reach everyone', (await scores(A, 2)) && (await scores(B, 2)) && (await scores(C, 2)));
+  const first = scoreB > scoreA ? 'bea' : 'ann';
+  const rA = await rank(A), rC = await rank(C);
+  check(`the card ranks them, the higher score first (${rA})`, scoreB !== scoreA && rA.startsWith('1 ') && new RegExp(`^1 ${first === 'ann' ? 'You' : `bea${s}`} ${Math.max(scoreA, scoreB)} \\| 2 `).test(rA) && rC.includes(`ann${s} ${scoreA}`) && rC.includes(`bea${s} ${scoreB}`));
+  check('who has played gets no Play button; who has not still does', !(await A.$('.card2.duel button[name=duelplay]')) && !(await B.$('.card2.duel button[name=duelplay]')) && !!(await C.$('.card2.duel button[name=duelplay]')));
+  await shot(A, 'duel-card');
+
+  // One try each, results within the game's range, nothing from outside the chat's rules.
+  const id = await A.evaluate(() => globalThis.capetown.duels[0].id);
+  await raw(B, GR, { t: 'score', target: id, v: 99999 });
+  await raw(C, GR, { t: 'score', target: id, v: 1e12 });
+  await raw(C, GR, { t: 'score', target: id, v: -4 });
+  await raw(C, GR, { t: 'score', target: 'no-such-card', v: 5 });
+  await raw(A, GR, { t: 'text', id: crypto.randomUUID(), at: Date.now(), text: 'bad challenge', duel: { game: 'doubles', opt: '77', seed: 'zz' } });
+  await C.waitForSelector('.msg .bubble:has-text("bad challenge")');
+  await A.waitForTimeout(600);
+  check('a second result and results out of range change nothing', (await rank(A, '.card2.duel')) === rA && (await rank(C, '.card2.duel')) === rC && (await C.$$('.card2.duel')).length === 1);
+  check('my own game of Doubles was not touched by the challenge', await (async () => { await apps(A); await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile'); const r = (await board(A)) === ownBoard && (await score(A)) === ownScore; await A.click('.doubles button[aria-label=Close]'); return r; })());
+  check('Apps lists the challenge with my place', /place \d of 2/.test(await A.textContent('.apps [data-duelrow=doubles]').catch(() => '')));
+  await A.click('.apps [data-duelrow=doubles]'); await A.waitForSelector('[data-dueltable=doubles] .duelrank li');
+  check('its row opens the results', (await A.$$('[data-dueltable] .duelrank li')).length === 2 && !(await A.$('[data-dueltable] button[name=duelplay]')));
+  await A.click('[data-dueltable] button[aria-label=Close]');
+
+  // Mines: the same field with the same area open; a cleared field beats one that was given up.
+  await A.click('.apps button[name=app-mines]'); await A.waitForSelector('.mines .mfc');
+  await A.click('.mines button[name=mf-duel]'); await A.click(`[data-duelstart=mines] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.mines[data-duel=play][data-laid="1"]');
+  const openCells = (p) => p.$$eval('.mines .mfc', (els) => els.map((e) => (e.dataset.s === 'open' ? e.dataset.n ?? 'x' : '.')).join(''));
+  const fieldA = await openCells(A);
+  check('a Mines challenge starts with an area already open', fieldA.includes('0'));
+  await B.waitForSelector('.card2.duel[data-duel=mines] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=mines] button[name=duelplay]');
+  await B.waitForSelector('.mines[data-duel=play][data-laid="1"]');
+  check('same seed, same field: B sees the same cells open with the same numbers', (await openCells(B)) === fieldA);
+  // A clears the field (the test reads where the mines are from the game put away on the device).
+  const mineIds = await A.evaluate(async () => { const st = await import('/src/lib/storage.ts'); const runs = await st.secureGet('duelruns'); const r = Object.values(runs).find((x) => typeof x.data?.s === 'string'); return r.data.m; });
+  for (let i = 0; i < 81; i++) { if (mineIds.includes(i)) continue; if ((await A.getAttribute(`.mines .mfc[data-i="${i}"]`, 'data-s')) === 'closed') await A.click(`.mines .mfc[data-i="${i}"]`); }
+  await A.waitForSelector('.mines[data-over=won][data-duel=done]');
+  await shot(A, 'duel-mines-done');
+  await A.click('.mines button[name=duel-close]');
+  await B.click('.mines button[name=duel-finish]'); await B.click('.mines button[name=duel-finish-yes]'); await B.waitForSelector('.mines[data-duel=done]');
+  await B.click('.mines button[name=duel-close]');
+  check('Mines results reach the group', (await scores(C, 2, '.card2.duel[data-duel=mines]')));
+  const rM = await rank(C, '.card2.duel[data-duel=mines]');
+  check(`a cleared field ranks above one given up (${rM})`, new RegExp(`^1 ann${s} \\d+:\\d\\d \\| 2 bea${s} not finished, \\d+ cells$`).test(rM));
+  check('the run is forgotten once the result is sent', await A.evaluate(async () => { const st = await import('/src/lib/storage.ts'); const runs = (await st.secureGet('duelruns')) ?? {}; return Object.keys(runs).length === 0; }));
+
+  // Bricks: starts, can be finished at once, the score lands on the card.
+  await A.click('.apps button[name=app-bricks]'); await A.waitForSelector('.bricks canvas');
+  await A.click('.bricks button[name=brk-duel]'); await A.click(`[data-duelstart=bricks] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.bricks[data-duel=play]');
+  await A.keyboard.press(' '); await A.waitForFunction(() => document.querySelector('.bricks')?.dataset.bricks === 'play');
+  await A.waitForFunction(() => Number(document.querySelector('.bricks [data-score]')?.textContent) > 0, null, { timeout: 20000 }).catch(() => {});
+  await A.click('.bricks button[name=duel-finish]'); await A.click('.bricks button[name=duel-finish-yes]'); await A.waitForSelector('.bricks[data-duel=done]');
+  const brScore = Number(await A.textContent('.bricks [data-score]'));
+  await A.click('.bricks button[name=duel-close]');
+  check('a Bricks challenge: the score at the finish lands on the card', (await scores(C, 1, '.card2.duel[data-duel=bricks]')) && (await rank(C, '.card2.duel[data-duel=bricks]')) === `1 ann${s} ${brScore}`);
+
+  // Sudoku: the same puzzle for both; solved beats given up; no hints in a challenge.
+  await A.click('.apps button[name=app-sudoku]'); await A.waitForSelector('.sudoku .sdkcell');
+  await A.click('.sudoku button[name=sdk-duel]'); await A.click(`[data-duelstart=sudoku] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.sudoku[data-duel=play] .sdkcell');
+  const given = (p) => p.$$eval('.sudoku .sdkcell', (els) => { const c = Array(81).fill(0); for (const e of els) c[Number(e.dataset.i)] = e.classList.contains('given') ? Number(e.dataset.v) : 0; return c; });
+  const gA = await given(A);
+  await B.waitForSelector('.card2.duel[data-duel=sudoku] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=sudoku] button[name=duelplay]');
+  await B.waitForSelector('.sudoku[data-duel=play] .sdkcell');
+  check('same seed, same puzzle on both devices, and no Hint button', (await given(B)).join() === gA.join() && gA.filter(Boolean).length >= 17 && !(await A.$('.sudoku button[name=sdk-hint]')));
+  const sol = await A.evaluate(async (g) => (await import('/src/lib/games/sudoku.ts')).solve(g, 2).first, gA);
+  for (let i = 0; i < 81; i++) { if (gA[i]) continue; await A.click(`.sudoku .sdkcell[data-i="${i}"]`); await A.keyboard.press(String(sol[i])); }
+  await A.waitForSelector('.sudoku[data-done="1"][data-duel=done]');
+  await A.click('.sudoku button[name=duel-close]');
+  const firstFree = gA.findIndex((v) => !v);
+  await B.click(`.sudoku .sdkcell[data-i="${firstFree}"]`); await B.keyboard.press(String(sol[firstFree]));
+  await B.click('.sudoku button[name=duel-finish]'); await B.click('.sudoku button[name=duel-finish-yes]'); await B.waitForSelector('.sudoku[data-duel=done]');
+  await B.click('.sudoku button[name=duel-close]');
+  const rS = (await scores(C, 2, '.card2.duel[data-duel=sudoku]')) && (await rank(C, '.card2.duel[data-duel=sudoku]'));
+  check(`Sudoku: the solved one ranks above the one given up (${rS})`, new RegExp(`^1 ann${s} \\d+:\\d\\d \\| 2 bea${s} not finished, 1 cell$`).test(rS || ''));
+
+  // Blocks: the same pieces in the same order. Maze: starts and its score lands on the card.
+  await A.click('.apps button[name=app-blocks]'); await A.waitForSelector('.blocks canvas');
+  await A.click('.blocks button[name=blk-duel]'); await A.click(`[data-duelstart=blocks] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.blocks[data-duel=play]');
+  const pieces = (p) => p.evaluate(() => { const g = window.__blocks.current; return [g.cur.k, ...g.next].join(); });
+  const pA = await pieces(A);
+  await B.waitForSelector('.card2.duel[data-duel=blocks] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=blocks] button[name=duelplay]');
+  await B.waitForSelector('.blocks[data-duel=play]');
+  check('Blocks: both start with the same piece and the same next ones', (await pieces(B)) === pA);
+  for (const p of [A, B]) { await p.keyboard.press(' '); await p.waitForTimeout(150); await p.keyboard.press(' '); await p.waitForTimeout(250); }
+  check('Blocks: after one piece each, the next pieces are the same too', (await pieces(A)) === (await pieces(B)) && (await pieces(A)) !== pA);
+  for (const p of [A, B]) { await p.click('.blocks button[name=duel-finish]'); await p.click('.blocks button[name=duel-finish-yes]'); await p.waitForSelector('.blocks[data-duel=done]'); await p.click('.blocks button[name=duel-close]'); }
+  check('Blocks: both results are on the card', await scores(C, 2, '.card2.duel[data-duel=blocks]'));
+  await A.click('.apps button[name=app-maze]'); await A.waitForSelector('.maze canvas');
+  await A.click('.maze button[name=mz-duel]'); await A.click(`[data-duelstart=maze] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.maze[data-duel=play]');
+  await A.keyboard.press('ArrowLeft'); await A.waitForTimeout(1200);
+  await A.click('.maze button[name=duel-finish]'); await A.click('.maze button[name=duel-finish-yes]'); await A.waitForSelector('.maze[data-duel=done]');
+  const mzScore = Number(await A.textContent('.maze [data-score]'));
+  await A.click('.maze button[name=duel-close]');
+  check('Maze: the score at the finish lands on the card', (await scores(C, 1, '.card2.duel[data-duel=maze]')) && (await rank(C, '.card2.duel[data-duel=maze]')) === `1 ann${s} ${mzScore}`);
+
+  // With one person: the chat picker lists a 1:1 chat too.
+  await A.click('button[aria-label="Back to chats"]');
+  await A.click('button[title="New chat"]');
+  {
+    await A.fill('.modal input[name=who]', `cal${s}@x.com`); await A.click('.modal button:has-text("Start")');
+    await A.waitForFunction((n) => document.querySelector('.chathead .title')?.textContent.includes(n), `cal${s}`);
+    await A.fill('.composer textarea', 'a game?'); await A.waitForTimeout(100); await A.keyboard.press('Enter');
+    await A.waitForSelector('.msg.mine .bubble:has-text("a game?")');
+    const direct = await A.evaluate(async () => { const e = globalThis.capetown; const c = [...e.conversations.values()].find((x) => x.kind === 'direct' && !x.saved && !x.hidden); const id = await e.startDuel(c.id, 'doubles', '5'); return id; });
+    await A.waitForSelector('.card2.duel[data-duel=doubles]');
+    check('a challenge to one person: the card names the 5×5 board', !!direct && /5×5/.test(await A.textContent('.card2.duel >> nth=-1')));
+  }
+  // Not into my own notes and not into a channel.
+  const refused = await A.evaluate(async () => { const e = globalThis.capetown; const saved = [...e.conversations.values()].find((x) => x.saved); try { await e.startDuel(saved?.id ?? 'none', 'doubles', '4'); return false; } catch { return true; } });
+  check('no challenge into Saved Messages', refused);
+  await A.click('button[title="Menu"]'); await A.click('.menu button:has-text("New Channel")');
+  await A.fill('.modal input[name=newtitle]', CH); await pick(A, ['bea']); await A.click('.modal button[name=creategroup]');
+  await A.waitForFunction((t) => document.querySelector('.chathead .title')?.textContent.includes(t), CH, { timeout: 20000 });
+  const chRefused = await A.evaluate(async (t) => { const e = globalThis.capetown; const c = [...e.conversations.values()].find((x) => x.title === t); try { await e.startDuel(c.id, 'doubles', '4'); return false; } catch { return true; } }, CH);
+  await apps(A); await A.click('.apps button[name=app-doubles]'); await A.click('.doubles button[name=dbl-duel]'); await A.waitForSelector('[data-duelstart] .picklist li');
+  const listed = await A.$$eval('[data-duelstart] .picklist li', (els) => els.map((e) => e.textContent).join('|'));
+  check('no challenge into a channel, and the picker does not list it', chRefused && !listed.includes(CH) && listed.includes(GR) && listed.includes(`cal${s}`));
+} catch (e) { console.log('FAIL', e.message.split('\n').slice(0, 4).join(' / ')); for (const [i, c] of b.contexts().entries()) await c.pages()[0]?.screenshot({ path: `/tmp/e2e/duel-fail-${i}.png` }).catch(() => {}); ok = false; }
+console.log('errors', errors);
+console.log(ok && !errors.filter((e) => !/gis is not defined/.test(e)).length ? 'ALL PASS' : 'SOME FAILED');
+await b.close();
+process.exit(ok ? 0 : 1);

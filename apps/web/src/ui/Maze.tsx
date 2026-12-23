@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from 'react';
-import { COLS, DOT, DX, DY, MAX_LIVES, ROWS, STAR, WALL, loadMaze, newGame, nothing, place, run, saveMaze, steer, type Dir, type Game } from '../lib/games/maze';
+import { COLS, DOT, DX, DY, MAX_LIVES, ROWS, STAR, WALL, gameFrom, loadMaze, newGame, nothing, place, run, saveMaze, steer, type Dir, type Game } from '../lib/games/maze';
+import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { I, Icon } from './icons';
 
 /** Our own colours for the chasers and the stars. They are mid tones, so they show on a dark and on a light field. */
@@ -16,7 +17,7 @@ interface Hud { score: number; best: number; level: number; lives: number; phase
  * Maze, the game for one player (rules, mazes and storage in lib/games/maze.ts). You steer with swipes, the
  * arrow keys or W A S D. Nothing leaves the device, so it also works with no connection.
  */
-export function Maze({ onClose }: { onClose: () => void }) {
+export function Maze({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
   const [hud, setHud] = useState<Hud | null>(null);
   const [ask, setAsk] = useState(false);
   const game = useRef<Game | null>(null);
@@ -35,13 +36,32 @@ export function Maze({ onClose }: { onClose: () => void }) {
       ? h : { score: g.score, best: best.current, level: g.level, lives: g.lives, phase: g.phase, paused: paused.current, note: note.current, frozen }));
   };
   // One write after the other, so that an older state can never land on top of a newer one.
-  const keep = () => { const g = game.current; if (g) { const b = Math.max(best.current, g.score); saving.current = saving.current.then(() => saveMaze(b, g)).catch(() => {}); } };
+  // As a challenge: a game from level 1; every turn the chasers take at random comes from the challenge's seed. The score at the end is the result.
+  const rng = useRef<Seeded | null>(null);
+  const rnd = () => (rng.current ? rng.current.rnd() : Math.random());
+  const sent = useRef(false);
+  const [done, setDone] = useState(false);
+  const end = () => { const g = game.current; if (!duel || !g || sent.current) return; sent.current = true; paused.current = false; if (g.phase !== 'over') g.phase = 'over'; setDone(true); setAsk(false); duel.finish({ v: g.score }); show(); };
+  const keep = () => {
+    const g = game.current;
+    if (duel) { if (g && !sent.current && g.phase !== 'over') duel.save({ level: g.level, score: g.score, lives: g.lives, cells: [...g.cells], n: rng.current?.n ?? 0 }); return; }
+    if (g) { const b = Math.max(best.current, g.score); saving.current = saving.current.then(() => saveMaze(b, g)).catch(() => {}); }
+  };
   const pause = (on: boolean) => { const g = game.current; if (!g || paused.current === on || (on && g.phase !== 'play')) return; paused.current = on; if (on) keep(); show(); };
   const turn = (d: Dir) => { const g = game.current; if (!g || g.phase === 'over') return; if (paused.current) pause(false); if (g.phase === 'ready') note.current = ''; steer(g, d); show(); };
   const fresh = () => { game.current = newGame(); paused.current = false; note.current = ''; setAsk(false); show(); keep(); canvas.current?.focus(); };
 
   useEffect(() => {
     let live = true;
+    if (duel) {
+      const sv = duel.saved as { level?: unknown; score?: unknown; lives?: unknown; cells?: unknown; n?: unknown } | undefined;
+      const old = gameFrom(sv);
+      rng.current = seeded(duel.seed, old ? Number(sv?.n) : 0);
+      game.current = old ?? newGame();
+      if (import.meta.env.DEV) (window as unknown as { __maze?: unknown }).__maze = game;
+      show();
+      return () => { keep(); };
+    }
     loadMaze().then((s) => { if (!live) return; best.current = s.best; game.current = s.game ?? newGame(); if (import.meta.env.DEV) (window as unknown as { __maze?: unknown }).__maze = game; show(); });
     return () => { live = false; keep(); };
   }, []);
@@ -119,11 +139,12 @@ export function Maze({ onClose }: { onClose: () => void }) {
       const dt = Math.min(0.05, last ? (t - last) / 1000 : 0); last = t;
       if (!paused.current && g.phase === 'play') {
         const what = nothing();
-        carry = run(g, carry + dt, Math.random, what);
+        carry = run(g, carry + dt, rnd, what);
         if (what.life) note.current = 'One more life';
         if (what.lost) note.current = '';
         if (what.cleared) note.current = `Level ${g.level - 1} done`;
         if (what.lost || what.cleared) keep();
+        if (what.over) end();
         show();
       } else carry = 0;
       draw(g, t);
@@ -175,16 +196,16 @@ export function Maze({ onClose }: { onClose: () => void }) {
   }, [!hud]);
 
   const over = hud?.phase === 'over';
-  const status = !hud ? '' : over ? 'No life left.' : hud.paused ? 'Paused.' : hud.phase === 'ready' ? 'Swipe or press an arrow key to set off.' : hud.frozen ? 'The chasers are frozen: touch one to send it back.' : 'Pick up every dot. Keep away from the chasers.';
+  const status = !hud ? '' : done ? 'Your result is in the chat.' : over ? 'No life left.' : hud.paused ? 'Paused.' : hud.phase === 'ready' ? 'Swipe or press an arrow key to set off.' : hud.frozen ? 'The chasers are frozen: touch one to send it back.' : 'Pick up every dot. Keep away from the chasers.';
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal maze" onClick={(e) => e.stopPropagation()} data-maze={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''}>
-        <header><b>Maze</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+      <div className="modal gamemodal maze" onClick={(e) => e.stopPropagation()} data-maze={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
+        <header><b>{duel ? 'Maze challenge' : 'Maze'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
           {hud && <>
             <div className="mztop">
               <div className="mznum"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
-              <div className="mznum"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>
+              {!duel && <div className="mznum"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
               <div className="mznum"><span className="small muted">Level</span><b data-level>{hud.level}</b></div>
               <span className="grow" />
               <div className="mzlives" role="img" aria-label={`Lives: ${hud.lives}`}>{Array.from({ length: MAX_LIVES }, (_, i) => <i key={i} className={i < hud.lives ? 'on' : ''} />)}</div>
@@ -196,21 +217,25 @@ export function Maze({ onClose }: { onClose: () => void }) {
                 {!over && (hud.paused || hud.phase === 'ready') && <div className="mzhint">{hud.paused ? 'Paused. Tap to go on' : `Level ${hud.level}. Swipe or press an arrow`}</div>}
                 {over && (
                   <div className="mzover">
-                    <b>Game over</b>
+                    <b>{done && hud.lives > 0 ? 'Finished' : 'Game over'}</b>
                     <span>Score {hud.score}, level {hud.level}</span>
-                    <button name="mz-again" onClick={fresh}>New game</button>
+                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="mz-again" onClick={fresh}>New game</button>}
                   </div>
                 )}
               </div>
             </div>
             <div className="small muted" data-mzstatus aria-live="polite">{status}</div>
             <div className="gameacts">
-              {ask
+              {duel ? (done ? null : ask
+                ? <><span className="small">Finish with {hud.score}? You have one try.</span><button name="duel-finish-yes" onClick={end}>Finish</button><button name="duel-finish-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
+                : <><button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}>Finish now</button>
+                  <button name="mz-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button></>)
+                : ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="mz-new-yes" className="danger" onClick={fresh}>Start over</button><button name="mz-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
                 : <><button name="mz-new" className="secondary" onClick={() => { if (hud.score > 0 && !over) { pause(true); setAsk(true); } else fresh(); }}>New game</button>
-                  <button name="mz-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button></>}
+                  <button name="mz-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button>{onChallenge && <button name="mz-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}>Challenge a chat</button>}</>}
             </div>
-            <p className="small muted mzabout">For one player. A star freezes the chasers for a few seconds. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</p>
+            <p className="small muted mzabout">{duel ? 'A challenge: everyone in the chat plays from level 1 with the same chasers. You have one try; your score goes into the chat, end-to-end encrypted.' : 'A star freezes the chasers for a few seconds. The game and your best score stay on this device; nothing is sent, so it works with no connection too. With "Challenge a chat" your friends play the same game and the chat ranks the scores.'}</p>
           </>}
         </div>
       </div>

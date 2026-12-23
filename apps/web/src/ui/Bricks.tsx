@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from 'react';
-import { BH, BW, COLS, CRACKED, DROP, H, HARD, MAX_LIVES, PH, PY, R, SOLID, TOP, W, barWidth, launch, loadBricks, newGame, run, saveBricks, setBar, type Bonus, type Game, type Happened } from '../lib/games/bricks';
+import { BH, BW, COLS, CRACKED, DROP, H, HARD, MAX_LIVES, PH, PY, R, SOLID, TOP, W, barWidth, gameFrom, launch, loadBricks, newGame, run, saveBricks, setBar, type Bonus, type Game, type Happened } from '../lib/games/bricks';
+import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { I, Icon } from './icons';
 
 /** Our own brick colours, one per kind of plain brick. They are mid tones, so they show on a dark and on a light field. */
@@ -24,8 +25,11 @@ function box(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: nu
 /**
  * Bricks, the game for one player (rules, levels and storage in lib/games/bricks.ts). The bar follows a finger,
  * the mouse or the arrow keys. Nothing leaves the device, so it also works with no connection.
+ *
+ * As a challenge (`duel`): a game from level 1 with three lives; the first angle of the ball and the bonuses come
+ * from the challenge's seed. The score at the end is the result.
  */
-export function Bricks({ onClose }: { onClose: () => void }) {
+export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
   const [hud, setHud] = useState<Hud | null>(null);
   const [ask, setAsk] = useState(false);
   const game = useRef<Game | null>(null);
@@ -35,6 +39,11 @@ export function Bricks({ onClose }: { onClose: () => void }) {
   const area = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const saving = useRef<Promise<void>>(Promise.resolve());
+  const rng = useRef<Seeded | null>(null);
+  const rnd = () => (rng.current ? rng.current.rnd() : Math.random());
+  const sent = useRef(false);
+  const [done, setDone] = useState(false);
+  const end = () => { const g = game.current; if (!duel || !g || sent.current) return; sent.current = true; paused.current = false; if (g.phase !== 'over') { g.phase = 'over'; g.balls = []; g.drops = []; } setDone(true); setAsk(false); duel.finish({ v: g.score }); show(); };
 
   const show = () => {
     const g = game.current; if (!g) return;
@@ -43,13 +52,26 @@ export function Bricks({ onClose }: { onClose: () => void }) {
       ? h : { score: g.score, best: best.current, level: g.level, lives: g.lives, phase: g.phase, paused: paused.current, note: note.current }));
   };
   // One write after the other, so that an older state can never land on top of a newer one.
-  const keep = () => { const g = game.current; if (g) { const b = Math.max(best.current, g.score); saving.current = saving.current.then(() => saveBricks(b, g)).catch(() => {}); } };
+  const keep = () => {
+    const g = game.current;
+    if (duel) { if (g && !sent.current && g.phase !== 'over') duel.save({ level: g.level, score: g.score, lives: g.lives, cells: [...g.cells], n: rng.current?.n ?? 0 }); return; }
+    if (g) { const b = Math.max(best.current, g.score); saving.current = saving.current.then(() => saveBricks(b, g)).catch(() => {}); }
+  };
   const pause = (on: boolean) => { const g = game.current; if (!g || paused.current === on || (on && g.phase !== 'play')) return; paused.current = on; if (on) keep(); show(); };
-  const go = () => { const g = game.current; if (!g) return; if (paused.current) pause(false); else if (g.phase === 'ready') { note.current = ''; launch(g); show(); } };
+  const go = () => { const g = game.current; if (!g) return; if (paused.current) pause(false); else if (g.phase === 'ready') { note.current = ''; launch(g, rnd); show(); } };
   const fresh = () => { game.current = newGame(); paused.current = false; note.current = ''; setAsk(false); show(); keep(); canvas.current?.focus(); };
 
   useEffect(() => {
     let live = true;
+    if (duel) {
+      const sv = duel.saved as { level?: unknown; score?: unknown; lives?: unknown; cells?: unknown; n?: unknown } | undefined;
+      const old = gameFrom(sv);
+      rng.current = seeded(duel.seed, old ? Number(sv?.n) : 0);
+      game.current = old ?? newGame();
+      if (import.meta.env.DEV) (window as unknown as { __bricks?: unknown }).__bricks = game;
+      show();
+      return () => { keep(); };
+    }
     loadBricks().then((s) => { if (!live) return; best.current = s.best; game.current = s.game ?? newGame(); if (import.meta.env.DEV) (window as unknown as { __bricks?: unknown }).__bricks = game; show(); });
     return () => { live = false; keep(); };
   }, []);
@@ -107,11 +129,12 @@ export function Bricks({ onClose }: { onClose: () => void }) {
         if (dir && g.phase !== 'over') setBar(g, g.px + dir * KEY_SPEED * dt);
         if (g.phase === 'play') {
           const what: Happened = { broke: 0, lost: false, cleared: false, over: false };
-          carry = run(g, carry + dt, Math.random, what);
+          carry = run(g, carry + dt, rnd, what);
           if (what.caught) note.current = BONUS[what.caught].name;
           if (what.lost) note.current = '';
           if (what.cleared) note.current = `Level ${g.level - 1} done`;
           if (what.lost || what.cleared) keep();
+          if (what.over) end();
           if (what.broke || what.lost || what.cleared || what.caught) show();
         } else carry = 0;
       }
@@ -162,16 +185,16 @@ export function Bricks({ onClose }: { onClose: () => void }) {
   }, [!hud]);
 
   const over = hud?.phase === 'over';
-  const status = !hud ? '' : over ? 'No life left.' : hud.paused ? 'Paused.' : hud.phase === 'ready' ? 'Tap, click or press Space to start the ball.' : 'Move the bar with your finger, the mouse or the arrow keys.';
+  const status = !hud ? '' : done ? 'Your result is in the chat.' : over ? 'No life left.' : hud.paused ? 'Paused.' : hud.phase === 'ready' ? 'Tap, click or press Space to start the ball.' : 'Move the bar with your finger, the mouse or the arrow keys.';
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal bricks" onClick={(e) => e.stopPropagation()} data-bricks={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''}>
-        <header><b>Bricks</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+      <div className="modal gamemodal bricks" onClick={(e) => e.stopPropagation()} data-bricks={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
+        <header><b>{duel ? 'Bricks challenge' : 'Bricks'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
           {hud && <>
             <div className="brktop">
               <div className="brknum"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
-              <div className="brknum"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>
+              {!duel && <div className="brknum"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
               <div className="brknum"><span className="small muted">Level</span><b data-level>{hud.level}</b></div>
               <span className="grow" />
               <div className="brklives" role="img" aria-label={`Lives: ${hud.lives}`}>{Array.from({ length: MAX_LIVES }, (_, i) => <i key={i} className={i < hud.lives ? 'on' : ''} />)}</div>
@@ -183,21 +206,25 @@ export function Bricks({ onClose }: { onClose: () => void }) {
                 {!over && (hud.paused || hud.phase === 'ready') && <div className="brkhint">{hud.paused ? 'Paused. Tap to go on' : `Level ${hud.level}. Tap to start`}</div>}
                 {over && (
                   <div className="brkover">
-                    <b>Game over</b>
+                    <b>{done && hud.lives > 0 ? 'Finished' : 'Game over'}</b>
                     <span>Score {hud.score}, level {hud.level}</span>
-                    <button name="brk-again" onClick={fresh}>New game</button>
+                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="brk-again" onClick={fresh}>New game</button>}
                   </div>
                 )}
               </div>
             </div>
             <div className="small muted" data-brkstatus aria-live="polite">{status}</div>
             <div className="gameacts">
-              {ask
+              {duel ? (done ? null : ask
+                ? <><span className="small">Finish with {hud.score}? You have one try.</span><button name="duel-finish-yes" onClick={end}>Finish</button><button name="duel-finish-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
+                : <><button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}>Finish now</button>
+                  <button name="brk-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button></>)
+                : ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="brk-new-yes" className="danger" onClick={fresh}>Start over</button><button name="brk-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
                 : <><button name="brk-new" className="secondary" onClick={() => { if (hud.score > 0 && !over) { pause(true); setAsk(true); } else fresh(); }}>New game</button>
-                  <button name="brk-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button></>}
+                  <button name="brk-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button>{onChallenge && <button name="brk-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}>Challenge a chat</button>}</>}
             </div>
-            <p className="small muted brkabout">For one player. Some bricks drop a bonus: catch it with the bar. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</p>
+            <p className="small muted brkabout">{duel ? 'A challenge: everyone in the chat plays from level 1 with three lives and the same bonuses. You have one try; your score goes into the chat, end-to-end encrypted.' : 'Some bricks drop a bonus: catch it with the bar. The game and your best score stay on this device; nothing is sent, so it works with no connection too. With "Challenge a chat" your friends play the same game and the chat ranks the scores.'}</p>
           </>}
         </div>
       </div>

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from 'react';
-import { LEVELS, LEVEL_NAMES, conflicts, digitCounts, gameTime, hint, loadSudoku, newPuzzle, saveSudoku, setCell, solved, started, toggleNote, withWin, type Level, type Puzzle, type SudokuState } from '../lib/games/sudoku';
+import { LEVELS, LEVEL_NAMES, conflicts, digitCounts, gameTime, hint, loadSudoku, newPuzzle, puzzleFrom, saveSudoku, setCell, solved, started, toggleNote, withWin, type Level, type Puzzle, type SudokuState } from '../lib/games/sudoku';
+import { seeded, type DuelRun } from '../lib/games/duel';
 import { I, Icon } from './icons';
 
 const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -15,8 +16,11 @@ const BOXES = Array.from({ length: 9 }, (_, b) => Array.from({ length: 9 }, (_, 
 /**
  * Sudoku, the number puzzle for one player (rules, puzzle maker and storage in lib/games/sudoku.ts). Tap a cell,
  * then a digit; on a computer the digit keys and the arrow keys work too. Nothing leaves the device.
+ *
+ * As a challenge (`duel`): the puzzle is made from the challenge's seed, so everyone gets the same one. There are
+ * no hints. The result is the time when it is solved, else the number of cells filled in rightly.
  */
-export function Sudoku({ onClose }: { onClose: () => void }) {
+export function Sudoku({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void }) {
   const [st, setSt] = useState<SudokuState | null>(null);
   const [sel, setSel] = useState<number | null>(null);
   const [noting, setNoting] = useState(false);
@@ -28,7 +32,16 @@ export function Sudoku({ onClose }: { onClose: () => void }) {
   const undo = useRef<Puzzle[]>([]);
   const saving = useRef<Promise<void>>(Promise.resolve());
 
-  const save = () => { const s = ref.current; if (s) saving.current = saving.current.then(() => saveSudoku(s)).catch(() => {}); };
+  const sent = useRef(false);
+  const [gone, setGone] = useState(false);
+  /** Cells the player filled in rightly: how far a puzzle that was not solved got. */
+  const right = (p: Puzzle) => p.cells.reduce((n, v, i) => n + (v && !p.given[i] && v === p.solution[i] ? 1 : 0), 0);
+  const end = (p: Puzzle) => { if (!duel || sent.current) return; sent.current = true; setGone(true); setAsk(false); duel.finish(solved(p) ? { v: Math.max(1, p.seconds), done: true } : { v: right(p) }); };
+  const save = () => {
+    const s = ref.current; if (!s) return;
+    if (duel) { const p = s.puzzles[s.level]; if (p && !sent.current) duel.save({ g: p.given, c: p.cells, n: p.notes, t: p.seconds, h: 0 }); return; }
+    saving.current = saving.current.then(() => saveSudoku(s)).catch(() => {});
+  };
   /** A new state. `keep` is the puzzle before the move (for Undo); null empties Undo; undefined leaves it. */
   const put = (next: SudokuState, keep?: Puzzle | null) => {
     if (keep === null) undo.current = [];
@@ -43,6 +56,14 @@ export function Sudoku({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     let live = true;
+    if (duel) {
+      const lv = (LEVELS.find((l) => l === duel.opt) ?? LEVELS[0]) as Level;
+      const p = puzzleFrom(lv, duel.saved as { g?: unknown; c?: unknown; n?: unknown; t?: unknown } | undefined) ?? newPuzzle(lv, seeded(duel.seed).rnd);
+      const s: SudokuState = { level: lv, puzzles: { [lv]: { ...p, hints: 0 } }, best: { easy: 0, medium: 0, hard: 0 }, won: { easy: 0, medium: 0, hard: 0 } };
+      ref.current = s; setSt(s);
+      if (solved(p)) end(p); else save();
+      return () => { save(); };
+    }
     loadSudoku().then((s) => {
       if (!live) return;
       if (!s.puzzles[s.level]) { s.puzzles[s.level] = newPuzzle(s.level); ref.current = s; save(); }
@@ -53,11 +74,11 @@ export function Sudoku({ onClose }: { onClose: () => void }) {
 
   /** Apply a change to the running puzzle; the move that solves it is counted. */
   const change = (f: (p: Puzzle) => Puzzle) => {
-    const s = ref.current; if (!s) return;
+    const s = ref.current; if (!s || sent.current) return;
     const p = s.puzzles[s.level]!, np = f(p);
     if (np === p) return;
     let next: SudokuState = { ...s, puzzles: { ...s.puzzles, [s.level]: np } };
-    if (solved(np)) { next = withWin(next, np); put(next, null); } else put(next, p);
+    if (solved(np)) { if (!duel) next = withWin(next, np); put(next, null); end(np); } else put(next, p);
   };
   const enter = (v: number) => {
     const i = selRef.current; if (i === null) return;
@@ -82,7 +103,7 @@ export function Sudoku({ onClose }: { onClose: () => void }) {
   // The clock runs while the puzzle is on screen and not solved. It is written down every ten seconds and on leaving.
   useEffect(() => {
     const t = setInterval(() => {
-      const s = ref.current; if (!s || document.hidden) return;
+      const s = ref.current; if (!s || document.hidden || sent.current) return;
       const p = s.puzzles[s.level]!;
       if (solved(p)) return;
       const np = { ...p, seconds: p.seconds + 1 };
@@ -124,7 +145,8 @@ export function Sudoku({ onClose }: { onClose: () => void }) {
   const near = (i: number) => sel !== null && (i % 9 === sel % 9 || Math.floor(i / 9) === Math.floor(sel / 9) || (Math.floor(i / 27) === Math.floor(sel / 27) && Math.floor((i % 9) / 3) === Math.floor((sel % 9) / 3)));
   const left = p ? p.cells.filter((v) => !v).length : 0;
   const status = !p ? ''
-    : done ? (p.hints ? `Solved in ${gameTime(p.seconds)}, with ${p.hints} ${p.hints === 1 ? 'hint' : 'hints'}.` : `Solved in ${gameTime(p.seconds)}. Well done!`)
+    : gone && !done ? 'You stopped here. Your result is in the chat.'
+    : done ? (p.hints ? `Solved in ${gameTime(p.seconds)}, with ${p.hints} ${p.hints === 1 ? 'hint' : 'hints'}.` : `Solved in ${gameTime(p.seconds)}. ${duel ? 'Your time is in the chat.' : 'Well done!'}`)
     : bad.some(Boolean) ? 'A digit stands twice in a row, column or box.'
     : 'Fill every row, column and box with 1 to 9.';
   const cell = (i: number) => {
@@ -140,16 +162,16 @@ export function Sudoku({ onClose }: { onClose: () => void }) {
   };
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal sudoku" onClick={(e) => e.stopPropagation()} data-sudoku={st?.level ?? ''} data-done={done ? '1' : '0'} data-left={p ? left : ''}>
-        <header><b>Sudoku</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+      <div className="modal gamemodal sudoku" onClick={(e) => e.stopPropagation()} data-sudoku={st?.level ?? ''} data-done={done ? '1' : '0'} data-left={p ? left : ''} data-duel={duel ? (gone ? 'done' : 'play') : undefined}>
+        <header><b>{duel ? 'Sudoku challenge' : 'Sudoku'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
           {st && p && <>
             <div className="sdktop">
-              <div className="seg" role="radiogroup" aria-label="Level">
+              {duel ? <b>{LEVEL_NAMES[st.level]}</b> : <div className="seg" role="radiogroup" aria-label="Level">
                 {LEVELS.map((l) => <button key={l} type="button" role="radio" aria-checked={st.level === l} name={`level-${l}`} className={st.level === l ? 'on' : ''} onClick={() => level(l)}>{LEVEL_NAMES[l]}</button>)}
-              </div>
+              </div>}
               <span className="grow" />
-              <div className="sdknum" aria-label={`Time ${gameTime(p.seconds)}`}><b data-time>{gameTime(p.seconds)}</b><span className="small muted">Best <span data-best>{st.best[st.level] ? gameTime(st.best[st.level]) : '–'}</span></span></div>
+              <div className="sdknum" aria-label={`Time ${gameTime(p.seconds)}`}><b data-time>{gameTime(p.seconds)}</b>{!duel && <span className="small muted">Best <span data-best>{st.best[st.level] ? gameTime(st.best[st.level]) : '–'}</span></span>}</div>
             </div>
             <div className="sdkarea">
               <div className="sdkboard" role="grid" aria-label={`Sudoku, ${LEVEL_NAMES[st.level]}. ${left} cells empty.`}>
@@ -157,7 +179,7 @@ export function Sudoku({ onClose }: { onClose: () => void }) {
               </div>
             </div>
             <div className="small muted" data-sdkstatus aria-live="polite">{status}</div>
-            {!done && <>
+            {!done && !gone && <>
               <div className="sdkpad" role="group" aria-label="Digits">
                 {DIGITS.map((d) => <button key={d} type="button" name={`sdk-${d}`} className={selV === d ? 'on' : ''} disabled={!noting && counts[d] >= 9} aria-label={`${d}, ${Math.max(0, 9 - counts[d])} left`} onClick={() => enter(d)}><b>{d}</b><span>{Math.max(0, 9 - counts[d])}</span></button>)}
               </div>
@@ -165,16 +187,23 @@ export function Sudoku({ onClose }: { onClose: () => void }) {
                 <button name="sdk-notes" className={noting ? 'on' : 'secondary'} aria-pressed={noting} onClick={() => setNotes(!noting)}>Notes{noting ? ' ✓' : ''}</button>
                 <button name="sdk-erase" className="secondary" onClick={erase}>Erase</button>
                 <button name="sdk-undo" className="secondary" disabled={!undoN} onClick={back}>Undo</button>
-                <button name="sdk-hint" className="secondary" onClick={help}>Hint</button>
+                {!duel && <button name="sdk-hint" className="secondary" onClick={help}>Hint</button>}
               </div>
             </>}
-            <div className="gameacts">
+            {duel ? (
+              <div className="gameacts">
+                {gone ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : ask
+                  ? <><span className="small">Stop here? You have one try.</span><button name="duel-finish-yes" onClick={() => end(p)}>Stop</button><button name="duel-finish-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
+                  : <button name="duel-finish" className="secondary" onClick={() => setAsk(true)}>Give up</button>}
+              </div>
+            ) : <div className="gameacts">
               {ask
                 ? <><span className="small">Start over? This puzzle is lost.</span><button name="sdk-new-yes" className="danger" onClick={fresh}>Start over</button><button name="sdk-new-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
                 : <button name="sdk-new" className={done ? '' : 'secondary'} onClick={() => (started(p) && !done ? setAsk(true) : fresh())}>New puzzle</button>}
+              {!ask && onChallenge && <button name="sdk-duel" className="secondary" onClick={() => onChallenge(st.level)}>Challenge a chat</button>}
               {!ask && st.won[st.level] > 0 && <span className="small muted" data-won>Solved on {LEVEL_NAMES[st.level]}: {st.won[st.level]}</span>}
-            </div>
-            <p className="small muted">For one player. Every puzzle is made on this device and has exactly one solution. Puzzles and best times stay on this device; nothing is sent, so it works with no connection too. A time with hints is not kept as a best time.</p>
+            </div>}
+            <p className="small muted">{duel ? 'A challenge: everyone in the chat gets this same puzzle, without hints, and the clock runs from the moment you open it. You have one try; your time goes into the chat, end-to-end encrypted.' : 'Every puzzle is made on this device and has exactly one solution. Puzzles and best times stay on this device; nothing is sent, so it works with no connection too. A time with hints is not kept as a best time. With "Challenge a chat" your friends solve the same puzzle and the chat ranks the times.'}</p>
           </>}
         </div>
       </div>
