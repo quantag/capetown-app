@@ -1547,3 +1547,34 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
 .skyguard[data-skyguard="play"] .brkfield canvas { cursor: crosshair; }
 .skyguard .gameacts button[name=sg-pulse] { min-width: 96px; }
 @media (max-width: 600px), (max-height: 700px) { .skyguard .brkabout { display: none; } .skyguard .brkfield { width: min(100%, max(180px, (90vh - 300px) * 0.6956)); } }
+/* Fives, the bead puzzle for one player. The bead colours are our own and stay the same in every skin; each one
+   also carries its own sign. The board itself takes the skin's colours. */
+.gamemodal.fives { max-width: 520px; }
+.fives .fvtop { display: flex; gap: 8px; align-items: stretch; }
+.fvtop .fvnext { min-width: 0; padding: 4px 10px; }
+.fvnextrow { display: flex; gap: 5px; align-items: center; height: 22px; }
+.fvnextrow .fvbead { width: 18px; height: 18px; flex: none; }
+.fvnextrow .fvbead.none { background: none; box-shadow: inset 0 0 0 1.5px var(--border); }
+.fvarea { display: flex; justify-content: center; padding: 4px 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.fvboard { position: relative; display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px; width: min(100%, max(220px, 90vh - 330px)); aspect-ratio: 1; padding: 5px; border-radius: 16px; background: var(--bg); border: 1px solid var(--border); box-sizing: border-box; overflow: hidden; }
+.fvboard .fvcell { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 22%; background: color-mix(in srgb, var(--card) 55%, transparent); color: inherit; aspect-ratio: 1; cursor: default; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
+.fvboard .fvcell[data-c], .fives[data-fives="play"] .fvboard:has(.sel) .fvcell:not([data-c]) { cursor: pointer; }
+.fvboard .fvcell.sel { background: color-mix(in srgb, var(--accent) 30%, var(--card)); box-shadow: inset 0 0 0 2px var(--accent); }
+.fvboard .fvcell.cur { outline: 2px solid var(--text); outline-offset: -2px; }
+.fvboard .fvcell:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fvboard .fvcell.nope { animation: fvnope .3s linear; box-shadow: inset 0 0 0 2px #d9534f; }
+.fvbead { display: flex; align-items: center; justify-content: center; width: 78%; height: 78%; border-radius: 50%; background: var(--fvc, #888); color: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3), inset 0 0 0 2px rgba(255,255,255,.22); box-sizing: border-box; }
+.fvbead svg { width: 78%; height: 78%; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; opacity: .95; }
+.fvsoon { width: 26%; height: 26%; border-radius: 50%; background: var(--fvc, #888); }
+.fv1 { --fvc: #cf4a45; } .fv2 { --fvc: #2f6fd6; } .fv3 { --fvc: #2c8a4b; } .fv4 { --fvc: #9a7400; }
+.fv5 { --fvc: #7d52c7; } .fv6 { --fvc: #12808a; } .fv7 { --fvc: #c2478f; }
+.fvcell.sel .fvbead { animation: fvsel .7s ease-in-out infinite; }
+.fvbead.fresh { animation: fvfresh .22s ease-out; }
+.fvbead.gone { animation: fvgone .3s ease-in forwards; }
+@keyframes fvsel { 0%, 100% { transform: scale(1); } 50% { transform: scale(.84); } }
+@keyframes fvfresh { from { transform: scale(.3); } }
+@keyframes fvgone { 0% { transform: scale(1); opacity: 1; } 40% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(.2); opacity: 0; } }
+@keyframes fvnope { 0%, 100% { transform: none; } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
+@media (prefers-reduced-motion: reduce) { .fvcell.sel .fvbead, .fvbead.fresh, .fvboard .fvcell.nope { animation: none; } .fvbead.gone { animation: none; opacity: 0; } }
+/* On a phone the room goes to the board. */
+@media (max-width: 600px), (max-height: 700px) { .fives .fvabout { display: none; } .fvboard { gap: 2px; padding: 4px; width: min(100%, max(220px, 90vh - 270px)); } }

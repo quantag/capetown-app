@@ -12,6 +12,7 @@ import { Blocks } from './Blocks';
 import { Bricks } from './Bricks';
 import { Claim } from './Claim';
 import { Doubles } from './Doubles';
+import { Fives } from './Fives';
 import { DuelPicker, DuelPlay, DuelTable, duelStatus } from './Duel';
 import { GameBoard, gameStatus } from './GameBoard';
 import { I, Icon, Tile } from './icons';
@@ -20,7 +21,7 @@ import { Mines } from './Mines';
 import { SkyGuard } from './SkyGuard';
 import { Sudoku } from './Sudoku';
 
-/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess and Checkers for two, Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim and Sky Guard for one. */
+/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess and Checkers for two, Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, Sky Guard and Fives for one. */
 export function Apps({ title, photo }: { title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined }) {
   const version = useEngine();
   const [start, setStart] = useState<GameKind | null>(null);
@@ -52,6 +53,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const [blocks, setBlocks] = useState(false);
   const [claim, setClaim] = useState(false);
   const [sky, setSky] = useState(false);
+  const [fives, setFives] = useState(false);
   useEffect(() => {
     let live = true;
     Promise.all(engine.games.map((g) => getMessage<Message>(g.id).catch(() => undefined))).then((ms) => { if (live) setGames(ms.filter((x): x is Message => !!x?.game && !!engine.conversations.get(x.conv))); });
@@ -118,6 +120,10 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
           <Tile d={I.skyguard} color="#56708f" />
           <span className="grow"><span className="rowtitle">Sky Guard</span><span className="small muted">Guard your tower against what comes down from the sky. For one player, works offline</span></span>
         </button>
+        <button className="rowbtn" name="app-fives" onClick={() => setFives(true)}>
+          <Tile d={I.fives} color="#d0604e" />
+          <span className="grow"><span className="rowtitle">Fives</span><span className="small muted">Move the beads and line up five of one colour. For one player, works offline</span></span>
+        </button>
       </div>
       <p className="small muted">Chess and Checkers you play with one person, inside your chat with them. The other games you play alone, or you challenge a chat: a friend or a whole group plays the same game and the chat ranks the results. Moves and results are end-to-end encrypted like every message; the server sees no board, no move and no score.</p>
       {err && <p className="error small">{err}</p>}
@@ -163,6 +169,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
       {blocks && <Blocks onClose={() => setBlocks(false)} onChallenge={() => setDuelAsk({ game: 'blocks', opt: '' })} />}
       {claim && <Claim onClose={() => setClaim(false)} />}
       {sky && <SkyGuard onClose={() => setSky(false)} />}
+      {fives && <Fives onClose={() => setFives(false)} />}
       {duelAsk && <DuelPicker game={duelAsk.game} opt={duelAsk.opt} title={title} photo={photo} onPick={challenge} onClose={() => setDuelAsk(null)} />}
       {duelPlay && <DuelPlay msgId={duelPlay} onClose={() => setDuelPlay(null)} />}
       {duelOpen && <DuelTable msgId={duelOpen} title={title} onClose={() => setDuelOpen(null)} />}

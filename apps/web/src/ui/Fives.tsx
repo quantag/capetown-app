@@ -1,0 +1,177 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { DROP, N, NEED, loadFives, move, newGame, saveFives, type Coming, type FivesState, type Game } from '../lib/games/fives';
+import { I, Icon } from './icons';
+
+/** Every colour also has its own sign, so the beads can be told apart without seeing colours. */
+const SIGNS: Record<number, ReactNode> = {
+  1: <circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none" />,
+  2: <circle cx="12" cy="12" r="4.6" />,
+  3: <path d="M6.500 12h11" />,
+  4: <path d="M12 7.200l4.800 8.300H7.200z" />,
+  5: <rect x="7.700" y="7.700" width="8.600" height="8.600" rx="1" />,
+  6: <path d="M12 6.500v11M6.500 12h11" />,
+  7: <path d="M8 8l8 8M16 8l-8 8" />,
+};
+export const COLOUR_NAMES = ['', 'red', 'blue', 'green', 'amber', 'purple', 'teal', 'pink'];
+const Bead = ({ c, cls = '' }: { c: number; cls?: string }) => (
+  <span className={`fvbead fv${c}${cls}`}><svg viewBox="0 0 24 24" aria-hidden="true">{SIGNS[c]}</svg></span>
+);
+const ARROWS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -N, ArrowDown: N, a: -1, d: 1, w: -N, s: N };
+/** A bead's whole run to its new cell takes at most this long (ms), however long the way is. */
+const RUN = 240;
+const where = (p: number) => `row ${Math.floor(p / N) + 1}, column ${(p % N) + 1}`;
+
+/**
+ * Fives, the bead puzzle for one player (rules and storage in lib/games/fives.ts). Tap a bead, then a free cell.
+ * Nothing leaves the device, so it also works with no connection.
+ */
+export function Fives({ onClose }: { onClose: () => void }) {
+  const [st, setSt] = useState<FivesState | null>(null);
+  const [sel, setSel] = useState<number | null>(null);
+  const [cur, setCur] = useState<number | null>(null);
+  const [fly, setFly] = useState<{ from: number; at: number } | null>(null);
+  const [fx, setFx] = useState<{ gone: Coming[]; fresh: number[] }>({ gone: [], fresh: [] });
+  const [nope, setNope] = useState<number | null>(null);
+  const [ask, setAsk] = useState(false);
+  const ref = useRef<FivesState | null>(null);
+  const selRef = useRef<number | null>(null);
+  const curRef = useRef<number | null>(null);
+  const busy = useRef(false);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  const later = (f: () => void, ms: number) => { timers.current.push(setTimeout(f, ms)); };
+
+  /** The new state counts and is stored at once; the screen may follow a moment later, when a bead has arrived. */
+  const keep = (next: FivesState) => {
+    ref.current = next;
+    // One write after the other, so that an older state can never land on top of a newer one.
+    saving.current = saving.current.then(() => saveFives(next)).catch(() => {});
+  };
+  const choose = (p: number | null) => { selRef.current = p; setSel(p); };
+  useEffect(() => {
+    let live = true;
+    loadFives().then((s) => {
+      if (!live) return;
+      if (!s.game) s.game = newGame();
+      ref.current = s; setSt(s);
+    });
+    return () => { live = false; for (const t of timers.current) clearTimeout(t); };
+  }, []);
+
+  const fresh = () => {
+    for (const t of timers.current) clearTimeout(t);
+    timers.current = []; busy.current = false;
+    const s: FivesState = { best: ref.current?.best ?? 0, game: newGame() };
+    keep(s); setSt(s); choose(null); setFly(null); setFx({ gone: [], fresh: [] }); setAsk(false); setNope(null);
+  };
+  const tap = (p: number) => {
+    const s = ref.current, g = s?.game;
+    if (!s || !g || g.over || busy.current) return;
+    setAsk(false); setNope(null);
+    if (g.cells[p]) { choose(selRef.current === p ? null : p); return; }
+    const from = selRef.current;
+    if (from === null) return;
+    const r = move(g, from, p);
+    if (!r) { setNope(p); later(() => setNope((x) => (x === p ? null : x)), 900); return; }
+    const next: FivesState = { game: r.game, best: Math.max(s.best, r.game.score) };
+    keep(next); choose(null); busy.current = true;
+    const land = () => {
+      busy.current = false;
+      const gone = [...r.cleared, ...r.cleared2];
+      setFly(null); setSt(next);
+      setFx({ gone, fresh: r.landed.map((b) => b.p).filter((q) => r.game.cells[q]) });
+      later(() => setFx({ gone: [], fresh: [] }), 320);
+    };
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches || r.way.length < 2) { land(); return; }
+    const step = Math.min(34, RUN / (r.way.length - 1));
+    setFly({ from, at: r.way[1] });
+    r.way.slice(2).forEach((at, i) => later(() => setFly({ from, at }), step * (i + 1)));
+    later(land, step * (r.way.length - 1));
+  };
+  const tapRef = useRef(tap); tapRef.current = tap;
+
+  // On a computer: the arrow keys (or W A S D) walk over the board, Enter or Space takes a bead and puts it down.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      const t = e.target as HTMLElement | null;
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      if (k in ARROWS) {
+        e.preventDefault();
+        const at = curRef.current ?? selRef.current ?? (N * N - 1) / 2, d = ARROWS[k];
+        let to = at + d;
+        if (curRef.current === null && selRef.current === null) to = at;
+        else if (to < 0 || to >= N * N || (Math.abs(d) === 1 && Math.floor(to / N) !== Math.floor(at / N))) to = at;
+        curRef.current = to; setCur(to);
+      } else if ((k === 'Enter' || k === ' ') && curRef.current !== null && !(t?.tagName === 'BUTTON' && !t.classList.contains('fvcell') && t.closest('.fives'))) {
+        e.preventDefault();
+        tapRef.current(curRef.current);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const g: Game | undefined = st?.game;
+  const gone = new Map(fx.gone.map((b) => [b.p, b.c]));
+  const soon = new Map((g?.next ?? []).map((b) => [b.p, b.c]));
+  const flying = fly && g ? g.cells[fly.from] : 0;
+  const beads = g ? g.cells.filter((v) => v).length : 0;
+  const status = !g ? '' : g.over ? 'The board is full.'
+    : nope !== null ? 'No free way to that cell.'
+    : sel !== null ? 'Now choose a free cell for it.'
+    : `Choose a bead, then a free cell. ${NEED} of one colour in a line leave the board.`;
+  return (
+    <div className="backdrop top" onClick={onClose}>
+      <div className="modal gamemodal fives" onClick={(e) => e.stopPropagation()} data-fives={g ? (g.over ? 'over' : 'play') : ''} data-busy={fly ? '1' : '0'}>
+        <header><b>Fives</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <div className="body">
+          {st && g && <>
+            <div className="dbltop fvtop">
+              <div className="dblnum"><span className="small muted">Score</span><b data-score>{g.score}</b></div>
+              <div className="dblnum"><span className="small muted">Best</span><b data-best>{st.best}</b></div>
+              <span className="grow" />
+              <div className="dblnum fvnext" aria-label={`Next: ${g.next.map((b) => COLOUR_NAMES[b.c]).join(', ')}`}>
+                <span className="small muted">Next</span>
+                <span className="fvnextrow">{Array.from({ length: DROP }, (_, i) => (g.next[i] ? <Bead key={i} c={g.next[i].c} /> : <span key={i} className="fvbead none" />))}</span>
+              </div>
+            </div>
+            <div className="fvarea">
+              <div className="fvboard" role="group" aria-label={`Board ${N} by ${N}, ${beads} beads.`}>
+                {g.cells.map((v, p) => {
+                  const c = fly ? (p === fly.from ? 0 : p === fly.at ? flying : v) : v;
+                  const label = c ? `${COLOUR_NAMES[c]} bead, ${where(p)}${sel === p ? ', chosen' : ''}` : `Free cell, ${where(p)}${soon.has(p) ? `, ${COLOUR_NAMES[soon.get(p)!]} comes next` : ''}`;
+                  return (
+                    <button key={p} type="button" className={`fvcell${sel === p && !fly ? ' sel' : ''}${cur === p ? ' cur' : ''}${nope === p ? ' nope' : ''}`} data-p={p} data-c={c || undefined} data-soon={!c && soon.has(p) ? soon.get(p) : undefined} aria-label={label} aria-pressed={c ? sel === p : undefined} onClick={() => { curRef.current = null; setCur(null); tap(p); }}>
+                      {c ? <Bead c={c} cls={fx.fresh.includes(p) ? ' fresh' : ''} />
+                        : gone.has(p) ? <Bead c={gone.get(p)!} cls=" gone" />
+                        : soon.has(p) ? <span className={`fvsoon fv${soon.get(p)}`} /> : null}
+                    </button>
+                  );
+                })}
+                {g.over && (
+                  <div className="dblover fvover">
+                    <b>The board is full</b>
+                    <span>Score {g.score}</span>
+                    <button name="fv-again" onClick={fresh}>New game</button>
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="small muted" data-fvstatus aria-live="polite">{status}</div>
+            <div className="gameacts">
+              {ask
+                ? <><span className="small">Start over? This game is lost.</span><button name="fv-new-yes" className="danger" onClick={fresh}>Start over</button><button name="fv-new-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
+                : <button name="fv-new" className="secondary" onClick={() => (g.moves > 0 && !g.over ? setAsk(true) : fresh())}>New game</button>}
+            </div>
+            <p className="small muted fvabout">A move that clears a line is free. After any other move three new beads land where the small dots show. For one player; the game and your best score stay on this device, so it works with no connection too.</p>
+          </>}
+        </div>
+      </div>
+    </div>
+  );
+}

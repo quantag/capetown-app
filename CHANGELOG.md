@@ -3,8 +3,15 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
-<<<<<<< HEAD
-<<<<<<< HEAD
+## 1.57.0 (2026-12-23)
+- Apps, Games: Fives, a bead puzzle for one player. Coloured beads lie on a 9×9 board. Choose a bead, then a free cell: the bead goes there if free cells lead to it. Five or more beads of one colour in a straight line, also a slanted one, leave the board.
+- A move that clears a line is free. After any other move three new beads land; small dots on the board and the Next box show beforehand where and in which colour. A line made by a landing bead is cleared too. The game ends when the board is full.
+- Points: 10 for five beads, 18 for six, 28 for seven, and more for two lines at once. The game starts with five colours; the sixth joins at 100 points, the seventh at 400.
+- Every colour has its own sign on the bead, so the beads can be told apart without seeing colours.
+- On a phone you tap; on a computer you click, or walk with the arrow keys (or W, A, S, D) and take and put down with Enter or Space. New game asks first while a game is running.
+- The running game and the best score are kept on this device, in the encrypted local store. Nothing is sent to the server, so the game also works with no connection.
+- The rules, the code and the look are our own. The board takes its colours from the skin you chose and follows Night Mode.
+- Home page: Fives joined the games section, with a screenshot from the app.
 ## 1.56.0 (2026-12-23)
 - Games, multiplayer: challenges. Doubles, Mines, Bricks, Sudoku, Maze and Blocks now have a button "Challenge a chat". Choose a person or a group: a card lands in the chat, everyone there plays the very same game, and the card ranks the results. You play first, right after sending.
 - The same game for everyone: the challenge carries a seed, and every random choice of the game comes from it. In Doubles all players get the same start and, move for move, the same new tiles. In Mines everyone gets the same field with the same first area already open, and the clock runs from the moment the challenge is opened. In Bricks everyone starts at level 1 with three lives and the same bonuses. In Sudoku everyone gets the same puzzle, without hints. In Blocks everyone gets the same pieces in the same order. In Maze everyone starts at level 1 and the chasers take their turns from the same seed.
@@ -15,8 +22,6 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - Challenges work in chats with one person and in groups, not in channels and not in Saved Messages. An older app version shows a line of text instead of the card. Disappearing-message timers do not remove a challenge card.
 - For the next games: the layer is shared (lib/games/duel.ts, ui/Duel.tsx). A game joins with one entry in the list there, once its random choices go through one function and it can be put away and taken up again.
 - No server update needed.
-=======
-=======
 ## 1.55.0 (2026-12-23)
 - Apps, Games: Sky Guard, a sky defence game for one player. Your tower stands in the middle of the ground and turns its barrel. Airships cross the sky and let drifters down under canopies; a drifter that lands walks to the tower and takes one of its lives. Shoot the airship, the pod, or the canopy (then the pod falls and never walks).
 - Waves of our own, each a little faster and fuller than the one before. From the third wave on, fast darts throw a weight at the tower: shoot it before it arrives. A finished wave gives a bonus for good aim and one life back. Four lives to start with, six at most.
@@ -28,7 +33,6 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - Home page: Sky Guard joined the games section, with a screenshot from the app.
 - No server update needed.
 
->>>>>>> dfb708356ae3e9d057fa782d9b636450c266feee
 ## 1.54.0 (2026-12-23)
 - Apps, Games: Claim, a land capture game for one player. The field is water with a strip of land around it. You walk on the land, and when you leave it you draw a line across the water. Reach land again and the line turns into land, together with every piece of water that has no ball in it. Claim 75% of the water and the next level waits.
 - Balls fly over the water. A ball that touches your unfinished line costs a life, and so does walking into your own line. Out on the water there is no turning straight back.
@@ -39,7 +43,6 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - The running game (level, score, lives, the land claimed) and the best score are kept on this device, in the encrypted local store. Nothing is sent to the server, so the game also works with no connection.
 - The rules, the numbers, the code and the look are our own. The field takes its colours from the skin you chose and follows Night Mode.
 - Home page: Claim joined the games section, with a screenshot from the app.
->>>>>>> 0bdc8ec81e8b6d29060dfe8956f0b84533811573
 
 ## 1.53.0 (2026-12-23)
 - Apps, Games: Blocks, a falling-pieces game for one player. Pieces fall into the field one after another; move and turn them so that they fill a row from side to side. A full row vanishes and everything above it comes down. The game ends when a new piece has no room.
