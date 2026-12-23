@@ -1555,6 +1555,19 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
 .clmover b { font-size: 20px; }
 /* On a phone the room goes to the field. */
 @media (max-width: 600px), (max-height: 700px) { .claim .clmabout, .claim .clmof { display: none; } .clmfield { width: min(100%, max(180px, (90vh - 282px) * 0.7692)); } }
+/* Python, the snake game for one player. The field is drawn on a canvas; its colours come from the skin. */
+.python .pytop { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+.pynum { display: flex; flex-direction: column; justify-content: center; min-width: 52px; padding: 4px 8px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); }
+.pynum b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.pyarea { display: flex; justify-content: center; padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; }
+.pyfield { position: relative; width: min(100%, max(180px, (90vh - 300px) * 0.75)); aspect-ratio: 18 / 24; border-radius: 14px; border: 1px solid var(--border); box-sizing: border-box; overflow: hidden; background: var(--bg); }
+.pyfield canvas { display: block; width: 100%; height: 100%; outline: none; }
+.pyhint, .pynote { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
+.pyhint { top: 30%; font-size: 15px; color: var(--text); text-shadow: 0 0 6px var(--bg), 0 0 6px var(--bg); }
+.pynote { top: 6px; font-size: 12.5px; color: var(--muted); }
+.pyover { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; background: color-mix(in srgb, var(--panel) 84%, transparent); font-size: 15px; }
+.pyover b { font-size: 20px; }
+@media (max-width: 600px), (max-height: 700px) { .python .pyabout { display: none; } .pyfield { width: min(100%, max(180px, (90vh - 282px) * 0.75)); } }
 
 /* Sky Guard, the sky defence game for one player. It is laid out like Bricks (the same .brk* parts); the field is drawn on a canvas in the skin's colours. */
 .skyguard .brktop { display: flex; gap: 8px; align-items: stretch; }

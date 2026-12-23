@@ -3,6 +3,14 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.63.0 (2026-12-23)
+- Apps, Games: Python, a snake game for one player. The python crawls over the field by itself; you only turn it, with swipes on a phone or the arrow keys (or W A S D) on a computer. Every apple is 10 points and makes it one cell longer and a little faster.
+- With every fifth apple a golden berry appears for a short while: 30 points, and the python does not grow from it. With every eighth apple a stone appears and stays. The game ends at the wall, at a stone or at the python's own body.
+- Two quick turns in a row are both taken, one move after the other. Pause with the button, Space or P; the game also pauses when you leave the window. A running game and your best score are kept on the device, and the game works with no connection.
+- "Challenge a chat" works as in the other games: everyone starts with the same python and the same first apple, and apples, berries and stones come from the same row of numbers; the higher score wins, and the chat sees the score move while someone plays.
+- The field takes the colours of your skin, in Night Mode and without it. The home page shows the game too.
+- No server update needed.
+
 ## 1.62.0 (2026-12-23)
 - Apps, Games: Reversi, the disc-turning board game for two. Like Chess and Checkers it is played with one person inside your chat with them: pick Reversi in Apps, choose dark, light or random, and choose the chat. Dark moves first.
 - The rules: you put a disc on a square where it catches one or more of the other colour's discs in a straight line between itself and another disc of yours, in any of the eight directions; all caught discs turn to your colour. The board marks every square you can play, so one tap or click is a move. A move that turns nothing is not possible.

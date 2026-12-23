@@ -16,11 +16,12 @@ import { Fives } from './Fives';
 import { I, Icon } from './icons';
 import { Maze } from './Maze';
 import { Mines } from './Mines';
+import { Python } from './Python';
 import { SkyGuard } from './SkyGuard';
 import { Solitaire } from './Solitaire';
 import { Sudoku } from './Sudoku';
 
-const ICON: Record<DuelGameId, React.ReactNode> = { doubles: I.doubles, mines: I.mines, bricks: I.bricks, sudoku: I.sudoku, maze: I.maze, blocks: I.blocks, claim: I.claim, skyguard: I.skyguard, fives: I.fives, solitaire: I.solitaire };
+const ICON: Record<DuelGameId, React.ReactNode> = { doubles: I.doubles, mines: I.mines, bricks: I.bricks, sudoku: I.sudoku, maze: I.maze, blocks: I.blocks, claim: I.claim, skyguard: I.skyguard, fives: I.fives, solitaire: I.solitaire, python: I.python };
 /** The card lists this many results; my own is always among them. */
 const SHOWN = 8;
 
@@ -159,6 +160,7 @@ function game(g: DuelGameId, r: DuelRun, onClose: () => void) {
   if (run.game === 'skyguard') return <SkyGuard onClose={onClose} duel={run.run} />;
   if (run.game === 'fives') return <Fives onClose={onClose} duel={run.run} />;
   if (run.game === 'solitaire') return <Solitaire onClose={onClose} duel={run.run} />;
+  if (run.game === 'python') return <Python onClose={onClose} duel={run.run} />;
   if (run.game === 'blocks') return <Blocks onClose={onClose} duel={run.run} />;
   return <Bricks onClose={onClose} duel={run.run} />;
 }

@@ -65,7 +65,7 @@ try {
 
   // Doubles: A challenges the group from the game and plays first.
   await apps(A);
-  check('the rows of the ten games say they can be a challenge', (await A.$$eval('.apps button[name=app-doubles], .apps button[name=app-mines], .apps button[name=app-bricks], .apps button[name=app-sudoku], .apps button[name=app-maze], .apps button[name=app-blocks], .apps button[name=app-claim], .apps button[name=app-skyguard], .apps button[name=app-fives], .apps button[name=app-solitaire]', (els) => els.filter((e) => /challenge/.test(e.textContent)).length)) === 10);
+  check('the rows of the eleven games say they can be a challenge', (await A.$$eval('.apps button[name=app-doubles], .apps button[name=app-mines], .apps button[name=app-bricks], .apps button[name=app-sudoku], .apps button[name=app-maze], .apps button[name=app-blocks], .apps button[name=app-claim], .apps button[name=app-skyguard], .apps button[name=app-fives], .apps button[name=app-solitaire], .apps button[name=app-python]', (els) => els.filter((e) => /challenge/.test(e.textContent)).length)) === 11);
   await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile');
   await A.keyboard.press('ArrowLeft'); await A.waitForTimeout(60);
   const ownBoard = await board(A), ownScore = await score(A);
@@ -246,6 +246,18 @@ try {
     await A.click(`.${cls} button[name=duel-close]`);
     check(`${name}: the score at the finish lands on the card`, (await scores(C, 1, `.card2.duel[data-duel=${name}]`)) && (await rank(C, `.card2.duel[data-duel=${name}]`)) === `1 ann${s} ${sc}`);
   }
+
+  // Python: the same first apple for both; a challenge finished before the first move counts as 0.
+  await A.click('.apps button[name=app-python]'); await A.waitForSelector('.python canvas');
+  await A.click('.python button[name=py-duel]'); await A.click(`[data-duelstart=python] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.python[data-duel=play] canvas');
+  const apple = (p) => p.evaluate(() => window.__python.current.food);
+  const apA = await apple(A);
+  await B.waitForSelector('.card2.duel[data-duel=python] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=python] button[name=duelplay]');
+  await B.waitForSelector('.python[data-duel=play] canvas');
+  check('Python: both start with the same apple, and a challenge has no New game and no best score', (await apple(B)) === apA && apA >= 0 && !(await B.$('.python [data-best]')) && !(await B.$('.python button[name=py-new]')));
+  for (const p of [A, B]) { await p.click('.python button[name=duel-finish]'); await p.click('.python button[name=duel-finish-yes]'); await p.waitForSelector('.python[data-duel=done]'); await p.click('.python button[name=duel-close]'); }
+  check('Python: both results are on the card', await scores(C, 2, '.card2.duel[data-duel=python]'));
 
   // Fives: the same beads at the start for both.
   await A.click('.apps button[name=app-fives]'); await A.waitForSelector('.fives .fvcell');
