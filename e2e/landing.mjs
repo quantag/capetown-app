@@ -50,9 +50,11 @@ try {
     if (!(await p.textContent('.linst')).includes('Add to Dock')) throw new Error('Mac steps miss Add to Dock');
     await p.screenshot({ path: `/tmp/e2e/landing-install-${name}.png` });
     // Games: a screenshot of each, and every picture really loads.
+    // The pictures load as they come near the screen; on a phone the list is long, so walk down it once.
+    for (const im of await p.locator('.lgame img').all()) await im.scrollIntoViewIfNeeded();
     await p.locator('.lgames').scrollIntoViewIfNeeded();
-    await p.waitForFunction(() => { const im = [...document.querySelectorAll('.lgame img')]; return im.length >= 15 && im.every((i) => i.complete && i.naturalWidth > 100); });
-    for (const g of ['Chess', 'Checkers', 'Reversi', 'Mines', 'Bricks', 'Sudoku', 'Maze', 'Blocks', 'Claim', 'Sky Guard', 'Fives', 'Solitaire', 'Python', 'Rooftops', 'Doubles']) if (!(await p.textContent('.lgames')).includes(g)) throw new Error(`games section misses ${g}`);
+    await p.waitForFunction(() => { const im = [...document.querySelectorAll('.lgame img')]; return im.length >= 16 && im.every((i) => i.complete && i.naturalWidth > 100); });
+    for (const g of ['Chess', 'Checkers', 'Reversi', 'Mines', 'Bricks', 'Sudoku', 'Maze', 'Blocks', 'Claim', 'Sky Guard', 'Fives', 'Solitaire', 'Python', 'Rooftops', 'Cellars', 'Doubles']) if (!(await p.textContent('.lgames')).includes(g)) throw new Error(`games section misses ${g}`);
     await p.screenshot({ path: `/tmp/e2e/landing-games-${name}.png` });
     // Nothing may be wider than the screen.
     const wide = await p.evaluate(() => { const l = document.querySelector('.landing'); return l.scrollWidth - l.clientWidth; });

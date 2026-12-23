@@ -65,7 +65,7 @@ try {
 
   // Doubles: A challenges the group from the game and plays first.
   await apps(A);
-  check('the rows of the twelve games say they can be a challenge', (await A.$$eval('.apps button[name=app-doubles], .apps button[name=app-mines], .apps button[name=app-bricks], .apps button[name=app-sudoku], .apps button[name=app-maze], .apps button[name=app-blocks], .apps button[name=app-claim], .apps button[name=app-skyguard], .apps button[name=app-fives], .apps button[name=app-solitaire], .apps button[name=app-python], .apps button[name=app-rooftops]', (els) => els.filter((e) => /challenge/.test(e.textContent)).length)) === 12);
+  check('the rows of the thirteen games say they can be a challenge', (await A.$$eval('.apps button[name=app-doubles], .apps button[name=app-mines], .apps button[name=app-bricks], .apps button[name=app-sudoku], .apps button[name=app-maze], .apps button[name=app-blocks], .apps button[name=app-claim], .apps button[name=app-skyguard], .apps button[name=app-fives], .apps button[name=app-solitaire], .apps button[name=app-python], .apps button[name=app-rooftops], .apps button[name=app-cellars]', (els) => els.filter((e) => /challenge/.test(e.textContent)).length)) === 13);
   await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile');
   await A.keyboard.press('ArrowLeft'); await A.waitForTimeout(60);
   const ownBoard = await board(A), ownScore = await score(A);
@@ -268,6 +268,15 @@ try {
   await A.click('.rooftops button[name=duel-finish]'); await A.click('.rooftops button[name=duel-finish-yes]'); await A.waitForSelector('.rooftops[data-duel=done]');
   await A.click('.rooftops button[name=duel-close]');
   check('Rooftops: the score at the finish lands on the card', (await scores(C, 1, '.card2.duel[data-duel=rooftops]')) && (await rank(C, '.card2.duel[data-duel=rooftops]')) === `1 ann${s} 70`);
+  // Cellars: the cellars are the same for everyone; the score at the finish lands on the card.
+  await A.click('.apps button[name=app-cellars]'); await A.waitForSelector('.cellars canvas');
+  await A.click('.cellars button[name=cl-duel]'); await A.click(`[data-duelstart=cellars] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.cellars[data-duel=play] canvas');
+  check('Cellars: a challenge has no New game and no best score', !(await A.$('.cellars [data-best]')) && !(await A.$('.cellars button[name=cl-new]')));
+  await A.evaluate(() => { window.__cellars.current.score = 125; });
+  await A.click('.cellars button[name=duel-finish]'); await A.click('.cellars button[name=duel-finish-yes]'); await A.waitForSelector('.cellars[data-duel=done]');
+  await A.click('.cellars button[name=duel-close]');
+  check('Cellars: the score at the finish lands on the card', (await scores(C, 1, '.card2.duel[data-duel=cellars]')) && (await rank(C, '.card2.duel[data-duel=cellars]')) === `1 ann${s} 125`);
 
   // Fives: the same beads at the start for both.
   await A.click('.apps button[name=app-fives]'); await A.waitForSelector('.fives .fvcell');

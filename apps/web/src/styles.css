@@ -1676,3 +1676,25 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 .rfpad button:active { background: var(--accent); color: #fff; }
 @media (hover: none), (pointer: coarse) { .rfpad { display: flex; } }
 @media (max-width: 600px), (max-height: 700px) { .rooftops .rfabout { display: none; } }
+
+/* Cellars, the small first-person game for one player. The numbers and notes are laid out like Maze (the same .mz* parts); the picture is drawn on a canvas, far walls fade into the skin's background. */
+.gamemodal.cellars { width: min(760px, 100vw - 16px); max-width: 760px; }
+.cellars .mztop { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
+.cellars .mznum { min-width: 44px; padding: 4px 8px; }
+.cellars .mzlives { margin-left: auto; }
+.clarea { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; }
+.clfield { position: relative; width: min(100%, max(220px, (90vh - 300px) * 1.6)); aspect-ratio: 16 / 10; border-radius: 14px; border: 1px solid var(--border); box-sizing: border-box; overflow: hidden; background: var(--bg); }
+.clfield canvas { display: block; width: 100%; height: 100%; outline: none; cursor: crosshair; }
+.clfield .mzhint { top: 30%; }
+.clfield .mznote { top: 8px; }
+/* A stick for one thumb and a button for the other, for touch screens only. */
+.clpad { display: none; gap: 10px; width: 100%; align-items: center; }
+.clstick { position: relative; width: 112px; height: 112px; border-radius: 50%; background: var(--card); border: 1px solid var(--border); box-sizing: border-box; touch-action: none; }
+.clstick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; border-radius: 50%; background: var(--accent); opacity: 0.85; pointer-events: none; }
+.clpad button { width: 92px; height: 92px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.clpad button svg { width: 34px; height: 34px; }
+.clpad button:active { background: var(--accent); color: #fff; }
+@media (hover: none), (pointer: coarse) { .clpad { display: flex; } .clfield { width: min(100%, max(220px, (90vh - 420px) * 1.6)); } }
+@media (max-width: 600px) { .clfield { aspect-ratio: 4 / 3; } }
+@media (hover: none) and (max-width: 600px), (pointer: coarse) and (max-width: 600px) { .clfield { width: min(100%, max(220px, (90vh - 420px) * 1.3333)); } }
+@media (max-width: 600px), (max-height: 700px) { .cellars .clabout { display: none; } }

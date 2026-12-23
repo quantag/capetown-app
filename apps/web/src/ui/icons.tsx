@@ -72,6 +72,8 @@ export const I = {
   python: <><path d="M4.500 18.500h9.500a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h5.500" /><circle cx="18.300" cy="6.500" r="1.600" /></>,
   rooftops: <><path d="M3 20.500v-6h6v6M15 20.500v-9h6v9" /><circle cx="12" cy="5" r="1.600" /><path d="M9.500 12c.500-2.500 1.500-3.700 2.500-3.700s2 1.200 2.500 3.200" /></>,
   rfJump: <path d="M12 19V6M6 11.500l6-6 6 6" />,
+  cellars: <><path d="M3.500 20.500v-10a8.500 8.500 0 0 1 17 0v10M3.500 20.500h17M9 20.500v-7.500a3 3 0 0 1 6 0v7.500" /><circle cx="12" cy="8" r=".900" /></>,
+  clSpark: <path d="M12 3l1.900 6.100L20 11l-6.100 1.900L12 19l-1.900-6.100L4 11l6.100-1.900z" />,
   fives: <><circle cx="5" cy="19" r="1.700" /><circle cx="8.500" cy="15.500" r="1.700" /><circle cx="12" cy="12" r="1.700" /><circle cx="15.500" cy="8.500" r="1.700" /><circle cx="19" cy="5" r="1.700" /></>,
   apps: <><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /></>,
   wand: <path d="M5 19l10-10M15 9l2-2M13 4v2M12 5h2M19 9v2M18 10h2M19 3v2M18 4h2" />,

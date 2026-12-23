@@ -16,7 +16,7 @@ import { secureGet, secureSet } from '../storage';
  * To add a game: give it an entry in DUEL_GAMES, make every random choice of its rules go through one
  * `rnd: () => number`, and let its component take a `DuelRun` (see ui/Duel.tsx for the three that do).
  */
-export type DuelGameId = 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops';
+export type DuelGameId = 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars';
 export interface DuelSpec {
   id: DuelGameId; name: string;
   /** 'score': the higher number wins. 'time': whoever finished wins, the fewer seconds the better; among those who did not finish, the higher number (how far they got) wins. */
@@ -41,6 +41,7 @@ export const DUEL_GAMES: DuelSpec[] = [
   { id: 'solitaire', name: 'Solitaire', mode: 'time', opts: [{ id: '1', name: 'Turn 1' }, { id: '3', name: 'Turn 3' }], max: 359_999, unit: 'card' },
   { id: 'python', name: 'Python', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
   { id: 'rooftops', name: 'Rooftops', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
+  { id: 'cellars', name: 'Cellars', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
 ];
 export const duelSpec = (id: unknown): DuelSpec | undefined => DUEL_GAMES.find((g) => g.id === id);
 export const duelName = (id: DuelGameId) => duelSpec(id)?.name ?? 'Game';

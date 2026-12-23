@@ -3,6 +3,17 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.66.0 (2026-12-23)
+- Apps, Games: Cellars, a small first-person game for one player. You walk through the cellars under an old house and see them with your own eyes, in 3D: corridors, rooms, a locked door. In every cellar you find the key, open the door and reach the way down. Four levels, each larger than the one before.
+- Three kinds of slime live there. A small green one crawls up to you, a tall purple one spits from a distance (its spit flies slowly, so you can step aside), and a big orange one is fast and takes six sparks. Your spark wand pops them; nothing in this game bleeds. They sleep until they see you.
+- Health 100; a heart on the floor gives 30 back. When it runs out, a life is lost and the cellar starts again. Three lives. Popped slimes (50, 100, 200), gems (25), every finished cellar (200) and every second saved on it (5) bring points; the lives left at the end count 300 each.
+- On a computer: W and S or the up and down arrows walk, A and D step sideways, the left and right arrows turn (or drag the mouse over the picture), Space or a mouse click sends a spark, P pauses. On a phone: a stick under the picture for one thumb (up and down walk, left and right turn) and a spark button for the other; dragging over the picture turns too, and a short tap on it sends one spark. A spark that passes close beside a slime still counts, so aiming with a thumb is fair.
+- A small map in the corner shows the walls you have seen; the locked door is gold on it. The picture takes the colours of your skin: far walls fade into its background.
+- The game pauses when you leave the window. Closing keeps it: you come back to the cellar you were in, with your lives and the score you entered it with. Your best score is kept too. All of it stays on the device, encrypted like the rest; nothing is sent, so it works with no connection.
+- "Challenge a chat" works as in the other games: everyone in the chat walks the same four cellars, one try each, and the card ranks the scores.
+- The game, its levels, figures and name are our own. The home page shows it among the games.
+- No server update needed.
+
 ## 1.65.0 (2026-12-23)
 - Apps, Games: Rooftops, a run-and-jump game for one player. A runner with a red scarf crosses the roofs of a town from left to right, to the door at the end of each level. Five short levels, each a little harder: gaps between the houses, spikes, loose planks that hold only a moment, and sweepers, small machines that patrol a roof. Jump on a sweeper to switch it off; from the side it costs a life.
 - Three lives, up to five with the hearts along the way. A flag in the middle of a level is where the next life starts. Coins (10), switched-off sweepers (50), every finished level (100) and every second saved on it (5) bring points; the lives left at the last door count 200 each.

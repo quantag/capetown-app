@@ -20,11 +20,12 @@ import { Maze } from './Maze';
 import { Mines } from './Mines';
 import { Python } from './Python';
 import { Rooftops } from './Rooftops';
+import { Cellars } from './Cellars';
 import { SkyGuard } from './SkyGuard';
 import { Solitaire } from './Solitaire';
 import { Sudoku } from './Sudoku';
 
-/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess, Checkers and Reversi for two, Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, Sky Guard, Fives, Solitaire, Python and Rooftops for one. */
+/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess, Checkers and Reversi for two, Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, Sky Guard, Fives, Solitaire, Python, Rooftops and Cellars for one. */
 export function Apps({ title, photo }: { title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined }) {
   const version = useEngine();
   const [start, setStart] = useState<GameKind | null>(null);
@@ -49,7 +50,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const challenge = (c: Conversation) => {
     const a = duelAsk!;
     setDuelAsk(null); setErr(null);
-    engine.startDuel(c.id, a.game, a.opt).then((id) => { setSolo(false); setMines(false); setBricks(false); setSudoku(false); setMaze(false); setBlocks(false); setClaim(false); setSky(false); setFives(false); setSolitaire(false); setPython(false); setRooftops(false); setDuelPlay(id); }).catch((e) => setErr(e.message));
+    engine.startDuel(c.id, a.game, a.opt).then((id) => { setSolo(false); setMines(false); setBricks(false); setSudoku(false); setMaze(false); setBlocks(false); setClaim(false); setSky(false); setFives(false); setSolitaire(false); setPython(false); setRooftops(false); setCellars(false); setDuelPlay(id); }).catch((e) => setErr(e.message));
   };
   const [sudoku, setSudoku] = useState(false);
   const [maze, setMaze] = useState(false);
@@ -60,6 +61,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const [solitaire, setSolitaire] = useState(false);
   const [python, setPython] = useState(false);
   const [rooftops, setRooftops] = useState(false);
+  const [cellars, setCellars] = useState(false);
   useEffect(() => {
     let live = true;
     Promise.all(engine.games.map((g) => getMessage<Message>(g.id).catch(() => undefined))).then((ms) => { if (live) setGames(ms.filter((x): x is Message => !!x?.game && !!engine.conversations.get(x.conv))); });
@@ -142,6 +144,10 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
           <Tile d={I.rooftops} color="#b5653a" />
           <span className="grow"><span className="rowtitle">Rooftops</span><span className="small muted">Run and jump across the roofs to the door. Alone, or as a challenge to a chat</span></span>
         </button>
+        <button className="rowbtn" name="app-cellars" onClick={() => setCellars(true)}>
+          <Tile d={I.cellars} color="#5f6f8a" />
+          <span className="grow"><span className="rowtitle">Cellars</span><span className="small muted">A small first-person game: find the key, pop the slimes, reach the way down. Alone, or as a challenge to a chat</span></span>
+        </button>
       </div>
       <p className="small muted">Chess, Checkers and Reversi you play with one person, inside your chat with them. The other games you play alone, or you challenge a chat: a friend or a whole group plays the same game and the chat ranks the results. Moves and results are end-to-end encrypted like every message; the server sees no board, no move and no score.</p>
       {err && <p className="error small">{err}</p>}
@@ -191,6 +197,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
       {solitaire && <Solitaire onClose={() => setSolitaire(false)} onChallenge={(opt) => setDuelAsk({ game: 'solitaire', opt })} />}
       {python && <Python onClose={() => setPython(false)} onChallenge={() => setDuelAsk({ game: 'python', opt: '' })} />}
       {rooftops && <Rooftops onClose={() => setRooftops(false)} onChallenge={() => setDuelAsk({ game: 'rooftops', opt: '' })} />}
+      {cellars && <Cellars onClose={() => setCellars(false)} onChallenge={() => setDuelAsk({ game: 'cellars', opt: '' })} />}
       {duelAsk && <DuelPicker game={duelAsk.game} opt={duelAsk.opt} title={title} photo={photo} onPick={challenge} onClose={() => setDuelAsk(null)} />}
       {duelPlay && <DuelPlay msgId={duelPlay} onClose={() => setDuelPlay(null)} />}
       {duelOpen && <DuelTable msgId={duelOpen} title={title} onClose={() => setDuelOpen(null)} />}
