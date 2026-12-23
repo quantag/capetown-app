@@ -3,6 +3,9 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.50.2 (2026-12-23)
+- Home page: the games are shown three in a row, and the Bricks screenshot fills its frame.
+
 ## 1.50.1 (2026-12-23)
 - Home page: the texts that search engines read now say "post-quantum ready messenger" and "PQC" (description, keywords and the security part). The wording stays exact: post-quantum encryption is built in and tested, and not switched on yet.
 - Home page: Mines and Bricks joined the games section, with screenshots from the app.
