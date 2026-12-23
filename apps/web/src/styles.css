@@ -1487,3 +1487,28 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
 .mzover b { font-size: 20px; }
 /* On a phone the room goes to the field. */
 @media (max-width: 600px), (max-height: 700px) { .maze .mzabout { display: none; } .mzfield { width: min(100%, max(180px, (90vh - 282px) * 0.8823)); } }
+/* Blocks, the falling-pieces game for one player. The field is drawn on a canvas; its colours come from the skin. */
+.blkrow { display: flex; gap: 10px; justify-content: center; align-items: flex-start; }
+.blkarea { flex: 0 1 auto; min-width: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; }
+.blkfield { position: relative; width: min(100vw - 150px, 330px, max(150px, (90vh - 270px) * 0.5625)); aspect-ratio: 9 / 16; border-radius: 14px; border: 1px solid var(--border); box-sizing: border-box; overflow: hidden; background: var(--bg); }
+.blkfield canvas { display: block; width: 100%; height: 100%; outline: none; }
+.blkside { display: flex; flex-direction: column; gap: 6px; width: 84px; flex: none; }
+.blknum { display: flex; flex-direction: column; justify-content: center; padding: 4px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); }
+.blknum b { font-size: 17px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.blknext { align-items: center; gap: 4px; padding-bottom: 8px; }
+.blknext > .small { align-self: flex-start; }
+.blkslot { display: flex; align-items: center; justify-content: center; height: 42px; }
+.blkslot + .blkslot { height: 30px; opacity: .75; }
+.blkmini { position: relative; display: block; }
+.blkmini i { position: absolute; border-radius: 3px; box-sizing: border-box; }
+.blkhint, .blknote { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
+.blkhint { top: 44%; font-size: 15px; color: var(--text); text-shadow: 0 0 6px var(--bg), 0 0 6px var(--bg), 0 0 10px var(--bg); }
+.blknote { top: 6px; font-size: 12.5px; color: var(--muted); text-shadow: 0 0 5px var(--bg), 0 0 5px var(--bg); }
+.blkover { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; text-align: center; background: color-mix(in srgb, var(--panel) 84%, transparent); font-size: 15px; }
+.blkover b { font-size: 20px; }
+/* The buttons under the field are for fingers; with a mouse and keys they would only take room. */
+.blkpad { display: none; gap: 6px; justify-content: center; }
+.blkpad button { flex: 1 1 0; max-width: 76px; min-height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+@media (hover: none), (pointer: coarse) { .blkpad { display: flex; } .blkfield { width: min(100vw - 150px, 330px, max(150px, (90vh - 326px) * 0.5625)); } }
+@media (max-width: 600px), (max-height: 700px) { .blocks .blkabout { display: none; } }
+@media (max-width: 600px) and (hover: none), (max-width: 600px) and (pointer: coarse) { .blkfield { width: min(100vw - 150px, 330px, max(150px, (90vh - 296px) * 0.5625)); } }

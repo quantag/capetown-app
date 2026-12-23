@@ -3,6 +3,16 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.53.0 (2026-12-23)
+- Apps, Games: Blocks, a falling-pieces game for one player. Pieces fall into the field one after another; move and turn them so that they fill a row from side to side. A full row vanishes and everything above it comes down. The game ends when a new piece has no room.
+- It is a game of our own: a field of 9 by 16, thirteen pieces of one to five cells (from a single cell to a cross), our own colours, scoring and look. The two pieces that come next are shown beside the field, and a dashed outline shows where the piece will land.
+- One row scores 100, two 250, three 450, four 700, times the level. Every 8 rows are a level, and the pieces fall faster with each.
+- On a computer: the arrow keys (or W A S D) move and turn the piece, Down lowers it, Space lets it fall, P pauses. On a phone: tap the field to turn, drag sideways to move, swipe down to let it fall, or use the five buttons under the field; a held button repeats. A finger on the field does not scroll the page.
+- The game waits for a tap before it starts and pauses by itself when you leave the window or the app. New game asks first while a game is running.
+- The running game and the best score are kept on this device, in the encrypted local store. Nothing is sent to the server, so the game also works with no connection.
+- Home page: Blocks joined the games section, with a screenshot from the app.
+- No server update needed.
+
 ## 1.52.0 (2026-12-23)
 - Apps, Games: Maze, a maze chase game for one player. You run through a maze and pick up every dot, while chasers come after you. A chaser that touches you costs a life. Pick up everything and the next maze waits.
 - A star freezes the chasers for a few seconds. Touch a frozen chaser and it goes back to where it started: 200 points, and double for each further one with the same star.
@@ -12,7 +22,6 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - The running game (level, score, lives, dots left) and the best score are kept on this device, in the encrypted local store. Nothing is sent to the server, so the game also works with no connection.
 - The rules, the mazes, the figures, the code and the look are our own. The field takes its colours from the skin you chose and follows Night Mode.
 - Home page: Maze joined the games section, with a screenshot from the app.
-- No server update needed.
 
 ## 1.51.1 (2026-12-23)
 - Home page: Sudoku joined the games section, with a screenshot from the app. Six games are shown now.
