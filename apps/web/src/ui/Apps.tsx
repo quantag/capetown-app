@@ -47,7 +47,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const challenge = (c: Conversation) => {
     const a = duelAsk!;
     setDuelAsk(null); setErr(null);
-    engine.startDuel(c.id, a.game, a.opt).then((id) => { setSolo(false); setMines(false); setBricks(false); setSudoku(false); setMaze(false); setBlocks(false); setDuelPlay(id); }).catch((e) => setErr(e.message));
+    engine.startDuel(c.id, a.game, a.opt).then((id) => { setSolo(false); setMines(false); setBricks(false); setSudoku(false); setMaze(false); setBlocks(false); setClaim(false); setSky(false); setFives(false); setSolitaire(false); setDuelPlay(id); }).catch((e) => setErr(e.message));
   };
   const [sudoku, setSudoku] = useState(false);
   const [maze, setMaze] = useState(false);
@@ -116,19 +116,19 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
         </button>
         <button className="rowbtn" name="app-claim" onClick={() => setClaim(true)}>
           <Tile d={I.claim} color="#4a8fd0" />
-          <span className="grow"><span className="rowtitle">Claim</span><span className="small muted">Cut off the water, away from the balls. For one player, works offline</span></span>
+          <span className="grow"><span className="rowtitle">Claim</span><span className="small muted">Cut off the water, away from the balls. Alone, or as a challenge to a chat</span></span>
         </button>
         <button className="rowbtn" name="app-skyguard" onClick={() => setSky(true)}>
           <Tile d={I.skyguard} color="#56708f" />
-          <span className="grow"><span className="rowtitle">Sky Guard</span><span className="small muted">Guard your tower against what comes down from the sky. For one player, works offline</span></span>
+          <span className="grow"><span className="rowtitle">Sky Guard</span><span className="small muted">Guard your tower against what comes down from the sky. Alone, or as a challenge to a chat</span></span>
         </button>
         <button className="rowbtn" name="app-fives" onClick={() => setFives(true)}>
           <Tile d={I.fives} color="#d0604e" />
-          <span className="grow"><span className="rowtitle">Fives</span><span className="small muted">Move the beads and line up five of one colour. For one player, works offline</span></span>
+          <span className="grow"><span className="rowtitle">Fives</span><span className="small muted">Move the beads and line up five of one colour. Alone, or as a challenge to a chat</span></span>
         </button>
         <button className="rowbtn" name="app-solitaire" onClick={() => setSolitaire(true)}>
           <Tile d={I.solitaire} color="#2e8b62" />
-          <span className="grow"><span className="rowtitle">Solitaire</span><span className="small muted">The classic card patience, Klondike. For one player, works offline</span></span>
+          <span className="grow"><span className="rowtitle">Solitaire</span><span className="small muted">The classic card patience, Klondike. Alone, or as a challenge to a chat</span></span>
         </button>
       </div>
       <p className="small muted">Chess and Checkers you play with one person, inside your chat with them. The other games you play alone, or you challenge a chat: a friend or a whole group plays the same game and the chat ranks the results. Moves and results are end-to-end encrypted like every message; the server sees no board, no move and no score.</p>
@@ -173,10 +173,10 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
       {sudoku && <Sudoku onClose={() => setSudoku(false)} onChallenge={(opt) => setDuelAsk({ game: 'sudoku', opt })} />}
       {maze && <Maze onClose={() => setMaze(false)} onChallenge={() => setDuelAsk({ game: 'maze', opt: '' })} />}
       {blocks && <Blocks onClose={() => setBlocks(false)} onChallenge={() => setDuelAsk({ game: 'blocks', opt: '' })} />}
-      {claim && <Claim onClose={() => setClaim(false)} />}
-      {sky && <SkyGuard onClose={() => setSky(false)} />}
-      {fives && <Fives onClose={() => setFives(false)} />}
-      {solitaire && <Solitaire onClose={() => setSolitaire(false)} />}
+      {claim && <Claim onClose={() => setClaim(false)} onChallenge={() => setDuelAsk({ game: 'claim', opt: '' })} />}
+      {sky && <SkyGuard onClose={() => setSky(false)} onChallenge={() => setDuelAsk({ game: 'skyguard', opt: '' })} />}
+      {fives && <Fives onClose={() => setFives(false)} onChallenge={() => setDuelAsk({ game: 'fives', opt: '' })} />}
+      {solitaire && <Solitaire onClose={() => setSolitaire(false)} onChallenge={(opt) => setDuelAsk({ game: 'solitaire', opt })} />}
       {duelAsk && <DuelPicker game={duelAsk.game} opt={duelAsk.opt} title={title} photo={photo} onPick={challenge} onClose={() => setDuelAsk(null)} />}
       {duelPlay && <DuelPlay msgId={duelPlay} onClose={() => setDuelPlay(null)} />}
       {duelOpen && <DuelTable msgId={duelOpen} title={title} onClose={() => setDuelOpen(null)} />}

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { DROP, N, NEED, loadFives, move, newGame, saveFives, type Coming, type FivesState, type Game } from '../lib/games/fives';
+import { DROP, N, NEED, gameFrom, loadFives, move, newGame, saveFives, toKept, type Coming, type FivesState, type Game } from '../lib/games/fives';
+import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { I, Icon } from './icons';
 
 /** Every colour also has its own sign, so the beads can be told apart without seeing colours. */
@@ -28,7 +29,8 @@ const where = (p: number) => `row ${Math.floor(p / N) + 1}, column ${(p % N) + 1
  * Fives, the bead puzzle for one player (rules and storage in lib/games/fives.ts). Tap a bead, then a free cell.
  * Nothing leaves the device, so it also works with no connection.
  */
-export function Fives({ onClose }: { onClose: () => void }) {
+/** As a challenge (`duel`): the first beads and every bead that lands come from the challenge's seed. The score at the end is the result. */
+export function Fives({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
   const [st, setSt] = useState<FivesState | null>(null);
   const [sel, setSel] = useState<number | null>(null);
   const [cur, setCur] = useState<number | null>(null);
@@ -45,14 +47,28 @@ export function Fives({ onClose }: { onClose: () => void }) {
   const later = (f: () => void, ms: number) => { timers.current.push(setTimeout(f, ms)); };
 
   /** The new state counts and is stored at once; the screen may follow a moment later, when a bead has arrived. */
+  const rng = useRef<Seeded | null>(null);
+  const sent = useRef(false);
+  const [done, setDone] = useState(false);
+  const end = (g: Game) => { if (!duel || sent.current) return; sent.current = true; setDone(true); setAsk(false); duel.finish({ v: g.score }); };
   const keep = (next: FivesState) => {
     ref.current = next;
+    if (duel) { if (next.game && !sent.current) { duel.save({ ...toKept(next.game), rn: rng.current?.n ?? 0 }); if (next.game.over) end(next.game); } return; }
     // One write after the other, so that an older state can never land on top of a newer one.
     saving.current = saving.current.then(() => saveFives(next)).catch(() => {});
   };
   const choose = (p: number | null) => { selRef.current = p; setSel(p); };
   useEffect(() => {
     let live = true;
+    if (duel) {
+      const sv = duel.saved as (Parameters<typeof gameFrom>[0] & { rn?: unknown }) | undefined;
+      const old = gameFrom(sv);
+      rng.current = seeded(duel.seed, old ? Number(sv?.rn) : 0);
+      const s: FivesState = { best: 0, game: old ?? newGame(rng.current.rnd) };
+      ref.current = s; setSt(s);
+      if (s.game!.over) end(s.game!);
+      return () => { for (const t of timers.current) clearTimeout(t); };
+    }
     loadFives().then((s) => {
       if (!live) return;
       if (!s.game) s.game = newGame();
@@ -69,12 +85,12 @@ export function Fives({ onClose }: { onClose: () => void }) {
   };
   const tap = (p: number) => {
     const s = ref.current, g = s?.game;
-    if (!s || !g || g.over || busy.current) return;
+    if (!s || !g || g.over || busy.current || sent.current) return;
     setAsk(false); setNope(null);
     if (g.cells[p]) { choose(selRef.current === p ? null : p); return; }
     const from = selRef.current;
     if (from === null) return;
-    const r = move(g, from, p);
+    const r = rng.current ? move(g, from, p, rng.current.rnd) : move(g, from, p);
     if (!r) { setNope(p); later(() => setNope((x) => (x === p ? null : x)), 900); return; }
     const next: FivesState = { game: r.game, best: Math.max(s.best, r.game.score) };
     keep(next); choose(null); busy.current = true;
@@ -121,19 +137,19 @@ export function Fives({ onClose }: { onClose: () => void }) {
   const soon = new Map((g?.next ?? []).map((b) => [b.p, b.c]));
   const flying = fly && g ? g.cells[fly.from] : 0;
   const beads = g ? g.cells.filter((v) => v).length : 0;
-  const status = !g ? '' : g.over ? 'The board is full.'
+  const status = !g ? '' : done ? 'Your result is in the chat.' : g.over ? 'The board is full.'
     : nope !== null ? 'No free way to that cell.'
     : sel !== null ? 'Now choose a free cell for it.'
     : `Choose a bead, then a free cell. ${NEED} of one colour in a line leave the board.`;
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal fives" onClick={(e) => e.stopPropagation()} data-fives={g ? (g.over ? 'over' : 'play') : ''} data-busy={fly ? '1' : '0'}>
-        <header><b>Fives</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+      <div className="modal gamemodal fives" onClick={(e) => e.stopPropagation()} data-fives={g ? (g.over ? 'over' : 'play') : ''} data-busy={fly ? '1' : '0'} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
+        <header><b>{duel ? 'Fives challenge' : 'Fives'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
           {st && g && <>
             <div className="dbltop fvtop">
               <div className="dblnum"><span className="small muted">Score</span><b data-score>{g.score}</b></div>
-              <div className="dblnum"><span className="small muted">Best</span><b data-best>{st.best}</b></div>
+              {!duel && <div className="dblnum"><span className="small muted">Best</span><b data-best>{st.best}</b></div>}
               <span className="grow" />
               <div className="dblnum fvnext" aria-label={`Next: ${g.next.map((b) => COLOUR_NAMES[b.c]).join(', ')}`}>
                 <span className="small muted">Next</span>
@@ -153,22 +169,29 @@ export function Fives({ onClose }: { onClose: () => void }) {
                     </button>
                   );
                 })}
-                {g.over && (
+                {(g.over || done) && (
                   <div className="dblover fvover">
-                    <b>The board is full</b>
+                    <b>{g.over ? 'The board is full' : 'Finished'}</b>
                     <span>Score {g.score}</span>
-                    <button name="fv-again" onClick={fresh}>New game</button>
+                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="fv-again" onClick={fresh}>New game</button>}
                   </div>
                 )}
               </div>
             </div>
             <div className="small muted" data-fvstatus aria-live="polite">{status}</div>
-            <div className="gameacts">
+            {duel ? (
+              <div className="gameacts">
+                {done ? null : ask
+                  ? <><span className="small">Finish with {g.score}? You have one try.</span><button name="duel-finish-yes" onClick={() => end(g)}>Finish</button><button name="duel-finish-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
+                  : <button name="duel-finish" className="secondary" onClick={() => setAsk(true)}>Finish now</button>}
+              </div>
+            ) : <div className="gameacts">
               {ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="fv-new-yes" className="danger" onClick={fresh}>Start over</button><button name="fv-new-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
                 : <button name="fv-new" className="secondary" onClick={() => (g.moves > 0 && !g.over ? setAsk(true) : fresh())}>New game</button>}
-            </div>
-            <p className="small muted fvabout">A move that clears a line is free. After any other move three new beads land where the small dots show. For one player; the game and your best score stay on this device, so it works with no connection too.</p>
+              {!ask && onChallenge && <button name="fv-duel" className="secondary" onClick={onChallenge}>Challenge a chat</button>}
+            </div>}
+            <p className="small muted fvabout">{duel ? 'A challenge: everyone in the chat gets the same start and, move for move, the same new beads. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}A move that clears a line is free. After any other move three new beads land where the small dots show. For one player; the game and your best score stay on this device, so it works with no connection too.</p>
           </>}
         </div>
       </div>

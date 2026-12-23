@@ -10,13 +10,17 @@ import { useEngine } from './App';
 import { Avatar } from './Avatar';
 import { Blocks } from './Blocks';
 import { Bricks } from './Bricks';
+import { Claim } from './Claim';
 import { Doubles } from './Doubles';
+import { Fives } from './Fives';
 import { I, Icon } from './icons';
 import { Maze } from './Maze';
 import { Mines } from './Mines';
+import { SkyGuard } from './SkyGuard';
+import { Solitaire } from './Solitaire';
 import { Sudoku } from './Sudoku';
 
-const ICON: Record<DuelGameId, React.ReactNode> = { doubles: I.doubles, mines: I.mines, bricks: I.bricks, sudoku: I.sudoku, maze: I.maze, blocks: I.blocks };
+const ICON: Record<DuelGameId, React.ReactNode> = { doubles: I.doubles, mines: I.mines, bricks: I.bricks, sudoku: I.sudoku, maze: I.maze, blocks: I.blocks, claim: I.claim, skyguard: I.skyguard, fives: I.fives, solitaire: I.solitaire };
 /** The card lists this many results; my own is always among them. */
 const SHOWN = 8;
 
@@ -97,6 +101,10 @@ export function DuelPlay({ msgId, onClose }: { msgId: string; onClose: () => voi
   if (run.game === 'mines') return <Mines onClose={onClose} duel={run.run} />;
   if (run.game === 'sudoku') return <Sudoku onClose={onClose} duel={run.run} />;
   if (run.game === 'maze') return <Maze onClose={onClose} duel={run.run} />;
+  if (run.game === 'claim') return <Claim onClose={onClose} duel={run.run} />;
+  if (run.game === 'skyguard') return <SkyGuard onClose={onClose} duel={run.run} />;
+  if (run.game === 'fives') return <Fives onClose={onClose} duel={run.run} />;
+  if (run.game === 'solitaire') return <Solitaire onClose={onClose} duel={run.run} />;
   if (run.game === 'blocks') return <Blocks onClose={onClose} duel={run.run} />;
   return <Bricks onClose={onClose} duel={run.run} />;
 }

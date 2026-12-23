@@ -3,6 +3,12 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.60.0 (2026-12-23)
+- Challenges: Claim, Sky Guard, Fives and Solitaire joined, so every one-player game now has the button "Challenge a chat". Everyone in the chat plays the same game from the same seed, one try each, and the card in the chat ranks the results.
+- Claim: the same balls for everyone, the higher score wins. Sky Guard: the same sky for everyone, the higher score wins; a challenge that was put away goes on from the start of its wave. Fives: the same start and, move for move, the same new beads; the higher score wins.
+- Solitaire: everyone gets the same deal, in the mode (Turn 1 or Turn 3) the challenger was playing. Whoever brings all cards home wins, the faster the better; below them come those who gave up, by the number of cards home. The clock runs from the moment the challenge is opened. Undo and "Start again" stay, but the clock and the count of moves go on.
+- No server update needed.
+
 ## 1.59.0 (2026-12-23)
 - Post-quantum encryption can be turned on: Settings, Privacy and Security, "Post-quantum encryption". It is optional and off by default. A chat and the calls in it use it once everyone in the chat has turned it on; the chat then shows PQ next to its name, and the call screen says so too. It adds ML-KEM-768 to today's X25519 key exchange, so what is recorded now stays private even from a future quantum computer. A chat that has switched keeps it. Needs a server update; until then the switch stays grey.
 - The standard behind it is in its last step before publication. Should it still change, chats that use it would have to be started again; their messages stay on your devices.

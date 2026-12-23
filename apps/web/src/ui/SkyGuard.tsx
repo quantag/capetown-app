@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from 'react';
-import { CHARGE, DART, DRIFTER, FOOT, GROUND, H, MAX_LIVES, SHIP, SHOT, TX, TY, W, WEIGHT, aimAt, begin, loadSkyGuard, newGame, pulse, run, saveSkyGuard, setAngle, tip, type Game, type Happened } from '../lib/games/skyguard';
+import { CHARGE, DART, DRIFTER, FOOT, GROUND, H, MAX_LIVES, SHIP, SHOT, TX, TY, W, WEIGHT, aimAt, begin, gameFrom, loadSkyGuard, newGame, pulse, run, saveSkyGuard, setAngle, tip, type Game, type Happened } from '../lib/games/skyguard';
+import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { I, Icon } from './icons';
 
 /** Our own colours for the airships and their drifters. They are mid tones, so they show on a dark and on a light sky. */
@@ -16,7 +17,7 @@ interface Hud { score: number; best: number; wave: number; lives: number; phase:
  * or the mouse and fires while it is held; on a keyboard the arrows turn it and Space fires. Nothing leaves the
  * device, so it also works with no connection.
  */
-export function SkyGuard({ onClose }: { onClose: () => void }) {
+export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
   const [hud, setHud] = useState<Hud | null>(null);
   const [ask, setAsk] = useState(false);
   const game = useRef<Game | null>(null);
@@ -34,7 +35,19 @@ export function SkyGuard({ onClose }: { onClose: () => void }) {
     setHud((h) => (h && (Object.keys(n) as (keyof Hud)[]).every((k) => h[k] === n[k]) ? h : n));
   };
   // One write after the other, so that an older state can never land on top of a newer one.
-  const keep = () => { const g = game.current; if (g) { const b = Math.max(best.current, g.score); saving.current = saving.current.then(() => saveSkyGuard(b, g)).catch(() => {}); } };
+  // As a challenge: a game from wave 1; what comes down and where comes from the challenge's seed. A game put away goes on
+  // from the start of its wave, with the random numbers as they stood there. The score at the end is the result.
+  const rng = useRef<Seeded | null>(null);
+  const rnd = () => (rng.current ? rng.current.rnd() : Math.random());
+  const waveN = useRef(0);
+  const sent = useRef(false);
+  const [done, setDone] = useState(false);
+  const end = () => { const g = game.current; if (!duel || !g || sent.current) return; sent.current = true; paused.current = false; g.trigger = false; if (g.phase !== 'over') g.phase = 'over'; setDone(true); setAsk(false); duel.finish({ v: g.score }); show(); };
+  const keep = () => {
+    const g = game.current;
+    if (duel) { if (g && !sent.current && g.phase !== 'over' && g.wave > 1) duel.save({ wave: g.wave, score: g.mark.score, lives: g.mark.lives, charge: g.mark.charge, n: waveN.current }); return; }
+    if (g) { const b = Math.max(best.current, g.score); saving.current = saving.current.then(() => saveSkyGuard(b, g)).catch(() => {}); }
+  };
   const pause = (on: boolean) => { const g = game.current; if (!g || paused.current === on || (on && g.phase !== 'play')) return; paused.current = on; g.trigger = false; if (on) keep(); show(); };
   const go = () => { const g = game.current; if (!g) return; if (paused.current) pause(false); else if (g.phase === 'ready') { note.current = ''; begin(g); show(); } };
   const fresh = () => { game.current = newGame(); if (import.meta.env.DEV) (window as unknown as { __skyguard?: unknown }).__skyguard = game; paused.current = false; note.current = ''; setAsk(false); show(); keep(); canvas.current?.focus(); };
@@ -42,6 +55,16 @@ export function SkyGuard({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     let live = true;
+    if (duel) {
+      const sv = duel.saved as { wave?: unknown; score?: unknown; lives?: unknown; charge?: unknown; n?: unknown } | undefined;
+      const old = gameFrom(sv);
+      rng.current = seeded(duel.seed, old ? Number(sv?.n) : 0);
+      waveN.current = rng.current.n;
+      game.current = old ?? newGame();
+      if (import.meta.env.DEV) (window as unknown as { __skyguard?: unknown }).__skyguard = game;
+      show();
+      return () => { keep(); };
+    }
     loadSkyGuard().then((s) => { if (!live) return; best.current = s.best; game.current = s.game ?? newGame(); if (import.meta.env.DEV) (window as unknown as { __skyguard?: unknown }).__skyguard = game; show(); });
     return () => { live = false; keep(); };
   }, []);
@@ -132,9 +155,11 @@ export function SkyGuard({ onClose }: { onClose: () => void }) {
         if (g.phase === 'play') {
           const what: Happened = { hits: 0, lost: false, cleared: false, over: false };
           const ground = g.walkers.length, charge = g.charge;
-          carry = run(g, carry + dt, Math.random, what);
+          carry = run(g, carry + dt, rnd, what);
           if (what.cleared) note.current = `Wave ${g.wave - 1} done, +${what.bonus}`;
+          if (what.cleared) waveN.current = rng.current?.n ?? 0;
           if (what.cleared || what.over) keep();
+          if (what.over) end();
           if (what.hits || what.lost || what.cleared || ground !== g.walkers.length || charge !== g.charge) show();
         } else carry = 0;
       }
@@ -199,13 +224,13 @@ export function SkyGuard({ onClose }: { onClose: () => void }) {
   const status = !hud ? '' : over ? 'No life left.' : hud.paused ? 'Paused.' : hud.phase === 'ready' ? 'Tap, click or press Space to start the wave.' : full && hud.ground ? 'The Pulse is ready: it clears the ground.' : 'Aim with your finger, the mouse or the arrow keys. Hold to fire.';
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal skyguard" onClick={(e) => e.stopPropagation()} data-skyguard={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-wave={hud?.wave ?? ''} data-lives={hud?.lives ?? ''}>
-        <header><b>Sky Guard</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+      <div className="modal gamemodal skyguard" onClick={(e) => e.stopPropagation()} data-skyguard={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-wave={hud?.wave ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
+        <header><b>{duel ? 'Sky Guard challenge' : 'Sky Guard'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
           {hud && <>
             <div className="brktop">
               <div className="brknum"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
-              <div className="brknum"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>
+              {!duel && <div className="brknum"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
               <div className="brknum"><span className="small muted">Wave</span><b data-wave>{hud.wave}</b></div>
               <span className="grow" />
               <div className="brklives" role="img" aria-label={`Lives: ${hud.lives}`}>{Array.from({ length: MAX_LIVES }, (_, i) => <i key={i} className={i < hud.lives ? 'on' : ''} />)}</div>
@@ -219,20 +244,22 @@ export function SkyGuard({ onClose }: { onClose: () => void }) {
                   <div className="brkover">
                     <b>Game over</b>
                     <span>Score {hud.score}, wave {hud.wave}</span>
-                    <button name="sg-again" onClick={fresh}>New game</button>
+                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="sg-again" onClick={fresh}>New game</button>}
                   </div>
                 )}
               </div>
             </div>
             <div className="small muted" data-sgstatus aria-live="polite">{status}</div>
             <div className="gameacts">
-              {ask
+              {duel && done ? null : duel && ask
+                ? <><span className="small">Finish with {hud.score}? You have one try.</span><button name="duel-finish-yes" onClick={end}>Finish</button><button name="duel-finish-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
+                : ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="sg-new-yes" className="danger" onClick={fresh}>Start over</button><button name="sg-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
-                : <><button name="sg-new" className="secondary" onClick={() => { if ((hud.score > 0 || hud.wave > 1) && !over) { pause(true); setAsk(true); } else fresh(); }}>New game</button>
+                : <>{duel ? <button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}>Finish now</button> : <button name="sg-new" className="secondary" onClick={() => { if ((hud.score > 0 || hud.wave > 1) && !over) { pause(true); setAsk(true); } else fresh(); }}>New game</button>}
                   <button name="sg-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button>
-                  <button name="sg-pulse" className={full ? '' : 'secondary'} disabled={!full || !hud.ground || hud.paused || hud.phase !== 'play'} onClick={blast}>Pulse {full ? '' : `${hud.charge}/${CHARGE}`}</button></>}
+                  <button name="sg-pulse" className={full ? '' : 'secondary'} disabled={!full || !hud.ground || hud.paused || hud.phase !== 'play'} onClick={blast}>Pulse {full ? '' : `${hud.charge}/${CHARGE}`}</button>{!duel && onChallenge && <button name="sg-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}>Challenge a chat</button>}</>}
             </div>
-            <p className="small muted brkabout">For one player. Ten hits fill the Pulse, which clears the ground once. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</p>
+            <p className="small muted brkabout">{duel ? 'A challenge: everyone in the chat plays from wave 1 against the same sky. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Ten hits fill the Pulse, which clears the ground once. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</p>
           </>}
         </div>
       </div>

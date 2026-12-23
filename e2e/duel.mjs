@@ -63,7 +63,7 @@ try {
 
   // Doubles: A challenges the group from the game and plays first.
   await apps(A);
-  check('the rows of the six games say they can be a challenge', (await A.$$eval('.apps button[name=app-doubles], .apps button[name=app-mines], .apps button[name=app-bricks], .apps button[name=app-sudoku], .apps button[name=app-maze], .apps button[name=app-blocks]', (els) => els.filter((e) => /challenge/.test(e.textContent)).length)) === 6);
+  check('the rows of the ten games say they can be a challenge', (await A.$$eval('.apps button[name=app-doubles], .apps button[name=app-mines], .apps button[name=app-bricks], .apps button[name=app-sudoku], .apps button[name=app-maze], .apps button[name=app-blocks], .apps button[name=app-claim], .apps button[name=app-skyguard], .apps button[name=app-fives], .apps button[name=app-solitaire]', (els) => els.filter((e) => /challenge/.test(e.textContent)).length)) === 10);
   await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile');
   await A.keyboard.press('ArrowLeft'); await A.waitForTimeout(60);
   const ownBoard = await board(A), ownScore = await score(A);
@@ -201,6 +201,57 @@ try {
   const mzScore = Number(await A.textContent('.maze [data-score]'));
   await A.click('.maze button[name=duel-close]');
   check('Maze: the score at the finish lands on the card', (await scores(C, 1, '.card2.duel[data-duel=maze]')) && (await rank(C, '.card2.duel[data-duel=maze]')) === `1 ann${s} ${mzScore}`);
+
+  // Claim and Sky Guard: each starts as a challenge and its score lands on the card.
+  for (const [app, cls, btn, name] of [['claim', 'claim', 'clm-duel', 'claim'], ['skyguard', 'skyguard', 'sg-duel', 'skyguard']]) {
+    await A.click(`.apps button[name=app-${app}]`); await A.waitForSelector(`.${cls} canvas`);
+    await A.click(`.${cls} button[name=${btn}]`); await A.click(`[data-duelstart=${name}] .picklist li:has-text("${GR}")`);
+    await A.waitForSelector(`.${cls}[data-duel=play]`);
+    check(`${name}: a challenge has no New game and no best score`, !(await A.$(`.${cls} [data-best]`)) && !(await A.$(`.${cls} button[name$=-new]`)));
+    await A.keyboard.press(' '); await A.keyboard.press('ArrowRight'); await A.waitForTimeout(900);
+    await A.click(`.${cls} button[name=duel-finish]`); await A.click(`.${cls} button[name=duel-finish-yes]`); await A.waitForSelector(`.${cls}[data-duel=done]`);
+    const sc = Number(await A.textContent(`.${cls} [data-score]`));
+    await A.click(`.${cls} button[name=duel-close]`);
+    check(`${name}: the score at the finish lands on the card`, (await scores(C, 1, `.card2.duel[data-duel=${name}]`)) && (await rank(C, `.card2.duel[data-duel=${name}]`)) === `1 ann${s} ${sc}`);
+  }
+
+  // Fives: the same beads at the start for both.
+  await A.click('.apps button[name=app-fives]'); await A.waitForSelector('.fives .fvcell');
+  await A.click('.fives button[name=fv-duel]'); await A.click(`[data-duelstart=fives] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.fives[data-duel=play] .fvcell[data-c]');
+  const beads = (p) => p.evaluate(() => [...document.querySelectorAll('.fives .fvcell')].map((c) => `${c.dataset.c ?? 0}${c.dataset.soon ?? ''}`).join());
+  const bA = await beads(A);
+  await B.waitForSelector('.card2.duel[data-duel=fives] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=fives] button[name=duelplay]');
+  await B.waitForSelector('.fives[data-duel=play] .fvcell[data-c]');
+  check('Fives: both start with the same beads and the same ones to come', (await beads(B)) === bA && !(await B.$('.fives [data-best]')));
+  for (const p of [A, B]) { await p.click('.fives button[name=duel-finish]'); await p.click('.fives button[name=duel-finish-yes]'); await p.waitForSelector('.fives[data-duel=done]'); await p.click('.fives button[name=duel-close]'); }
+  check('Fives: both results are on the card', await scores(C, 2, '.card2.duel[data-duel=fives]'));
+
+  // Solitaire: the same deal for both; all cards home beats giving up; Start again keeps the clock.
+  await A.click('.apps button[name=app-solitaire]'); await A.waitForSelector('.solitaire .solcard');
+  await A.click('.solitaire button[name=sol-duel]'); await A.click(`[data-duelstart=solitaire] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.solitaire[data-duel=play] .solcard');
+  const deck = (p) => p.evaluate(() => window.__solitaire.get().deck.join());
+  const dA = await deck(A);
+  await B.waitForSelector('.card2.duel[data-duel=solitaire] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=solitaire] button[name=duelplay]');
+  await B.waitForSelector('.solitaire[data-duel=play] .solcard');
+  check('Solitaire: same seed, same deal, and no New deal or Turn switch', (await deck(B)) === dA && dA.split(',').length === 52 && !(await B.$('.solitaire button[name=sol-new]')) && !(await B.$('.solitaire button[name=draw-3]')));
+  await B.waitForFunction(() => document.querySelector('.solitaire [data-time]')?.textContent !== '0:00', null, { timeout: 5000 }).catch(() => {});
+  // B gets a game one card short of the end (put there by the test) and plays the last card.
+  const last = await B.evaluate(async () => {
+    const m = await import('/src/lib/games/solitaire.ts'), g = window.__solitaire.get();
+    const found = [0, 1, 2, 3].map((su) => g.deck.filter((c) => m.suit(c) === su).sort((a, b) => m.rank(a) - m.rank(b)));
+    const king = found[3].pop();
+    window.__solitaire.set({ ...g, stock: [], waste: [], found, piles: g.piles.map((_, i) => ({ down: [], up: i === 0 ? [king] : [] })), moves: 5 });
+    return king;
+  });
+  await B.click(`.solitaire .solcard[data-c="${last}"]`);
+  await B.waitForSelector('.solitaire[data-done="1"][data-duel=done]');
+  await B.click('.solitaire button[name=duel-close]');
+  await A.click('.solitaire button[name=duel-finish]'); await A.click('.solitaire button[name=duel-finish-yes]'); await A.waitForSelector('.solitaire[data-duel=done]');
+  await A.click('.solitaire button[name=duel-close]');
+  const rSol = (await scores(C, 2, '.card2.duel[data-duel=solitaire]')) && (await rank(C, '.card2.duel[data-duel=solitaire]'));
+  check(`Solitaire: all cards home ranks above giving up (${rSol})`, new RegExp(`^1 bea${s} \\d+:\\d\\d \\| 2 ann${s} not finished, 0 cards$`).test(rSol || ''));
 
   // With one person: the chat picker lists a 1:1 chat too.
   await A.click('button[aria-label="Back to chats"]');

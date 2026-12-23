@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { DRAWS, RANKS, anyMove, bestTarget, canFinish, cardName, deviceRandom, drawCards, finishStep, gameTime, home, loadSolitaire, move, newGame, deal, rank, red, saveSolitaire, suit, taken, withWin, won, type Draw, type Game, type Place, type SolState } from '../lib/games/solitaire';
+import { seeded, type DuelRun } from '../lib/games/duel';
+import { DRAWS, RANKS, anyMove, bestTarget, canFinish, cardName, deviceRandom, drawCards, finishStep, gameFrom, gameKept, gameTime, home, loadSolitaire, move, newGame, deal, rank, red, saveSolitaire, suit, taken, withWin, won, type Draw, type Game, type Place, type SolState } from '../lib/games/solitaire';
 import { I, Icon } from './icons';
 
 /** How many moves Undo can take back (kept in memory only). */
@@ -28,7 +29,8 @@ interface Press { from: Place; n: number; x: number; y: number; moved: boolean }
  * Solitaire, the card patience for one player (rules and storage in lib/games/solitaire.ts). Tap a card and it goes
  * where it can; or drag it, with the mouse or a finger. Nothing leaves the device.
  */
-export function Solitaire({ onClose }: { onClose: () => void }) {
+/** As a challenge (`duel`): the deck is shuffled from the challenge's seed, so everyone gets the same deal. The result is the time when all cards are home, else the number of cards home. */
+export function Solitaire({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void }) {
   const [st, setSt] = useState<SolState | null>(null);
   const [ask, setAsk] = useState<'new' | 'again' | Draw | null>(null);
   const [undoN, setUndoN] = useState(0);
@@ -43,7 +45,14 @@ export function Solitaire({ onClose }: { onClose: () => void }) {
   const finishing = useRef(0);
 
   // One write after the other, so that an older state can never land on top of a newer one.
-  const save = () => { const s = ref.current; if (s) saving.current = saving.current.then(() => saveSolitaire(s)).catch(() => {}); };
+  const sent = useRef(false);
+  const [gone, setGone] = useState(false);
+  const end = (g: Game) => { if (!duel || sent.current) return; sent.current = true; setGone(true); setAsk(null); duel.finish(won(g) ? { v: Math.max(1, g.seconds), done: true } : { v: Math.min(51, home(g)) }); };
+  const save = () => {
+    const s = ref.current; if (!s) return;
+    if (duel) { if (s.game && !sent.current) duel.save(gameKept(s.game)); return; }
+    saving.current = saving.current.then(() => saveSolitaire(s)).catch(() => {});
+  };
   /** A new state. `keep` is the game before the move (for Undo); null empties Undo; undefined leaves it. */
   const put = (next: SolState, keep?: Game | null) => {
     if (keep === null) undo.current = [];
@@ -56,6 +65,16 @@ export function Solitaire({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     let live = true;
+    if (duel) {
+      const d: Draw = duel.opt === '3' ? 3 : 1;
+      const old = gameFrom(duel.saved as Parameters<typeof gameFrom>[0]);
+      const g = old && old.draw === d ? old : newGame(seeded(duel.seed).rnd, d);
+      const s: SolState = { draw: d, game: g, best: { 1: { t: 0, m: 0 }, 3: { t: 0, m: 0 } }, won: { 1: 0, 3: 0 } };
+      ref.current = s; setSt(s);
+      if (import.meta.env.DEV) (window as unknown as { __solitaire?: unknown }).__solitaire = { get: () => ref.current?.game, set: (x: Game) => put({ ...ref.current!, draw: x.draw, game: x }, null) };
+      if (won(g)) end(g); else save();
+      return () => { stopFinish(); save(); };
+    }
     loadSolitaire().then((s) => {
       if (!live) return;
       if (!s.game) s.game = newGame(deviceRandom, s.draw);
@@ -67,11 +86,11 @@ export function Solitaire({ onClose }: { onClose: () => void }) {
 
   /** Apply a move to the running game; the move that wins it is counted. */
   const change = (f: (g: Game) => Game): boolean => {
-    const s = ref.current, g = s?.game; if (!s || !g) return false;
+    const s = ref.current, g = s?.game; if (!s || !g || sent.current) return false;
     const ng = f(g);
     if (ng === g) return false;
     let next: SolState = { ...s, game: ng };
-    if (won(ng)) { next = withWin(next, ng); stopFinish(); put(next, null); } else put(next, g);
+    if (won(ng)) { if (!duel) next = withWin(next, ng); stopFinish(); put(next, null); end(ng); } else put(next, g);
     return true;
   };
   const shake = (c: number) => { setNope(c); setTimeout(() => setNope((x) => (x === c ? null : x)), 320); };
@@ -91,7 +110,8 @@ export function Solitaire({ onClose }: { onClose: () => void }) {
     put({ ...s, game: { ...u, moves: s.game.moves + 1, seconds: s.game.seconds } });
   };
   const fresh = (draw?: Draw) => { const s = ref.current; if (!s) return; stopFinish(); const d = draw ?? s.draw; put({ ...s, draw: d, game: newGame(deviceRandom, d) }, null); };
-  const again = () => { const s = ref.current; if (!s?.game) return; stopFinish(); put({ ...s, game: deal(s.game.deck, s.draw) }, null); };
+  // In a challenge the deal can be started again too, but the clock and the count of moves go on.
+  const again = () => { const s = ref.current; if (!s?.game || sent.current) return; stopFinish(); const g = deal(s.game.deck, s.draw); put({ ...s, game: duel ? { ...g, moves: s.game.moves, seconds: s.game.seconds } : g }, null); };
   const finish = () => {
     if (finishing.current) return;
     finishing.current = window.setInterval(() => { if (!change(finishStep)) stopFinish(); }, 70);
@@ -101,7 +121,7 @@ export function Solitaire({ onClose }: { onClose: () => void }) {
   // The clock runs from the first move, while the game is on screen and not won. Written down every ten seconds and on leaving.
   useEffect(() => {
     const t = setInterval(() => {
-      const s = ref.current, g = s?.game; if (!s || !g || document.hidden || !running(g)) return;
+      const s = ref.current, g = s?.game; if (!s || !g || document.hidden || sent.current || !(duel ? !won(g) : running(g))) return;
       const ng = { ...g, seconds: g.seconds + 1 };
       const next = { ...s, game: ng };
       ref.current = next; setSt(next);
@@ -197,24 +217,25 @@ export function Solitaire({ onClose }: { onClose: () => void }) {
   };
   const wasteShown = g ? g.waste.slice(-(g.draw === 3 ? 3 : 2)) : [];
   const status = !g ? ''
-    : done ? `Solved in ${gameTime(g.seconds)} and ${g.moves} moves. Well done!`
-    : stuck ? 'No useful move in sight. Take a move back, start this deal again or take a new deal.'
+    : gone && !done ? 'You stopped here. Your result is in the chat.'
+    : done ? `Solved in ${gameTime(g.seconds)} and ${g.moves} moves. ${duel ? 'Your time is in the chat.' : 'Well done!'}`
+    : stuck ? (duel ? 'No useful move in sight. Take a move back, start this deal again or give up.' : 'No useful move in sight. Take a move back, start this deal again or take a new deal.')
     : canFinish(g) ? 'Every card is face up: the rest plays out by itself.'
     : 'Build the columns down in alternating colours, and each suit up from its ace.';
   const best = st?.best[st.draw];
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal solitaire" onClick={(e) => e.stopPropagation()} data-solitaire={st?.draw ?? ''} data-done={done ? '1' : '0'} data-home={g ? home(g) : ''} data-moves={g?.moves ?? ''} data-stuck={stuck ? '1' : '0'}>
-        <header><b>Solitaire</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+      <div className="modal gamemodal solitaire" onClick={(e) => e.stopPropagation()} data-solitaire={st?.draw ?? ''} data-done={done ? '1' : '0'} data-home={g ? home(g) : ''} data-moves={g?.moves ?? ''} data-stuck={stuck ? '1' : '0'} data-duel={duel ? (gone ? 'done' : 'play') : undefined}>
+        <header><b>{duel ? 'Solitaire challenge' : 'Solitaire'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
           {st && g && <>
             <div className="soltop">
-              <div className="seg" role="radiogroup" aria-label="Cards turned from the stock">
+              {duel ? <b>{st.draw === 1 ? 'Turn 1' : 'Turn 3'}</b> : <div className="seg" role="radiogroup" aria-label="Cards turned from the stock">
                 {DRAWS.map((d) => <button key={d} type="button" role="radio" aria-checked={st.draw === d} name={`draw-${d}`} className={st.draw === d ? 'on' : ''} onClick={() => { if (st.draw !== d) (running(g) ? setAsk(d) : fresh(d)); }}>{d === 1 ? 'Turn 1' : 'Turn 3'}</button>)}
-              </div>
+              </div>}
               <span className="grow" />
               <div className="solnum" aria-label={`Moves ${g.moves}`}><b data-moves>{g.moves}</b><span className="small muted">Moves</span></div>
-              <div className="solnum" aria-label={`Time ${gameTime(g.seconds)}`}><b data-time>{gameTime(g.seconds)}</b><span className="small muted">Best <span data-best>{best?.t ? gameTime(best.t) : '–'}</span></span></div>
+              <div className="solnum" aria-label={`Time ${gameTime(g.seconds)}`}><b data-time>{gameTime(g.seconds)}</b>{duel ? <span className="small muted">Time</span> : <span className="small muted">Best <span data-best>{best?.t ? gameTime(best.t) : '–'}</span></span>}</div>
             </div>
             <div className="solarea">
               <div className={`solboard${drag ? ' dragging' : ''}`}>
@@ -244,17 +265,20 @@ export function Solitaire({ onClose }: { onClose: () => void }) {
             </div>
             <div className="small muted" data-solstatus aria-live="polite">{status}</div>
             <div className="gameacts">
-              {ask !== null
+              {duel && gone ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : duel && ask === 'new'
+                ? <><span className="small">Stop here? You have one try.</span><button name="duel-finish-yes" onClick={() => end(g)}>Stop</button><button name="duel-finish-no" className="secondary" onClick={() => setAsk(null)}>Keep playing</button></>
+                : ask !== null
                 ? <><span className="small">{ask === 'again' ? 'Start this deal again?' : 'Take a new deal? This game is lost.'}</span><button name="sol-yes" className="danger" onClick={() => (ask === 'again' ? again() : fresh(ask === 'new' ? undefined : ask))}>{ask === 'again' ? 'Start again' : 'New deal'}</button><button name="sol-no" className="secondary" onClick={() => setAsk(null)}>Keep playing</button></>
                 : <>
                   {!done && canFinish(g) && <button name="sol-finish" onClick={finish}>Finish</button>}
                   {!done && <button name="sol-undo" className="secondary" disabled={!undoN} onClick={back}>Undo</button>}
                   {!done && <button name="sol-again" className="secondary" disabled={!g.moves} onClick={() => setAsk('again')}>Start again</button>}
-                  <button name="sol-new" className={done ? '' : 'secondary'} onClick={() => (running(g) ? setAsk('new') : fresh())}>New deal</button>
+                  {duel ? <button name="duel-finish" className="secondary" onClick={() => setAsk('new')}>Give up</button> : <button name="sol-new" className={done ? '' : 'secondary'} onClick={() => (running(g) ? setAsk('new') : fresh())}>New deal</button>}
+                  {!duel && onChallenge && <button name="sol-duel" className="secondary" onClick={() => onChallenge(String(st.draw))}>Challenge a chat</button>}
                   {st.won[st.draw] > 0 && <span className="small muted" data-won>Solved: {st.won[st.draw]}{best?.m ? `, fewest moves ${best.m}` : ''}</span>}
                 </>}
             </div>
-            <p className="small muted solabout">For one player. Tap a card and it goes where it can, or drag it. Only a king may start an empty column. The cards are shuffled on this device, and not every deal can be solved. The game and your best results stay on this device; nothing is sent, so it works with no connection too.</p>
+            <p className="small muted solabout">{duel ? 'A challenge: everyone in the chat gets this same deal, and the clock runs from the moment you open it. You have one try; your time goes into the chat, end-to-end encrypted. ' : ''}Tap a card and it goes where it can, or drag it. Only a king may start an empty column. The cards are shuffled on this device, and not every deal can be solved. The game and your best results stay on this device; nothing is sent, so it works with no connection too.</p>
           </>}
         </div>
       </div>
