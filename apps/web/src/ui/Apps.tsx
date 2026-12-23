@@ -7,12 +7,13 @@ import { getMessage } from '../lib/storage';
 import { GAME_KINDS, gameName, type GameKind } from '../lib/games';
 import { useEngine } from './App';
 import { Avatar } from './Avatar';
+import { Bricks } from './Bricks';
 import { Doubles } from './Doubles';
 import { GameBoard, gameStatus } from './GameBoard';
 import { I, Icon, Tile } from './icons';
 import { Mines } from './Mines';
 
-/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess and Checkers for two, Doubles and Mines for one. */
+/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess and Checkers for two, Doubles, Mines and Bricks for one. */
 export function Apps({ title, photo }: { title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined }) {
   const version = useEngine();
   const [start, setStart] = useState<GameKind | null>(null);
@@ -23,6 +24,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const [q, setQ] = useState('');
   const [solo, setSolo] = useState(false);
   const [mines, setMines] = useState(false);
+  const [bricks, setBricks] = useState(false);
   useEffect(() => {
     let live = true;
     Promise.all(engine.games.map((g) => getMessage<Message>(g.id).catch(() => undefined))).then((ms) => { if (live) setGames(ms.filter((x): x is Message => !!x?.game && !!engine.conversations.get(x.conv))); });
@@ -65,6 +67,10 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
           <Tile d={I.mines} color="#7a5fc4" />
           <span className="grow"><span className="rowtitle">Mines</span><span className="small muted">Clear the field without touching a mine. For one player, works offline</span></span>
         </button>
+        <button className="rowbtn" name="app-bricks" onClick={() => setBricks(true)}>
+          <Tile d={I.bricks} color="#c2528d" />
+          <span className="grow"><span className="rowtitle">Bricks</span><span className="small muted">Break the bricks with a ball and a bar. For one player, works offline</span></span>
+        </button>
       </div>
       <p className="small muted">Chess and Checkers you play with one person, inside your chat with them. Moves are end-to-end encrypted like every message; the server sees no board and no move.</p>
       {err && <p className="error small">{err}</p>}
@@ -95,6 +101,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
       )}
       {solo && <Doubles onClose={() => setSolo(false)} />}
       {mines && <Mines onClose={() => setMines(false)} />}
+      {bricks && <Bricks onClose={() => setBricks(false)} />}
       {board && <GameBoard msgId={board} onClose={() => setBoard(null)} />}
     </div>
   );

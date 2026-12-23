@@ -1417,3 +1417,21 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
 .lgame h3 { font-size: 17px; margin: 14px 0 6px; }
 .lgame p { color: var(--muted); font-size: 15px; }
 @media (max-width: 760px) { .lgamegrid { grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 420px; } }
+/* Bricks, the ball-and-bar game for one player. The field is drawn on a canvas; its colours come from the skin. */
+.bricks .brktop { display: flex; gap: 8px; align-items: stretch; }
+.brknum { display: flex; flex-direction: column; justify-content: center; min-width: 52px; padding: 4px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); }
+.brknum b { font-size: 18px; font-variant-numeric: tabular-nums; }
+.brklives { display: flex; gap: 5px; align-items: center; }
+.brklives i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); box-sizing: border-box; }
+.brklives i.on { background: var(--accent); border-color: var(--accent); }
+.brkarea { display: flex; justify-content: center; padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; }
+.brkfield { position: relative; width: min(100%, max(180px, (90vh - 300px) * 0.6956)); aspect-ratio: 320 / 460; border-radius: 14px; border: 1px solid var(--border); box-sizing: border-box; overflow: hidden; background: var(--bg); }
+.brkfield canvas { display: block; width: 100%; height: 100%; outline: none; }
+.bricks[data-bricks="play"] .brkfield canvas { cursor: none; }
+.brkhint, .brknote { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
+.brkhint { top: 62%; font-size: 15px; color: var(--text); text-shadow: 0 0 6px var(--bg), 0 0 6px var(--bg); }
+.brknote { top: 6px; font-size: 12.5px; color: var(--muted); }
+.brkover { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; background: color-mix(in srgb, var(--panel) 84%, transparent); font-size: 15px; }
+.brkover b { font-size: 20px; }
+/* On a phone the room goes to the field. */
+@media (max-width: 600px), (max-height: 700px) { .bricks .brkabout { display: none; } .brkfield { width: min(100%, max(180px, (90vh - 282px) * 0.6956)); } }

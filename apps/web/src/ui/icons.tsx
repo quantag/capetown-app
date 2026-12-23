@@ -54,6 +54,7 @@ export const I = {
   checkers: <><ellipse cx="12" cy="9" rx="7" ry="3.5" /><path d="M5 9v5c0 1.9 3.100 3.500 7 3.500s7-1.600 7-3.500V9" /><path d="M5 14v2.500C5 18.400 8.100 20 12 20s7-1.600 7-3.500V14" /></>,
   doubles: <><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" /><path d="M9.500 9L7 12l2.500 3M14.500 9l2.500 3-2.500 3" /></>,
   mines: <><circle cx="12" cy="12" r="5" /><path d="M12 3.500v3.500M12 17v3.500M3.500 12H7M17 12h3.500M6 6l2.500 2.500M15.500 15.500L18 18M18 6l-2.500 2.500M8.500 15.500L6 18" /></>,
+  bricks: <><rect x="3.5" y="4" width="7" height="4" rx="1" /><rect x="13.5" y="4" width="7" height="4" rx="1" /><rect x="8.5" y="10" width="7" height="4" rx="1" /><circle cx="8" cy="16.500" r="1.200" /><path d="M8 20.500h8" /></>,
   apps: <><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /></>,
   wand: <path d="M5 19l10-10M15 9l2-2M13 4v2M12 5h2M19 9v2M18 10h2M19 3v2M18 4h2" />,
   trash: <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />,

@@ -3,6 +3,15 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.50.0 (2026-12-23)
+- Apps, Games: Bricks, a ball-and-bar game for one player. A ball flies around the field, the bar at the bottom keeps it in play, and every brick the ball hits breaks. Break them all and the next level waits. Where the ball lands on the bar decides the angle it leaves at.
+- Ten levels of our own, then they come round again with a faster ball. Grey bricks take two hits; hatched blocks never break. Some bricks drop a bonus to catch with the bar: a wider bar, three balls, a slower ball, or one more life. Three lives to start with, five at most.
+- On a phone the bar follows your finger and lifting it starts the ball; a finger on the field does not scroll the page. On a computer the bar follows the mouse or the arrow keys (or A and D); Space starts the ball and pauses, P pauses too.
+- The game pauses by itself when you leave the window or the app. New game asks first while a game is running.
+- The running game (level, score, lives, bricks left) and the best score are kept on this device, in the encrypted local store. Nothing is sent to the server, so the game also works with no connection.
+- The rules, the levels, the code and the look are our own. The field takes its colours from the skin you chose and follows Night Mode.
+- No server update needed.
+
 ## 1.49.0 (2026-12-23)
 - Apps, Games: Mines, a mine-clearing game for one player. Some cells of the field hide a mine. Open a cell and it shows how many mines touch it; open every cell without a mine to clear the field. Opening a mine ends the game.
 - Three fields: Small (9×9, 10 mines), Medium (12×12, 24 mines) and Large (16×16, 40 mines), each with its own running game and best time. The first cell you open is never a mine and always opens an area.
