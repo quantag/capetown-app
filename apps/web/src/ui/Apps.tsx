@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import { engine, type Conversation, type Message } from '../lib/engine';
 import { getMessage } from '../lib/storage';
-import { GAME_KINDS, gameName, type GameKind } from '../lib/games';
+import { GAME_KINDS, firstColour, gameName, type GameKind } from '../lib/games';
 import { duelName, optName, type DuelGameId } from '../lib/games/duel';
 import { useEngine } from './App';
 import { Avatar } from './Avatar';
@@ -14,7 +14,7 @@ import { Claim } from './Claim';
 import { Doubles } from './Doubles';
 import { Fives } from './Fives';
 import { DuelPicker, DuelPlay, DuelTable, duelStatus } from './Duel';
-import { GameBoard, gameStatus } from './GameBoard';
+import { GAME_ICON, GameBoard, colourName, gameStatus } from './GameBoard';
 import { I, Icon, Tile } from './icons';
 import { Maze } from './Maze';
 import { Mines } from './Mines';
@@ -22,7 +22,7 @@ import { SkyGuard } from './SkyGuard';
 import { Solitaire } from './Solitaire';
 import { Sudoku } from './Sudoku';
 
-/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess and Checkers for two, Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, Sky Guard, Fives and Solitaire for one. */
+/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess, Checkers and Reversi for two, Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, Sky Guard, Fives and Solitaire for one. */
 export function Apps({ title, photo }: { title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined }) {
   const version = useEngine();
   const [start, setStart] = useState<GameKind | null>(null);
@@ -86,7 +86,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
       <div className="group">
         {GAME_KINDS.map((k) => (
           <button key={k.id} className="rowbtn" name={`app-${k.id}`} onClick={() => { setStart(k.id); setColour('any'); setQ(''); }}>
-            <Tile d={k.id === 'chess' ? I.chess : I.checkers} color={k.id === 'chess' ? '#5b6fd6' : '#c8643c'} />
+            <Tile d={I[GAME_ICON[k.id]]} color={k.id === 'chess' ? '#5b6fd6' : k.id === 'checkers' ? '#c8643c' : '#0f7d6e'} />
             <span className="grow"><span className="rowtitle">{k.name}</span><span className="small muted">{k.hint}</span></span>
           </button>
         ))}
@@ -131,7 +131,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
           <span className="grow"><span className="rowtitle">Solitaire</span><span className="small muted">The classic card patience, Klondike. Alone, or as a challenge to a chat</span></span>
         </button>
       </div>
-      <p className="small muted">Chess and Checkers you play with one person, inside your chat with them. The other games you play alone, or you challenge a chat: a friend or a whole group plays the same game and the chat ranks the results. Moves and results are end-to-end encrypted like every message; the server sees no board, no move and no score.</p>
+      <p className="small muted">Chess, Checkers and Reversi you play with one person, inside your chat with them. The other games you play alone, or you challenge a chat: a friend or a whole group plays the same game and the chat ranks the results. Moves and results are end-to-end encrypted like every message; the server sees no board, no move and no score.</p>
       {err && <p className="error small">{err}</p>}
       {running.length > 0 && <><h3 className="sect">Your games</h3><div className="group">{running.map(row)}</div></>}
       {duels.length > 0 && <><h3 className="sect">Challenges</h3><div className="group">{duels.map((m) => {
@@ -150,9 +150,9 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
             <header><b>New game of {gameName(start)}</b><button className="round flat" aria-label="Close" onClick={() => setStart(null)}><Icon d={I.close} /></button></header>
             <div className="body">
               <div className="seg" role="radiogroup" aria-label="Your colour">
-                {([['any', 'Random'], ['me', 'I play white'], ['them', 'I play black']] as const).map(([v, t]) => <button key={v} type="button" role="radio" aria-checked={colour === v} name={`colour-${v}`} className={colour === v ? 'on' : ''} onClick={() => setColour(v)}>{t}</button>)}
+                {([['any', 'Random'], ['me', `I play ${colourName(start, firstColour(start))}`], ['them', `I play ${colourName(start, firstColour(start) === 'w' ? 'b' : 'w')}`]] as const).map(([v, t]) => <button key={v} type="button" role="radio" aria-checked={colour === v} name={`colour-${v}`} className={colour === v ? 'on' : ''} onClick={() => setColour(v)}>{t}</button>)}
               </div>
-              <p className="small muted">White moves first. Choose who you play with:</p>
+              <p className="small muted">{start === 'reversi' ? 'Dark' : 'White'} moves first. Choose who you play with:</p>
               <input name="gamewho" placeholder="Search your chats" value={q} onChange={(e) => setQ(e.target.value)} />
               <ul className="convlist picklist">
                 {people.map((c) => (

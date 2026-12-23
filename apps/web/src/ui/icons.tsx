@@ -52,6 +52,7 @@ export const I = {
   undo: <path d="M9 7L4 12l5 5M4 12h10a5 5 0 010 10h-2" />,
   chess: <><path d="M9 4h6M12 2v4M8.5 9.5a3.5 3.5 0 017 0c0 1.6-1 2.4-1.6 3.5L15 18H9l1.1-5C9.5 11.900 8.500 11.100 8.500 9.500z" /><path d="M7 21h10M8 18h8" /></>,
   checkers: <><ellipse cx="12" cy="9" rx="7" ry="3.5" /><path d="M5 9v5c0 1.9 3.100 3.500 7 3.500s7-1.600 7-3.500V9" /><path d="M5 14v2.500C5 18.400 8.100 20 12 20s7-1.600 7-3.500V14" /></>,
+  reversi: <><rect x="3.5" y="3.5" width="17" height="17" rx="2.5" /><path d="M12 3.500v17M3.500 12h17" /><circle cx="7.750" cy="7.750" r="2" /><circle cx="16.250" cy="16.250" r="2" /></>,
   doubles: <><rect x="3.5" y="3.5" width="17" height="17" rx="3.5" /><path d="M9.500 9L7 12l2.500 3M14.500 9l2.500 3-2.500 3" /></>,
   mines: <><circle cx="12" cy="12" r="5" /><path d="M12 3.500v3.500M12 17v3.500M3.500 12H7M17 12h3.500M6 6l2.500 2.500M15.500 15.500L18 18M18 6l-2.500 2.500M8.500 15.500L6 18" /></>,
   bricks: <><rect x="3.5" y="4" width="7" height="4" rx="1" /><rect x="13.5" y="4" width="7" height="4" rx="1" /><rect x="8.5" y="10" width="7" height="4" rx="1" /><circle cx="8" cy="16.500" r="1.200" /><path d="M8 20.500h8" /></>,

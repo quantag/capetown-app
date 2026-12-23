@@ -99,6 +99,7 @@ export const GAMES_SUB = 'CapeTown has its own built-in games in the Apps tab. N
 export const GAMES: { img: string; title: string; text: string; alt: string }[] = [
   { img: '/shots/chess.png', title: 'Chess', text: 'Play a friend inside your chat. Every move is an end-to-end encrypted message, checked against the rules on both devices.', alt: 'Screenshot of a chess game in CapeTown' },
   { img: '/shots/checkers.png', title: 'Checkers', text: 'The classic board game for two, in the same chat where you talk. Offer a draw, or come back to the game later.', alt: 'Screenshot of a checkers game in CapeTown' },
+  { img: '/shots/reversi.png', title: 'Reversi', text: 'The disc-turning board game for two, inside your chat: catch the other colour between your discs. Who has more at the end wins.', alt: 'Screenshot of a Reversi game in CapeTown' },
   { img: '/shots/mines.png', title: 'Mines', text: 'A mine-clearing game for one player, with three field sizes and your best times. It stays on your device too.', alt: 'Screenshot of the Mines game in CapeTown' },
   { img: '/shots/bricks.png', title: 'Bricks', text: 'A ball-and-bar game for one player: clear the bricks level after level. Played on your device, nothing is sent.', alt: 'Screenshot of the Bricks game in CapeTown' },
   { img: '/shots/sudoku.png', title: 'Sudoku', text: 'The number puzzle for one player, in three levels. Your game and best times are kept on your device.', alt: 'Screenshot of a Sudoku puzzle in CapeTown' },

@@ -3,6 +3,16 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.62.0 (2026-12-23)
+- Apps, Games: Reversi, the disc-turning board game for two. Like Chess and Checkers it is played with one person inside your chat with them: pick Reversi in Apps, choose dark, light or random, and choose the chat. Dark moves first.
+- The rules: you put a disc on a square where it catches one or more of the other colour's discs in a straight line between itself and another disc of yours, in any of the eight directions; all caught discs turn to your colour. The board marks every square you can play, so one tap or click is a move. A move that turns nothing is not possible.
+- Who has no move is skipped and the other goes again; both boards say so in words. The game ends when neither can move, and who has more discs wins; the same number is a draw. The board shows the count the whole time, and the card in the chat shows the result.
+- Giving up and offering a draw work as in the other two games. The game is listed under "Your games" in Apps and can be picked up later.
+- Every move is an end-to-end encrypted message, checked against the rules on both devices: a move out of turn, onto a square that turns nothing, or in place of a skipped player is ignored. The server sees no board and no move.
+- The other person needs this version too. On an older version the invitation is only a line of text; once they have updated, start the game again.
+- The home page shows Reversi among the games.
+- No server update needed.
+
 ## 1.61.1 (2026-12-23)
 - Home page: it now says "PQC enabled messenger". Post-quantum encryption can be turned on by everyone, so the texts (also the ones search engines read) say how: optional, off by default, and a chat and its calls use it once everyone in the chat has turned it on.
 - Home page: the games section mentions challenges in a chat.

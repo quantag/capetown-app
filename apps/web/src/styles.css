@@ -1325,6 +1325,16 @@ label.link { color: var(--accent-2); padding: 2px 6px; cursor: pointer; }
 .disc.b { background: radial-gradient(circle at 50% 42%, #4a4e57, #1f2126); border: 2px solid #0e0f12; }
 .disc.king { position: relative; }
 .disc.king::after { content: ''; position: absolute; inset: 22%; border-radius: 50%; border: 3px solid #e2a92c; box-shadow: 0 0 0 1.5px rgba(0,0,0,.25); }
+.board.reversi { --light-sq: #1d8473; --dark-sq: #1d8473; gap: 1.5px; background: #0f4f45; border-color: #0f4f45; }
+.board.reversi .sq.last { box-shadow: inset 0 0 0 100px rgba(255, 214, 79, .26); }
+.board.reversi .sq.target::after { width: 26%; height: 26%; background: rgba(255, 255, 255, .34); }
+.board.reversi .sq.target:hover::after { width: 60%; height: 60%; }
+.board.reversi .disc { width: 80%; height: 80%; }
+.board.reversi .disc.turned { animation: discturn .42s ease-out; }
+@keyframes discturn { 0% { transform: scaleX(1); filter: invert(1) hue-rotate(180deg); } 49% { transform: scaleX(.06); filter: invert(1) hue-rotate(180deg); } 50% { transform: scaleX(.06); filter: none; } 100% { transform: scaleX(1); } }
+@media (prefers-reduced-motion: reduce) { .board.reversi .disc.turned { animation: none; } }
+.revcount { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 14.5px; }
+.revcount > span { display: inline-flex; gap: 6px; align-items: center; min-width: 0; }
 .promo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .promo button { display: inline-flex; gap: 6px; align-items: center; }
 .promo .pc { font-size: 22px; }

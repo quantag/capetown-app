@@ -52,7 +52,7 @@ try {
     // Games: a screenshot of each, and every picture really loads.
     await p.locator('.lgames').scrollIntoViewIfNeeded();
     await p.waitForFunction(() => { const im = [...document.querySelectorAll('.lgame img')]; return im.length >= 12 && im.every((i) => i.complete && i.naturalWidth > 100); });
-    for (const g of ['Chess', 'Checkers', 'Mines', 'Bricks', 'Sudoku', 'Maze', 'Blocks', 'Claim', 'Sky Guard', 'Fives', 'Solitaire', 'Doubles']) if (!(await p.textContent('.lgames')).includes(g)) throw new Error(`games section misses ${g}`);
+    for (const g of ['Chess', 'Checkers', 'Reversi', 'Mines', 'Bricks', 'Sudoku', 'Maze', 'Blocks', 'Claim', 'Sky Guard', 'Fives', 'Solitaire', 'Doubles']) if (!(await p.textContent('.lgames')).includes(g)) throw new Error(`games section misses ${g}`);
     await p.screenshot({ path: `/tmp/e2e/landing-games-${name}.png` });
     // Nothing may be wider than the screen.
     const wide = await p.evaluate(() => { const l = document.querySelector('.landing'); return l.scrollWidth - l.clientWidth; });

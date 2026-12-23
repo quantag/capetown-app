@@ -6,7 +6,7 @@
  * The server only ever sees ciphertext; every conversation (1:1 included) is an MLS group
  * whose members are devices with credential identity "userId:deviceId".
  */
-import { endAfter, gameName, legalNext, MAX_MOVES, toMove, type Game, type GameKind } from './games';
+import { endAfter, gameName, isGameKind, lastMover, legalNext, MAX_MOVES, toMove, type Game, type GameKind } from './games';
 import { duelFrom, duelName, duelSpec, PROG_EVERY, LIVE_MAX_MEMBERS, LIVE_MAX_SENDS, liveFrom, MAX_SCORES, newSeed, optName, resultFrom, resultText, type Duel, type DuelGameId, type DuelResult, type Live } from './games/duel';
 import { clock } from './time';
 import { validThumb } from './photo';
@@ -295,7 +295,7 @@ export interface Message {
   card?: Card;
   /** One of CapeTown's own stickers, by name. */
   sticker?: string;
-  /** A game of Chess or Checkers that lives on this message (1:1 chats only). */
+  /** A game of Chess, Checkers or Reversi that lives on this message (1:1 chats only). */
   game?: Game;
   /** A challenge in one of the one-player games: everyone in the chat plays the same board, the results are ranked here. */
   duel?: Duel;
@@ -1930,7 +1930,7 @@ export class Engine {
         if (!m || m.conv !== convId || !m.game) return;
         if (!this.applyGameStep(m, c, userId, w)) return;
         await putMessage(m);
-        if (!mine && !c.archived) notifyLocal(this.nameOf(userId), undefined, m.game.over ? `${gameName(m.game.kind)}: the game is over` : w.mv ? `${gameName(m.game.kind)}: your move` : `${gameName(m.game.kind)}: ${w.act === 'offer' ? 'a draw is offered' : 'news in your game'}`);
+        if (!mine && !c.archived) notifyLocal(this.nameOf(userId), undefined, m.game.over ? `${gameName(m.game.kind)}: the game is over` : w.mv ? `${gameName(m.game.kind)}: ${toMove(m.game, c.userIds.find((u) => u !== m.game!.white) ?? '') === userId ? 'you have no move, they go again' : 'your move'}` : `${gameName(m.game.kind)}: ${w.act === 'offer' ? 'a draw is offered' : 'news in your game'}`);
         this.emit();
         return;
       }
@@ -3812,7 +3812,7 @@ export class Engine {
     const c = m && this.conversations.get(m.conv);
     if (!m?.game || !c || m.game.over || !m.game.moves.length || this.withBlocked(c)) return;
     const black = c.userIds.find((u) => u !== m.game!.white);
-    if (!black || toMove(m.game, black) === this.me!.id) return;
+    if (!black || lastMover(m.game, black) !== this.me!.id) return;
     await this.sendWire(m.conv, { t: 'move', target: msgId, n: m.game.moves.length - 1, mv: m.game.moves[m.game.moves.length - 1] }, true).catch(() => {});
   }
 
@@ -4358,7 +4358,7 @@ function validWhen(x: unknown): x is number {
 const tidyTopic = (x: unknown) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, SCHED_TOPIC_MAX) || undefined : undefined);
 function extras(w: { loc?: unknown; card?: unknown; sticker?: unknown; sched?: unknown; game?: unknown; duel?: unknown }): { loc?: Place; card?: Card; sticker?: string; sched?: Sched; game?: Game; duel?: Duel } {
   const gm = w.game as { kind?: unknown; white?: unknown } | undefined;
-  if (gm && (gm.kind === 'chess' || gm.kind === 'checkers') && typeof gm.white === 'string') return { game: { kind: gm.kind, white: gm.white, moves: [] } };
+  if (gm && isGameKind(gm.kind) && typeof gm.white === 'string') return { game: { kind: gm.kind, white: gm.white, moves: [] } };
   const du = duelFrom(w.duel);
   if (du) return { duel: du };
   const l = w.loc as Place | undefined, c = w.card as Card | undefined;

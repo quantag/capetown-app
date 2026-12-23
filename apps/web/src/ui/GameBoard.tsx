@@ -5,21 +5,32 @@ import { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { engine, type Message } from '../lib/engine';
 import { getMessage } from '../lib/storage';
-import { END_TEXT, gameName, replay, toMove, type Game } from '../lib/games';
+import { END_TEXT, firstColour, gameName, lastMover, replay, toMove, type Game, type GameKind } from '../lib/games';
 import { chessMoves, chessParse, chessText, inCheck, type ChessMove } from '../lib/games/chess';
 import { checkersMoves, checkersParse, checkersText } from '../lib/games/checkers';
+import { reversiCount, reversiMoves, reversiParse, reversiText, type Reversi } from '../lib/games/reversi';
 import { useEngine } from './App';
 import { I, Icon } from './icons';
 
-/** Chess pieces are plain text signs of the system font, drawn in our two colours; checkers pieces are CSS discs. */
+/** Chess pieces are plain text signs of the system font, drawn in our two colours; checkers and reversi pieces are CSS discs. */
 const GLYPH: Record<string, string> = { k: '\u265A', q: '\u265B', r: '\u265C', b: '\u265D', n: '\u265E', p: '\u265F' };
 const PIECE_NAME: Record<string, string> = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
+export const GAME_ICON: Record<GameKind, keyof typeof I> = { chess: 'chess', checkers: 'checkers', reversi: 'reversi' };
+/** What the two colours are called in a game: Reversi has dark and light discs, and dark moves first. */
+export const colourName = (k: GameKind, c: 'w' | 'b') => (k === 'reversi' ? (c === 'b' ? 'dark' : 'light') : c === 'w' ? 'white' : 'black');
 
 /** What the game is waiting for, in words, for the person looking at it. */
 export function gameStatus(g: Game, convUserIds: string[]): string {
   const me = engine.me!.id, black = convUserIds.find((u) => u !== g.white) ?? '';
   const other = convUserIds.find((u) => u !== me) ?? '';
   if (g.over) {
+    if (g.over.why === 'count') {
+      // Reversi counted out: the discs of the winner first, or mine first in a draw.
+      const [dark, light] = reversiCount(replay('reversi', g.moves).s as Reversi);
+      if (!g.over.winner) return `Draw, ${dark} to ${light}`;
+      const hi = Math.max(dark, light), lo = Math.min(dark, light);
+      return g.over.winner === me ? `You won, ${hi} to ${lo}` : `${engine.nameOf(g.over.winner)} won, ${hi} to ${lo}`;
+    }
     const how = END_TEXT[g.over.why];
     if (!g.over.winner) return `Draw: ${how.replace(/, a draw$/, '').replace(/^a draw /, '')}`;
     return g.over.winner === me ? `You won by ${how}` : `${engine.nameOf(g.over.winner)} won by ${how}`;
@@ -35,7 +46,7 @@ export function GameCard({ m }: { m: Message }) {
   const g = m.game!;
   return (
     <div className="card2 game" data-game={g.kind} data-moves={g.moves.length} data-over={g.over ? g.over.why : undefined}>
-      <span className="cardicon"><Icon d={g.kind === 'chess' ? I.chess : I.checkers} size={26} /></span>
+      <span className="cardicon"><Icon d={I[GAME_ICON[g.kind]]} size={26} /></span>
       <div>
         <b>{gameName(g.kind)}</b>
         <div className="muted small" data-gamestatus>{c ? gameStatus(g, c.userIds) : ''}</div>
@@ -61,13 +72,14 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
   const c = m ? engine.conversations.get(m.conv) : undefined;
   if (!m || !g || !pos || !c) return null;
   const me = engine.me!.id, black = c.userIds.find((u) => u !== g.white) ?? '', other = c.userIds.find((u) => u !== me) ?? '';
-  const myColour = g.white === me ? 'w' : 'b';
+  const first = firstColour(g.kind);
+  const myColour: 'w' | 'b' = g.white === me ? first : first === 'w' ? 'b' : 'w';
   const myTurn = !g.over && toMove(g, black) === me;
   const send = (text: string) => { setSel([]); setPromo(null); setErr(null); engine.gameMove(msgId, text).catch((e) => setErr(e.message)); };
   const act = (a: 'resign' | 'offer' | 'accept' | 'decline') => { setErr(null); engine.gameAct(msgId, a).catch((e) => setErr(e.message)); };
 
   // Which squares can be pressed next, and what the last move was.
-  let targets = new Set<number>(), starts = new Set<number>(), last: number[] = [], check = -1;
+  let targets = new Set<number>(), starts = new Set<number>(), turned = new Set<number>(), last: number[] = [], check = -1;
   const lastText = g.moves[g.moves.length - 1];
   if (pos.kind === 'chess') {
     const all = myTurn ? chessMoves(pos.s) : [];
@@ -76,6 +88,15 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
     const lm = lastText ? chessParse(lastText) : null;
     if (lm) last = [lm.from, lm.to];
     if (!g.over || g.over.why === 'mate') { if (inCheck(pos.s)) check = pos.s.b.indexOf(pos.s.turn === 'w' ? 'K' : 'k'); }
+  } else if (pos.kind === 'reversi') {
+    // One press puts a disc down: every square that can be played is marked.
+    targets = starts = new Set(myTurn ? reversiMoves(pos.s) : []);
+    const sq = lastText ? reversiParse(lastText) : null;
+    if (sq !== null) {
+      last = [sq];
+      const before = replay(g.kind, g.moves.slice(0, -1)).s.b;
+      turned = new Set(pos.s.b.map((p, i) => (before[i] && before[i] !== p ? i : -1)).filter((i) => i >= 0));
+    }
   } else {
     const all = myTurn ? checkersMoves(pos.s) : [];
     starts = new Set(all.map((x) => x[0]));
@@ -93,6 +114,7 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
       }
       return setSel(starts.has(sq) && sel[0] !== sq ? [sq] : []);
     }
+    if (pos.kind === 'reversi') { if (targets.has(sq)) send(reversiText(sq)); return; }
     if (sel.length && targets.has(sq)) {
       const path = [...sel, sq];
       const full = checkersMoves(pos.s).find((x) => x.length === path.length && x.every((v, i) => v === path[i]));
@@ -100,7 +122,10 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
     }
     setSel(starts.has(sq) && sel[0] !== sq ? [sq] : []);
   };
-  const flip = myColour === 'b';
+  const flip = myColour === 'b' && pos.kind !== 'reversi';
+  const count = pos.kind === 'reversi' ? reversiCount(pos.s) : null;
+  // Reversi: who has no move is skipped. Said in words, or the same person moving twice looks like a fault.
+  const skipped = pos.kind === 'reversi' && !g.over && g.moves.length > 0 && lastMover(g, black) === toMove(g, black);
   const cells = Array.from({ length: 64 }, (_, d) => (flip ? 63 - d : d));
   const mustTake = pos.kind === 'checkers' && myTurn && checkersMoves(pos.s).some((x) => Math.abs((x[1] >> 3) - (x[0] >> 3)) > 1 || x.length > 2 || pos.s.b.some((p, i) => p && i !== x[0] && between(x[0], x[1]).includes(i)));
   return (
@@ -109,19 +134,26 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
         <header><b>{gameName(g.kind)} with {engine.nameOf(other)}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
           <div className="gamestatus" data-gamestatus>
-            <span className={`pcdot ${myColour}`} /> You play {myColour === 'w' ? 'white' : 'black'}. <b>{gameStatus(g, c.userIds)}</b>
+            <span className={`pcdot ${myColour}`} /> You play {colourName(g.kind, myColour)}. <b>{gameStatus(g, c.userIds)}</b>
             {!g.over && check >= 0 && <span> · Check</span>}
             {mustTake && <span> · You must capture</span>}
+            {skipped && <span data-skipped> · {myTurn ? `${engine.nameOf(other)} has no move, you go again` : 'You have no move'}</span>}
           </div>
+          {count && (
+            <div className="revcount" data-count={`${count[0]}-${count[1]}`}>
+              {(['b', 'w'] as const).map((col) => <span key={col}><span className={`pcdot ${col}`} /> {col === myColour ? 'You' : engine.nameOf(other)} <b>{count[col === 'b' ? 0 : 1]}</b></span>)}
+            </div>
+          )}
           <div className={`board ${g.kind}`} role="grid" aria-label={`${gameName(g.kind)} board`}>
             {cells.map((sq) => {
               const p = pos.s.b[sq], dark = (((sq >> 3) + (sq & 7)) & 1) === 1;
               const cls = `sq ${dark ? 'dark' : 'light'}${sel.includes(sq) ? ' sel' : ''}${targets.has(sq) ? ' target' : ''}${last.includes(sq) ? ' last' : ''}${sq === check ? ' check' : ''}${myTurn && starts.has(sq) ? ' can' : ''}`;
-              const label = `${'abcdefgh'[sq & 7]}${8 - (sq >> 3)}${p ? `, ${p === p.toUpperCase() === (pos.kind === 'chess') || (pos.kind === 'checkers' && p.toLowerCase() === 'w') ? 'white' : 'black'} ${pos.kind === 'chess' ? PIECE_NAME[p.toLowerCase()] : p === p.toUpperCase() ? 'king' : 'man'}` : ''}`;
+              const label = pos.kind === 'reversi' ? `${'abcdefgh'[sq & 7]}${8 - (sq >> 3)}${p ? `, ${colourName('reversi', p as 'w' | 'b')} disc` : targets.has(sq) ? ', you can play here' : ''}` : `${'abcdefgh'[sq & 7]}${8 - (sq >> 3)}${p ? `, ${p === p.toUpperCase() === (pos.kind === 'chess') || (pos.kind === 'checkers' && p.toLowerCase() === 'w') ? 'white' : 'black'} ${pos.kind === 'chess' ? PIECE_NAME[p.toLowerCase()] : p === p.toUpperCase() ? 'king' : 'man'}` : ''}`;
               return (
                 <button key={sq} type="button" className={cls} data-sq={sq} data-p={p || undefined} aria-label={label} onClick={() => press(sq)}>
                   {p && pos.kind === 'chess' && <span className={`pc ${p === p.toUpperCase() ? 'w' : 'b'}`}>{GLYPH[p.toLowerCase()]}{'\uFE0E'}</span>}
                   {p && pos.kind === 'checkers' && <span className={`disc ${p.toLowerCase()}${p === p.toUpperCase() ? ' king' : ''}`} />}
+                  {p && pos.kind === 'reversi' && <span key={`${p}${turned.has(sq) ? g.moves.length : ''}`} className={`disc ${p}${turned.has(sq) ? ' turned' : ''}`} />}
                 </button>
               );
             })}
@@ -142,7 +174,7 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
                 : <button name="resign" className="link danger" onClick={() => setAsk(true)}>Give up</button>}
             </div>
           )}
-          <p className="small muted">Move {Math.floor(g.moves.length / 2) + 1}. Every move is an end-to-end encrypted message in your chat, checked against the rules on both devices.</p>
+          <p className="small muted">Move {pos.kind === 'reversi' ? Math.min(g.moves.length + 1, 60) : Math.floor(g.moves.length / 2) + 1}. Every move is an end-to-end encrypted message in your chat, checked against the rules on both devices.</p>
         </div>
       </div>
     </div>
