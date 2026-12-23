@@ -14,6 +14,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - Challenge and game cards in a chat carry the game's mark; first place in the results has a gold badge; Play is a button in the game's colour.
 - Rules, points, saved games, best results and challenges are unchanged; a game you left open continues where it was. All games follow every skin and Night Mode as before.
 - No server update needed.
+- Cellars: a short tap on the picture always sends its spark. Before, a tap could be lost when it fell on a frame in which the game made no step, which happened most on fast screens (120 Hz phones); a tap during the reload now waits for its end.
 
 ## 1.66.1 (2026-12-23)
 - New icon: a white mountain with a speech bubble on teal. It is on the Home Screen and desktop icon, the browser tab, notifications, the log-in screen and the home page, and on the picture that messengers and social networks show for a link to the site.

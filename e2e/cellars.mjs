@@ -343,6 +343,14 @@ try {
   await P.waitForFunction(() => window.__cellars.current.cool > 0);
   await P.waitForFunction(() => !window.__cellars.current.fire);
   check('a short tap on the picture sends one spark', true);
+  // No tap may fall between two steps of the game: a frame that came too early to make a step must keep it.
+  let lostTaps = 0;
+  for (let i = 0; i < 25; i++) {
+    await P.waitForFunction(() => window.__cellars.current.cool === 0 && !window.__cellars.current.fire);
+    await touch('touchStart', [[fld.cx, fld.cy, 1]]); await touch('touchEnd', []);
+    await P.waitForFunction(() => window.__cellars.current.cool > 0, null, { timeout: 1500 }).catch(() => { lostTaps++; });
+  }
+  check('twenty-five short taps send twenty-five sparks', lostTaps === 0);
   // Fingers on the picture, the stick and the button do not scroll the page.
   await touch('touchStart', [[st.cx, st.cy, 1]]); await touch('touchMove', [[st.cx, st.cy - 90, 1]]); await touch('touchEnd', []);
   await touch('touchStart', [[bf.cx, bf.cy, 1]]); await touch('touchMove', [[bf.cx, bf.cy - 80, 1]]); await touch('touchEnd', []);

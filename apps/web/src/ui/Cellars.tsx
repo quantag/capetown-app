@@ -314,7 +314,9 @@ export function Cellars({ onClose, duel, onChallenge }: { onClose: () => void; d
         const what = nothing(), level = g.level;
         held(false);
         carry = run(g, carry + dt, what);
-        press.current.tap = false;
+        // A tap is kept until its spark is out. A frame that comes too early to make a step (a fast
+        // screen, an uneven frame) must not swallow it, and a tap during the reload waits for its end.
+        if (what.shot || what.lost || what.cleared || g.phase !== 'play') press.current.tap = false;
         if (what.locked && !g.key) note.current = 'Locked. Find the key';
         if (what.gems) note.current = 'A gem';
         if (what.heart) note.current = 'That feels better';
