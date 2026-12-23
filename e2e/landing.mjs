@@ -49,6 +49,11 @@ try {
     }
     if (!(await p.textContent('.linst')).includes('Add to Dock')) throw new Error('Mac steps miss Add to Dock');
     await p.screenshot({ path: `/tmp/e2e/landing-install-${name}.png` });
+    // Games: a screenshot of each, and every picture really loads.
+    await p.locator('.lgames').scrollIntoViewIfNeeded();
+    await p.waitForFunction(() => { const im = [...document.querySelectorAll('.lgame img')]; return im.length >= 3 && im.every((i) => i.complete && i.naturalWidth > 100); });
+    for (const g of ['Chess', 'Checkers', 'Doubles']) if (!(await p.textContent('.lgames')).includes(g)) throw new Error(`games section misses ${g}`);
+    await p.screenshot({ path: `/tmp/e2e/landing-games-${name}.png` });
     // Nothing may be wider than the screen.
     const wide = await p.evaluate(() => { const l = document.querySelector('.landing'); return l.scrollWidth - l.clientWidth; });
     if (wide > 1) throw new Error(`${name}: page is ${wide}px wider than the screen`);
@@ -97,6 +102,7 @@ try {
     const says = [raw.title, raw.h1, raw.desc, raw.keys].map((t) => /open source/i.test(t));
     if (new Set(says).size !== 1 || says[0] !== !!raw.ld.license) throw new Error(`open source wording differs between places: ${says}`);
     for (const k of ['Add to Home Screen', 'Install CapeTown on Android with Chrome', 'Add to Dock']) if (!raw.text.includes(k)) throw new Error(`install steps: "${k}" missing from the static page`);
+    if ((await q.locator('.lgame img').count()) < 3) throw new Error('game screenshots missing from the static page');
     if (/sign in/i.test(raw.text)) throw new Error('static text contains "sign in" (tests click that text)');
     const robots = await (await ctx.request.get(`${URL}/robots.txt`)).text(), map = await (await ctx.request.get(`${URL}/sitemap.xml`)).text();
     if (!/Sitemap: https:\/\/\S+\/sitemap\.xml/.test(robots) || !map.includes('<urlset')) throw new Error('robots.txt or sitemap.xml wrong');

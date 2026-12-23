@@ -91,3 +91,13 @@ export const COPYRIGHT = '© 2026 Quantag IT Solutions GmbH';
 // The person's slogan (a play on open source). A slogan for this block only, not a promise for the security part.
 export const OPEN_TITLE = "An opened window cannot be broken";
 export const OPEN_TEXT = `Don't take our word for it. The whole messenger is open under the ${LICENSE} license: the app, the server and the encryption layer. Read it, check it, or run your own. Feel free to explore.`;
+
+// Games on the home page. The pictures are screenshots of the app itself, taken from a test run with made-up
+// accounts (boards only, no names). When a new game ships, add its screenshot to public/shots and a line here.
+export const GAMES_TITLE = 'Games, right inside your chats';
+export const GAMES_SUB = 'CapeTown has its own built-in games in the Apps tab. Nothing to install, no ads, no accounts elsewhere.';
+export const GAMES: { img: string; title: string; text: string; alt: string }[] = [
+  { img: '/shots/chess.png', title: 'Chess', text: 'Play a friend inside your chat. Every move is an end-to-end encrypted message, checked against the rules on both devices.', alt: 'Screenshot of a chess game in CapeTown' },
+  { img: '/shots/checkers.png', title: 'Checkers', text: 'The classic board game for two, in the same chat where you talk. Offer a draw, or come back to the game later.', alt: 'Screenshot of a checkers game in CapeTown' },
+  { img: '/shots/doubles.png', title: 'Doubles', text: 'A tile game for one player. The game and your best score stay on your device, and it works with no connection too.', alt: 'Screenshot of the Doubles tile game in CapeTown' },
+];

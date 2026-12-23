@@ -3,6 +3,9 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.48.1 (2026-12-23)
+- Home page: a new section about the games, with screenshots of Chess, Checkers and Doubles taken from the app itself.
+
 ## 1.48.0 (2026-12-22)
 - Apps, Games: Doubles, a game for one player. Number tiles lie on a board; a swipe slides them all to one side, two equal tiles that meet join into one of twice the number, and a new tile appears. Try to make 2048, then go on for the best score. The game ends when nothing can move.
 - On a phone you swipe on the board; on a computer you use the arrow keys (or W A S D). A swipe on the board does not scroll the page.

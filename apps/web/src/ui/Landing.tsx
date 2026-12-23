@@ -10,7 +10,7 @@ import { Help, rich } from './Help';
 import { canInstall, install, isInstalled, onInstallChange, platform, type Platform } from '../lib/install';
 import { GUIDES, INSTALL_ALWAYS, INSTALL_INTRO, INSTALL_TITLE, PLATFORMS } from '../lib/guides';
 import { Modal } from './Modal';
-import { COPYRIGHT, DISCUSSIONS_URL, FEATURES, FEATURES_SUB, FEATURES_TITLE, HEADLINE, LEAD, LICENSE, MADE_TEXT, MADE_TITLE, MOTTO, OPEN, OPEN_TEXT, OPEN_TITLE, SECURITY, SECURITY_SUB, SECURITY_TITLE, SOURCE_URL, WHY, WHY_TITLE } from '../lib/site';
+import { GAMES, GAMES_SUB, GAMES_TITLE, COPYRIGHT, DISCUSSIONS_URL, FEATURES, FEATURES_SUB, FEATURES_TITLE, HEADLINE, LEAD, LICENSE, MADE_TEXT, MADE_TITLE, MOTTO, OPEN, OPEN_TEXT, OPEN_TITLE, SECURITY, SECURITY_SUB, SECURITY_TITLE, SOURCE_URL, WHY, WHY_TITLE } from '../lib/site';
 
 export { SOURCE_URL, DISCUSSIONS_URL };
 
@@ -101,7 +101,22 @@ export function Landing({ back }: { back?: () => void } = {}) {
         <div className="lwrap"><InstallGuide help={() => showHelp(true)} /></div>
       </section>
 
-      <section className="lsec" ref={security}>
+      <section className="lsec lgames">
+        <div className="lwrap">
+          <h2>{GAMES_TITLE}</h2>
+          <p className="lsub">{GAMES_SUB}</p>
+          <div className="lgamegrid">
+            {GAMES.map((g) => (
+              <figure className="lgame" key={g.title}>
+                <img src={g.img} alt={g.alt} width={812} height={812} loading="lazy" />
+                <figcaption><h3>{g.title}</h3><p>{g.text}</p></figcaption>
+              </figure>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="lsec lalt" ref={security}>
         <div className="lwrap">
           <h2>{SECURITY_TITLE}</h2>
           <p className="lsub">{SECURITY_SUB}</p>
@@ -116,7 +131,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
         </div>
       </section>
 
-      <section className="lsec lalt">
+      <section className="lsec">
         <div className="lwrap">
           <h2>{WHY_TITLE}</h2>
           <div className="lwhy">
@@ -125,7 +140,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
         </div>
       </section>
 
-      <section className="lsec">
+      <section className="lsec lalt">
         <div className={open ? 'lwrap ltwo' : 'lwrap'}>
           <div className="lbox">
             <h2>{MADE_TITLE}</h2>

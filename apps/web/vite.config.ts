@@ -95,6 +95,7 @@ const seoHtml = (): Plugin => ({
       `<section class="lhero"><div class="lwrap"><div class="lpitch"><p class="leyebrow">${esc(site.MOTTO)}</p><h1>${esc(site.HEADLINE)}</h1><p class="llead">${esc(site.LEAD)}</p></div></div></section>`,
       `<section class="lsec"><div class="lwrap"><h2>${esc(site.FEATURES_TITLE)}</h2><p class="lsub">${esc(site.FEATURES_SUB)}</p><div class="lgrid">${list(site.FEATURES, 'lfeat')}</div></div></section>`,
       `<section class="lsec lalt linst"><div class="lwrap"><h2>${esc(guides.INSTALL_TITLE)}</h2><p class="lsub">${esc(guides.INSTALL_INTRO)}</p><div class="lways">${howto}</div></div></section>`,
+      `<section class="lsec lgames"><div class="lwrap"><h2>${esc(site.GAMES_TITLE)}</h2><p class="lsub">${esc(site.GAMES_SUB)}</p><div class="lgamegrid">${site.GAMES.map((g) => `<figure class="lgame"><img src="${esc(g.img)}" alt="${esc(g.alt)}" width="812" height="812" loading="lazy" /><figcaption><h3>${esc(g.title)}</h3><p>${esc(g.text)}</p></figcaption></figure>`).join('')}</div></div></section>`,
       `<section class="lsec lalt"><div class="lwrap"><h2>${esc(site.SECURITY_TITLE)}</h2><p class="lsub">${esc(site.SECURITY_SUB)}</p><div class="lseclist">${list(site.SECURITY, 'lsecitem')}</div></div></section>`,
       `<section class="lsec"><div class="lwrap"><h2>${esc(site.WHY_TITLE)}</h2><div class="lwhy">${list(site.WHY, 'lfeat')}</div></div></section>`,
       `<section class="lsec lalt"><div class="lwrap"><h2>${esc(site.MADE_TITLE)}</h2><p>${esc(site.MADE_TEXT)}</p></div></section>`,
