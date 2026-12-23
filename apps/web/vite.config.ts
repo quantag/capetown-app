@@ -3,11 +3,13 @@
 
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import * as site from './src/lib/site';
 import * as guides from './src/lib/guides';
+import * as gs from './src/lib/gamesSite';
 
 // Build id shown in Settings and compared at runtime to detect a newer deployed version.
 function buildId(): string {
@@ -98,7 +100,7 @@ const seoHtml = (): Plugin => ({
       `<section class="lhero"><div class="lwrap"><div class="lpitch"><p class="leyebrow">${esc(site.MOTTO)}</p><h1>${esc(site.HEADLINE)}</h1><p class="llead">${esc(site.LEAD)}</p></div></div></section>`,
       `<section class="lsec"><div class="lwrap"><h2>${esc(site.FEATURES_TITLE)}</h2><p class="lsub">${esc(site.FEATURES_SUB)}</p><div class="lgrid">${list(site.FEATURES, 'lfeat')}</div></div></section>`,
       `<section class="lsec lalt linst"><div class="lwrap"><h2>${esc(guides.INSTALL_TITLE)}</h2><p class="lsub">${esc(guides.INSTALL_INTRO)}</p><div class="lways">${howto}</div></div></section>`,
-      `<section class="lsec lgames"><div class="lwrap"><h2>${esc(site.GAMES_TITLE)}</h2><p class="lsub">${esc(site.GAMES_SUB)}</p><div class="lgamegrid">${site.GAMES.map((g) => `<figure class="lgame"><img src="${esc(g.img)}" alt="${esc(g.alt)}" width="812" height="812" loading="lazy" /><figcaption><h3>${esc(g.title)}</h3><p>${esc(g.text)}</p></figcaption></figure>`).join('')}</div></div></section>`,
+      `<section class="lsec lgames"><div class="lwrap"><h2>${esc(site.GAMES_TITLE)}</h2><p class="lsub">${esc(site.GAMES_SUB)}</p><p class="lplayrow"><a class="lplay" href="${site.GAMES_PLAY_URL}">${esc(site.GAMES_PLAY)}</a></p><div class="lgamegrid">${site.GAMES.map((g) => `<figure class="lgame"><img src="${esc(g.img)}" alt="${esc(g.alt)}" width="812" height="812" loading="lazy" /><figcaption><h3><a href="${site.gamePlayUrl(g.img)}">${esc(g.title)}</a></h3><p>${esc(g.text)}</p></figcaption></figure>`).join('')}</div></div></section>`,
       `<section class="lsec lalt"><div class="lwrap"><h2>${esc(site.SECURITY_TITLE)}</h2><p class="lsub">${esc(site.SECURITY_SUB)}</p><div class="lseclist">${list(site.SECURITY, 'lsecitem')}</div></div></section>`,
       `<section class="lsec"><div class="lwrap"><h2>${esc(site.WHY_TITLE)}</h2><div class="lwhy">${list(site.WHY, 'lfeat')}</div></div></section>`,
       `<section class="lsec lalt"><div class="lwrap"><h2>${esc(site.MADE_TITLE)}</h2><p>${esc(site.MADE_TEXT)}</p></div></section>`,
@@ -107,6 +109,88 @@ const seoHtml = (): Plugin => ({
       `</div>`,
     ].join('');
     return html.replace('<title>CapeTown</title>', `<title>${esc(site.SEO_TITLE)}</title>`).replace('<!--seo-head-->', head).replace('<!--seo-body-->', body);
+  },
+});
+
+/**
+ * The public games pages: /games/ and one address per game, /games/<id>/, playable with no account (the program is
+ * src/games/main.tsx, the words are src/lib/gamesSite.ts). The build writes a real index.html for each address, with
+ * its own title, description, structured data and the words of the page, so the web server needs no rule for them
+ * and a search engine reads each game's page without running anything. sitemap.xml is written from the same list.
+ */
+const gameHtml = (html: string, id: string | null): string => {
+  const g = gs.siteGame(id);
+  const title = g ? gs.gameSeoTitle(g) : gs.GAMES_SEO_TITLE, description = g ? gs.gameSeoDescription(g) : gs.GAMES_SEO_DESCRIPTION;
+  const url = gs.gameUrl(g?.id), image = g ? `${site.SITE_URL}${gs.gameShot(g.id)}` : `${site.SITE_URL}/og.png`;
+  const free = { isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } };
+  const ld = g
+    ? { '@context': 'https://schema.org', '@type': 'VideoGame', name: g.name, url, description: g.lead, image, genre: g.kind, gamePlatform: 'Web browser', operatingSystem: 'Web browser (Android, iOS, Windows, macOS, Linux)', applicationCategory: 'Game', playMode: g.two ? 'MultiPlayer' : 'SinglePlayer', ...free, publisher: { '@type': 'Organization', name: 'CapeTown', url: `${site.SITE_URL}/` } }
+    : { '@context': 'https://schema.org', '@type': 'ItemList', name: gs.GAMES_HEAD, url, numberOfItems: gs.SITE_GAMES.length, itemListElement: gs.SITE_GAMES.map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x.name, url: gs.gameUrl(x.id) })) };
+  const head = [
+    `<title>${esc(title)}</title>`,
+    `<meta name="description" content="${esc(description)}" />`,
+    `<meta name="keywords" content="${esc((g ? [g.name, `${g.name} online`, `${g.name} free`, `${g.name} no account`, g.kind, ...gs.GAMES_KEYWORDS.slice(0, 4)] : gs.GAMES_KEYWORDS).join(', '))}" />`,
+    `<link rel="canonical" href="${url}" />`,
+    `<meta property="og:site_name" content="CapeTown" />`,
+    `<meta property="og:title" content="${esc(title)}" />`,
+    `<meta property="og:description" content="${esc(description)}" />`,
+    `<meta property="og:type" content="website" />`,
+    `<meta property="og:url" content="${url}" />`,
+    `<meta property="og:image" content="${image}" />`,
+    `<meta name="twitter:card" content="${g ? 'summary' : 'summary_large_image'}" />`,
+    `<meta name="twitter:image" content="${image}" />`,
+    `<meta name="twitter:title" content="${esc(title)}" />`,
+    `<meta name="twitter:description" content="${esc(description)}" />`,
+    `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`,
+  ].join('\n    ');
+  const card = (x: gs.SiteGame) => `<a class="lgame gplay g-${x.id}" href="${gs.gamePath(x.id)}"><img src="${gs.gameShot(x.id)}" alt="Screenshot of ${esc(x.name)}" width="812" height="812" loading="lazy" /><span class="gplayrow"><h3>${esc(x.name)}</h3><span class="gplaybtn">Play</span></span><p>${esc(x.lead)}</p></a>`;
+  const grid = (title: string, two: boolean) => `<section class="lsec lgames gsec"><div class="lwrap"><h2>${esc(title)}</h2><div class="lgamegrid">${gs.SITE_GAMES.filter((x) => !!x.two === two).map(card).join('')}</div></div></section>`;
+  const main = g
+    ? `<section class="lhero ghero"><div class="lwrap gseoone"><p class="leyebrow">CapeTown Games</p><h1>${esc(g.name)}</h1><p class="llead">${esc(g.lead)}</p><img src="${gs.gameShot(g.id)}" alt="Screenshot of ${esc(g.name)}" width="812" height="812" /><h2>How to play ${esc(g.name)}</h2><p>${esc(g.how)}</p><p>${esc(gs.GAMES_PRIVATE)}</p><p><a href="${gs.GAMES_PATH}">All games</a></p></div></section>`
+    : `<section class="lhero ghero"><div class="lwrap"><p class="leyebrow">CapeTown Games</p><h1>${esc(gs.GAMES_HEAD)}</h1><p class="llead">${esc(gs.GAMES_LEAD)}</p></div></section>${grid(gs.GAMES_ONE_TITLE, false)}${grid(gs.GAMES_TWO_TITLE, true)}`;
+  const body = [
+    `<div class="landing gsite gseo">`,
+    `<header class="lhead"><div class="lwrap"><a class="lbrand" href="/"><img src="/icon-192.png" width="32" height="32" alt="" />CapeTown</a><nav><a href="${gs.GAMES_PATH}">Games</a><a href="/">Messenger</a></nav></div></header>`,
+    main,
+    `<section class="lsec lalt lcta"><div class="lwrap"><h2>${esc(gs.GAMES_MORE_TITLE)}</h2><p class="lsub">${esc(gs.GAMES_MORE_TEXT)}</p><a class="gbtn" href="/">${esc(gs.GAMES_MORE_BUTTON)}</a></div></section>`,
+    `<footer class="lfoot"><div class="lwrap"><span>${esc(site.COPYRIGHT)}</span></div></footer>`,
+    `</div>`,
+  ].join('');
+  return html.replace('<!--games-head-->', head).replace('<!--games-body-->', body);
+};
+const GAME_ADDRESS = /^\/games(?:\/([a-z]+))?\/?(?:[?#].*)?$/;
+const gamesPages = (): Plugin => ({
+  name: 'capetown-games-pages',
+  // The list of addresses for search engines, written where both the build and the test server find it.
+  config() {
+    const urls = [`${site.SITE_URL}/`, gs.gameUrl(), ...gs.SITE_GAMES.map((g) => gs.gameUrl(g.id))];
+    const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${u}</loc><changefreq>weekly</changefreq></url>`).join('\n')}\n</urlset>\n`;
+    const file = new URL('./public/sitemap.xml', import.meta.url);
+    if (readFileSync(file, 'utf8') !== xml) writeFileSync(file, xml);
+  },
+  // While developing and in the browser tests one file answers every games address.
+  configureServer(server) {
+    server.middlewares.use((req, _res, next) => {
+      if (req.url && GAME_ADDRESS.test(req.url)) { (req as { originalUrl?: string }).originalUrl ??= req.url; req.url = '/games/index.html'; }
+      next();
+    });
+  },
+  transformIndexHtml: {
+    order: 'pre',
+    handler(html, ctx) {
+      if (!ctx.server || !html.includes('<!--games-head-->')) return html;
+      return gameHtml(html, GAME_ADDRESS.exec(ctx.originalUrl ?? '')?.[1] ?? null);
+    },
+  },
+  // The build: the one built page becomes a file per address.
+  writeBundle(options) {
+    const dir = options.dir!, built = readFileSync(`${dir}/games/index.html`, 'utf8');
+    if (!built.includes('<!--games-head-->') || !built.includes('<!--games-body-->')) throw new Error('games/index.html lost its markers; the games pages cannot be written.');
+    for (const g of gs.SITE_GAMES) {
+      mkdirSync(`${dir}/games/${g.id}`, { recursive: true });
+      writeFileSync(`${dir}/games/${g.id}/index.html`, gameHtml(built, g.id));
+    }
+    writeFileSync(`${dir}/games/index.html`, gameHtml(built, null));
   },
 });
 
@@ -147,10 +231,10 @@ const versionFile = (): Plugin => ({
 });
 
 export default defineConfig({
-  plugins: [react(), versionFile(), seoHtml(), mediapipeFiles()],
+  plugins: [react(), versionFile(), seoHtml(), gamesPages(), mediapipeFiles()],
   define: { __BUILD__: JSON.stringify(BUILD), __VERSION__: JSON.stringify(VERSION), __RELEASES__: JSON.stringify(RELEASES) },
   worker: { format: 'es' },
-  build: { target: 'es2022', sourcemap: true },
+  build: { target: 'es2022', sourcemap: true, rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), games: fileURLToPath(new URL('./games/index.html', import.meta.url)) } } },
   server: { port: 5173 },
   test: { environment: 'node' },
 } as any);

@@ -3,6 +3,13 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.68.0 (2026-12-23)
+- The games are now open to everyone on the website, with no account: capetown-app.site/games. All sixteen are there, on a phone and on a computer. Nothing to install, no ads.
+- Every game has an address of its own, for example /games/mines or /games/chess, that you can send to someone. Each address is a real page with its own title, description and a short "How to play", so search engines can find the games one by one; they are in sitemap.xml too.
+- Chess, Checkers and Reversi can be played there by two people at one device, taking turns, with the same rules as in a chat. A move can be taken back, and the game goes on after the page is closed.
+- A visitor's games and best scores are kept on their device, in a store of their own: they never mix with an account on the same device, and nothing is sent anywhere. The games pages load only the page and the one game that is opened: no encryption module, no connection to the server.
+- "Challenge" on these pages explains that a challenge is played in a chat and leads to the messenger. The home page has a "Play now, no account needed" button, and the name of each game there opens that game.
+
 ## 1.67.0 (2026-12-23)
 - Apps, Games: a new look for all sixteen games. They were built one after another and each looked a little different; now they are one set.
 - On a phone a game fills the whole screen. On a computer it is a tall window, and the field takes all the room the window has. Before, a game sat in a small box with a long text under it.

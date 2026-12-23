@@ -10,7 +10,7 @@ import { Help, rich } from './Help';
 import { canInstall, install, isInstalled, onInstallChange, platform, type Platform } from '../lib/install';
 import { GUIDES, INSTALL_ALWAYS, INSTALL_INTRO, INSTALL_TITLE, PLATFORMS } from '../lib/guides';
 import { Modal } from './Modal';
-import { GAMES, GAMES_SUB, GAMES_TITLE, COPYRIGHT, DISCUSSIONS_URL, FEATURES, FEATURES_SUB, FEATURES_TITLE, HEADLINE, LEAD, LICENSE, MADE_TEXT, MADE_TITLE, MOTTO, OPEN, OPEN_TEXT, OPEN_TITLE, SECURITY, SECURITY_SUB, SECURITY_TITLE, SOURCE_URL, WHY, WHY_TITLE } from '../lib/site';
+import { GAMES, GAMES_PLAY, GAMES_PLAY_URL, GAMES_SUB, GAMES_TITLE, gamePlayUrl, COPYRIGHT, DISCUSSIONS_URL, FEATURES, FEATURES_SUB, FEATURES_TITLE, HEADLINE, LEAD, LICENSE, MADE_TEXT, MADE_TITLE, MOTTO, OPEN, OPEN_TEXT, OPEN_TITLE, SECURITY, SECURITY_SUB, SECURITY_TITLE, SOURCE_URL, WHY, WHY_TITLE } from '../lib/site';
 
 export { SOURCE_URL, DISCUSSIONS_URL };
 
@@ -105,11 +105,12 @@ export function Landing({ back }: { back?: () => void } = {}) {
         <div className="lwrap">
           <h2>{GAMES_TITLE}</h2>
           <p className="lsub">{GAMES_SUB}</p>
+          <p className="lplayrow"><a className="lplay" href={GAMES_PLAY_URL}>{GAMES_PLAY}</a></p>
           <div className="lgamegrid">
             {GAMES.map((g) => (
               <figure className="lgame" key={g.title}>
-                <img src={g.img} alt={g.alt} width={812} height={812} loading="lazy" />
-                <figcaption><h3>{g.title}</h3><p>{g.text}</p></figcaption>
+                <a href={gamePlayUrl(g.img)} aria-label={`Play ${g.title}`}><img src={g.img} alt={g.alt} width={812} height={812} loading="lazy" /></a>
+                <figcaption><h3><a href={gamePlayUrl(g.img)}>{g.title}</a></h3><p>{g.text}</p></figcaption>
               </figure>
             ))}
           </div>

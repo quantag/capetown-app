@@ -1779,3 +1779,38 @@ svg.pc.w { fill: #fdfcf7; stroke: #2a2d3b; } svg.pc.b { fill: #2c2f3d; stroke: #
 @media (max-width: 760px) { .duelbar { top: calc(env(safe-area-inset-top) + 7px); max-width: calc(100vw - 150px); flex-wrap: nowrap; overflow: hidden; padding: 5px 12px; font-size: 12.5px; background: var(--card); } }
 html.light .mfc.open { background: color-mix(in srgb, var(--text) 2%, var(--card)); }
 .garea > .fvboard { background-color: color-mix(in srgb, var(--game) 3%, var(--bg)); }
+
+/* The public games pages, /games/ (ui/GamesSite.tsx): the home page's frame (.landing) with a card per game that is
+   a link to the game's own address. Also used by the plain text the build writes into those pages (.gseo). */
+.gsite a.lbrand { color: inherit; text-decoration: none; }
+.gsite .lhead nav a[aria-current] { opacity: 1; font-weight: 650; }
+.gsite .ghero { padding: 56px 0 28px; }
+.gsite .gsec { padding: 36px 0; }
+.gsite .gsec + .gsec { padding-bottom: 72px; }
+.gsite .lgamegrid { margin-top: 22px; }
+a.gplay { --game-ink: #fff; display: block; color: inherit; text-decoration: none; transition: transform .14s ease, box-shadow .14s ease, border-color .14s ease; }
+a.gplay:hover, a.gplay:focus-visible { transform: translateY(-3px); border-color: color-mix(in srgb, var(--game) 60%, var(--border)); box-shadow: 0 12px 28px rgba(0, 0, 0, .22); outline: none; }
+a.gplay:active { transform: scale(.985); }
+.gplayrow { display: flex; align-items: center; gap: 10px; margin: 14px 0 6px; }
+.gplayrow h3 { margin: 0 !important; flex: 1; min-width: 0; }
+.gplaybtn { flex: none; padding: 6px 16px; border-radius: 999px; background: var(--game); color: var(--game-ink, #fff); font-weight: 650; font-size: 14px; }
+a.gbtn, a.lplay { display: inline-flex; align-items: center; justify-content: center; padding: 11px 22px; border-radius: 12px; background: var(--accent-2); color: #fff; font-weight: 650; text-decoration: none; }
+a.gbtn:hover, a.lplay:hover { filter: brightness(1.08); }
+.gsite .glinks { display: inline-flex; flex-wrap: wrap; gap: 4px 12px; }
+.gamedialog .body > p { margin: 0; line-height: 1.5; }
+.gseo .gseoone { max-width: 720px; }
+.gseo .gseoone img { display: block; width: min(100%, 420px); height: auto; border-radius: 14px; margin: 24px 0; }
+.gseo .gseoone h2 { font-size: 20px; margin-top: 26px; }
+.gseo .gseoone p { margin-top: 10px; }
+@media (max-width: 760px) {
+  .gsite .ghero { padding: 34px 0 16px; } .gsite .gsec { padding: 22px 0; } .gsite .lwrap { padding: 0 16px; }
+  /* Sixteen games on a phone: two in a row, the picture and the name; the words are on the game's own window. */
+  .gsite .lgamegrid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; max-width: none; margin-top: 16px; }
+  .gsite a.gplay { padding: 8px; border-radius: 14px; } .gsite a.gplay p, .gsite a.gplay .gmark { display: none; }
+  .gsite .gplayrow { margin: 9px 2px 2px; gap: 6px; } .gsite .gplayrow h3 { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gsite .gplaybtn { padding: 4px 11px; font-size: 13px; }
+  .gsite .lhead nav a { display: inline-block; }
+}
+@media (prefers-reduced-motion: reduce) { a.gplay { transition: none; } a.gplay:hover { transform: none; } }
+.lplayrow { margin-top: 22px !important; }
+.lgame h3 a { color: inherit; text-decoration: none; } .lgame h3 a:hover { text-decoration: underline; }

@@ -96,6 +96,11 @@ export const OPEN_TEXT = `Don't take our word for it. The whole messenger is ope
 // accounts (boards only, no names). When a new game ships, add its screenshot to public/shots and a line here.
 export const GAMES_TITLE = 'Games, right inside your chats';
 export const GAMES_SUB = 'CapeTown has its own built-in games in the Apps tab. Nothing to install, no ads, no accounts elsewhere. Challenge a chat, and everyone there plays the very same game while a card in the chat ranks the results.';
+// The games are also open to everyone at /games/ with no account (lib/gamesSite.ts); the home page links there.
+export const GAMES_PLAY = 'Play now, no account needed';
+export const GAMES_PLAY_URL = '/games/';
+/** The address of one game's public page, from its picture's name: '/shots/mines.png' is '/games/mines/'. */
+export const gamePlayUrl = (img: string) => `${GAMES_PLAY_URL}${img.replace(/^.*\/|\.png$/g, '')}/`;
 export const GAMES: { img: string; title: string; text: string; alt: string }[] = [
   { img: '/shots/chess.png', title: 'Chess', text: 'Play a friend inside your chat. Every move is an end-to-end encrypted message, checked against the rules on both devices.', alt: 'Screenshot of a chess game in CapeTown' },
   { img: '/shots/checkers.png', title: 'Checkers', text: 'The classic board game for two, in the same chat where you talk. Offer a draw, or come back to the game later.', alt: 'Screenshot of a checkers game in CapeTown' },

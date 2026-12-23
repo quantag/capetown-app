@@ -11,9 +11,20 @@ import { dbName } from './accounts';
  */
 let dbp: Promise<IDBPDatabase> | null = null;
 let storageKey: Promise<CryptoKey> | null = null;
+let guest = false;
+
+/**
+ * The public games pages (/games) are played with no account. They keep their saved games and best scores in a
+ * database of their own, so a visitor's games never touch an account's data on the same device, and the other way
+ * round. Called once by those pages before anything is read; the messenger never calls it.
+ */
+export function guestStore(): void {
+  if (dbp) throw new Error('the store is already open');
+  guest = true;
+}
 
 function db() {
-  dbp ??= openDB(dbName(), 2, {
+  dbp ??= openDB(guest ? 'capetown-games' : dbName(), 2, {
     upgrade(d, old) {
       if (old < 1) {
         d.createObjectStore('kv');

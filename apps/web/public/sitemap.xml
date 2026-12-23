@@ -1,4 +1,21 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
   <url><loc>https://capetown-app.site/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/chess/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/checkers/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/reversi/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/doubles/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/mines/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/bricks/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/sudoku/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/maze/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/blocks/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/claim/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/skyguard/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/fives/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/solitaire/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/python/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/rooftops/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/cellars/</loc><changefreq>weekly</changefreq></url>
 </urlset>
