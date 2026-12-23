@@ -26,32 +26,30 @@
  *    device that had not yet heard of the move still arrives. Only messages are read from it, never commits, and
  *    only from a sender who is in the chat's current group; it is dropped as soon as anyone is removed from the chat.
  *
- * The ciphersuites are an IETF draft (draft-ietf-mls-pq-ciphersuites) and OpenMLS 0.9 implements an earlier draft of
- * them, so this stays off for users until the final version is in a stable OpenMLS release. See docs/POST-QUANTUM.md.
+ * The ciphersuites come from draft-ietf-mls-pq-ciphersuites with its final numbers (0x0011 for the one used here),
+ * as implemented in OpenMLS 0.10, the first stable release that has them. See docs/POST-QUANTUM.md.
  */
 import type { MlsClient } from './mls';
 
 /**
- * Whether this build offers post-quantum encryption at all. It must stay false while the module still has the
- * pre-final suite (OpenMLS 0.9): key packages published under it would have to be purged, and groups made with it
- * cannot be read by the next OpenMLS. The server has its own switch (PQ_KEY_PACKAGES), and both must be on.
- * After a build with this on has been live, never go back to a build that lacks this code: such a build would keep
- * using the old groups of chats that have moved.
+ * Whether this build offers post-quantum encryption at all. The server has its own switch (PQ_KEY_PACKAGES), and
+ * both must be on. It was false while the module had the pre-final suite (OpenMLS 0.9).
+ * Now that a build with this on is live, never go back to a build that lacks this code or has it off: such a
+ * build would keep using the old groups of chats that have moved.
  */
-const PQ_AVAILABLE = false;
+const PQ_AVAILABLE = true;
 
 /**
- * Tests set localStorage 'capetown.pq' to '1'. Only the development server reads it: in a published build nobody,
- * and no script on the page, can make this available from the browser.
+ * Tests set localStorage 'capetown.pq' to '0' to play a device that does not offer it (an app that has not been
+ * updated). Only the development server reads it: in a published build no script on the page can change this.
  */
 export function pqAvailable(): boolean {
-  if (PQ_AVAILABLE) return true;
   if (import.meta.env?.DEV) {
     try {
-      return localStorage.getItem('capetown.pq') === '1';
+      if (localStorage.getItem('capetown.pq') === '0') return false;
     } catch {}
   }
-  return false;
+  return PQ_AVAILABLE;
 }
 
 /** The person's choice in Settings, Privacy and Security (off unless they turn it on). Set by the engine. */

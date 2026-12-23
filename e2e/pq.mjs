@@ -1,8 +1,8 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// Post-quantum encryption (lib/pq.ts): offered per browser through localStorage 'capetown.pq' = '1' (development
-// server only), chosen by each person in Settings, Privacy and Security.
+// Post-quantum encryption (lib/pq.ts): chosen by each person in Settings, Privacy and Security. A browser plays an app
+// that has not been updated through localStorage 'capetown.pq' = '0' (read by the development server only).
 // 1. Offered but chosen by nobody: a chat is classical and works as before.
 // 2. Only one side turns it on: the chat stays classical. When the other side does too, the chat moves to a
 //    post-quantum group: same chat, same history, both sides show it.
@@ -22,7 +22,7 @@ async function page(offered) {
   const p = await (await b.newContext({ viewport: { width: 1000, height: 760 } })).newPage();
   p.on('pageerror', (e) => errors.push(e.message));
   if (process.env.E2E_DEBUG) p.on('console', (m) => { if (m.type() !== 'log' && !/DevTools|vite|gsi|google|ERR_|Failed to load/i.test(m.text())) console.log(`   [${m.type()}] ${m.text().slice(0, 300)}`); });
-  if (offered) await p.addInitScript(() => localStorage.setItem('capetown.pq', '1'));
+  if (!offered) await p.addInitScript(() => { if (localStorage.getItem('capetown.pq') === null) localStorage.setItem('capetown.pq', '0'); });
   await p.goto(URL);
   return p;
 }
@@ -99,7 +99,7 @@ try {
   check('and is read there', await sees(A, 'carol in the mixed group'));
   check('the mixed group stays classical', !(await moved(A, 4000)) && !(await chip(A)));
   await settingsPage(C, 'Privacy'); await C.waitForSelector('input[name=pq]');
-  check('without the offer the switch is disabled and says so', (await C.isDisabled('input[name=pq]')) && /Not available in this version yet/.test(await C.textContent('.pqnote')));
+  check('without the offer the switch is disabled and says so', (await C.isDisabled('input[name=pq]')) && /Not available on this server yet/.test(await C.textContent('.pqnote')));
   await C.click('.subhead button[aria-label="Back"]'); await backToChats(C);
   await B.waitForSelector('.convlist li:has-text("Mixed group")'); await B.click('.convlist li:has-text("Mixed group")'); await title(B, 'Mixed group');
   if (await B.$('.request button:has-text("Accept")')) await B.click('.request button:has-text("Accept")');

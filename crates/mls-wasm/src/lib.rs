@@ -400,7 +400,7 @@ impl MlsClient {
     #[wasm_bindgen(js_name = exportSecret)]
     pub fn export_secret(&self, group_id: &str, label: &str, context: &[u8], length: usize) -> Result<Vec<u8>, JsError> {
         let group = self.load(group_id)?;
-        group.export_secret(self.provider.crypto(), label, context, length).map_err(err)
+        group.export_secret(self.provider.crypto(), label, context, length).map(|s| s.as_slice().to_vec()).map_err(err)
     }
 
     /// Epoch authenticator, for comparing group state out of band.

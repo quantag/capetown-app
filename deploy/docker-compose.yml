@@ -31,6 +31,8 @@ services:
       CORS_ORIGINS: https://${DOMAIN},https://www.${DOMAIN}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
       LIVEKIT_URL: wss://livekit.${DOMAIN}
+      # Post-quantum key packages (docs/POST-QUANTUM.md). Set PQ_KEY_PACKAGES=0 in .env only before any chat has moved.
+      PQ_KEY_PACKAGES: ${PQ_KEY_PACKAGES:-1}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
       PUBLIC_API_URL: https://api.${DOMAIN}

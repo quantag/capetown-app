@@ -3,6 +3,11 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.59.0 (2026-12-23)
+- Post-quantum encryption can be turned on: Settings, Privacy and Security, "Post-quantum encryption". It is optional and off by default. A chat and the calls in it use it once everyone in the chat has turned it on; the chat then shows PQ next to its name, and the call screen says so too. It adds ML-KEM-768 to today's X25519 key exchange, so what is recorded now stays private even from a future quantum computer. A chat that has switched keeps it. Needs a server update; until then the switch stays grey.
+- The standard behind it is in its last step before publication. Should it still change, chats that use it would have to be started again; their messages stay on your devices.
+- The encryption library (OpenMLS) is updated to 0.10. Your chats and keys carry over, and devices that still run the previous version of the app keep working in the same chats. This step cannot be taken back: once a device has run this version, an earlier version of the app can no longer open its keys.
+
 ## 1.58.0 (2026-12-23)
 - Apps, Games: Solitaire, the classic card patience for one player (Klondike). 28 cards are dealt into seven columns, the other 24 are the stock. Build the columns downwards in alternating colours, and each suit upwards from its ace on the four foundations. The game is won when all 52 cards are there.
 - Two modes: the stock turns one card at a time, or three. The stock can be turned over as often as you like.

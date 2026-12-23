@@ -1,14 +1,13 @@
 # Post-quantum encryption
 
-Status: built and tested, **not offered yet**. Two switches keep it off: `PQ_AVAILABLE = false` in
-`apps/web/src/lib/pq.ts`, and the server refuses post-quantum key packages unless it runs with
-`PQ_KEY_PACKAGES=1`. The browser override (`localStorage capetown.pq = '1'`) is read only by the development
-server, never by a published build. Until then the switch in Settings, Privacy and Security is shown disabled
-with a line that says why.
+Status: **offered** since version 1.59 (2026-12-23), optional and off by default. Two switches must be on:
+`PQ_AVAILABLE = true` in `apps/web/src/lib/pq.ts`, and the server running with `PQ_KEY_PACKAGES=1` (the default
+in `deploy/docker-compose.yml`). On a server without it the switch in Settings, Privacy and Security is shown
+disabled with a line that says why.
 
 ## Each person's choice
 
-Once offered, it is optional and off by default: Settings, Privacy and Security, "Post-quantum encryption".
+It is optional and off by default: Settings, Privacy and Security, "Post-quantum encryption".
 
 - A chat, and the calls in it, use it when **everyone in the chat** has turned it on. Until then the chat uses
   today's encryption and works as before. For a group that means every member.
@@ -48,20 +47,23 @@ come from the MLS exporter of the same group, so calls are covered too.
   inside MLS messages, so they get the chat's protection.
 - Messages sent before a chat moved stay protected by X25519 only. Nothing can change that after the fact.
 
-## Why it is off
+## What it rests on, and what is still open
 
-1. The ciphersuites are an IETF draft. `draft-ietf-mls-pq-ciphersuites-08` is in IESG evaluation (telechat
-   2027-01-07, two open DISCUSS positions about wording, none about the hybrid suites). Not yet an RFC.
-2. OpenMLS 0.9.2, which the app pins, implements an **earlier** draft: provisional code point `0x004E` and the
-   X-Wing draft-06 key derivation. OpenMLS 0.10 changes the derivation (`draft-ietf-hpke-pq`), and its main branch
-   then moves to the code points of draft 08 (`0x0011`). Its changelog says groups and key packages of the old
-   form cannot be read by the new one. 0.10.0 stable is not on crates.io yet (latest there: 0.10.0-rc.3).
-3. So turning this on now would move every chat to groups that the next OpenMLS update cannot open, and every chat
-   would have to move a second time. Turn it on after OpenMLS ships the final suites in a stable release, and
-   change the suite constant in `crates/mls-wasm/src/lib.rs` in the same step.
-4. The ML-KEM and X-Wing code comes from the RustCrypto crates `ml-kem` 0.3.8 and `x-wing` 0.1.1, which have not
+1. OpenMLS 0.10.0 (stable, 2026-12-23) is the first release with the suite numbers of
+   `draft-ietf-mls-pq-ciphersuites-08`: `MLS_128_MLKEM768X25519_AES256GCM_SHA384_Ed25519 = 0x0011`, with the
+   X-Wing KEM (HPKE KEM id `0x647a`). The app was held back while it was on OpenMLS 0.9, whose provisional
+   number `0x004E` the newer library does not read. Nobody ever had key packages or groups of that form: the
+   server refused them and the app did not offer them.
+2. The draft is not an RFC yet (IESG evaluation, telechat 2027-01-07), and OpenMLS still keeps the suites behind
+   the feature `draft-ietf-mls-pq-ciphersuites`. **If the number or the construction changed before publication,
+   chats that have moved would have to be created anew** (the history stays on the devices, the group does not
+   carry over), and a library that dropped `0x0011` could not open them. That is the risk taken by offering it
+   now; it only concerns chats whose members all turned the option on. Before every OpenMLS update, check that
+   `0x0011` is still there and run `crates/mls-wasm/test/upgrade.test.mjs` with a fixture that has a
+   post-quantum group in it (add one, made with the released build, at the first update after this).
+3. The ML-KEM and X-Wing code comes from the RustCrypto crates `ml-kem` 0.3.8 and `x-wing` 0.1.1, which have not
    had an independent audit. The hybrid limits what a flaw there can cost (X25519 still has to be broken).
-5. The move protocol below has not had an independent review.
+4. The move protocol below has been reviewed inside the project, not by an outside party.
 
 ## How a chat moves
 
@@ -100,21 +102,20 @@ Properties:
   (`resolvePqMove`).
 - **Calls.** A chat does not move while a call is active in it.
 
-## Rollout
+## Rollout (done in 1.59)
 
-0. First the OpenMLS update with the final suites. It must not be offered on OpenMLS 0.9: key packages
-   published under the old code point would have to be purged, and a device remembers for good that it has
-   published some.
-1. Update the server (adds the `suite` column and the commit hashes) and start it with `PQ_KEY_PACKAGES=1`, which
-   makes `/config` say `pq: true`. Old apps are unaffected: requests without a suite mean classical. An app never
-   uploads post-quantum key packages to a server that does not announce `pq`.
-2. Ship `PQ_AVAILABLE = true`: the switch in Settings becomes usable. Devices publish key packages and can
-   follow a move; a chat moves when everyone in it has turned the switch on.
+1. The app moved to OpenMLS 0.10.0 and `PQ_AVAILABLE = true` in the same release. State stored by the earlier
+   module opens with the new one (`crates/mls-wasm/test/upgrade.test.mjs`).
+2. The server is updated once and then runs with `PQ_KEY_PACKAGES=1`, which makes `/config` say `pq: true`. The
+   order does not matter: an app never uploads post-quantum key packages to a server that does not announce
+   `pq`, and an app that has not been updated asks for nothing new.
+3. From then on devices publish post-quantum key packages and can follow a move; a chat moves when everyone in it
+   has turned the switch on.
 
-Rollback: before step 2, any build can be restored. After step 2, go back only to builds that contain this code
-(`PQ_AVAILABLE = false` again stops new moves only if no chat has moved yet; moved chats need the code and the
-key packages to keep working, so from the first move on it stays on). A build without it would continue in the old groups of moved
-chats. A moved chat cannot be moved back.
+Rollback: builds on OpenMLS 0.9 (up to 1.58) are out for good, with or without this feature: state saved by the
+0.10 module does not open in them. Go back only to builds that contain this code and have it available. A build without it would continue
+in the old groups of moved chats, and one with `PQ_AVAILABLE = false` could not add devices to them. The same
+holds for the server switch once a chat has moved. A moved chat cannot be moved back.
 
 ## Cost (measured, `node crates/mls-wasm/test/pq.test.mjs --sizes`)
 
@@ -137,5 +138,10 @@ instead of 60; the stored MLS state grows by roughly 0.3 MB per device.
 
 - `node crates/mls-wasm/test/pq.test.mjs`: both suites through the wasm module, no mixing of suites in a group,
   old and new group side by side.
+- `node crates/mls-wasm/test/upgrade.test.mjs`: state written by the module on OpenMLS 0.9.2 (a group with a few
+  epochs, a message on its way, unused key packages) is read and continued by the current module.
+- `node crates/mls-wasm/test/interop.test.mjs`: the module built on OpenMLS 0.9.2 against the current one in the
+  same classical group, both ways (key packages, Welcomes, commits, messages), because installed apps update
+  over days.
 - `node e2e/pq.mjs`: in browsers: a chat moves, history stays, groups, a device that has not updated, linking a
   device after the move, a new chat, and a move cut off half-way.
