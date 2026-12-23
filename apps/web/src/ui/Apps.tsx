@@ -15,9 +15,10 @@ import { GameBoard, gameStatus } from './GameBoard';
 import { I, Icon, Tile } from './icons';
 import { Maze } from './Maze';
 import { Mines } from './Mines';
+import { SkyGuard } from './SkyGuard';
 import { Sudoku } from './Sudoku';
 
-/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess and Checkers for two, Doubles, Mines, Bricks, Sudoku, Maze, Blocks and Claim for one. */
+/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess and Checkers for two, Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim and Sky Guard for one. */
 export function Apps({ title, photo }: { title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined }) {
   const version = useEngine();
   const [start, setStart] = useState<GameKind | null>(null);
@@ -33,6 +34,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const [maze, setMaze] = useState(false);
   const [blocks, setBlocks] = useState(false);
   const [claim, setClaim] = useState(false);
+  const [sky, setSky] = useState(false);
   useEffect(() => {
     let live = true;
     Promise.all(engine.games.map((g) => getMessage<Message>(g.id).catch(() => undefined))).then((ms) => { if (live) setGames(ms.filter((x): x is Message => !!x?.game && !!engine.conversations.get(x.conv))); });
@@ -95,6 +97,10 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
           <Tile d={I.claim} color="#4a8fd0" />
           <span className="grow"><span className="rowtitle">Claim</span><span className="small muted">Cut off the water, away from the balls. For one player, works offline</span></span>
         </button>
+        <button className="rowbtn" name="app-skyguard" onClick={() => setSky(true)}>
+          <Tile d={I.skyguard} color="#56708f" />
+          <span className="grow"><span className="rowtitle">Sky Guard</span><span className="small muted">Guard your tower against what comes down from the sky. For one player, works offline</span></span>
+        </button>
       </div>
       <p className="small muted">Chess and Checkers you play with one person, inside your chat with them. Moves are end-to-end encrypted like every message; the server sees no board and no move.</p>
       {err && <p className="error small">{err}</p>}
@@ -130,6 +136,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
       {maze && <Maze onClose={() => setMaze(false)} />}
       {blocks && <Blocks onClose={() => setBlocks(false)} />}
       {claim && <Claim onClose={() => setClaim(false)} />}
+      {sky && <SkyGuard onClose={() => setSky(false)} />}
       {board && <GameBoard msgId={board} onClose={() => setBoard(null)} />}
     </div>
   );

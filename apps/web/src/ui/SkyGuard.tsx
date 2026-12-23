@@ -1,0 +1,241 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
+import { useEffect, useRef, useState } from 'react';
+import { CHARGE, DART, DRIFTER, FOOT, GROUND, H, MAX_LIVES, SHIP, SHOT, TX, TY, W, WEIGHT, aimAt, begin, loadSkyGuard, newGame, pulse, run, saveSkyGuard, setAngle, tip, type Game, type Happened } from '../lib/games/skyguard';
+import { I, Icon } from './icons';
+
+/** Our own colours for the airships and their drifters. They are mid tones, so they show on a dark and on a light sky. */
+const COLOURS = ['#2fa89a', '#3d8fd9', '#7d6be0', '#d15a9a', '#dc7330', '#bd8e16'];
+/** How fast the arrow keys turn the barrel, in radians a second. */
+const KEY_TURN = 2.3;
+interface Hud { score: number; best: number; wave: number; lives: number; phase: Game['phase']; paused: boolean; note: string; charge: number; ground: number }
+
+/**
+ * Sky Guard, the game for one player (rules and storage in lib/games/skyguard.ts). The barrel follows a finger
+ * or the mouse and fires while it is held; on a keyboard the arrows turn it and Space fires. Nothing leaves the
+ * device, so it also works with no connection.
+ */
+export function SkyGuard({ onClose }: { onClose: () => void }) {
+  const [hud, setHud] = useState<Hud | null>(null);
+  const [ask, setAsk] = useState(false);
+  const game = useRef<Game | null>(null);
+  const best = useRef(0);
+  const paused = useRef(false);
+  const note = useRef('');
+  const area = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const saving = useRef<Promise<void>>(Promise.resolve());
+
+  const show = () => {
+    const g = game.current; if (!g) return;
+    best.current = Math.max(best.current, g.score);
+    const n: Hud = { score: g.score, best: best.current, wave: g.wave, lives: g.lives, phase: g.phase, paused: paused.current, note: note.current, charge: g.charge, ground: g.walkers.length };
+    setHud((h) => (h && (Object.keys(n) as (keyof Hud)[]).every((k) => h[k] === n[k]) ? h : n));
+  };
+  // One write after the other, so that an older state can never land on top of a newer one.
+  const keep = () => { const g = game.current; if (g) { const b = Math.max(best.current, g.score); saving.current = saving.current.then(() => saveSkyGuard(b, g)).catch(() => {}); } };
+  const pause = (on: boolean) => { const g = game.current; if (!g || paused.current === on || (on && g.phase !== 'play')) return; paused.current = on; g.trigger = false; if (on) keep(); show(); };
+  const go = () => { const g = game.current; if (!g) return; if (paused.current) pause(false); else if (g.phase === 'ready') { note.current = ''; begin(g); show(); } };
+  const fresh = () => { game.current = newGame(); if (import.meta.env.DEV) (window as unknown as { __skyguard?: unknown }).__skyguard = game; paused.current = false; note.current = ''; setAsk(false); show(); keep(); canvas.current?.focus(); };
+  const blast = () => { const g = game.current; if (g && !paused.current && pulse(g)) show(); canvas.current?.focus(); };
+
+  useEffect(() => {
+    let live = true;
+    loadSkyGuard().then((s) => { if (!live) return; best.current = s.best; game.current = s.game ?? newGame(); if (import.meta.env.DEV) (window as unknown as { __skyguard?: unknown }).__skyguard = game; show(); });
+    return () => { live = false; keep(); };
+  }, []);
+
+  // The game runs with the screen: each frame moves it on by the time that passed, then draws it.
+  useEffect(() => {
+    const cv = canvas.current, el = area.current; if (!cv || !el) return;
+    const c = cv.getContext('2d'); if (!c) return;
+    const keys = new Set<string>();
+    let raf = 0, last = 0, carry = 0;
+    let col = { bg: '#000', card: '#222', text: '#fff', accent: '#2f9e8f', border: '#333', muted: '#888' };
+    const readColours = () => { const s = getComputedStyle(cv), v = (n: string, d: string) => s.getPropertyValue(n).trim() || d; col = { bg: v('--bg', col.bg), card: v('--card', col.card), text: v('--text', col.text), accent: v('--accent', col.accent), border: v('--border', col.border), muted: v('--muted', col.muted) }; };
+    readColours();
+    const themed = new MutationObserver(readColours);
+    themed.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    const fit = () => { const dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.round(w * H / W); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } };
+    const sized = new ResizeObserver(fit); sized.observe(cv); fit();
+
+    const draw = (g: Game) => {
+      const k = cv.width / W;
+      c.setTransform(k, 0, 0, k, 0, 0);
+      c.fillStyle = col.bg; c.fillRect(0, 0, W, H);
+      // The ground, with the Pulse meter in it.
+      c.fillStyle = col.card; c.fillRect(0, GROUND, W, H - GROUND);
+      c.fillStyle = col.border; c.fillRect(0, GROUND, W, 1.2);
+      const mw = 120, mx = TX - mw / 2, my = GROUND + 14;
+      c.beginPath(); c.roundRect(mx, my, mw, 6, 3); c.fillStyle = col.border; c.fill();
+      if (g.charge > 0) { c.beginPath(); c.roundRect(mx, my, mw * g.charge / CHARGE, 6, 3); c.fillStyle = g.charge >= CHARGE ? col.accent : col.muted; c.fill(); }
+      if (g.flash > 0) {
+        const f = 1 - g.flash / 0.45;
+        c.strokeStyle = col.accent; c.globalAlpha = 1 - f; c.lineWidth = 3;
+        c.beginPath(); c.ellipse(TX, GROUND, 20 + f * (W / 2), 4 + f * 16, 0, Math.PI, Math.PI * 2); c.stroke();
+        c.globalAlpha = 1;
+      }
+      // Airships: a rounded hull, a fin and a cabin.
+      for (const s of g.ships) {
+        c.fillStyle = COLOURS[s.colour];
+        c.beginPath(); c.ellipse(s.x, s.y, SHIP.w, SHIP.h, 0, 0, Math.PI * 2); c.fill();
+        c.beginPath(); c.moveTo(s.x - s.dir * (SHIP.w - 5), s.y); c.lineTo(s.x - s.dir * (SHIP.w + 4), s.y - 7); c.lineTo(s.x - s.dir * (SHIP.w + 4), s.y + 7); c.closePath(); c.fill();
+        c.beginPath(); c.roundRect(s.x - 6, s.y + SHIP.h - 1.5, 12, 4.5, 2); c.fillStyle = col.muted; c.fill();
+        c.beginPath(); c.ellipse(s.x + s.dir * 4, s.y - 3, SHIP.w * 0.5, 2, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(255,255,255,.28)'; c.fill();
+      }
+      // Darts: a thin arrow.
+      for (const d of g.darts) {
+        c.fillStyle = col.text;
+        c.beginPath(); c.moveTo(d.x + d.dir * DART.w, DART.y); c.lineTo(d.x - d.dir * DART.w, DART.y - DART.h); c.lineTo(d.x - d.dir * (DART.w - 5), DART.y); c.lineTo(d.x - d.dir * DART.w, DART.y + DART.h); c.closePath(); c.fill();
+      }
+      // Drifters: a round pod under a canopy; without the canopy only the pod falls.
+      for (const d of g.drifters) {
+        if (!d.cut) {
+          const cy = d.y - DRIFTER.top;
+          c.strokeStyle = col.muted; c.lineWidth = 0.8;
+          c.beginPath(); c.moveTo(d.x - DRIFTER.canopy + 1, cy); c.lineTo(d.x, d.y); c.lineTo(d.x + DRIFTER.canopy - 1, cy); c.stroke();
+          c.fillStyle = COLOURS[d.colour];
+          c.beginPath(); c.arc(d.x, cy, DRIFTER.canopy, Math.PI, Math.PI * 2); c.closePath(); c.fill();
+        }
+        c.beginPath(); c.arc(d.x, d.y, DRIFTER.r, 0, Math.PI * 2); c.fillStyle = col.text; c.fill();
+        c.beginPath(); c.arc(d.x, d.y, DRIFTER.r - 2.2, 0, Math.PI * 2); c.fillStyle = COLOURS[d.colour]; c.fill();
+      }
+      for (const k2 of g.weights) {
+        c.beginPath(); c.arc(k2.x, k2.y, WEIGHT.r, 0, Math.PI * 2); c.fillStyle = '#566373'; c.fill(); c.strokeStyle = '#aeb9c6'; c.lineWidth = 1.4; c.stroke();
+      }
+      // Walkers: the pod on the ground, on its way to the tower.
+      for (const wk of g.walkers) {
+        c.beginPath(); c.roundRect(wk.x - 5, GROUND - 10, 10, 10, 4); c.fillStyle = col.text; c.fill();
+        c.beginPath(); c.arc(wk.x + Math.sign(TX - wk.x) * 1.6, GROUND - 6, 1.5, 0, Math.PI * 2); c.fillStyle = col.bg; c.fill();
+      }
+      for (const s of g.shots) { c.beginPath(); c.arc(s.x, s.y, SHOT.r, 0, Math.PI * 2); c.fillStyle = col.text; c.fill(); }
+      // The tower: a foot, a dome and the barrel.
+      const t = tip(g);
+      c.strokeStyle = col.text; c.lineWidth = 5.5; c.lineCap = 'round';
+      c.beginPath(); c.moveTo(TX, TY); c.lineTo(t.x, t.y); c.stroke();
+      c.lineCap = 'butt';
+      c.fillStyle = col.accent;
+      c.beginPath(); c.roundRect(TX - FOOT, TY, FOOT * 2, GROUND - TY, [5, 5, 0, 0]); c.fill();
+      c.beginPath(); c.arc(TX, TY, 10, Math.PI, Math.PI * 2); c.fill();
+      c.beginPath(); c.roundRect(TX - FOOT + 4, TY + 6, FOOT * 2 - 8, 2.5, 1.25); c.fillStyle = 'rgba(255,255,255,.35)'; c.fill();
+    };
+
+    const frame = (t: number) => {
+      raf = requestAnimationFrame(frame);
+      const g = game.current; if (!g) { last = t; return; }
+      // A long gap (the tab was in the background) must not let the game jump.
+      const dt = Math.min(0.05, last ? (t - last) / 1000 : 0); last = t;
+      if (!paused.current) {
+        const dir = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
+        if (dir && g.phase !== 'over') setAngle(g, g.angle + dir * KEY_TURN * dt);
+        if (g.phase === 'play') {
+          const what: Happened = { hits: 0, lost: false, cleared: false, over: false };
+          const ground = g.walkers.length, charge = g.charge;
+          carry = run(g, carry + dt, Math.random, what);
+          if (what.cleared) note.current = `Wave ${g.wave - 1} done, +${what.bonus}`;
+          if (what.cleared || what.over) keep();
+          if (what.hits || what.lost || what.cleared || ground !== g.walkers.length || charge !== g.charge) show();
+        } else carry = 0;
+      }
+      draw(g);
+    };
+    raf = requestAnimationFrame(frame);
+
+    // Keys on a computer: arrows (or A and D) turn the barrel, Space fires, X sends the Pulse, P pauses.
+    const name = (e: KeyboardEvent) => ({ ArrowLeft: 'left', ArrowRight: 'right', a: 'left', d: 'right' } as Record<string, string>)[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    const isFire = (e: KeyboardEvent) => e.key === ' ' || e.key === 'ArrowUp' || e.key.toLowerCase() === 'w';
+    const onDown = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      const t = e.target as HTMLElement | null;
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      const k = name(e);
+      if (k) { keys.add(k); e.preventDefault(); return; }
+      if (t?.tagName === 'BUTTON') return;
+      const g = game.current; if (!g) return;
+      if (isFire(e)) { e.preventDefault(); if (g.phase === 'play' && !paused.current) g.trigger = true; else if (!e.repeat) go(); return; }
+      if (e.repeat) return;
+      if (e.key === 'Enter') { e.preventDefault(); if (g.phase === 'play' && !paused.current) pause(true); else go(); }
+      else if (e.key.toLowerCase() === 'p') pause(!paused.current);
+      else if (e.key.toLowerCase() === 'x' || e.key === 'ArrowDown') { e.preventDefault(); if (!paused.current && pulse(g)) show(); }
+    };
+    const onUp = (e: KeyboardEvent) => { const k = name(e); if (k) keys.delete(k); const g = game.current; if (g && isFire(e)) g.trigger = false; };
+    const away = () => { keys.clear(); held = null; const g = game.current; if (g) g.trigger = false; pause(true); };
+    const hidden = () => { if (document.hidden) away(); };
+    window.addEventListener('keydown', onDown); window.addEventListener('keyup', onUp);
+    window.addEventListener('blur', away); document.addEventListener('visibilitychange', hidden);
+
+    // A finger or the mouse: the barrel turns to where the pointer is, and fires while it is held down. The play
+    // area takes the whole gesture for itself (CSS touch-action: none, and the touch events are cancelled here),
+    // so it neither scrolls the page nor starts the browser's own "back" gesture. A tap starts a waiting wave.
+    const aim = (e: PointerEvent) => { const g = game.current; if (!g || paused.current || g.phase === 'over') return; const r = cv.getBoundingClientRect(); if (r.width) aimAt(g, (e.clientX - r.left) * W / r.width, (e.clientY - r.top) * H / r.height); };
+    let held: number | null = null, starts = false;
+    const down = (e: PointerEvent) => {
+      if ((e.pointerType === 'mouse' && e.button !== 0) || (e.target as HTMLElement).closest('button')) return;
+      held = e.pointerId; try { el.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
+      const g = game.current; if (!g) return;
+      starts = paused.current || g.phase !== 'play';
+      aim(e); if (!starts) g.trigger = true;
+    };
+    const move = (e: PointerEvent) => { if (e.pointerType === 'mouse' || held === e.pointerId) aim(e); };
+    const up = (e: PointerEvent) => { if (held !== e.pointerId) return; held = null; const g = game.current; if (g) g.trigger = false; if (starts && e.type === 'pointerup') { go(); aim(e); } };
+    const stop = (e: TouchEvent) => { if (!(e.target as HTMLElement).closest('button')) e.preventDefault(); };
+    el.addEventListener('pointerdown', down); el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+    el.addEventListener('touchstart', stop, { passive: false }); el.addEventListener('touchmove', stop, { passive: false });
+    cv.focus();
+    return () => {
+      cancelAnimationFrame(raf); themed.disconnect(); sized.disconnect();
+      window.removeEventListener('keydown', onDown); window.removeEventListener('keyup', onUp);
+      window.removeEventListener('blur', away); document.removeEventListener('visibilitychange', hidden);
+      el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
+      el.removeEventListener('touchstart', stop); el.removeEventListener('touchmove', stop);
+    };
+  }, [!hud]);
+
+  const over = hud?.phase === 'over';
+  const full = !!hud && hud.charge >= CHARGE;
+  const status = !hud ? '' : over ? 'No life left.' : hud.paused ? 'Paused.' : hud.phase === 'ready' ? 'Tap, click or press Space to start the wave.' : full && hud.ground ? 'The Pulse is ready: it clears the ground.' : 'Aim with your finger, the mouse or the arrow keys. Hold to fire.';
+  return (
+    <div className="backdrop top" onClick={onClose}>
+      <div className="modal gamemodal skyguard" onClick={(e) => e.stopPropagation()} data-skyguard={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-wave={hud?.wave ?? ''} data-lives={hud?.lives ?? ''}>
+        <header><b>Sky Guard</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <div className="body">
+          {hud && <>
+            <div className="brktop">
+              <div className="brknum"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
+              <div className="brknum"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>
+              <div className="brknum"><span className="small muted">Wave</span><b data-wave>{hud.wave}</b></div>
+              <span className="grow" />
+              <div className="brklives" role="img" aria-label={`Lives: ${hud.lives}`}>{Array.from({ length: MAX_LIVES }, (_, i) => <i key={i} className={i < hud.lives ? 'on' : ''} />)}</div>
+            </div>
+            <div className="brkarea" ref={area}>
+              <div className="brkfield">
+                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Sky Guard, wave ${hud.wave}. Score ${hud.score}.`} />
+                {hud.note && !over && <div className="brknote" data-sgnote>{hud.note}</div>}
+                {!over && (hud.paused || hud.phase === 'ready') && <div className="brkhint">{hud.paused ? 'Paused. Tap to go on' : `Wave ${hud.wave}. Tap to start`}</div>}
+                {over && (
+                  <div className="brkover">
+                    <b>Game over</b>
+                    <span>Score {hud.score}, wave {hud.wave}</span>
+                    <button name="sg-again" onClick={fresh}>New game</button>
+                  </div>
+                )}
+              </div>
+            </div>
+            <div className="small muted" data-sgstatus aria-live="polite">{status}</div>
+            <div className="gameacts">
+              {ask
+                ? <><span className="small">Start over? This game is lost.</span><button name="sg-new-yes" className="danger" onClick={fresh}>Start over</button><button name="sg-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
+                : <><button name="sg-new" className="secondary" onClick={() => { if ((hud.score > 0 || hud.wave > 1) && !over) { pause(true); setAsk(true); } else fresh(); }}>New game</button>
+                  <button name="sg-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button>
+                  <button name="sg-pulse" className={full ? '' : 'secondary'} disabled={!full || !hud.ground || hud.paused || hud.phase !== 'play'} onClick={blast}>Pulse {full ? '' : `${hud.charge}/${CHARGE}`}</button></>}
+            </div>
+            <p className="small muted brkabout">For one player. Ten hits fill the Pulse, which clears the ground once. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</p>
+          </>}
+        </div>
+      </div>
+    </div>
+  );
+}

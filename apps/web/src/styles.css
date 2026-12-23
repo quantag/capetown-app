@@ -1529,3 +1529,11 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
 .clmover b { font-size: 20px; }
 /* On a phone the room goes to the field. */
 @media (max-width: 600px), (max-height: 700px) { .claim .clmabout, .claim .clmof { display: none; } .clmfield { width: min(100%, max(180px, (90vh - 282px) * 0.7692)); } }
+
+/* Sky Guard, the sky defence game for one player. It is laid out like Bricks (the same .brk* parts); the field is drawn on a canvas in the skin's colours. */
+.skyguard .brktop { display: flex; gap: 8px; align-items: stretch; }
+.skyguard .brkhint { top: 46%; }
+.skyguard .brkfield { width: min(100%, max(180px, (90vh - 318px) * 0.6956)); }
+.skyguard[data-skyguard="play"] .brkfield canvas { cursor: crosshair; }
+.skyguard .gameacts button[name=sg-pulse] { min-width: 96px; }
+@media (max-width: 600px), (max-height: 700px) { .skyguard .brkabout { display: none; } .skyguard .brkfield { width: min(100%, max(180px, (90vh - 300px) * 0.6956)); } }

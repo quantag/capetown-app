@@ -3,6 +3,17 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.55.0 (2026-12-23)
+- Apps, Games: Sky Guard, a sky defence game for one player. Your tower stands in the middle of the ground and turns its barrel. Airships cross the sky and let drifters down under canopies; a drifter that lands walks to the tower and takes one of its lives. Shoot the airship, the pod, or the canopy (then the pod falls and never walks).
+- Waves of our own, each a little faster and fuller than the one before. From the third wave on, fast darts throw a weight at the tower: shoot it before it arrives. A finished wave gives a bonus for good aim and one life back. Four lives to start with, six at most.
+- The Pulse: ten hits in the air fill it, and it clears everyone off the ground once. The meter is under the tower.
+- On a phone the barrel follows your finger and fires while the finger is down; a finger on the field does not scroll the page. On a computer the barrel follows the mouse and fires while the button is held, or use the arrow keys (or A and D) and Space; X sends the Pulse, P or Enter pauses.
+- The game pauses by itself when you leave the window or the app. New game asks first while a game is running.
+- The best score and the running game are kept on this device, in the encrypted local store; a wave you left in the middle starts again from its beginning. Nothing is sent to the server, so the game also works with no connection.
+- The rules, the waves, the code and the look are our own. The field takes its colours from the skin you chose and follows Night Mode.
+- Home page: Sky Guard joined the games section, with a screenshot from the app.
+- No server update needed.
+
 ## 1.54.0 (2026-12-23)
 - Apps, Games: Claim, a land capture game for one player. The field is water with a strip of land around it. You walk on the land, and when you leave it you draw a line across the water. Reach land again and the line turns into land, together with every piece of water that has no ball in it. Claim 75% of the water and the next level waits.
 - Balls fly over the water. A ball that touches your unfinished line costs a life, and so does walking into your own line. Out on the water there is no turning straight back.
