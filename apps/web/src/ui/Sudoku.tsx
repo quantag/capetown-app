@@ -1,0 +1,183 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
+import { useEffect, useRef, useState } from 'react';
+import { LEVELS, LEVEL_NAMES, conflicts, digitCounts, gameTime, hint, loadSudoku, newPuzzle, saveSudoku, setCell, solved, started, toggleNote, withWin, type Level, type Puzzle, type SudokuState } from '../lib/games/sudoku';
+import { I, Icon } from './icons';
+
+const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
+const STEP: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -9, ArrowDown: 9 };
+/** How many moves Undo can take back (kept in memory only). */
+const UNDO = 300;
+/** The cells in the order they are drawn: box after box, so that each 3×3 box is one block of the page. */
+const BOXES = Array.from({ length: 9 }, (_, b) => Array.from({ length: 9 }, (_, k) => (Math.floor(b / 3) * 3 + Math.floor(k / 3)) * 9 + (b % 3) * 3 + (k % 3)));
+
+/**
+ * Sudoku, the number puzzle for one player (rules, puzzle maker and storage in lib/games/sudoku.ts). Tap a cell,
+ * then a digit; on a computer the digit keys and the arrow keys work too. Nothing leaves the device.
+ */
+export function Sudoku({ onClose }: { onClose: () => void }) {
+  const [st, setSt] = useState<SudokuState | null>(null);
+  const [sel, setSel] = useState<number | null>(null);
+  const [noting, setNoting] = useState(false);
+  const [ask, setAsk] = useState(false);
+  const [undoN, setUndoN] = useState(0);
+  const ref = useRef<SudokuState | null>(null);
+  const selRef = useRef<number | null>(null);
+  const notingRef = useRef(false);
+  const undo = useRef<Puzzle[]>([]);
+  const saving = useRef<Promise<void>>(Promise.resolve());
+
+  const save = () => { const s = ref.current; if (s) saving.current = saving.current.then(() => saveSudoku(s)).catch(() => {}); };
+  /** A new state. `keep` is the puzzle before the move (for Undo); null empties Undo; undefined leaves it. */
+  const put = (next: SudokuState, keep?: Puzzle | null) => {
+    if (keep === null) undo.current = [];
+    else if (keep) undo.current = [...undo.current.slice(-(UNDO - 1)), keep];
+    ref.current = next;
+    setSt(next); setUndoN(undo.current.length); setAsk(false);
+    // One write after the other, so that an older state can never land on top of a newer one.
+    save();
+  };
+  const pick = (i: number | null) => { selRef.current = i; setSel(i); };
+  const setNotes = (on: boolean) => { notingRef.current = on; setNoting(on); };
+
+  useEffect(() => {
+    let live = true;
+    loadSudoku().then((s) => {
+      if (!live) return;
+      if (!s.puzzles[s.level]) { s.puzzles[s.level] = newPuzzle(s.level); ref.current = s; save(); }
+      ref.current = s; setSt(s);
+    });
+    return () => { live = false; save(); };
+  }, []);
+
+  /** Apply a change to the running puzzle; the move that solves it is counted. */
+  const change = (f: (p: Puzzle) => Puzzle) => {
+    const s = ref.current; if (!s) return;
+    const p = s.puzzles[s.level]!, np = f(p);
+    if (np === p) return;
+    let next: SudokuState = { ...s, puzzles: { ...s.puzzles, [s.level]: np } };
+    if (solved(np)) { next = withWin(next, np); put(next, null); } else put(next, p);
+  };
+  const enter = (v: number) => {
+    const i = selRef.current; if (i === null) return;
+    change((p) => (notingRef.current && v ? toggleNote(p, i, v) : setCell(p, i, p.cells[i] === v ? 0 : v)));
+  };
+  const erase = () => {
+    const i = selRef.current; if (i === null) return;
+    change((p) => (p.cells[i] ? setCell(p, i, 0) : p.notes[i] && !p.given[i] ? { ...p, notes: p.notes.map((n, k) => (k === i ? 0 : n)) } : p));
+  };
+  const back = () => {
+    const s = ref.current, u = undo.current[undo.current.length - 1];
+    if (!s || !u || u.level !== s.level) return;
+    undo.current = undo.current.slice(0, -1);
+    const now = s.puzzles[s.level]!;
+    // Undo gives back the digits and notes; the clock and the count of hints do not run backwards.
+    put({ ...s, puzzles: { ...s.puzzles, [s.level]: { ...u, seconds: now.seconds, hints: now.hints } } });
+  };
+  const help = () => change((p) => { const h = hint(p, selRef.current ?? undefined); if (!h) return p; pick(h.at); return h.puzzle; });
+  const fresh = () => { const s = ref.current; if (!s) return; pick(null); put({ ...s, puzzles: { ...s.puzzles, [s.level]: newPuzzle(s.level) } }, null); };
+  const level = (l: Level) => { const s = ref.current; if (!s || s.level === l) return; pick(null); put({ ...s, level: l, puzzles: { ...s.puzzles, [l]: s.puzzles[l] ?? newPuzzle(l) } }, null); };
+
+  // The clock runs while the puzzle is on screen and not solved. It is written down every ten seconds and on leaving.
+  useEffect(() => {
+    const t = setInterval(() => {
+      const s = ref.current; if (!s || document.hidden) return;
+      const p = s.puzzles[s.level]!;
+      if (solved(p)) return;
+      const np = { ...p, seconds: p.seconds + 1 };
+      const next = { ...s, puzzles: { ...s.puzzles, [s.level]: np } };
+      ref.current = next; setSt(next);
+      if (np.seconds % 10 === 0) save();
+    }, 1000);
+    const hide = () => { if (document.hidden) save(); };
+    document.addEventListener('visibilitychange', hide);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', hide); };
+  }, []);
+
+  // On a computer: digits, arrows, Backspace, N for notes, Ctrl+Z for Undo.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.altKey || e.isComposing) return;
+      const t = e.target as HTMLElement | null;
+      if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+      if (e.ctrlKey || e.metaKey) { if (e.key.toLowerCase() === 'z') { e.preventDefault(); back(); } return; }
+      if (e.key in STEP) {
+        const i = selRef.current, d = STEP[e.key];
+        // The arrows stop at the edge of the board.
+        const to = i === null ? 40 : (d === -1 && i % 9 === 0) || (d === 1 && i % 9 === 8) || i + d < 0 || i + d > 80 ? i : i + d;
+        e.preventDefault(); pick(to);
+        document.querySelector<HTMLElement>(`.sdkcell[data-i="${to}"]`)?.focus();
+      } else if (/^[1-9]$/.test(e.key)) { e.preventDefault(); enter(Number(e.key)); }
+      else if (e.key === '0' || e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); erase(); }
+      else if (e.key.toLowerCase() === 'n') { e.preventDefault(); setNotes(!notingRef.current); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  const p = st?.puzzles[st.level];
+  const done = !!p && solved(p);
+  const bad = p ? conflicts(p.cells) : [];
+  const counts = p ? digitCounts(p.cells) : [];
+  const selV = p && sel !== null ? p.cells[sel] : 0;
+  const near = (i: number) => sel !== null && (i % 9 === sel % 9 || Math.floor(i / 9) === Math.floor(sel / 9) || (Math.floor(i / 27) === Math.floor(sel / 27) && Math.floor((i % 9) / 3) === Math.floor((sel % 9) / 3)));
+  const left = p ? p.cells.filter((v) => !v).length : 0;
+  const status = !p ? ''
+    : done ? (p.hints ? `Solved in ${gameTime(p.seconds)}, with ${p.hints} ${p.hints === 1 ? 'hint' : 'hints'}.` : `Solved in ${gameTime(p.seconds)}. Well done!`)
+    : bad.some(Boolean) ? 'A digit stands twice in a row, column or box.'
+    : 'Fill every row, column and box with 1 to 9.';
+  const cell = (i: number) => {
+    const v = p!.cells[i], given = !!p!.given[i], n = p!.notes[i];
+    const cls = `sdkcell${given ? ' given' : ''}${sel === i ? ' sel' : near(i) ? ' near' : ''}${v && selV === v && sel !== i ? ' same' : ''}${bad[i] ? ' bad' : ''}`;
+    return (
+      <button key={i} type="button" role="gridcell" className={cls} data-i={i} data-v={v} data-notes={n || undefined} tabIndex={sel === i || (sel === null && i === 40) ? 0 : -1}
+        aria-selected={sel === i} aria-label={`Row ${Math.floor(i / 9) + 1}, column ${(i % 9) + 1}: ${v ? `${v}${given ? ', given' : ''}${bad[i] ? ', stands twice' : ''}` : n ? `empty, notes ${DIGITS.filter((d) => n & (1 << (d - 1))).join(' ')}` : 'empty'}`}
+        onClick={() => pick(i)}>
+        {v ? v : n ? <span className="sdknotes" aria-hidden="true">{DIGITS.map((d) => <i key={d}>{n & (1 << (d - 1)) ? d : ''}</i>)}</span> : null}
+      </button>
+    );
+  };
+  return (
+    <div className="backdrop top" onClick={onClose}>
+      <div className="modal gamemodal sudoku" onClick={(e) => e.stopPropagation()} data-sudoku={st?.level ?? ''} data-done={done ? '1' : '0'} data-left={p ? left : ''}>
+        <header><b>Sudoku</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <div className="body">
+          {st && p && <>
+            <div className="sdktop">
+              <div className="seg" role="radiogroup" aria-label="Level">
+                {LEVELS.map((l) => <button key={l} type="button" role="radio" aria-checked={st.level === l} name={`level-${l}`} className={st.level === l ? 'on' : ''} onClick={() => level(l)}>{LEVEL_NAMES[l]}</button>)}
+              </div>
+              <span className="grow" />
+              <div className="sdknum" aria-label={`Time ${gameTime(p.seconds)}`}><b data-time>{gameTime(p.seconds)}</b><span className="small muted">Best <span data-best>{st.best[st.level] ? gameTime(st.best[st.level]) : '–'}</span></span></div>
+            </div>
+            <div className="sdkarea">
+              <div className="sdkboard" role="grid" aria-label={`Sudoku, ${LEVEL_NAMES[st.level]}. ${left} cells empty.`}>
+                {BOXES.map((cells, b) => <div key={b} className="sdkbox" role="presentation">{cells.map(cell)}</div>)}
+              </div>
+            </div>
+            <div className="small muted" data-sdkstatus aria-live="polite">{status}</div>
+            {!done && <>
+              <div className="sdkpad" role="group" aria-label="Digits">
+                {DIGITS.map((d) => <button key={d} type="button" name={`sdk-${d}`} className={selV === d ? 'on' : ''} disabled={!noting && counts[d] >= 9} aria-label={`${d}, ${Math.max(0, 9 - counts[d])} left`} onClick={() => enter(d)}><b>{d}</b><span>{Math.max(0, 9 - counts[d])}</span></button>)}
+              </div>
+              <div className="gameacts sdkacts">
+                <button name="sdk-notes" className={noting ? 'on' : 'secondary'} aria-pressed={noting} onClick={() => setNotes(!noting)}>Notes{noting ? ' ✓' : ''}</button>
+                <button name="sdk-erase" className="secondary" onClick={erase}>Erase</button>
+                <button name="sdk-undo" className="secondary" disabled={!undoN} onClick={back}>Undo</button>
+                <button name="sdk-hint" className="secondary" onClick={help}>Hint</button>
+              </div>
+            </>}
+            <div className="gameacts">
+              {ask
+                ? <><span className="small">Start over? This puzzle is lost.</span><button name="sdk-new-yes" className="danger" onClick={fresh}>Start over</button><button name="sdk-new-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
+                : <button name="sdk-new" className={done ? '' : 'secondary'} onClick={() => (started(p) && !done ? setAsk(true) : fresh())}>New puzzle</button>}
+              {!ask && st.won[st.level] > 0 && <span className="small muted" data-won>Solved on {LEVEL_NAMES[st.level]}: {st.won[st.level]}</span>}
+            </div>
+            <p className="small muted">For one player. Every puzzle is made on this device and has exactly one solution. Puzzles and best times stay on this device; nothing is sent, so it works with no connection too. A time with hints is not kept as a best time.</p>
+          </>}
+        </div>
+      </div>
+    </div>
+  );
+}

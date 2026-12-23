@@ -3,12 +3,23 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.51.0 (2026-12-23)
+- Apps, Games: Sudoku, the number puzzle for one player. A 9×9 board with some digits given; fill every row, every column and every 3×3 box with the digits 1 to 9, each once.
+- Three levels: Easy, Medium and Hard, each with its own running puzzle and its own best time. Every puzzle is made on your device and has exactly one solution. Easy and Medium never need guessing.
+- Tap a cell, then a digit. On a computer the digit keys, the arrow keys and Backspace work too. The row, column and box of the chosen cell are tinted, and equal digits are shown together. A digit that stands twice in a row, column or box is marked in red.
+- Notes: small digits in a cell for what is still possible (the Notes button, or N). Putting a digit in wipes that note in its row, column and box.
+- Undo goes back step by step (also Ctrl+Z). Erase empties a cell. Hint puts the right digit into the chosen cell; a puzzle solved with hints is counted, but its time is not kept as a best time.
+- The clock runs only while the puzzle is open. Puzzles, notes, times and best times are kept on this device, in the encrypted local store. Nothing is sent to the server, so the game also works with no connection.
+- The digits take their colours from the skin you chose and follow Night Mode.
+- No server update needed.
 ## 1.50.2 (2026-12-23)
 - Home page: the games are shown three in a row, and the Bricks screenshot fills its frame.
+
 
 ## 1.50.1 (2026-12-23)
 - Home page: the texts that search engines read now say "post-quantum ready messenger" and "PQC" (description, keywords and the security part). The wording stays exact: post-quantum encryption is built in and tested, and not switched on yet.
 - Home page: Mines and Bricks joined the games section, with screenshots from the app.
+
 ## 1.50.0 (2026-12-23)
 - Apps, Games: Bricks, a ball-and-bar game for one player. A ball flies around the field, the bar at the bottom keeps it in play, and every brick the ball hits breaks. Break them all and the next level waits. Where the ball lands on the bar decides the angle it leaves at.
 - Ten levels of our own, then they come round again with a faster ball. Grey bricks take two hits; hatched blocks never break. Some bricks drop a bonus to catch with the bar: a wider bar, three balls, a slower ball, or one more life. Three lives to start with, five at most.
