@@ -44,8 +44,9 @@ export function Landing({ back }: { back?: () => void } = {}) {
           <span className="lbrand"><img src="/icon-192.png" width={32} height={32} alt="" />CapeTown</span>
           <nav className={back ? 'lmember' : undefined}>
             <button className="link" onClick={() => go(features.current)}>Features</button>
-            <button className="link" onClick={() => go(security.current)}>Security</button>
+            <button className="link lwide" onClick={() => go(security.current)}>Security</button>
             <button className="link" onClick={() => go(installRef.current)}>Install</button>
+            <a className="lgamesnav" href="/games/">Games</a>
             {back && <button className="lbackbtn" onClick={back}>Back to chats</button>}
             {open && <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code</a>}
           </nav>

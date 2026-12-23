@@ -1847,3 +1847,7 @@ a.gbtn:hover, a.lplay:hover { filter: brightness(1.08); }
 .famemine { margin: 0; }
 .apps .famerowbtn { border-radius: 16px; margin-bottom: 6px; background: color-mix(in srgb, #e2a92c 14%, var(--panel)); }
 .apps .famerowbtn .gmark { width: 40px; height: 40px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; background: #e2a92c; color: #2a1c00; flex: none; }
+
+/* Home page: the link to the public games pages stays in the header on a phone too. */
+@media (max-width: 760px) { .lhead nav a.lgamesnav { display: inline-block; font-size: 14px; padding: 8px 6px; } .lhead nav.lmember a.lgamesnav { display: none; } }
+@media (max-width: 520px) { .lhead nav button.link.lwide { display: none; } }

@@ -56,6 +56,8 @@ try {
     const ww = await p.evaluate(() => { const l = document.querySelector('.landing'); return l.scrollWidth - l.clientWidth; });
     if (ww > 1) throw new Error(`${name}: the Windows download block is ${ww}px wider than the screen`);
     await p.screenshot({ path: `/tmp/e2e/landing-install-${name}.png` });
+    // The header leads to the public games pages.
+    if ((await p.getAttribute('.lhead nav a.lgamesnav', 'href')) !== '/games/' || !(await p.isVisible('.lhead nav a.lgamesnav'))) throw new Error('Games link missing from the header');
     // Games: a screenshot of each, and every picture really loads.
     // The pictures load as they come near the screen; on a phone the list is long, so walk down it once.
     for (const im of await p.locator('.lgame img').all()) await im.scrollIntoViewIfNeeded();

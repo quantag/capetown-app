@@ -3,6 +3,9 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.72.1 (2026-12-23)
+- Home page: the top menu has a new entry, Games, which opens the games pages at /games.
+
 ## 1.72.0 (2026-12-23)
 - Games: every game has a hall of fame, one table of the best results across everyone in CapeTown. The cup in the head of each game window opens it, and so does the new row "Halls of fame" on top of the Apps page; inside, any of the seventeen games can be chosen.
 - The one-player games rank the best score (Doubles per board size), or the fastest time (Mines, Sudoku without hints and Solitaire, per level); Crates ranks the levels solved. Chess, Checkers and Reversi rank the games won against another person, counting games of ten moves or more.
