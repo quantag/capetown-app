@@ -53,8 +53,8 @@ try {
     // The pictures load as they come near the screen; on a phone the list is long, so walk down it once.
     for (const im of await p.locator('.lgame img').all()) await im.scrollIntoViewIfNeeded();
     await p.locator('.lgames').scrollIntoViewIfNeeded();
-    await p.waitForFunction(() => { const im = [...document.querySelectorAll('.lgame img')]; return im.length >= 16 && im.every((i) => i.complete && i.naturalWidth > 100); });
-    for (const g of ['Chess', 'Checkers', 'Reversi', 'Mines', 'Bricks', 'Sudoku', 'Maze', 'Blocks', 'Claim', 'Sky Guard', 'Fives', 'Solitaire', 'Python', 'Rooftops', 'Cellars', 'Doubles']) if (!(await p.textContent('.lgames')).includes(g)) throw new Error(`games section misses ${g}`);
+    await p.waitForFunction(() => { const im = [...document.querySelectorAll('.lgame img')]; return im.length >= 17 && im.every((i) => i.complete && i.naturalWidth > 100); });
+    for (const g of ['Chess', 'Checkers', 'Reversi', 'Mines', 'Bricks', 'Sudoku', 'Maze', 'Blocks', 'Claim', 'Sky Guard', 'Fives', 'Solitaire', 'Python', 'Rooftops', 'Cellars', 'Crates', 'Doubles']) if (!(await p.textContent('.lgames')).includes(g)) throw new Error(`games section misses ${g}`);
     await p.screenshot({ path: `/tmp/e2e/landing-games-${name}.png` });
     // Nothing may be wider than the screen.
     const wide = await p.evaluate(() => { const l = document.querySelector('.landing'); return l.scrollWidth - l.clientWidth; });

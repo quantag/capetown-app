@@ -1480,6 +1480,14 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
 .blkpad { display: none; gap: 6px; justify-content: center; }
 .blkpad button { flex: 1 1 0; max-width: 76px; min-height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* Claim, the land capture game for one player. The field is drawn on a canvas; its colours come from the skin. */
+/* Crates, the crate-pushing puzzle for one player. The room is drawn on a canvas in the skin's colours; its shape (--ratio) changes with the level. */
+.crlevel { min-width: 0; }
+.crpick { display: flex; align-items: center; gap: 2px; }
+.crpick button { flex: none; width: 30px; height: 26px; padding: 0; border: 0; border-radius: 9px; display: grid; place-items: center; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); touch-action: manipulation; }
+.crpick button:disabled { opacity: .3; cursor: default; }
+.crpick b { min-width: 2.6em; text-align: center; }
+.gstat b i { font-style: normal; font-size: .62em; font-weight: 700; opacity: .6; }
+.crfield canvas { cursor: pointer; }
 /* Python, the snake game for one player. The field is drawn on a canvas; its colours come from the skin. */
 
 /* Sky Guard, the sky defence game for one player. It is laid out like Bricks (the same .brk* parts); the field is drawn on a canvas in the skin's colours. */
@@ -1593,7 +1601,7 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 .gamemodal.sudoku, .g-sudoku { --game: #3f9a5c; } .gamemodal.maze, .g-maze { --game: #d9a520; --game-ink: #201600; } .gamemodal.blocks, .g-blocks { --game: #4f7fd0; }
 .gamemodal.claim, .g-claim { --game: #2f86c9; } .gamemodal.skyguard, .g-skyguard { --game: #56708f; } .gamemodal.fives, .g-fives { --game: #d0604e; }
 .gamemodal.solitaire, .g-solitaire { --game: #2e8b62; } .gamemodal.python, .g-python { --game: #86ad2b; --game-ink: #121a05; } .gamemodal.rooftops, .g-rooftops { --game: #b5653a; }
-.gamemodal.cellars, .g-cellars { --game: #5f6f8a; }
+.gamemodal.cellars, .g-cellars { --game: #5f6f8a; } .gamemodal.crates, .g-crates { --game: #b07c3c; }
 .gamemodal { --game-ink: #fff; --game-soft: color-mix(in srgb, var(--game) 14%, var(--card)); --game-text: color-mix(in srgb, var(--game) 58%, var(--text));
   position: relative; width: min(600px, 100vw - 24px); max-width: none; max-height: min(960px, 100vh - 24px); max-height: min(960px, 100dvh - 24px); overflow: hidden; border-radius: 22px;
   border-color: color-mix(in srgb, var(--game) 28%, var(--border)); box-shadow: 0 24px 70px rgba(0, 0, 0, .5);
@@ -1630,7 +1638,7 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 /* The field takes the room that is left. .garea is measured, and the field inside it is the largest box of the
    game's own shape (--ratio, width to height) that fits. */
 .garea { --ratio: 1; flex: 1 1 auto; width: 100%; min-height: 150px; aspect-ratio: var(--ratio); container-type: size; display: flex; align-items: center; justify-content: center; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.dblarea, .brkarea, .mzarea, .blkarea, .clmarea, .pyarea, .rfarea, .clarea { touch-action: none; overscroll-behavior: contain; }
+.dblarea, .brkarea, .mzarea, .blkarea, .clmarea, .pyarea, .rfarea, .clarea, .crarea { touch-action: none; overscroll-behavior: contain; }
 .gfield, .garea > .dblboard, .garea > .mfboard, .garea > .sdkboard, .garea > .fvboard { flex: none; width: 100%; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); }
 .gfield { position: relative; overflow: hidden; border-radius: 18px; background: var(--bg); box-shadow: 0 0 0 1px color-mix(in srgb, var(--game) 34%, var(--border)), 0 12px 30px rgba(0, 0, 0, .3); }
 .gfield canvas { display: block; width: 100%; height: 100%; outline: none; }

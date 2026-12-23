@@ -29,6 +29,7 @@ const ONE: Partial<Record<SiteGameId, ComponentType<OneProps>>> = {
   python: one(() => import('./Python').then((m) => m.Python)),
   rooftops: one(() => import('./Rooftops').then((m) => m.Rooftops)),
   cellars: one(() => import('./Cellars').then((m) => m.Cellars)),
+  crates: one(() => import('./Crates').then((m) => m.Crates)),
 };
 const LocalBoard = lazy(() => import('./LocalBoard').then((m) => ({ default: m.LocalBoard })));
 

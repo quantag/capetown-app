@@ -3,6 +3,15 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.70.0 (2026-12-23)
+- Apps, Games: Crates, a crate-pushing puzzle for one player. A worker walks through a store room and pushes the crates onto the marked spots. A crate can only be pushed, never pulled, and only one at a time, so a crate in a corner stays there.
+- Thirty levels of our own, from one crate in a small room to four crates in a larger one. Every level can be finished: the levels were made by playing each room backwards from its end (tools/crates/levels.mjs), and a test plays a way through all thirty. You may open up to three levels past the first one you have not done, so one hard level does not stop the game.
+- On a phone you swipe to walk and push, and the finger can stay down and go on; a tap on a free place sends the worker there the shortest way, a tap on the crate next to him pushes it. On a computer: the arrow keys (or W A S D), Z or Backspace takes a step back, R starts the level again.
+- Every step can be taken back, as far as the start of the level. A crate that got stuck in a corner turns red and the game says so. A crate on its spot turns green.
+- The level you are on, its steps and your best result for every level (the fewest steps) are kept on this device, encrypted; nothing is sent, so it works with no connection too.
+- "Challenge a chat" works as in the other games, in three kinds (Easy, Medium, Hard): everyone gets the same level, the clock runs from the first step, and the fastest wins; who gives up is ranked by the crates that stand on their spots.
+- Crates is also on the public games pages (/games/crates) and on the home page, which now show seventeen games.
+
 ## 1.69.0 (2026-12-23)
 - Cellars looks like a real cellar now. The walls are painted: stone blocks with cracks and moss, brick with worn and dark bricks, a plank door with iron bands and a brass lock. The floor is laid with stone slabs, and overhead are boards and beams.
 - Light: the cellars are dark, in every skin. You carry a lamp that reaches a few cells, torches burn on the walls and light the rooms around them, and a spark lights everything up for a moment. Far corridors fade into the dark.

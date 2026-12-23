@@ -5,11 +5,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { I, Icon } from './icons';
 
 /**
- * The parts every game window shares, so that sixteen games look like one set: the head of the window (the game's
+ * The parts every game window shares, so that all the games look like one set: the head of the window (the game's
  * mark, its name, "How to play", Close) and the small signs on the buttons. The look itself is in styles.css under
  * "Game windows: the shared look"; each game's own colour is the CSS variable --game, set there per game.
  */
-export type GameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars';
+export type GameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates';
 
 /** The head of a game window. `about` is the text that used to stand under the buttons: it opens from the (i) button. */
 export function GameHead({ game, title, about, onClose }: { game: GameId; title: string; about?: ReactNode; onClose: () => void }) {

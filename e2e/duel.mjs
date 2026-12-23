@@ -5,6 +5,7 @@
 // The seed really gives the same game on two devices; one try each; a game put away goes on; and what a
 // device does with a result that is a second one, out of range, or from a channel subscriber.
 import { createRequire } from 'node:module';
+import { solve as solveCrates } from '../tools/crates/levels.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
 const SHOTS = '/mnt/project-files/capetown/redesign';
@@ -65,7 +66,7 @@ try {
 
   // Doubles: A challenges the group from the game and plays first.
   await apps(A);
-  check('the list says that the thirteen games can be a challenge', /challenge/i.test(await A.textContent('.apps h3.sect:nth-of-type(2)')) && (await A.$$eval('.apps h3.sect:nth-of-type(2) + .gamegrid button', (els) => els.length)) === 13);
+  check('the list says that the fourteen games can be a challenge', /challenge/i.test(await A.textContent('.apps h3.sect:nth-of-type(2)')) && (await A.$$eval('.apps h3.sect:nth-of-type(2) + .gamegrid button', (els) => els.length)) === 14);
   await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile');
   await A.keyboard.press('ArrowLeft'); await A.waitForTimeout(60);
   const ownBoard = await board(A), ownScore = await score(A);
@@ -277,6 +278,23 @@ try {
   await A.click('.cellars button[name=duel-finish]'); await A.click('.cellars button[name=duel-finish-yes]'); await A.waitForSelector('.cellars[data-duel=done]');
   await A.click('.cellars button[name=duel-close]');
   check('Cellars: the score at the finish lands on the card', (await scores(C, 1, '.card2.duel[data-duel=cellars]')) && (await rank(C, '.card2.duel[data-duel=cellars]')) === `1 ann${s} 125`);
+
+  // Crates: the same level for both; every crate home beats giving up.
+  await A.click('.apps button[name=app-crates]'); await A.waitForSelector('.crates canvas');
+  await A.click('.crates button[name=cr-duel]'); await A.click(`[data-duelstart=crates] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.crates[data-duel=play] canvas');
+  const crLevel = await A.getAttribute('.crates', 'data-level');
+  await B.waitForSelector('.card2.duel[data-duel=crates] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=crates] button[name=duelplay]');
+  await B.waitForSelector('.crates[data-duel=play] canvas');
+  check('Crates: both get the same level, with no level to choose and no best result', (await B.getAttribute('.crates', 'data-level')) === crLevel && Number(crLevel) >= 4 && Number(crLevel) <= 12 && !(await B.$('.crates [data-best]')) && !(await B.$('.crates button[name=cr-prev]')));
+  // A takes a way through the level (worked out by the tool that made the levels), B gives up.
+  const crWay = solveCrates(await A.evaluate(async (lv) => (await import('/src/lib/games/crates.ts')).LEVELS[lv - 1], Number(crLevel)));
+  await A.evaluate((way) => { window.__crates.todo.current = [...way].map((ch) => 'urdl'.indexOf(ch.toLowerCase()) + 1); }, crWay);
+  await A.waitForSelector('.crates[data-duel=done][data-crates=solved]', { timeout: 30000 });
+  await A.click('.crates button[name=duel-close]');
+  await B.click('.crates button[name=duel-finish]'); await B.click('.crates button[name=cr-ask-yes]'); await B.waitForSelector('.crates[data-duel=done]');
+  await B.click('.crates button[name=duel-close]');
+  check('Crates: every crate home beats giving up', (await scores(C, 2, '.card2.duel[data-duel=crates]')) && new RegExp(`^1 ann${s} 0:\\d\\d \\| 2 bea${s} not finished, 0 crates$`).test(await rank(C, '.card2.duel[data-duel=crates]')));
 
   // Fives: the same beads at the start for both.
   await A.click('.apps button[name=app-fives]'); await A.waitForSelector('.fives .fvcell');
