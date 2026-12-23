@@ -44,7 +44,7 @@ export const SECURITY: { title: string; text: string }[] = [
   { title: 'Your account stays yours', text: 'Add a passkey as a second step, lock the app with a passcode, see and remove your devices, and delete your account whenever you like.' },
   { title: 'Private until you say otherwise', text: "No phone number. Your email is never shown to other people. Other users don't see a private profile in Browse and can find it by its exact email." },
   // Built and tested, but switched off (PQ_MODE in lib/pq.ts). Say "ready", never that chats are protected this way today.
-  { title: 'Post-quantum ready', text: 'Hybrid post-quantum encryption (ML-KEM-768 together with X25519) is already built into CapeTown and tested. It is not switched on yet: we turn it on once the standard for it is final.' },
+  { title: 'Post-quantum ready (PQC)', text: 'CapeTown is a post-quantum ready messenger. Hybrid post-quantum cryptography (PQC: ML-KEM-768 together with X25519) is already built in and tested. It is not switched on yet: we turn it on once the standard for it is final.' },
 ];
 
 
@@ -78,12 +78,12 @@ export const WHY: { title: string; text: string }[] = [
 ];
 
 export const SEO_TITLE = OPEN ? 'CapeTown: open source alternative to Telegram and WhatsApp' : 'CapeTown: private alternative to Telegram and WhatsApp';
-export const SEO_DESCRIPTION = `CapeTown is ${OPEN ? 'an open source' : 'a private'} messenger: a Telegram alternative and WhatsApp alternative with end-to-end encrypted chats, groups, channels, voice and video calls. No phone number, runs in the browser on any device.`;
+export const SEO_DESCRIPTION = `CapeTown is ${OPEN ? 'an open source' : 'a private'} messenger: a Telegram alternative and WhatsApp alternative with end-to-end encrypted chats, groups, channels, voice and video calls. No phone number, runs in the browser on any device. Post-quantum ready (PQC).`;
 export const SEO_KEYWORDS = [
   ...(OPEN ? ['open source messenger', 'open source Telegram alternative', 'open source WhatsApp alternative'] : []),
   'Telegram alternative', 'WhatsApp alternative', 'Snapchat alternative', 'private messenger', 'secure messenger',
   'end-to-end encrypted messenger', 'encrypted group chat', 'encrypted video calls', 'messenger without phone number',
-  'web messenger', 'MLS messenger', 'post-quantum ready', 'CapeTown',
+  'web messenger', 'MLS messenger', 'post-quantum ready messenger', 'PQC messenger', 'PQC ready messenger', 'post-quantum cryptography', 'ML-KEM', 'CapeTown',
 ];
 export const MADE_TITLE = 'Written by AI, for humans';
 export const MADE_TEXT = 'CapeTown is designed, written and tested by AI. People decide what gets built, and every release has to pass a full set of automated tests in real browsers before it reaches you.';
@@ -99,5 +99,7 @@ export const GAMES_SUB = 'CapeTown has its own built-in games in the Apps tab. N
 export const GAMES: { img: string; title: string; text: string; alt: string }[] = [
   { img: '/shots/chess.png', title: 'Chess', text: 'Play a friend inside your chat. Every move is an end-to-end encrypted message, checked against the rules on both devices.', alt: 'Screenshot of a chess game in CapeTown' },
   { img: '/shots/checkers.png', title: 'Checkers', text: 'The classic board game for two, in the same chat where you talk. Offer a draw, or come back to the game later.', alt: 'Screenshot of a checkers game in CapeTown' },
+  { img: '/shots/mines.png', title: 'Mines', text: 'A mine-clearing game for one player, with three field sizes and your best times. It stays on your device too.', alt: 'Screenshot of the Mines game in CapeTown' },
+  { img: '/shots/bricks.png', title: 'Bricks', text: 'A ball-and-bar game for one player: clear the bricks level after level. Played on your device, nothing is sent.', alt: 'Screenshot of the Bricks game in CapeTown' },
   { img: '/shots/doubles.png', title: 'Doubles', text: 'A tile game for one player. The game and your best score stay on your device, and it works with no connection too.', alt: 'Screenshot of the Doubles tile game in CapeTown' },
 ];

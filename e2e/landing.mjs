@@ -52,7 +52,7 @@ try {
     // Games: a screenshot of each, and every picture really loads.
     await p.locator('.lgames').scrollIntoViewIfNeeded();
     await p.waitForFunction(() => { const im = [...document.querySelectorAll('.lgame img')]; return im.length >= 3 && im.every((i) => i.complete && i.naturalWidth > 100); });
-    for (const g of ['Chess', 'Checkers', 'Doubles']) if (!(await p.textContent('.lgames')).includes(g)) throw new Error(`games section misses ${g}`);
+    for (const g of ['Chess', 'Checkers', 'Mines', 'Bricks', 'Doubles']) if (!(await p.textContent('.lgames')).includes(g)) throw new Error(`games section misses ${g}`);
     await p.screenshot({ path: `/tmp/e2e/landing-games-${name}.png` });
     // Nothing may be wider than the screen.
     const wide = await p.evaluate(() => { const l = document.querySelector('.landing'); return l.scrollWidth - l.clientWidth; });
@@ -103,6 +103,8 @@ try {
     if (new Set(says).size !== 1 || says[0] !== !!raw.ld.license) throw new Error(`open source wording differs between places: ${says}`);
     for (const k of ['Add to Home Screen', 'Install CapeTown on Android with Chrome', 'Add to Dock']) if (!raw.text.includes(k)) throw new Error(`install steps: "${k}" missing from the static page`);
     if ((await q.locator('.lgame img').count()) < 3) throw new Error('game screenshots missing from the static page');
+    for (const k of ['post-quantum ready messenger', 'PQC']) if (!raw.keys.includes(k) || !raw.text.includes(k)) throw new Error(`"${k}" missing from the static page`);
+    if (!/Post-quantum ready \(PQC\)/.test(raw.desc) || !/not switched on yet/.test(raw.text)) throw new Error('post-quantum wording: must say ready, and that it is not switched on yet');
     if (/sign in/i.test(raw.text)) throw new Error('static text contains "sign in" (tests click that text)');
     const robots = await (await ctx.request.get(`${URL}/robots.txt`)).text(), map = await (await ctx.request.get(`${URL}/sitemap.xml`)).text();
     if (!/Sitemap: https:\/\/\S+\/sitemap\.xml/.test(robots) || !map.includes('<urlset')) throw new Error('robots.txt or sitemap.xml wrong');

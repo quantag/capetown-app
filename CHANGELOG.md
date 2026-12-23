@@ -3,6 +3,9 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.50.1 (2026-12-23)
+- Home page: the texts that search engines read now say "post-quantum ready messenger" and "PQC" (description, keywords and the security part). The wording stays exact: post-quantum encryption is built in and tested, and not switched on yet.
+- Home page: Mines and Bricks joined the games section, with screenshots from the app.
 ## 1.50.0 (2026-12-23)
 - Apps, Games: Bricks, a ball-and-bar game for one player. A ball flies around the field, the bar at the bottom keeps it in play, and every brick the ball hits breaks. Break them all and the next level waits. Where the ball lands on the bar decides the angle it leaves at.
 - Ten levels of our own, then they come round again with a faster ball. Grey bricks take two hits; hatched blocks never break. Some bricks drop a bonus to catch with the bar: a wider bar, three balls, a slower ball, or one more life. Three lives to start with, five at most.
