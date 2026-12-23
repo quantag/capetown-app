@@ -23,6 +23,9 @@ const rules: Rule[] = [
   // Finding people: slows down guessing emails and collecting profiles.
   { name: 'lookup', match: (_m, p) => p === '/users/lookup', max: 30, windowMs: MIN },
   { name: 'browse', match: (_m, p) => p === '/users/browse', max: 60, windowMs: MIN },
+  // The catalogue of public channels (the app asks every few seconds while it is open), and asking to join.
+  { name: 'channels', match: (m, p) => m === 'GET' && p === '/channels/public', max: 60, windowMs: MIN },
+  { name: 'channel-join', match: (m, p) => m === 'POST' && /^\/channels\/[^/]+\/join$/.test(p), max: 120, windowMs: MIN },
   // Identity reset and account deletion are rare by nature.
   { name: 'reset', match: (m, p) => (m === 'POST' && p === '/identity/reset') || (m === 'DELETE' && p === '/me'), max: 5, windowMs: 60 * MIN },
   { name: 'devices', match: (m, p) => m === 'POST' && p === '/devices', max: 20, windowMs: 60 * MIN },

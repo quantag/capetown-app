@@ -1642,3 +1642,21 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
 .solitaire .gameacts [data-won] { margin-left: auto; }
 /* On a phone the room goes to the table. */
 @media (max-width: 600px), (max-height: 700px) { .solitaire .solabout { display: none; } .solarea { width: min(100%, max(270px, 100vh - 262px)); } }
+
+/* Public channels: the catalogue, the Public mark, the private/public choice. */
+.publicmark { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 9px; background: var(--public-bg, rgba(240, 180, 40, 0.22)); color: var(--public-text, #f3c14b); font-size: 11px; font-weight: 600; vertical-align: middle; white-space: nowrap; }
+html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8a5a00; }
+.title .publicmark { margin-left: 6px; }
+.channels li { align-items: flex-start; }
+.channels li .member { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
+.channels .chantitle { font-weight: 600; overflow-wrap: anywhere; }
+.channels .chanabout { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.channels li > button { flex: none; align-self: center; }
+.channels li > button .spinner { vertical-align: middle; }
+.chantype { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 10px; }
+.chantype .checkrow { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; }
+.chantype .checkrow input { width: auto; margin-top: 3px; flex: none; }
+.chantype textarea { flex: 1; min-width: 0; resize: vertical; }
+.chantype p { margin: 0; }
+.modchannel { margin: 6px 0; padding: 8px; border-radius: 10px; background: var(--card); }
+.channels .chanabout { white-space: normal; }

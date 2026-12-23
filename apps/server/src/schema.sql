@@ -238,3 +238,47 @@ CREATE TABLE IF NOT EXISTS service_codes (
   user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires_at timestamptz NOT NULL
 );
+
+-- ---------- public channels ----------
+-- A channel its owner made public: it is listed in the catalogue with the name, description and picture the owner
+-- gave for that purpose (readable by every signed-in account), and anyone may ask to join. The posts stay inside
+-- the encrypted group; the server gets only this listing.
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS public boolean NOT NULL DEFAULT false;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS pub_title text;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS pub_about text;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS pub_icon text;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS pub_since timestamptz;
+-- Taken out of the catalogue by a moderator. The owner cannot make it public again.
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS pub_removed boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS conversations_public ON conversations (pub_since) WHERE public;
+-- The channel is or was public, so strangers may be in it. From then on only its owner and admins may change who
+-- is in it (see the commit route), and for that the owner tells the server who the admins are. A channel that was
+-- never public keeps that to itself, as before.
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS pub_ever boolean NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS channel_admins (
+  conversation_id uuid NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  user_id         uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (conversation_id, user_id)
+);
+
+-- Someone asked to join a public channel and waits for a device of its owner or of an admin to add them. The
+-- request is offered to one device at a time (lease_*). Rows go when the person is added, cancels, or after 7 days.
+CREATE TABLE IF NOT EXISTS channel_joins (
+  conversation_id uuid NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  user_id         uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  lease_device    uuid,
+  lease_until     timestamptz,
+  PRIMARY KEY (conversation_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS channel_joins_user ON channel_joins (user_id);
+
+-- People the owner keeps out of a channel: they cannot ask to join, and only the owner can add them again.
+CREATE TABLE IF NOT EXISTS channel_bans (
+  conversation_id uuid NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  user_id         uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (conversation_id, user_id)
+);
+
+-- A report about a public channel: `target` is its owner, `channel` the channel.
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS channel uuid;

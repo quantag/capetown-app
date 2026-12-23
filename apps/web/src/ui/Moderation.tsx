@@ -5,7 +5,7 @@ import { dateTime } from '../lib/time';
 import { useEffect, useState } from 'react';
 import { engine } from '../lib/engine';
 import {
-  REASONS, reasonLabel, modMe, answerInvite, listReports, closeReports, listSuspended, liftSuspension, listTeam, inviteModerator, removeFromTeam, listLog, totals,
+  REASONS, reasonLabel, modMe, answerInvite, listReports, closeChannel, closeReports, listSuspended, liftSuspension, listTeam, inviteModerator, removeFromTeam, listLog, totals,
   type ModMe, type ReportedAccount, type SuspendedAccount, type TeamMember, type LogRow, type Totals,
 } from '../lib/moderation';
 import { Avatar } from './Avatar';
@@ -95,6 +95,16 @@ function Reports() {
           {r.reports.map((x) => (
             <div className="modreport" key={x.id}>
               <b>{reasonLabel(x.reason)}</b> <span className="muted small">{when(x.at)}</span>
+              {x.channel && (
+                <div className="modchannel" data-modchannel={x.channel.id}>
+                  <span className="muted small">About their public channel{x.channel.listed ? '' : ' (not listed any more)'}:</span>
+                  <div className="row">
+                    <Avatar name={x.channel.title || 'Channel'} src={x.channel.icon?.startsWith('data:image/jpeg;base64,') ? x.channel.icon : undefined} size={32} group />
+                    <div className="grow"><b>{x.channel.title || 'Channel'}</b>{x.channel.about && <div className="muted small">{x.channel.about}</div>}</div>
+                    {x.channel.listed && <button className="danger" name="closechannel" onClick={() => confirm(`Take "${x.channel!.title}" out of Public Channels? It goes on as a private channel, and its owner cannot make it public again.`) && act(closeChannel(r.target.id, r.reports.filter((y) => y.channel?.id === x.channel!.id).map((y) => y.id), x.channel!.id))}>Remove channel from catalogue</button>}
+                  </div>
+                </div>
+              )}
               {x.note && <p>{x.note}</p>}
               {x.evidence.length > 0 && (
                 <div className="modevidence">

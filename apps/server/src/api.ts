@@ -22,6 +22,7 @@ import { sha256 } from './crypto.js';
 import { isPushEndpoint, pushWake, vapidPublicKey } from './push.js';
 import { kickUntilGone } from './calls.js';
 import { cancelReset, pendingReset, resetGate } from './resets.js';
+import { channelRoutes, joinsServed, keptOut, mayChangeMembers, resetJoinLimits } from './channels.js';
 import { notOfficial, officialMessageAllowed, officialRoutes, reservedUsername } from './official.js';
 
 const B64 = z.string().max(4 * 1024 * 1024);
@@ -205,7 +206,7 @@ export async function api(app: FastifyInstance) {
   if (config.devLogin) {
     app.log.warn('DEV_LOGIN is enabled: anyone can log in as any email');
     // The browser tests all come from one address and would use up each other's limits (e2e/run-all.sh).
-    app.post('/dev/reset-limits', async () => { resetRateLimits(); return { ok: true }; });
+    app.post('/dev/reset-limits', async () => { resetRateLimits(); resetJoinLimits(); return { ok: true }; });
     app.post('/auth/dev', async (req) => {
       const { email, name } = z.object({ email: z.string().email(), name: z.string().optional() }).parse(req.body);
       const userId = await upsertUser(`dev:${email}`, email, name ?? email.split('@')[0], '');
@@ -221,7 +222,7 @@ export async function api(app: FastifyInstance) {
     vapidPublicKey: vapidPublicKey(),
     livekitUrl: config.livekit.url,
     passkeys: true,
-    channels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true,
+    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true,
     // This server keeps post-quantum key packages apart from classical ones. An app must see this before it
     // uploads any: an older server would hand them out to apps that cannot use them.
     pq: config.pq,
@@ -229,6 +230,7 @@ export async function api(app: FastifyInstance) {
 
   passkeyRoutes(app, userInfo);
   await modRoutes(app);
+  channelRoutes(app);
   officialRoutes(app, userInfo, createSession, requireDevice);
 
   app.post('/auth/logout', { preHandler: requireUser }, async (req) => {
@@ -702,7 +704,7 @@ export async function api(app: FastifyInstance) {
 
   app.get('/conversations', { preHandler: requireDevice }, async (req) => {
     const { rows } = await pool.query(
-      `SELECT c.id, c.kind, c.epoch, c.created_at, c.channel,
+      `SELECT c.id, c.kind, c.epoch, c.created_at, c.channel, c.pub_ever,
               array_agg(DISTINCT cd2.user_id) AS user_ids
        FROM conversation_devices cd JOIN conversations c ON c.id=cd.conversation_id
        JOIN conversation_devices cd2 ON cd2.conversation_id=c.id
@@ -711,7 +713,8 @@ export async function api(app: FastifyInstance) {
     );
     // For a channel the answer has a number, not the subscribers.
     return rows.map((r) => (r.channel
-      ? { id: r.id, kind: r.kind, epoch: Number(r.epoch), userIds: [], channel: true, count: r.user_ids.length }
+      // guarded: it is or was public, so only its owner and admins change who is in it.
+      ? { id: r.id, kind: r.kind, epoch: Number(r.epoch), userIds: [], channel: true, count: r.user_ids.length, ...(r.pub_ever ? { guarded: true } : {}) }
       : { id: r.id, kind: r.kind, epoch: Number(r.epoch), userIds: r.user_ids }));
   });
 
@@ -741,7 +744,7 @@ export async function api(app: FastifyInstance) {
       return reply.code(429).header('retry-after', 600).send(RELAY_FULL);
     }
     const result = await tx(async (c) => {
-      const conv = await c.query('SELECT epoch, channel, kind FROM conversations WHERE id=$1 FOR UPDATE', [id]);
+      const conv = await c.query('SELECT epoch, channel, kind, pub_ever, created_by FROM conversations WHERE id=$1 FOR UPDATE', [id]);
       if (!conv.rows[0]) return { code: 404, error: 'no such conversation' };
       if (conv.rows[0].channel && body.addDevices.length) {
         // The measured limit of a channel (see CHANGELOG 1.25): beyond it every join gets slow for everyone.
@@ -750,10 +753,20 @@ export async function api(app: FastifyInstance) {
       }
       const member = await c.query('SELECT 1 FROM conversation_devices WHERE conversation_id=$1 AND device_id=$2', [id, s.deviceId]);
       if (!member.rowCount) return { code: 403, error: 'not a member' };
+      // A channel that is or was public has strangers in it. The server cannot read a commit, so it cannot let a
+      // subscriber make "only harmless" ones: there, nobody but the owner and the admins changes the group at all.
+      if (conv.rows[0].channel && conv.rows[0].pub_ever && !(await mayChangeMembers(c, id, conv.rows[0].created_by, s.userId))) {
+        return { code: 403, error: 'Only the owner and admins can change who is in this channel.', errorCode: 'posters_only' };
+      }
       // The official account is only ever in chats with one person: it cannot be put into a group or channel.
       if (conv.rows[0].kind !== 'direct' && body.addDevices.length) {
         const off = await c.query('SELECT 1 FROM devices d JOIN users u ON u.id = d.user_id WHERE d.id = ANY($1) AND u.official LIMIT 1', [body.addDevices]);
         if (off.rowCount) return { code: 403, error: 'This account cannot be added to groups.' };
+      }
+      // Someone the owner keeps out of a channel comes back only through the owner.
+      if (conv.rows[0].channel && body.addDevices.length) {
+        const who = await c.query('SELECT DISTINCT user_id FROM devices WHERE id = ANY($1) AND user_id <> $2', [body.addDevices, s.userId]);
+        if (await keptOut(c, id, who.rows.map((r) => r.user_id as string), s.userId)) return { code: 403, error: 'The owner keeps this person out of the channel.' };
       }
       const epoch = Number(conv.rows[0].epoch);
       if (epoch !== body.epoch) return { code: 409, error: 'epoch mismatch', epoch };
@@ -773,6 +786,7 @@ export async function api(app: FastifyInstance) {
       const added: string[] = [];
       if (body.addDevices.length) {
         const { rows: devs } = await c.query('SELECT id, user_id FROM devices WHERE id = ANY($1) AND cert IS NOT NULL AND revoked_at IS NULL', [body.addDevices]);
+        if (conv.rows[0].channel) await joinsServed(c, id, [...new Set(devs.map((d) => d.user_id as string))], s.userId);
         const welcome = unb64(body.welcome!);
         for (const d of devs) {
           await c.query('INSERT INTO conversation_devices (conversation_id, device_id, user_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [id, d.id, d.user_id]);
@@ -783,7 +797,7 @@ export async function api(app: FastifyInstance) {
       await c.query('UPDATE conversations SET epoch=epoch+1 WHERE id=$1', [id]);
       return { code: 200, epoch: epoch + 1, wake: [...recipients.map((r) => r.device_id as string), ...added], left: left.filter((i) => !added.includes(i.split(':')[1])) };
     });
-    if (result.code !== 200) return reply.code(result.code).send(result);
+    if (result.code !== 200) return reply.code(result.code).send('errorCode' in result ? { error: result.error, code: result.errorCode } : result);
     // Devices taken out of the chat also leave its running call.
     if (result.left?.length) leaveCalls(result.left, id);
     await wakeDevices(result.wake!, id);

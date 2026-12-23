@@ -94,13 +94,32 @@ export async function modRoutes(app: FastifyInstance) {
   // ---------- report (anyone) ----------
   app.post('/reports', { preHandler: requireDevice }, async (req, reply) => {
     const body = z.object({
-      target: UUID,
+      // The person; left out when the report is about a public channel (the server knows whose it is).
+      target: UUID.optional(),
       reason: Reason,
       note: z.string().trim().max(500).optional(),
       // Messages of the reported person that the reporter chooses to disclose. Text only, small.
       evidence: z.array(z.object({ text: z.string().max(1000), at: z.number().int().optional(), mine: z.boolean().optional() })).max(5).optional(),
+      // The report is about a public channel: `target` is then its owner.
+      channel: UUID.optional(),
     }).parse(req.body);
     const me = req.session!.userId;
+    if (body.channel) {
+      // Any public channel can be reported by anyone who can see it in the catalogue; a private one never this way.
+      const owner: string | undefined = (await pool.query('SELECT created_by FROM conversations WHERE id=$1 AND channel AND public AND NOT pub_removed AND created_by IS NOT NULL', [body.channel])).rows[0]?.created_by;
+      if (!owner || owner === me) return reply.code(404).send({ error: 'not found' });
+      const sent = (await pool.query(
+        `SELECT count(*)::int AS n, count(*) FILTER (WHERE channel=$2)::int AS same FROM reports WHERE reporter=$1 AND created_at > now() - interval '1 day'`,
+        [me, body.channel],
+      )).rows[0];
+      if (sent.same > 0) return { ok: true };
+      if (sent.n >= REPORTS_PER_DAY) return reply.code(429).send({ error: 'You have sent many reports today. Please try again tomorrow.' });
+      await pool.query('INSERT INTO reports (target, reporter, reason, note, evidence, channel) VALUES ($1,$2,$3,$4,$5,$6)', [
+        owner, me, body.reason, body.note || null, body.evidence?.length ? JSON.stringify(body.evidence) : null, body.channel,
+      ]);
+      return { ok: true };
+    }
+    if (!body.target) return reply.code(400).send({ error: 'who?' });
     // Only someone the reporter can already see: a public profile, or a person they share a chat with (a message
     // request is a chat). Otherwise the same answer as for an account that does not exist.
     const visible = body.target !== me && (await pool.query(
@@ -147,9 +166,9 @@ export async function modRoutes(app: FastifyInstance) {
     const me = req.session!.userId;
     // Not the ones about me, not the ones I sent, and reports about staff go to the admin only.
     const { rows } = await pool.query(
-      `SELECT r.id, r.target, r.reason, r.note, r.evidence, r.created_at, u.username, ${NAME_SQL('u')} AS name, u.public, u.unlisted, u.public_avatar, u.created_at AS joined, u.offers, u.needs, u.open_to_work,
+      `SELECT r.id, r.target, r.reason, r.note, r.evidence, r.created_at, r.channel, cv.pub_title, cv.pub_about, cv.pub_icon, cv.public AS channel_public, u.username, ${NAME_SQL('u')} AS name, u.public, u.unlisted, u.public_avatar, u.created_at AS joined, u.offers, u.needs, u.open_to_work,
               u.suspended_until > now() AS suspended
-         FROM reports r JOIN users u ON u.id=r.target
+         FROM reports r JOIN users u ON u.id=r.target LEFT JOIN conversations cv ON cv.id=r.channel
         WHERE r.closed_at IS NULL AND r.target <> $1
           AND NOT EXISTS (SELECT 1 FROM reports x WHERE x.target=r.target AND x.closed_at IS NULL AND x.reporter=$1)
           AND ($2 OR u.role='user')
@@ -165,7 +184,9 @@ export async function modRoutes(app: FastifyInstance) {
           offers: r.public ? r.offers : [], needs: r.public ? r.needs : [], openToWork: r.public && r.open_to_work },
         reports: [],
       }));
-      t.reports.push({ id: r.id, reason: r.reason, note: r.note ?? '', evidence: r.evidence ?? [], at: r.created_at });
+      t.reports.push({ id: r.id, reason: r.reason, note: r.note ?? '', evidence: r.evidence ?? [], at: r.created_at,
+        // About a public channel of this person: what its listing shows to everyone, and whether it is still listed.
+        ...(r.channel ? { channel: { id: r.channel, title: r.pub_title ?? '', about: r.pub_about ?? '', icon: r.pub_icon ?? null, listed: !!r.channel_public } } : {}) });
     }
     return [...byTarget.values()];
   });
@@ -173,7 +194,9 @@ export async function modRoutes(app: FastifyInstance) {
   app.post('/mod/reports/close', { preHandler: [requireDevice, staff('moderator')] }, async (req, reply) => {
     const body = z.object({
       target: UUID,
-      action: z.enum(['dismiss', 'unlist', 'suspend']),
+      // 'close-channel': take the reported public channel out of the catalogue for good (it goes on as a private one).
+      action: z.enum(['dismiss', 'unlist', 'suspend', 'close-channel']),
+      channel: UUID.optional(),
       // The reports the moderator had on screen: only those are closed. One that came in since stays open.
       reports: z.array(UUID).min(1).max(500),
       days: z.union([z.literal(1), z.literal(7), z.literal(30), z.null()]).optional(),
@@ -181,13 +204,24 @@ export async function modRoutes(app: FastifyInstance) {
     }).parse(req.body);
     const me = req.session!.userId;
     if (body.action === 'suspend' && (body.days === undefined || !body.reason)) return reply.code(400).send({ error: 'choose how long and why' });
+    if (body.action === 'close-channel' && !body.channel) return reply.code(400).send({ error: 'which channel?' });
     const res = await tx(async (c) => {
       const t = (await c.query('SELECT role, official FROM users WHERE id=$1 FOR UPDATE', [body.target])).rows[0];
       const mineToo = (await c.query('SELECT 1 FROM reports WHERE target=$1 AND closed_at IS NULL AND reporter=$2', [body.target, me])).rowCount! > 0;
       if (!t || body.target === me || mineToo || (t.role !== 'user' && req.role !== 'admin') || (t.official && req.role !== 'admin')) return 'no'; // the official account: an admin only
+      // A channel is closed only on a report about that very channel, and only if it is this person's.
+      if (body.action === 'close-channel') {
+        const about = await c.query('SELECT 1 FROM reports r JOIN conversations cv ON cv.id=r.channel AND cv.created_by=r.target WHERE r.target=$1 AND r.channel=$2 AND r.closed_at IS NULL AND r.id = ANY($3)', [body.target, body.channel, body.reports]);
+        if (!about.rowCount) return 'no';
+      }
       // Closing erases what the reporter disclosed and their note.
-      const closed = await c.query(`UPDATE reports SET closed_at=now(), outcome=$2, evidence=NULL, note=NULL WHERE target=$1 AND closed_at IS NULL AND id = ANY($3)`, [body.target, body.action, body.reports]);
+      const closed = await c.query(`UPDATE reports SET closed_at=now(), outcome=$2, evidence=NULL, note=NULL WHERE target=$1 AND closed_at IS NULL AND id = ANY($3)${body.action === 'close-channel' ? ' AND channel=$4' : ''}`,
+        body.action === 'close-channel' ? [body.target, body.action, body.reports, body.channel] : [body.target, body.action, body.reports]);
       if (!closed.rowCount) return 'no';
+      if (body.action === 'close-channel') {
+        await c.query(`UPDATE conversations SET public=false, pub_removed=true, pub_title=NULL, pub_about=NULL, pub_icon=NULL, pub_since=NULL WHERE id=$1`, [body.channel]);
+        await c.query('DELETE FROM channel_joins WHERE conversation_id=$1', [body.channel]);
+      }
       if (body.action === 'unlist') await c.query(`UPDATE users SET unlisted=true, public_avatar=NULL, offers='{}', needs='{}', open_to_work=false WHERE id=$1`, [body.target]);
       // Lifting a suspension for good also has to reach a sign-in that deleted its account: see /mod/lift.
       if (body.action === 'suspend') {

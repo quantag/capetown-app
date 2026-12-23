@@ -17,7 +17,7 @@ export const reasonLabel = (id: string) => REASONS.find((r) => r.id === id)?.lab
 
 export interface ReportedAccount {
   target: { id: string; name: string; username: string | null; public: boolean; unlisted: boolean; picture: string; joined: string; suspended: boolean; offers?: string[]; needs?: string[]; openToWork?: boolean };
-  reports: { id: string; reason: string; note: string; evidence: { text: string; at?: number; mine?: boolean }[]; at: string }[];
+  reports: { id: string; reason: string; note: string; evidence: { text: string; at?: number; mine?: boolean }[]; at: string; channel?: { id: string; title: string; about: string; icon: string | null; listed: boolean } }[];
 }
 export interface ModMe { role: 'user' | 'moderator' | 'admin'; needsPasskey: boolean; invited: boolean }
 export interface TeamMember { id: string; name: string; username: string | null; role?: string; active?: boolean }
@@ -41,6 +41,8 @@ export const answerInvite = (accept: boolean) => api('POST', '/mod/invite/answer
 export const listReports = () => staff(() => api<ReportedAccount[]>('GET', '/mod/reports'));
 export const closeReports = (target: string, reports: string[], action: 'dismiss' | 'unlist' | 'suspend', days?: 1 | 7 | 30 | null, reason?: string) =>
   staff(() => api('POST', '/mod/reports/close', { target, reports, action, ...(action === 'suspend' ? { days, reason } : {}) }));
+/** Takes a reported public channel out of the catalogue for good; it goes on as a private channel. */
+export const closeChannel = (target: string, reports: string[], channel: string) => staff(() => api('POST', '/mod/reports/close', { target, reports, action: 'close-channel', channel }));
 export const listSuspended = () => staff(() => api<SuspendedAccount[]>('GET', '/mod/suspended'));
 export const liftSuspension = (target: string) => staff(() => api('POST', '/mod/lift', { target }));
 export const listTeam = () => staff(() => api<{ team: TeamMember[]; invited: TeamMember[] }>('GET', '/mod/team'));

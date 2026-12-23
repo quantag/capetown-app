@@ -25,7 +25,7 @@ export const DISCUSSIONS_URL: string = 'https://github.com/quantag/capetown-app/
 
 // Only what is live in the app belongs in these lists.
 export const FEATURES: { icon: IconKey; title: string; text: string; install?: boolean }[] = [
-  { icon: 'chats', title: 'Chats, groups and channels', text: 'Replies, reactions, pinned messages, edit and delete, search and Saved Messages. Channels where only you and your admins post.' },
+  { icon: 'chats', title: 'Chats, groups and channels', text: 'Replies, reactions, pinned messages, edit and delete, search and Saved Messages. Channels where only you and your admins post, private or open to everyone.' },
   { icon: 'video', title: 'Voice and video calls', text: 'One to one or a whole group, with screen sharing. Add people while you talk, ring as Urgent, Normal or Quiet, or schedule a call and get a reminder.' },
   { icon: 'mic', title: 'Voice and video messages', text: 'Hold one button to record your voice or a round video. Tap to switch between them.' },
   { icon: 'photo', title: 'Photos, files, places', text: 'Drop, paste or pick files. Share a location or a contact card.' },

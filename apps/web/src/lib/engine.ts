@@ -40,7 +40,23 @@ export const schedUpcoming = (sc: Sched, now = Date.now()) => !sc.cancelled && n
 export interface SchedReminder { conv: string; id: string; when: number; video: boolean; topic?: string; kind: 'soon' | 'now' }
 
 /** Who runs a channel: its owner and the admins the owner appointed. Signed by a device of the owner. */
-export interface Charter { owner: string; admins: string[]; v: number; by: string; sig: string; nonce: string }
+export interface Charter {
+  owner: string; admins: string[]; v: number; by: string; sig: string; nonce: string;
+  /**
+   * Public since this moment: anyone in CapeTown may find the channel and join it without an invitation. Not set:
+   * private, by invitation only. Part of what the owner signs, so only the owner can open or close a channel.
+   */
+  pub?: number;
+}
+/** A public channel as the catalogue lists it. Name, description and picture are what its owner gave the server for that. */
+export interface PublicChannel { id: string; title: string; about: string; icon: string | null; subscribers: number; full: boolean; joined: boolean; waiting: boolean }
+export const CHANNEL_ABOUT_MAX = 300;
+/** How many of the latest posts someone who joins a public channel is given, and for how long back files still exist. */
+const RECAP_POSTS = 30, RECAP_FILE_DAYS = 28, RECAP_MAX_BYTES = 2 * 1024 * 1024;
+/** How long my request to join a channel lets its invitation skip the screen for strangers' invitations. */
+const JOIN_ASK_MS = 24 * 3600_000;
+/** How long a channel I joined by asking may go without its owner-signed list before it is screened like any invitation. */
+const JOIN_PROOF_MS = 3 * 60_000;
 /**
  * A channel's id is made from its owner and a random value, so the id itself says who the owner is and no server
  * can present somebody else as the owner: SHA-256("capetown-channel-v1:" + owner + ":" + nonce), shaped as a UUID.
@@ -53,7 +69,8 @@ export async function channelIdFor(owner: string, nonce: string): Promise<string
 }
 /** The measured limit of a channel, in devices (about 500 people with two devices each). */
 export const CHANNEL_MAX_DEVICES = 1000;
-const charterText = (convId: string, ch: { owner: string; admins: string[]; v: number }) => `${convId}:${ch.owner}:${ch.v}:${[...ch.admins].sort().join(',')}`;
+// A private channel signs exactly what it always did, so apps from before public channels still read its list.
+const charterText = (convId: string, ch: { owner: string; admins: string[]; v: number; pub?: number }) => `${convId}:${ch.owner}:${ch.v}:${[...ch.admins].sort().join(',')}${ch.pub ? `:public:${ch.pub}` : ''}`;
 
 export const PINS_MAX = 20;
 /** A message written now and sent later, by this device. It exists only here until it is sent. */
@@ -93,6 +110,18 @@ export interface Conversation {
   channel?: Charter;
   /** The owner's identity key when this device first saw the channel's charter: later charters must match it. */
   channelOwnerKey?: string;
+  /** Owner's devices: the description given to the catalogue of public channels. */
+  pubAbout?: string;
+  /** When this device came into the channel, and whether it has taken the latest posts a newcomer is given. */
+  joinedAt?: number;
+  recapped?: boolean;
+  /**
+   * The channel is or was public, so strangers may be in it: only its owner and admins change who is in the
+   * group (the server refuses everybody else's commits). A subscriber's device asks them for what it needs.
+   */
+  guarded?: boolean;
+  /** I asked to join this channel, and this device (of whoever let me in) added me: kept until the owner's list shows it really is public. */
+  askedJoin?: string;
   /** Upcoming scheduled calls of this chat (message ids), so reminders don't have to search the history. */
   sched?: { id: string; when: number }[];
   id: string;
@@ -250,6 +279,13 @@ export const ICON_MAX = 80_000;
 export const validIcon = (p: unknown): p is string => typeof p === 'string' && p.length <= ICON_MAX && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(p);
 /** A picture's version may run this far ahead of the server's clock, so nobody can fix one in place with a far-off number. */
 const ICON_AHEAD_MAX = 60_000;
+/** A file reference taken from a newcomer's file in a public channel: the same fields our own app writes, checked. */
+function recapFile(f: any): FileRef | undefined {
+  const ok = (x: unknown, max: number): x is string => typeof x === 'string' && x.length > 0 && x.length <= max;
+  if (!f || !ok(f.id, 80) || !ok(f.key, 100) || !ok(f.nonce, 40) || !ok(f.sha256, 100) || typeof f.name !== 'string' || typeof f.mime !== 'string') return undefined;
+  if (typeof f.size !== 'number' || !(f.size > 0) || typeof f.chunk !== 'number' || !(f.chunk > 0)) return undefined;
+  return { id: f.id, name: f.name.slice(0, 255), mime: f.mime.slice(0, 100), size: f.size, key: f.key, nonce: f.nonce, chunk: f.chunk, sha256: f.sha256, ...(validThumb(f.thumb) ? { thumb: f.thumb } : {}) };
+}
 const validOwnPhoto = (p: unknown): p is string => typeof p === 'string' && p.length <= 200_000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p);
 function cleanFolders(list: unknown): Folder[] {
   if (!Array.isArray(list)) return [];
@@ -341,7 +377,9 @@ type Wire =
   | { t: 'sched-change'; target: string; at: number; when?: number; video?: boolean; topic?: string | null; cancel?: boolean }
   | { t: 'sched-rsvp'; target: string; going: boolean }
   | { t: 'pin'; target: string; on: boolean; at: number }
-  | { t: 'channel'; owner: string; admins: string[]; v: number; by: string; sig: string; nonce: string }
+  | { t: 'channel'; owner: string; admins: string[]; v: number; by: string; sig: string; nonce: string; pub?: number }
+  /** In a public channel, from those who run it, for people who just joined: the name, picture and latest posts, as an encrypted file. */
+  | { t: 'recap'; for: string[]; file: FileRef }
   | { t: 'file'; id: string; at: number; file: FileRef; text?: string; replyTo?: string; once?: boolean; voice?: { dur: number; wave: number[] }; round?: { dur: number }; fwd?: Fwd; fwdFrom?: string; ttl?: number }
   | { t: 'timer'; secs: number }
   | { t: 'move'; target: string; n: number; mv?: string; act?: 'resign' | 'offer' | 'accept' | 'decline' }
@@ -369,6 +407,8 @@ type Wire =
   | { t: 'pq'; on: boolean; v: number }
   /** To my own devices only: the photo I chose for a contact (null: removed). */
   | { t: 'contactphoto'; id: string; v: number; photo: string | null }
+  /** To my own devices only: a public channel I asked to join, so that my other devices take it as mine too. */
+  | { t: 'joining'; conv: string; title: string }
   /** To my own devices only: my folders of chats. */
   | { t: 'folders'; v: number; list: Folder[] }
   /** To my own devices only: what this device does with a call (answered, declined, in it, left it). */
@@ -818,6 +858,7 @@ export class Engine {
     setPqChoice(this.pqChoice.on);
     this.pqMove = (await kvGet<{ conv: string; gid: string; serverEpoch: number; hash: string }>('pqMove')) ?? null;
     this.cursor = (await kvGet<number>('cursor')) ?? 0;
+    this.pendingJoins = new Map(((await kvGet<[string, { title: string; at: number }][]>('channelJoins')) ?? []).filter((j) => Array.isArray(j) && typeof j[0] === 'string' && typeof j[1]?.title === 'string'));
     this.outbox = (await secureGet<typeof this.outbox>('outbox')) ?? [];
     for (const c of (await secureGet<Conversation[]>('conversations')) ?? []) this.conversations.set(c.id, c);
     this.repairPreviewsOnce().catch(console.error);
@@ -1031,9 +1072,12 @@ export class Engine {
         this.checkPendingDevices().catch(console.error);
         if (this.session?.approved) this.resolvePqMove().catch(console.error);
         // Pick up anything that arrived while we were disconnected (e.g. a call invite while iOS had the tab suspended).
-        if (this.session?.approved) this.sync().then(() => this.flushOutbox()).catch(console.error);
+        if (this.session?.approved) this.sync().then(() => this.flushOutbox()).then(() => { this.serveJoins().catch(console.error); this.resumeJoins(); this.checkListings().catch(console.error); this.screenUnproven().catch(console.error); }).catch(console.error);
       } else if (m.t === 'inbox') {
         if (this.session?.approved) this.sync().catch(console.error);
+      } else if (m.t === 'channel-join') {
+        // Someone waits to be let into a public channel this device is in.
+        if (this.session?.approved) this.serveJoins().catch(console.error);
       } else if (m.t === 'link-used') {
         this.linkUsedAt = Date.now();
         notifyLocal('', undefined, 'A sign-in code for this account was used just now. Open CapeTown to check.', 'capetown-device');
@@ -1279,9 +1323,26 @@ export class Engine {
           if (have) this.setGroup(have, gid, it.epoch);
           const conv = await this.ensureConversation(it.conversationId, !!have);
           this.setGroup(conv, gid, it.epoch);
-          if (!have) this.screenNewConversation(conv, it.senderDevice);
-          // Taken out by a commit earlier and added again now: the chat is back. A chat I left myself stays left.
-          if (conv.left && conv.evicted) { conv.left = false; conv.evicted = undefined; }
+          // A public channel I asked to join: whoever in it let me in, it is the channel I chose, not a request.
+          // Asked within the last day, for exactly this channel, and used once.
+          const pending = this.pendingJoins.get(it.conversationId);
+          const asked = pending && Date.now() - pending.at < JOIN_ASK_MS && conv.isChannel ? pending : undefined;
+          if (!have && !asked) this.screenNewConversation(conv, it.senderDevice);
+          // Taken out by a commit earlier and added again now: the chat is back. A chat I left myself stays left,
+          // unless I asked to join it again.
+          if (conv.left && (conv.evicted || asked)) { conv.left = false; conv.evicted = undefined; }
+          if (!have || asked) { conv.joinedAt = Date.now(); conv.recapped = false; }
+          if (asked) {
+            // The name from the catalogue, until the channel's own (sent by those who run it) arrives.
+            if (!conv.title) conv.title = asked.title.slice(0, 100);
+            conv.request = false;
+            conv.askedJoin = it.senderDevice ?? '';
+            setTimeout(() => this.screenUnproven().catch(() => {}), JOIN_PROOF_MS + 1000);
+          }
+          if (pending) {
+            this.pendingJoins.delete(it.conversationId);
+            await kvSet('channelJoins', [...this.pendingJoins]);
+          }
           await this.saveConversations();
         } finally {
           this.groupHint.delete(it.conversationId);
@@ -1325,11 +1386,18 @@ export class Engine {
           } satisfies Message);
         } else {
           const cc = await this.ensureConversation(it.conversationId, true);
+          {
+            const had = new Set(before), epochNow = mls.epoch(it.conversationId);
+            for (const m of mls.members(it.conversationId) as Member[]) if (!had.has(m.identity)) this.lastAdded.set(`${it.conversationId}:${parseIdentity(m.identity).userId}`, epochNow);
+          }
           // Someone was added to a channel: those who run it send the current list, so that a stale one passed on
           // by whoever added them does not stand.
           if (cc.isChannel && cc.channel && this.canPost(cc)) {
-            const had = new Set(before);
-            if ((mls.members(it.conversationId) as Member[]).some((m) => !had.has(m.identity))) this.relayCharterSoon(it.conversationId);
+            const had = new Set(before), hadUsers = new Set(before.map((i) => parseIdentity(i).userId));
+            const fresh = (mls.members(it.conversationId) as Member[]).filter((m) => !had.has(m.identity));
+            if (fresh.length) this.relayCharterSoon(it.conversationId);
+            // In a public channel people who just came in are given its name, picture and latest posts.
+            this.recapSoon(it.conversationId, [...new Set(fresh.map((m) => parseIdentity(m.identity).userId))].filter((u) => !hadUsers.has(u)));
           }
         }
         this.notifyEpoch(it.conversationId);
@@ -1671,9 +1739,9 @@ export class Engine {
     if (c && !refresh) return c;
     const userIds = [...new Set((this.mls!.members(id) as Member[]).map((m) => parseIdentity(m.identity).userId))];
     if (!c) {
-      const list = await api<{ id: string; kind: 'direct' | 'group'; channel?: boolean }[]>('GET', '/conversations');
+      const list = await api<{ id: string; kind: 'direct' | 'group'; channel?: boolean; guarded?: boolean }[]>('GET', '/conversations');
       const meta = list.find((x) => x.id === id);
-      c = { id, kind: meta?.kind ?? 'group', userIds, lastAt: Date.now(), unread: 0, lastUpdate: Date.now(), sentSinceUpdate: 0, ...(meta?.channel ? { isChannel: true } : {}) };
+      c = { id, kind: meta?.kind ?? 'group', userIds, lastAt: Date.now(), unread: 0, lastUpdate: Date.now(), sentSinceUpdate: 0, ...(meta?.channel ? { isChannel: true } : {}), ...(meta?.channel && meta.guarded ? { guarded: true } : {}) };
       this.conversations.set(id, c);
       await this.directory(this.peersOf(c, userIds)).catch(() => {});
     } else {
@@ -1889,6 +1957,7 @@ export class Engine {
       }
       case 'meta':
         c.title = w.title.slice(0, 100);
+        this.listingSoon(c);
         break;
       case 'icon': {
         // Anyone in a group can set it, like the name; in a channel only those who post (the guard above).
@@ -1904,6 +1973,7 @@ export class Engine {
         if (!(v > have || (v === have && (w.icon ?? '') > (c.icon ?? '')))) return;
         c.icon = w.icon;
         c.iconV = v;
+        this.listingSoon(c);
         break;
       }
       case 'loc': {
@@ -2036,11 +2106,29 @@ export class Engine {
         if (w.v > Date.parse(serverAt) + 5 * 60_000) return;
         if ((await channelIdFor(w.owner, w.nonce)) !== convId) return;
         const admins = Array.isArray(w.admins) ? [...new Set(w.admins.filter((a): a is string => typeof a === 'string' && /^[0-9a-f-]{36}$/i.test(a) && a !== w.owner))].slice(0, 50) : [];
-        const ch: Charter = { owner: w.owner, admins, v: w.v, by: String(w.by), sig: String(w.sig), nonce: w.nonce };
+        const pub = typeof w.pub === 'number' && Number.isFinite(w.pub) && w.pub > 0 && w.pub <= w.v ? w.pub : undefined;
+        const ch: Charter = { owner: w.owner, admins, v: w.v, by: String(w.by), sig: String(w.sig), nonce: w.nonce, ...(pub ? { pub } : {}) };
         if (!(await this.charterValid(convId, ch))) return;
+        const before = c.channel;
         c.isChannel = true;
         c.channelOwner = ch.owner;
         c.channel = ch;
+        // The owner opened or closed the channel: a line in the channel says so, on every device that was in it.
+        if (before && !!before.pub !== !!ch.pub) await this.notePublic(c, ch);
+        if (ch.pub) {
+          c.guarded = true;
+          setTimeout(() => this.serveJoins().catch(() => {}), 0);
+        }
+        // I came in by asking to join. That skipped the screen for invitations from strangers, which is right only
+        // for a channel its owner really made public: anything else is treated as the invitation it is.
+        if (c.askedJoin !== undefined) {
+          const by = c.askedJoin;
+          delete c.askedJoin;
+          if (!ch.pub) this.screenNewConversation(c, by);
+        }
+        // Another device of mine that has not updated its app yet signed the list without "public" although the
+        // catalogue still lists the channel: say it again.
+        if (before?.pub && !ch.pub && mine && deviceId !== this.session?.deviceId && ch.owner === this.me!.id) setTimeout(() => this.healPublic(convId, before.pub!).catch(() => {}), 0);
         break;
       }
       case 'callstate':
@@ -2089,6 +2177,15 @@ export class Engine {
         ct.myPhoto = w.photo ?? undefined; ct.myPhotoV = w.v;
         await this.saveContacts();
         this.emit();
+        return;
+      }
+      case 'joining': {
+        // I asked to join a public channel on another device: here it is no stranger's invitation either.
+        if (!mine || !c.hidden || typeof w.conv !== 'string' || !/^[0-9a-f-]{36}$/i.test(w.conv) || deviceId === this.session?.deviceId) return;
+        const there = this.conversations.get(w.conv);
+        if (there && !there.left) { if (there.request && there.isChannel) there.request = false; return; }
+        if (this.pendingJoins.size < 20) this.pendingJoins.set(w.conv, { title: String(w.title ?? '').slice(0, 100), at: Date.now() });
+        await kvSet('channelJoins', [...this.pendingJoins]);
         return;
       }
       case 'folders': {
@@ -2144,9 +2241,31 @@ export class Engine {
         await this.saveContacts();
         break;
       }
+      case 'recap': {
+        // Only from those who run the channel (the guard above), only in a public channel.
+        if (!c.isChannel || !c.channel?.pub || !Array.isArray(w.for)) return;
+        const whom = w.for.filter((u): u is string => typeof u === 'string').slice(0, 100);
+        for (const u of whom) this.recapSeen.set(`${convId}:${u}`, Date.now());
+        // For me, once, and only soon after this device came in: not a way to rewrite a channel I have been reading.
+        if (mine || !whom.includes(this.me!.id) || c.recapped || !c.joinedAt || Date.now() - c.joinedAt > 7 * 86_400_000) return;
+        c.recapped = true;
+        const ref = w.file;
+        setTimeout(() => this.importRecap(convId, ref, userId).catch((e) => console.warn('channel recap', e)), 0);
+        break;
+      }
       case 'leave':
         // Any remaining member removes the leaver's devices; races resolve via epoch ordering.
-        if (!mine) setTimeout(() => this.removeUser(convId, userId).catch(() => {}), Math.random() * 2000);
+        // In a channel those who run it do it; a subscriber's device steps in only if nobody has after a while.
+        // Where only the owner and admins change the group, a subscriber's device leaves it to them.
+        if (!mine && !(c.guarded && !this.canPost(c))) {
+          // A device that was away reads this late, perhaps after the person has come back (joined a public
+          // channel again, or was invited again): then the old goodbye must not take them out a second time.
+          const epochThen = this.mls!.hasGroup(convId) ? this.mls!.epoch(convId) : 0;
+          setTimeout(() => {
+            if ((this.lastAdded.get(`${convId}:${userId}`) ?? -1) > epochThen) return;
+            this.removeUser(convId, userId).catch(() => {});
+          }, c.isChannel && !this.canPost(c) ? 8000 + Math.random() * 30_000 : Math.random() * 2000);
+        }
         break;
     }
   }
@@ -2655,6 +2774,8 @@ export class Engine {
           await this.saveMls();
           if (e instanceof ApiError && e.status === 409) return 'retry';
           if (e instanceof ApiError && e.status === 403 && e.message === 'not a member') { this.markOutside(convId); throw new Error(Engine.OUTSIDE_TEXT); }
+          // The server says only the owner and admins change this channel's group: remember, and stop trying.
+          if (e instanceof ApiError && e.status === 403 && e.body?.code === 'posters_only') { const cv = this.conversations.get(convId); if (cv) cv.guarded = true; }
           throw e;
         }
       });
@@ -2701,6 +2822,8 @@ export class Engine {
     const claimed = await api<Record<string, string | null>>('POST', '/key-packages/claim', { deviceIds: wanted.map((w) => w.deviceId), ...(pq ? { suite: 'pq' } : {}) });
     const kps: Uint8Array[] = [];
     const addDevices: string[] = [];
+    const hadUsers = new Set([...present].map((i) => parseIdentity(i).userId));
+    const addedUsers: string[] = [];
     for (const w of wanted) {
       const kp = claimed[w.deviceId];
       if (!kp) { this.retryAddLater(convId); continue; } // no key package now (none left, or the hourly limit): tried again later
@@ -2711,6 +2834,7 @@ export class Engine {
       }
       kps.push(unb64(kp));
       addDevices.push(w.deviceId);
+      if (!hadUsers.has(w.userId) && !addedUsers.includes(w.userId)) addedUsers.push(w.userId);
     }
     if (!kps.length) return refuse();
     if (this.conversations.get(convId)?.isChannel && present.size + kps.length > CHANNEL_MAX_DEVICES) throw new Error('This channel is full.');
@@ -2718,14 +2842,18 @@ export class Engine {
       const r = this.mls!.addMembers(convId, kps) as { commit: Uint8Array; welcome: Uint8Array };
       return { commit: r.commit, welcome: r.welcome, addDevices };
     });
+    for (const w of wanted) this.lastAdded.set(`${convId}:${w.userId}`, this.mls!.epoch(convId));
     // New members don't see earlier messages, so re-send the group's title for them.
     const title = this.conversations.get(convId)?.title;
     // In a channel the newcomers first need the owner-signed list, or they would not accept the title from an admin.
     await this.relayCharter(convId);
     if (title && this.canPost(this.conversations.get(convId)!)) await this.sendWire(convId, { t: 'meta', title }).catch(() => {});
     // ...and its picture, under the version it already has: those who have it change nothing.
+    // In a public channel people come and go all the time, and the picture would go to every device each time:
+    // there it travels in the file for newcomers instead (see sendRecap).
     const pic = this.conversations.get(convId);
-    if (pic?.icon && pic.iconV && this.canPost(pic)) await this.sendWire(convId, { t: 'icon', icon: pic.icon, v: pic.iconV }).catch(() => {});
+    if (pic?.icon && pic.iconV && this.canPost(pic) && !pic.channel?.pub) await this.sendWire(convId, { t: 'icon', icon: pic.icon, v: pic.iconV }).catch(() => {});
+    if (pic?.channel?.pub) this.recapSoon(convId, addedUsers);
     // ...and the chat's timer, so that what they write disappears like everyone else's.
     const timer = this.conversations.get(convId)?.timer;
     if (timer && this.canPost(this.conversations.get(convId)!)) await this.sendWire(convId, { t: 'timer', secs: timer.secs }).catch(() => {});
@@ -2755,6 +2883,9 @@ export class Engine {
         await this.saveConversations();
       });
     }
+    // Where only the owner and admins change the group (the channel is or was public), a subscriber's device makes
+    // no commit at all: the server would refuse it.
+    if (c.isChannel && c.guarded && !this.canPost(c)) { if (this.config.publicChannels) await this.askForOwnDevices(c).catch(() => {}); return; }
     const members = this.mls!.members(convId) as Member[];
     // In a channel a subscriber's device looks after its own user's devices only.
     const users = this.peersOf(c, [...new Set(members.map((m) => parseIdentity(m.identity).userId))]).filter((u) => !c.isChannel || this.canPost(c) || u === this.me!.id);
@@ -3429,8 +3560,9 @@ export class Engine {
       return await crypto.subtle.verify({ name: 'Ed25519' }, key, sig, msg);
     } catch { return false; }
   }
-  private signCharter(convId: string, admins: string[], nonce: string): Charter {
-    const base = { owner: this.me!.id, admins: [...new Set(admins)].filter((a) => a !== this.me!.id), v: Date.now() };
+  private signCharter(convId: string, admins: string[], nonce: string, pub?: number): Charter {
+    const v = Date.now();
+    const base = { owner: this.me!.id, admins: [...new Set(admins)].filter((a) => a !== this.me!.id), v, ...(pub ? { pub: Math.min(pub, v) } : {}) };
     return { ...base, nonce, by: this.session!.deviceId!, sig: b64(this.mls!.signChannelCharter(charterText(convId, base))) };
   }
   private charterRelayed = new Map<string, number>();
@@ -3460,20 +3592,391 @@ export class Engine {
   async setChannelAdmins(convId: string, admins: string[]) {
     const c = this.conversations.get(convId);
     if (!c || !this.isChannelOwner(c)) throw new Error('Only the owner can appoint admins.');
-    const ch = this.signCharter(convId, admins.filter((a) => c.userIds.includes(a)), c.channel!.nonce);
+    const ch = this.signCharter(convId, admins.filter((a) => c.userIds.includes(a)), c.channel!.nonce, c.channel!.pub);
     await this.sendWire(convId, { t: 'channel', ...ch });
     c.channel = ch;
     await this.saveConversations();
     this.emit();
+    // Where the server lets only owner and admins change the group, it has to know the new list.
+    await this.syncAdmins(c);
   }
   /** Passes the owner-signed list on to devices that joined (they don't see earlier messages). */
   private async relayCharter(convId: string) {
     const c = this.conversations.get(convId);
     if (!c?.isChannel || !c.channel) return;
     // The owner signs afresh with this device, so the signature can be checked against a device that is still listed.
-    const ch = this.isChannelOwner(c) && c.channel.by !== this.session!.deviceId ? this.signCharter(convId, c.channel.admins, c.channel.nonce) : c.channel;
+    const ch = this.isChannelOwner(c) && c.channel.by !== this.session!.deviceId ? this.signCharter(convId, c.channel.admins, c.channel.nonce, c.channel.pub) : c.channel;
     if (ch !== c.channel) c.channel = ch;
     await this.sendWire(convId, { t: 'channel', ...ch }).catch(() => {});
+  }
+
+  // ---------- public channels ----------
+  /**
+   * A channel is private (by invitation) until its owner makes it public, and the owner can switch back at any
+   * time. Public means: listed in the catalogue with its name, description and picture, and anyone in CapeTown may
+   * join without an invitation. It stays the same encrypted group, but with an open door: whoever joins reads
+   * what is posted from then on, and the operator of the server can join like anyone else. So a public channel is
+   * not private, and the app says so.
+   *
+   * What makes a channel public is the list its owner signs (Charter.pub), not the server's word: a device lets a
+   * newcomer in only if the signed list it holds says "public".
+   */
+  isPublic(c: Conversation | undefined): boolean { return !!c?.isChannel && !!c.channel?.pub; }
+
+  /** Owner only: opens the channel to everyone, or makes it private again. `about` is the description for the catalogue. */
+  async setChannelPublic(convId: string, on: boolean, about = ''): Promise<void> {
+    const c = this.conversations.get(convId);
+    if (!c || c.left || !this.isChannelOwner(c)) throw new Error('Only the owner can change this.');
+    if (!this.config.publicChannels) throw new Error('Public channels need a server update.');
+    const text = about.replace(/\s+/g, ' ').trim().slice(0, CHANNEL_ABOUT_MAX);
+    if (on && !c.title?.trim()) throw new Error('Give the channel a name first.');
+    // The catalogue first: it is where a moderator's "no" is learned, and when closing, the door shuts before the word goes round.
+    await api('PUT', `/channels/${convId}/public`, on ? { public: true, title: c.title!.trim(), about: text, icon: this.iconOf(c) ?? null, admins: c.channel!.admins } : { public: false });
+    if (on) c.guarded = true;
+    if (!!c.channel!.pub === on) {
+      c.pubAbout = on ? text : undefined;
+      await this.saveConversations();
+      this.emit();
+      return;
+    }
+    const ch = this.signCharter(convId, c.channel!.admins, c.channel!.nonce, on ? Date.now() : undefined);
+    try {
+      await this.sendWire(convId, { t: 'channel', ...ch });
+    } catch (e) {
+      // The subscribers were not told: take the catalogue back to what they know.
+      if (on) await api('PUT', `/channels/${convId}/public`, { public: false }).catch(() => {});
+      throw e;
+    }
+    c.channel = ch;
+    c.pubAbout = on ? text : undefined;
+    await this.notePublic(c, ch);
+    await this.saveConversations();
+    this.emit();
+  }
+
+  private async notePublic(c: Conversation, ch: Charter) {
+    await putMessage({
+      id: `public-${c.id}-${ch.v}`, conv: c.id, at: Math.min(ch.v, Date.now()), from: ch.owner, fromDevice: ch.by, type: 'system',
+      text: ch.pub
+        ? 'This channel is now public. Anyone in CapeTown can find it and join without an invitation, and reads what is posted from now on. Earlier posts stay with those who were here.'
+        : 'This channel is now private. New people join by invitation only. Everyone who is here stays.',
+      reactions: {}, readBy: [], mine: false,
+    } satisfies Message);
+  }
+
+  /** What the server holds about my own channel's listing (owner). */
+  async channelListing(convId: string): Promise<{ public: boolean; about: string; removed: boolean }> {
+    const r = await api<{ public: boolean; about: string; removed: boolean; guarded?: boolean }>('GET', `/channels/${convId}/public`);
+    const c = this.conversations.get(convId);
+    if (c && r.guarded && !c.guarded) c.guarded = true;
+    if (c && r.public && c.pubAbout === undefined) { c.pubAbout = r.about; await this.saveConversations(); }
+    // A moderator took it out of the catalogue: nobody can join any more, so the channel says "private" again.
+    if (c && r.removed && c.channel?.pub && this.isChannelOwner(c) && !c.left) {
+      const ch = this.signCharter(convId, c.channel.admins, c.channel.nonce);
+      await this.sendWire(convId, { t: 'channel', ...ch });
+      c.channel = ch;
+      c.pubAbout = undefined;
+      await this.notePublic(c, ch);
+      await this.saveConversations();
+      this.emit();
+    }
+    return r;
+  }
+  /** At start, the owner's device checks that its public channels are still listed. */
+  private async checkListings(): Promise<void> {
+    if (!this.config.publicChannels) return;
+    for (const c of [...this.conversations.values()]) {
+      if (this.isPublic(c) && this.isChannelOwner(c) && !c.left) await this.channelListing(c.id).catch(() => {});
+      if (c.guarded && this.isChannelOwner(c) && !c.left) await this.syncAdmins(c).catch(() => {});
+    }
+  }
+
+  /** The owner's device keeps the catalogue's name and picture in step with the channel's. */
+  private listingTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private listingSoon(c: Conversation) {
+    if (!c.channel?.pub || !this.isChannelOwner(c) || !this.config.publicChannels) return;
+    clearTimeout(this.listingTimers.get(c.id));
+    this.listingTimers.set(c.id, setTimeout(async () => {
+      this.listingTimers.delete(c.id);
+      try {
+        await requestsOpen();
+        const now = this.conversations.get(c.id);
+        if (!now || now.left || !now.channel?.pub || !this.isChannelOwner(now) || !now.title?.trim()) return;
+        const about = now.pubAbout ?? (await this.channelListing(c.id)).about;
+        await api('PUT', `/channels/${c.id}/public`, { public: true, title: now.title.trim(), about, icon: this.iconOf(now) ?? null, admins: now.channel.admins });
+      } catch (e) { console.warn('channel listing', e); }
+    }, 1500));
+  }
+
+  /** The catalogue of public channels, searchable by name and description. */
+  listPublicChannels(q = ''): Promise<PublicChannel[]> {
+    return api<PublicChannel[]>('GET', `/channels/public?q=${encodeURIComponent(q.trim().slice(0, 100))}`);
+  }
+
+  /** Channels I asked to join and am not in yet, with the name the catalogue showed. */
+  pendingJoins = new Map<string, { title: string; at: number }>();
+  private joinTimer: ReturnType<typeof setInterval> | null = null;
+  private joinsAskedAt = 0;
+
+  /**
+   * Joins a public channel. The server cannot add anyone to an encrypted group: it passes the request on, and a
+   * device of the channel's owner or of an admin adds me, within seconds if one of them is online. Returns true
+   * if I am in already.
+   */
+  async joinChannel(id: string, title: string): Promise<boolean> {
+    const have = this.conversations.get(id);
+    if (have && !have.left && this.mls!.hasGroup(id)) return true;
+    const r = await api<{ state: 'joined' | 'waiting' }>('POST', `/channels/${id}/join`);
+    this.pendingJoins.set(id, { title: title.slice(0, 100), at: Date.now() });
+    await kvSet('channelJoins', [...this.pendingJoins]);
+    const self = this.ownDevicesGroup();
+    if (self) this.sendWire(self.id, { t: 'joining', conv: id, title: title.slice(0, 100) }).catch(() => {});
+    if (r.state === 'joined') await this.sync().catch(() => {});
+    this.resumeJoins();
+    this.emit();
+    return this.joinedChannel(id);
+  }
+  joinedChannel(id: string): boolean {
+    const c = this.conversations.get(id);
+    return !!c && !c.left && !!this.mls?.hasGroup(id);
+  }
+  async cancelJoin(id: string): Promise<void> {
+    this.pendingJoins.delete(id);
+    await kvSet('channelJoins', [...this.pendingJoins]);
+    await api('DELETE', `/channels/${id}/join`).catch(() => {});
+    this.emit();
+  }
+  /** While I wait, the request is offered again every few seconds for a few minutes; after that, when the app is next opened. */
+  private resumeJoins() {
+    this.joinsAskedAt = Date.now();
+    if (this.joinTimer || !this.pendingJoins.size) return;
+    this.joinTimer = setInterval(() => {
+      for (const id of [...this.pendingJoins.keys()]) if (this.joinedChannel(id)) this.pendingJoins.delete(id);
+      if (!this.pendingJoins.size || Date.now() - this.joinsAskedAt > 3 * 60_000 || !this.session?.approved) {
+        clearInterval(this.joinTimer!);
+        this.joinTimer = null;
+        kvSet('channelJoins', [...this.pendingJoins]).catch(() => {});
+        this.emit();
+        return;
+      }
+      if (this.status !== 'online') return;
+      for (const [id, j] of [...this.pendingJoins]) {
+        // Asked a week ago and still not in: the server has dropped the request too.
+        if (Date.now() - j.at > 7 * 86_400_000) { this.pendingJoins.delete(id); continue; }
+        api<{ state: string }>('POST', `/channels/${id}/join`)
+          .then((r) => { if (r.state === 'joined' && !this.joinedChannel(id)) return this.sync(); })
+          .catch((e) => {
+            // Not public any more, full, or not for me: stop waiting.
+            if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) { this.pendingJoins.delete(id); this.emit(); }
+          });
+      }
+    }, 5000);
+  }
+
+  /**
+   * Lets in the people who wait to join public channels I run (as owner or admin), and brings in new devices of
+   * people who are in already. A newcomer only if the owner-signed list here says the channel is public.
+   */
+  /** The group's epoch at which a person's device was last added, as this device saw it (not kept across restarts). */
+  private lastAdded = new Map<string, number>();
+  private servingJoins = false;
+  private async serveJoins(): Promise<void> {
+    if (this.servingJoins || !this.session?.approved || !this.config.publicChannels || !this.mls) return;
+    const runs = (c: Conversation | undefined): c is Conversation => !!c && !!c.isChannel && !!c.guarded && this.canPost(c) && !c.left && !c.request && this.mls!.hasGroup(c.id);
+    if (![...this.conversations.values()].some(runs)) return;
+    this.servingJoins = true;
+    try {
+      await requestsOpen();
+      for (let round = 0; round < 5; round++) {
+        const list = await api<{ conversationId: string; userId: string }[]>('GET', '/channels/joins');
+        const by = new Map<string, string[]>();
+        for (const j of list) {
+          const c = this.conversations.get(j.conversationId);
+          if (!runs(c) || typeof j.userId !== 'string') continue;
+          if (!this.isPublic(c) && !c.userIds.includes(j.userId)) continue;
+          by.set(c.id, [...(by.get(c.id) ?? []), j.userId]);
+        }
+        for (const [convId, users] of by) {
+          // All at once; if one of them cannot be added, the others still are.
+          await this.addUsers(convId, users).catch(async () => {
+            for (const u of users) await this.addUsers(convId, [u]).catch((e) => console.debug('could not let', u, 'into', convId, e?.message));
+          });
+        }
+        if (list.length < 20) break;
+      }
+    } finally {
+      this.servingJoins = false;
+    }
+  }
+
+  /**
+   * A channel I came into by asking, whose owner-signed list has not arrived after a few minutes: it has not shown
+   * that it is the public channel I chose, so it is screened like any invitation from whoever added me.
+   */
+  private async screenUnproven(): Promise<void> {
+    let changed = false;
+    for (const c of this.conversations.values()) {
+      if (c.askedJoin === undefined || Date.now() - (c.joinedAt ?? 0) < JOIN_PROOF_MS) continue;
+      const by = c.askedJoin;
+      delete c.askedJoin;
+      if (!c.channel?.pub && !c.left) this.screenNewConversation(c, by);
+      changed = true;
+    }
+    if (changed) { await this.saveConversations(); this.emit(); }
+  }
+
+  /** The owner tells the server who the admins are, where the server lets only owner and admins change the group. */
+  private async syncAdmins(c: Conversation): Promise<void> {
+    if (!c.guarded || !this.isChannelOwner(c) || c.left || !this.config.publicChannels) return;
+    await requestsOpen();
+    await api('PUT', `/channels/${c.id}/admins`, { admins: c.channel!.admins });
+  }
+  private async healPublic(convId: string, since: number): Promise<void> {
+    const c = this.conversations.get(convId);
+    if (!c || c.left || !this.isChannelOwner(c) || c.channel?.pub) return;
+    await requestsOpen();
+    const r = await api<{ public: boolean; removed: boolean }>('GET', `/channels/${convId}/public`);
+    if (!r.public || r.removed) return;
+    const ch = this.signCharter(convId, c.channel!.admins, c.channel!.nonce, since);
+    await this.sendWire(convId, { t: 'channel', ...ch });
+    c.channel = ch;
+    await this.notePublic(c, ch);
+    await this.saveConversations();
+    this.emit();
+  }
+  /**
+   * In a channel where only the owner and admins change the group, a subscriber's device does not add its user's
+   * new devices itself: it asks, the same way a newcomer asks to join.
+   */
+  private ownDevicesAsked = new Map<string, number>();
+  private async askForOwnDevices(c: Conversation): Promise<void> {
+    if (Date.now() - (this.ownDevicesAsked.get(c.id) ?? 0) < 10 * 60_000) return;
+    const present = new Set((this.mls!.members(c.id) as Member[]).map((m) => m.identity));
+    const mine = (await this.directory([this.me!.id])).get(this.me!.id)?.devices ?? [];
+    if (!mine.some((d) => !present.has(`${this.me!.id}:${d.id}`))) return;
+    this.ownDevicesAsked.set(c.id, Date.now());
+    await api('POST', `/channels/${c.id}/join`).catch(() => {});
+  }
+
+  /** Owner: removes someone and keeps them out. They cannot ask to join again until the owner adds them. */
+  async keepOut(convId: string, userId: string): Promise<void> {
+    const c = this.conversations.get(convId);
+    if (!c || !this.isChannelOwner(c)) throw new Error('Only the owner can do this.');
+    if (this.config.publicChannels) await api('POST', `/channels/${convId}/keep-out`, { userId });
+    if (c.channel!.admins.includes(userId)) await this.setChannelAdmins(convId, c.channel!.admins.filter((a) => a !== userId));
+    await this.removeUser(convId, userId);
+  }
+
+  /**
+   * Reports a public channel to CapeTown's moderators, from the catalogue or from inside it. `messageIds` are
+   * posts I choose to send along, readable.
+   */
+  async reportChannel(channelId: string, reason: string, note: string, messageIds: string[] = []): Promise<void> {
+    const c = this.conversations.get(channelId);
+    const evidence: { text: string; at: number; mine: boolean }[] = [];
+    for (const id of messageIds.slice(0, 5)) {
+      const m = await getMessage<Message>(id);
+      if (m && m.conv === channelId && c && this.canPost(c, m.from) && typeof m.text === 'string' && m.text && !m.once) evidence.push({ text: m.text.slice(0, 1000), at: m.at, mine: false });
+    }
+    await api('POST', '/reports', { channel: channelId, reason, ...(note.trim() ? { note: note.trim().slice(0, 500) } : {}), ...(evidence.length ? { evidence } : {}) });
+  }
+
+  // People who just joined a public channel see nothing of what was posted before (that is how the encryption
+  // works). So those who run the channel hand them its name, its picture and the latest posts made since it
+  // became public: one encrypted file, whose key goes round in a small message. Never anything from the time
+  // the channel was private.
+  private recapWant = new Map<string, Set<string>>();
+  private recapTimers = new Map<string, ReturnType<typeof setTimeout>>();
+  private recapSeen = new Map<string, number>();
+  private recapSoon(convId: string, users: string[]) {
+    const c = this.conversations.get(convId);
+    if (!users.length || !c || !this.isPublic(c) || !this.canPost(c) || c.left) return;
+    const want = this.recapWant.get(convId) ?? new Set<string>();
+    for (const u of users) if (u !== this.me!.id) want.add(u);
+    this.recapWant.set(convId, want);
+    if (this.recapTimers.has(convId) || !want.size) return;
+    // The owner's device answers first; an admin's a little later, and only for those nobody has served meanwhile.
+    const wait = this.isChannelOwner(c) ? 1500 + Math.random() * 1500 : 6000 + Math.random() * 6000;
+    this.recapTimers.set(convId, setTimeout(() => {
+      this.recapTimers.delete(convId);
+      this.sendRecap(convId).catch((e) => console.warn('channel recap', e));
+    }, wait));
+  }
+  private async sendRecap(convId: string) {
+    const c = this.conversations.get(convId);
+    const want = this.recapWant.get(convId);
+    this.recapWant.delete(convId);
+    if (!c || !want || !this.isPublic(c) || !this.canPost(c) || c.left) return;
+    const users = [...want].filter((u) => c.userIds.includes(u) && Date.now() - (this.recapSeen.get(`${convId}:${u}`) ?? 0) > 10 * 60_000).slice(0, 100);
+    if (!users.length) return;
+    await requestsOpen();
+    const since = c.channel!.pub!, fileSince = Date.now() - RECAP_FILE_DAYS * 86_400_000;
+    const posts = (await listMessages<Message>(convId))
+      .filter((m) => (m.type === 'text' || m.type === 'file') && m.at >= since && !m.once && !m.expires && !m.pending && !m.failed && !m.sched && !m.game && !m.duel && !m.loc?.live
+        && this.canPost(c, m.from) && (m.type === 'text' || (!!m.file && m.at >= fileSince)))
+      .sort((a, b) => a.at - b.at).slice(-RECAP_POSTS)
+      .map(({ id, at, from, fromDevice, type, text, file, replyTo, edited, sticker, voice, round, loc, card, fwdFrom }) => ({ id, at, from, fromDevice, type, text, file, replyTo, edited, sticker, voice, round, loc, card, fwdFrom }));
+    const bundle = { v: 1, title: c.title ?? '', icon: this.iconOf(c) ?? null, iconV: c.iconV ?? 0, posts };
+    const ref = await encryptAndUpload(new File([JSON.stringify(bundle)], 'recap.json', { type: 'application/json' }), undefined, 7 * 86_400);
+    for (const u of users) this.recapSeen.set(`${convId}:${u}`, Date.now());
+    await this.sendWire(convId, { t: 'recap', for: users, file: ref }, true);
+  }
+  private async importRecap(convId: string, ref: FileRef, by: string): Promise<void> {
+    if (!ref || typeof ref.id !== 'string' || !(ref.size > 0) || ref.size > RECAP_MAX_BYTES) return;
+    await requestsOpen();
+    const blob = await downloadAndDecrypt(ref, false);
+    if (blob.size > RECAP_MAX_BYTES) return;
+    const b = JSON.parse(await blob.text());
+    const c = this.conversations.get(convId);
+    if (!c || c.left || !this.isPublic(c) || !b || b.v !== 1 || !Array.isArray(b.posts)) return;
+    const since = c.channel!.pub!;
+    const str = (x: unknown, max: number) => (typeof x === 'string' && x.length <= max ? x : undefined);
+    let newest: Message | undefined, oldest: Message | undefined;
+    for (const p of b.posts.slice(-RECAP_POSTS)) {
+      // What it holds was written by another device: every field is checked like a message that just arrived.
+      const id = str(p?.id, 80), from = str(p?.from, 40);
+      if (!id || !from || !this.canPost(c, from) || (p.type !== 'text' && p.type !== 'file')) continue;
+      if (typeof p.at !== 'number' || !Number.isFinite(p.at) || p.at < since || p.at > Date.now() + 60_000) continue;
+      const text = str(p.text, 16_000);
+      const file = p.type === 'file' ? recapFile(p.file) : undefined;
+      if (p.type === 'file' ? !file : !text && !p.sticker && !p.loc && !p.card) continue;
+      if (await getMessage(id)) continue;
+      const loc = p.loc && typeof p.loc.lat === 'number' && typeof p.loc.lon === 'number' && Math.abs(p.loc.lat) <= 90 && Math.abs(p.loc.lon) <= 180 && !p.loc.live ? { lat: p.loc.lat, lon: p.loc.lon, ...(typeof p.loc.acc === 'number' ? { acc: p.loc.acc } : {}) } : undefined;
+      const card = p.card && str(p.card.id, 40) && str(p.card.name, 100) ? { id: p.card.id, name: p.card.name, ...(str(p.card.username, 40) ? { username: p.card.username } : {}) } : undefined;
+      const wave = Array.isArray(p.voice?.wave) && p.voice.wave.length <= 200 && p.voice.wave.every((n: unknown) => typeof n === 'number' && n >= 0 && n <= 31) ? p.voice.wave : null;
+      const msg: Message = {
+        id, conv: convId, at: p.at, from, fromDevice: str(p.fromDevice, 40) ?? '', type: p.type, reactions: {}, readBy: [], mine: from === this.me!.id,
+        ...(text ? { text } : {}), ...(file ? { file } : {}),
+        ...(str(p.replyTo, 80) ? { replyTo: p.replyTo } : {}),
+        ...(typeof p.edited === 'number' && Number.isFinite(p.edited) ? { edited: Math.min(p.edited, Date.now()) } : {}),
+        ...(str(p.sticker, 40) && p.type === 'text' ? { sticker: p.sticker } : {}),
+        ...(file && wave && typeof p.voice.dur === 'number' && p.voice.dur >= 0 && p.voice.dur < 7200 ? { voice: { dur: p.voice.dur, wave } } : {}),
+        ...(file && typeof p.round?.dur === 'number' && p.round.dur >= 0 && p.round.dur < 7200 ? { round: { dur: p.round.dur } } : {}),
+        ...(loc ? { loc } : {}), ...(card ? { card } : {}),
+        ...(str(p.fwdFrom, 80)?.trim() ? { fwdFrom: p.fwdFrom.trim() } : {}),
+      };
+      await putMessage(msg);
+      if (!newest || msg.at >= newest.at) newest = msg;
+      if (!oldest || msg.at < oldest.at) oldest = msg;
+    }
+    // These posts did not reach this device from their authors: one person who runs the channel passed them on.
+    if (oldest && c.joinedAt) {
+      await putMessage({
+        id: `recap-${convId}-${c.joinedAt}`, conv: convId, at: oldest.at - 1, from: by, fromDevice: '', type: 'system',
+        text: `Earlier posts, from before you joined. ${this.nameOf(by)} passed them on to you.`, reactions: {}, readBy: [], mine: false,
+      } satisfies Message);
+    }
+    // The name and the picture, unless the channel's own messages have brought them already.
+    const title = str(b.title, 100)?.trim();
+    if (title) c.title = title;
+    if (typeof b.iconV === 'number' && Number.isFinite(b.iconV) && b.iconV > (c.iconV ?? 0) && b.iconV <= Date.now() + ICON_AHEAD_MAX && validIcon(b.icon)) { c.icon = b.icon; c.iconV = b.iconV; }
+    if (newest && newest.at >= (c.lastMsgAt ?? 0)) {
+      c.lastMsgAt = newest.at;
+      c.lastText = previewOf(newest, this.nameOf(newest.from));
+      c.lastMine = false;
+    }
+    await this.saveConversations();
+    this.emit();
   }
 
   /** Plans a call. The time, type and topic travel only inside the encrypted message. */
@@ -4134,6 +4637,7 @@ export class Engine {
     await this.sendWire(convId, { t: 'meta', title });
     const c = this.conversations.get(convId)!;
     c.title = title;
+    this.listingSoon(c);
     await this.saveConversations();
     this.emit();
   }
@@ -4157,6 +4661,7 @@ export class Engine {
     await this.sendWire(convId, { t: 'icon', icon, v });
     c.icon = icon;
     c.iconV = v;
+    this.listingSoon(c);
     await this.saveConversations();
     this.emit();
   }
@@ -4351,7 +4856,7 @@ function mediaNote(w: { voice?: unknown; round?: unknown }): Pick<Message, 'voic
 
 /** Checks the optional place or contact card of a received text message. */
 /** What only the owner and admins of a channel may send. Reactions and leaving stay open to everyone. */
-const CHANNEL_POST_WIRES = new Set(['loc', 'text', 'file', 'call', 'edit', 'delete', 'meta', 'icon', 'timer', 'sched-change', 'sched-rsvp', 'pin', 'story', 'story-del', 'read', 'profile', 'presence']);
+const CHANNEL_POST_WIRES = new Set(['recap', 'loc', 'text', 'file', 'call', 'edit', 'delete', 'meta', 'icon', 'timer', 'sched-change', 'sched-rsvp', 'pin', 'story', 'story-del', 'read', 'profile', 'presence']);
 function validWhen(x: unknown): x is number {
   return typeof x === 'number' && Number.isFinite(x) && x > Date.now() - 366 * 86_400_000 && x < Date.now() + 2 * 366 * 86_400_000;
 }

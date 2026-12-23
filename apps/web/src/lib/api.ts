@@ -69,6 +69,8 @@ export interface ServerConfig {
   livekitUrl: string;
   /** The server can mark a group as a channel (older servers don't send this). */
   channels?: boolean;
+  /** The server keeps a catalogue of public channels and passes on requests to join them. */
+  publicChannels?: boolean;
   /** The server takes reports and has roles (older servers don't send this). */
   reports?: boolean;
   /** The server keeps services offered and needed for public profiles (older servers don't send this). */

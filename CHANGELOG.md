@@ -3,6 +3,20 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.64.0 (2026-12-23)
+- Public channels. A channel is private (by invitation) or public, as its owner chooses, and the owner can switch at any time, both ways: in the channel's window, "Who can join". A new channel is private unless you choose public when you create it. Channels that exist stay private.
+- A public channel is listed under Menu, Public Channels, with its name, picture, description and number of subscribers. Anyone on CapeTown can search the list and join with one button, without an invitation.
+- Joining takes a few seconds: a device of the channel's owner or of one of its admins lets the newcomer in. If none of them is online, the newcomer is in as soon as one is, and the channel then appears among their chats. An owner who is seldom online can appoint admins for that.
+- Someone who joins gets the channel's name, picture and its latest 30 posts made since it became public, under a line that says who passed them on. Nothing that was posted while the channel was private is ever handed to newcomers: making a channel public opens it from that moment on. Making it private again does not remove those who joined.
+- What "public" means is said plainly wherever it applies, with a Public mark on the channel: anyone can join and read, and so can the operator of the server, by joining like everyone else. Posts still travel encrypted between the devices in the channel, but a public channel is not a private place. Its name, picture and description are given to the server for the list. Private channels are unchanged: end-to-end encrypted, by invitation, nothing about them on the server.
+- The switch is made by the owner's signature, which every device checks. The server cannot open a private channel: devices let newcomers in only when the list signed by the owner says "public". Everyone in the channel sees a line when it becomes public or private.
+- Strangers in the group: from the moment a channel has been public, only its owner and admins can change who is in it. The server refuses every such change from a subscriber's device, so someone who joined cannot remove anybody, whatever their app sends. For that the owner's app tells the server who the admins of such a channel are. A subscriber's own new devices are brought in by the owner's and admins' devices.
+- Limits: an account can ask to join 10 channels an hour, a channel takes 60 newcomers an hour.
+- The app still does not show subscribers to each other, in a public channel too.
+- The owner can remove someone from a public channel and keep them out: they cannot join again until the owner adds them.
+- Report: a public channel can be reported from the list or from inside. A moderator sees what the channel shows in the list and can take it out of the list for good; it then goes on as a private channel, and its owner is told.
+- The size limit stays: about 500 people (1000 devices) per channel. A full channel says so in the list.
+- Needs a server update; until then the choice and the list do not appear.
 ## 1.63.0 (2026-12-23)
 - Apps, Games: Python, a snake game for one player. The python crawls over the field by itself; you only turn it, with swipes on a phone or the arrow keys (or W A S D) on a computer. Every apple is 10 points and makes it one cell longer and a little faster.
 - With every fifth apple a golden berry appears for a short while: 30 points, and the python does not grow from it. With every eighth apple a stone appears and stays. The game ends at the wall, at a stone or at the python's own body.

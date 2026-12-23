@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useState } from 'react';
-import { engine } from '../lib/engine';
+import { CHANNEL_ABOUT_MAX, engine } from '../lib/engine';
 import { squarePhoto } from '../lib/photo';
 import { Avatar } from './Avatar';
 import { Modal } from './Modal';
@@ -18,6 +18,10 @@ export function NewChat({ group: startGroup, channel = false, onClose, onOpen }:
   const [iconError, setIconError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A channel is private unless its owner says otherwise; the owner can switch later, both ways.
+  const [isPublic, setIsPublic] = useState(false);
+  const [about, setAbout] = useState('');
+  const canPublic = channel && !!engine.config.publicChannels;
 
   const start = async (userId: string) => {
     setBusy(true);
@@ -37,6 +41,8 @@ export function NewChat({ group: startGroup, channel = false, onClose, onOpen }:
       const id = channel ? await engine.createChannel(title.trim(), people) : await engine.createConversation('group', people, title.trim() || undefined);
       // The chat exists by now; if the picture cannot be sent, it can be set again from the chat's window.
       if (icon) await engine.setIcon(id, icon).catch(console.warn);
+      // The channel exists by now; if it cannot be listed, it stays private and can be made public from its window.
+      if (channel && isPublic) await engine.setChannelPublic(id, true, about).catch((e) => alert(`The channel was created, but it could not be made public: ${e.message}`));
       onOpen(id);
     } catch (e: any) {
       setError(e.message);
@@ -51,7 +57,15 @@ export function NewChat({ group: startGroup, channel = false, onClose, onOpen }:
           <span className="tile"><Icon d={I.group} size={20} /></span><span className="grow">New Group</span><span className="chev"><Icon d={I.chevron} size={18} /></span>
         </button>
       )}
-      {channel && <p className="muted small">A channel is for announcements: only you and the admins you appoint can post. Subscribers read and react, and don't see each other. By invitation only, end-to-end encrypted, up to about 500 people.</p>}
+      {channel && <p className="muted small">A channel is for announcements: only you and the admins you appoint can post. Subscribers read and react, and don't see each other. End-to-end encrypted, up to about 500 people.</p>}
+      {canPublic && (
+        <div className="chantype" role="radiogroup" aria-label="Channel type">
+          <label className="checkrow"><input type="radio" name="chantype" value="private" checked={!isPublic} onChange={() => setIsPublic(false)} /> <span><b>Private</b><span className="muted small"> People join by invitation only. Nobody else can find the channel or read it.</span></span></label>
+          <label className="checkrow"><input type="radio" name="chantype" value="public" checked={isPublic} onChange={() => setIsPublic(true)} /> <span><b>Public</b><span className="muted small"> Anyone on CapeTown can find it in Public Channels, join and read it. Its name, picture and description are shown to everyone.</span></span></label>
+          {isPublic && <textarea name="chanabout" placeholder="What is this channel about? (shown in Public Channels)" maxLength={CHANNEL_ABOUT_MAX} rows={2} value={about} onChange={(e) => setAbout(e.target.value)} />}
+          <p className="muted small">You can switch between private and public at any time.</p>
+        </div>
+      )}
       {group && (
         <div className="row newicon">
           <label className="iconpick" role="button" title={icon ? 'Change picture' : 'Set picture'}>

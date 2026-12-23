@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { unb64 } from '../lib/bytes';
-import { engine, type Conversation } from '../lib/engine';
+import { CHANNEL_ABOUT_MAX, engine, type Conversation } from '../lib/engine';
 import { safetyNumber } from '../lib/identity';
 import { squarePhoto } from '../lib/photo';
 import { useEngine } from './App';
@@ -14,6 +14,7 @@ import { PeoplePicker } from './PeoplePicker';
 import { convTitle } from './Main';
 import { openBackground, openProfile } from './profileBus';
 import { TimerSetting } from './Timer';
+import { PublicMark, ReportChannelDialog } from './Channels';
 
 const handle = (u?: string | null) => (u ? `@${u} · ` : '');
 
@@ -41,7 +42,34 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
     try { await engine.setIcon(conv.id, await squarePhoto(f)); } catch (e: any) { setIconError(e?.message || 'The picture could not be set.'); } finally { setIconBusy(false); }
   };
 
+  // Private or public: the owner's choice, at any time.
+  const pub = engine.isPublic(conv);
+  const mine = engine.isChannelOwner(conv);
+  const [about, setAbout] = useState(conv.pubAbout ?? '');
+  const [typeBusy, setTypeBusy] = useState(false);
+  const [typeError, setTypeError] = useState<string | null>(null);
+  const [removed, setRemoved] = useState(false);
+  const [reporting, setReporting] = useState(false);
+  useEffect(() => {
+    if (!mine || !engine.config.publicChannels) return;
+    engine.channelListing(conv.id).then((l) => { setRemoved(l.removed); if (l.public) setAbout((a) => a || l.about); }).catch(() => {});
+  }, [conv.id, mine]);
+  const setType = async (on: boolean) => {
+    if (on === pub) return;
+    const ask = on
+      ? 'Make this channel public?\n\nAnyone on CapeTown will be able to find it, join without an invitation and read what is posted from now on. Its name, picture and description will be shown to everyone. Posts made until now stay with those who are here already.\n\nYou can make it private again at any time. People who joined meanwhile stay.'
+      : 'Make this channel private?\n\nIt leaves the list of public channels and new people join by invitation only. Everyone who is here stays and keeps what they have read.';
+    if (!confirm(ask)) return;
+    setTypeBusy(true); setTypeError(null);
+    try { await engine.setChannelPublic(conv.id, on, about); } catch (e: any) { setTypeError(e.message); } finally { setTypeBusy(false); }
+  };
+  const saveAbout = async () => {
+    setTypeBusy(true); setTypeError(null);
+    try { await engine.setChannelPublic(conv.id, true, about); } catch (e: any) { setTypeError(e.message); } finally { setTypeBusy(false); }
+  };
+
   if (verify) return <Verify userId={verify} onClose={() => setVerify(null)} />;
+  if (reporting) return <ReportChannelDialog channelId={conv.id} title={convTitle(conv)} onClose={() => setReporting(false)} />;
 
   const ch = !!conv.isChannel;
   const iPost = engine.canPost(conv);
@@ -57,9 +85,28 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
     <Modal title={convTitle(conv)} onClose={onClose}>
       {ch && (
         <p className="muted small channelnote">
-          Channel · {conv.userIds.length} {conv.userIds.length === 1 ? 'subscriber' : 'subscribers'}. Only the owner and admins post. Posts are end-to-end encrypted.
+          {pub ? <><PublicMark /> channel</> : 'Private channel'} · {conv.userIds.length} {conv.userIds.length === 1 ? 'subscriber' : 'subscribers'}. Only the owner and admins post.
+          {pub
+            ? ' Anyone on CapeTown can find this channel, join it and read what is posted, so do not treat it as private. Posts travel encrypted, but the door is open to everyone.'
+            : ' By invitation only. Posts are end-to-end encrypted.'}
           {!iPost && ' Other subscribers are not shown to you. Reactions are counted without names.'}
         </p>
+      )}
+      {ch && mine && !conv.left && engine.config.publicChannels && (
+        <div className="chantype" data-chantype={pub ? 'public' : 'private'}>
+          <b>Who can join</b>
+          <label className="checkrow"><input type="radio" name="chantype" value="private" checked={!pub} disabled={typeBusy} onChange={() => setType(false)} /> <span><b>Private</b><span className="muted small"> By invitation only. Nobody else can find the channel or read it.</span></span></label>
+          <label className="checkrow"><input type="radio" name="chantype" value="public" checked={pub} disabled={typeBusy || removed} onChange={() => setType(true)} /> <span><b>Public</b><span className="muted small"> Anyone on CapeTown can find it in Public Channels, join and read it.</span></span></label>
+          {!removed && (
+            <div className="row">
+              <textarea name="chanabout" placeholder="What is this channel about? (shown in Public Channels)" maxLength={CHANNEL_ABOUT_MAX} rows={2} value={about} onChange={(e) => setAbout(e.target.value)} />
+              {pub && <button name="saveabout" disabled={typeBusy || about.trim() === (conv.pubAbout ?? '')} onClick={saveAbout}>Save</button>}
+            </div>
+          )}
+          {removed && <p className="error small" data-chanremoved role="alert">A moderator took this channel out of Public Channels. It goes on as a private channel and cannot be made public again.</p>}
+          {typeBusy && <span className="muted small">Saving…</span>}
+          {typeError && <span className="error small" data-typeerror role="alert">{typeError}</span>}
+        </div>
       )}
       {conv.kind === 'group' && !conv.saved && (
         <div className="row groupicon">
@@ -72,7 +119,7 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
               </label>
               {icon && !iconBusy && <button className="link danger" name="removeicon" onClick={() => { setIconError(null); engine.setIcon(conv.id, null).catch((er) => setIconError(er.message)); }}>Remove picture</button>}
               {iconError && <span className="error small" data-iconerror role="alert">{iconError}</span>}
-              <span className="muted small">{ch ? 'Subscribers see it. ' : 'Everyone in the group sees it. '}End-to-end encrypted.</span>
+              <span className="muted small">{pub ? 'Shown to everyone in Public Channels.' : `${ch ? 'Subscribers see it. ' : 'Everyone in the group sees it. '}End-to-end encrypted.`}</span>
             </div>
           )}
         </div>
@@ -114,7 +161,7 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
                     <button className="link" name="toggleadmin" onClick={() => run(() => engine.setChannelAdmins(conv.id, admins.includes(u) ? admins.filter((a) => a !== u) : [...admins, u]))}>{admins.includes(u) ? 'remove admin' : 'make admin'}</button>
                   )}
                   {u !== engine.me!.id && !conv.left && (!ch || (iPost && u !== conv.channelOwner)) && (
-                    <button className="link danger" name="removemember" onClick={() => confirm(`Remove ${engine.nameOf(u)} from the ${noun}?`) && run(async () => { if (owner && admins.includes(u)) await engine.setChannelAdmins(conv.id, admins.filter((a) => a !== u)); await engine.removeUser(conv.id, u); })}>remove</button>
+                    <button className="link danger" name="removemember" onClick={() => confirm(pub && owner ? `Remove ${engine.nameOf(u)} from the channel and keep them out?\n\nThey cannot join again until you add them yourself.` : `Remove ${engine.nameOf(u)} from the ${noun}?${pub ? '\n\nThe channel is public, so they can join again. Only the owner can keep someone out.' : ''}`) && run(async () => { if (pub && owner) return engine.keepOut(conv.id, u); if (owner && admins.includes(u)) await engine.setChannelAdmins(conv.id, admins.filter((a) => a !== u)); await engine.removeUser(conv.id, u); })}>remove</button>
                   )}
                 </li>
               );
@@ -131,6 +178,7 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
       )}
       {!conv.left && !conv.saved && (!ch || iPost) && <TimerSetting conv={conv} />}
       <button className="secondary" name="chatbg" onClick={() => { onClose(); openBackground(conv.id); }}>Chat Background</button>
+      {pub && !iPost && engine.config.reports && <button className="secondary" name="reportchannel" onClick={() => setReporting(true)}>Report channel</button>}
       {!conv.left && <button className="danger" onClick={() => run(async () => { await engine.leave(conv.id); onClose(); })}>{ch ? 'Leave channel' : conv.kind === 'group' ? 'Leave group' : 'Delete chat'}</button>}
       {error && <p className="error">{error}</p>}
     </Modal>

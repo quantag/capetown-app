@@ -11,6 +11,7 @@ import { StoriesBar, StoryViewer } from './Stories';
 import { ChatView } from './ChatView';
 import { NewChat } from './NewChat';
 import { Browse } from './Browse';
+import { Channels } from './Channels';
 import { Contacts } from './Contacts';
 import { Calls } from './Calls';
 import { I, Icon } from './icons';
@@ -62,7 +63,7 @@ export function Main() {
   const [storyOwner, setStoryOwner] = useState<string | null>(null);
   useEngine();
   const [open, setOpen] = useState<string | null>(null);
-  const [modal, setModal] = useState<'new' | 'group' | 'channel' | 'browse' | null>(null);
+  const [modal, setModal] = useState<'new' | 'group' | 'channel' | 'browse' | 'channels' | null>(null);
   const [call, setCall] = useState<CallState | null>(null);
   const [, force] = useState(0);
   const [callError, setCallError] = useState<string | null>(null);
@@ -418,6 +419,7 @@ export function Main() {
                     <div className="menusep" />
                     <button onClick={() => setModal('group')}><Icon d={I.group} /> New Group</button>
                     {engine.config.channels && <button onClick={() => setModal('channel')}><Icon d={I.megaphone} /> New Channel</button>}
+                    {engine.config.channels && engine.config.publicChannels && <button name="menuchannels" onClick={() => setModal('channels')}><Icon d={I.globe} /> Public Channels</button>}
                     <button onClick={() => setTab('contacts')}><Icon d={I.contacts} /> Contacts</button>
                     <button onClick={() => setTab('calls')}><Icon d={I.phone} /> Calls</button>
                     <button name="menuapps" onClick={() => setTab('apps')}><Icon d={I.apps} /> Apps</button>
@@ -750,6 +752,7 @@ export function Main() {
           onOpenChat={(id) => { setProfile(null); setTab('chats'); setOpen(id); }}
           onCall={(id, video) => { setProfile(null); setOpen(id); startCall(id, video); }} />
       )}
+      {modal === 'channels' && <Channels onClose={() => setModal(null)} onNew={() => setModal('channel')} onOpen={(id) => { setModal(null); setTab('chats'); setOpen(id); }} />}
       {modal === 'browse' && <Browse onClose={() => setModal(null)} onOpen={(id) => { setModal(null); setOpen(id); }} />}
     </div>
   );

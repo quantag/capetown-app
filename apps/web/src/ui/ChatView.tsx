@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { PublicMark } from './Channels';
 import { clock, dateTime } from '../lib/time';
 import { DuelCard } from './Duel';
 import { GameCard } from './GameBoard';
@@ -308,8 +309,8 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
         }}>
           {conv.saved ? <span className="archicon savedicon small"><Icon d={I.bookmark} size={18} /></span> : <Avatar name={convTitle(conv)} src={convAvatar(conv)} size={38} group={conv.kind === 'group'} />}
           <div>
-            <div className="title">{convTitle(conv)}{conv.pq && <span className="pqchip" title="Post-quantum encryption is in use for this chat and its calls">PQ</span>}{(() => { const w = engine.pqWaitingNames(conv.id); return w && <span className="pqchip wait" title={`Post-quantum encryption starts here once ${w.join(', ')} ${w.length === 1 ? 'has' : 'have'} turned it on`}>PQ off</span>; })()}{conv.kind === 'direct' && others.length === 1 && <OfficialMark userId={others[0]} />}{conv.kind === 'direct' && others.length === 1 && engine.emojiStatusOf(others[0]) && <span className="emojistatus">{engine.emojiStatusOf(others[0])}</span>}</div>
-            <div className="sub muted">{conv.saved ? 'Notes to yourself, on all your devices' : showTyping ? `${engine.nameOf(typing!.userId)} is typing…` : conv.isChannel ? `Channel · ${conv.userIds.length} ${conv.userIds.length === 1 ? 'subscriber' : 'subscribers'}` : conv.kind === 'group'
+            <div className="title">{convTitle(conv)}{engine.isPublic(conv) && <PublicMark />}{conv.pq && <span className="pqchip" title="Post-quantum encryption is in use for this chat and its calls">PQ</span>}{(() => { const w = engine.pqWaitingNames(conv.id); return w && <span className="pqchip wait" title={`Post-quantum encryption starts here once ${w.join(', ')} ${w.length === 1 ? 'has' : 'have'} turned it on`}>PQ off</span>; })()}{conv.kind === 'direct' && others.length === 1 && <OfficialMark userId={others[0]} />}{conv.kind === 'direct' && others.length === 1 && engine.emojiStatusOf(others[0]) && <span className="emojistatus">{engine.emojiStatusOf(others[0])}</span>}</div>
+            <div className="sub muted">{conv.saved ? 'Notes to yourself, on all your devices' : showTyping ? `${engine.nameOf(typing!.userId)} is typing…` : conv.isChannel ? `${engine.isPublic(conv) ? 'Public channel' : 'Channel'} · ${conv.userIds.length} ${conv.userIds.length === 1 ? 'subscriber' : 'subscribers'}` : conv.kind === 'group'
               ? `${conv.userIds.length} members${onlineCount ? `, ${onlineCount} online` : ''}`
               : otherStatus ? <span className={otherStatus === 'online' ? 'online' : ''}>{otherStatus}</span> : `${otherEmail ? otherEmail + ' · ' : ''}end-to-end encrypted${conv.pq ? ', post-quantum' : ''}`}{conv.timer && !conv.saved ? <span className="timertag" title="Disappearing messages are on"> · <Icon d={I.clock} size={12} stroke={2} /> {timerLabel(conv.timer.secs)}</span> : null}</div>
           </div>
@@ -436,7 +437,7 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
       ) : engine.isOutside(conv) ? (
         <div className="composer muted" data-outside>This device is not in this chat yet. CapeTown is adding it: keep the app open on another of your devices, or wait until someone in the chat is online.</div>
       ) : conv.isChannel && !engine.canPost(conv) ? (
-        <div className="composer muted channelbar">{conv.channel ? 'Only the owner and admins post here. You can react to posts.' : 'Waiting for the channel details from its owner…'}</div>
+        <div className="composer muted channelbar">{conv.channel ? `Only the owner and admins post here. You can react to posts.${engine.isPublic(conv) ? ' This channel is public: anyone can join and read it.' : ''}` : 'Waiting for the channel details from its owner…'}</div>
       ) : (
         <>
         {engine.liveIn(conv.id) && (
