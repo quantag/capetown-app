@@ -8,6 +8,8 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
 const SHOTS = '/mnt/project-files/capetown/redesign';
+// The ground of a field is the skin's background with a breath of the game's colour: close to it, not equal.
+const near = (a, b) => { const x = a.split(',').map(Number), y = b.split(',').map(Number); return x.every((v, i) => Math.abs(v - y[i]) <= 56); };
 const b = await chromium.launch();
 const errors = [];
 let ok = true;
@@ -279,7 +281,7 @@ try {
     await A.keyboard.press('Space'); await is(A, 'play'); await A.keyboard.press('p'); await is(A, 'paused');
     await scene(A); await A.waitForTimeout(250);
     const d = await drawn(A), name = `${skin} ${light ? 'light' : 'dark'}`;
-    check(`${name}: the field has the skin's background`, d.bg === d.want);
+    check(`${name}: the field follows the skin's background`, near(d.bg, d.want));
     check(`${name}: airships ${d.ships.toFixed(1)}, canopies ${d.canopy.toFixed(1)}, pods ${d.pod.toFixed(1)}, walker ${d.walker.toFixed(1)}, dart ${d.dart.toFixed(1)}, weight ${d.weight.toFixed(1)}, tower ${d.tower.toFixed(1)}, barrel ${d.barrel.toFixed(1)} all show on the sky`, Math.min(d.ships, d.canopy, d.weight, d.tower) >= 2.4 && Math.min(d.pod, d.walker, d.dart, d.barrel) >= 4.5 && d.colours === 6);
     await shot(A, `skyguard-${skin}-${light ? 'light' : 'dark'}`);
     await A.evaluate(() => { const g = window.__skyguard.current; g.lives = 0; g.phase = 'over'; });

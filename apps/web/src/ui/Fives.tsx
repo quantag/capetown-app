@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { DROP, N, NEED, gameFrom, loadFives, move, newGame, saveFives, toKept, type Coming, type FivesState, type Game } from '../lib/games/fives';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
+import { G, GameHead, Lbl } from './GameKit';
 import { I, Icon } from './icons';
 
 /** Every colour also has its own sign, so the beads can be told apart without seeing colours. */
@@ -144,19 +145,19 @@ export function Fives({ onClose, duel, onChallenge }: { onClose: () => void; due
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal fives" onClick={(e) => e.stopPropagation()} data-fives={g ? (g.over ? 'over' : 'play') : ''} data-busy={fly ? '1' : '0'} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <header><b>{duel ? 'Fives challenge' : 'Fives'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <GameHead game="fives" title={duel ? 'Fives challenge' : 'Fives'} about={<>{duel ? 'A challenge: everyone in the chat gets the same start and, move for move, the same new beads. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}A move that clears a line is free. After any other move three new beads land where the small dots show. For one player; the game and your best score stay on this device, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {st && g && <>
-            <div className="dbltop fvtop">
-              <div className="dblnum"><span className="small muted">Score</span><b data-score>{g.score}</b></div>
-              {!duel && <div className="dblnum"><span className="small muted">Best</span><b data-best>{st.best}</b></div>}
+            <div className="dbltop gstats fvtop">
+              <div className="dblnum gstat"><span className="small muted">Score</span><b data-score>{g.score}</b></div>
+              {!duel && <div className="dblnum gstat"><span className="small muted">Best</span><b data-best>{st.best}</b></div>}
               <span className="grow" />
-              <div className="dblnum fvnext" aria-label={`Next: ${g.next.map((b) => COLOUR_NAMES[b.c]).join(', ')}`}>
+              <div className="dblnum gstat fvnext" aria-label={`Next: ${g.next.map((b) => COLOUR_NAMES[b.c]).join(', ')}`}>
                 <span className="small muted">Next</span>
                 <span className="fvnextrow">{Array.from({ length: DROP }, (_, i) => (g.next[i] ? <Bead key={i} c={g.next[i].c} /> : <span key={i} className="fvbead none" />))}</span>
               </div>
             </div>
-            <div className="fvarea">
+            <div className="fvarea garea">
               <div className="fvboard" role="group" aria-label={`Board ${N} by ${N}, ${beads} beads.`}>
                 {g.cells.map((v, p) => {
                   const c = fly ? (p === fly.from ? 0 : p === fly.at ? flying : v) : v;
@@ -170,28 +171,27 @@ export function Fives({ onClose, duel, onChallenge }: { onClose: () => void; due
                   );
                 })}
                 {(g.over || done) && (
-                  <div className="dblover fvover">
+                  <div className="dblover gover fvover">
                     <b>{g.over ? 'The board is full' : 'Finished'}</b>
                     <span>Score {g.score}</span>
-                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="fv-again" onClick={fresh}>New game</button>}
+                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="fv-again" onClick={fresh}><Lbl d={G.again}>New game</Lbl></button>}
                   </div>
                 )}
               </div>
             </div>
-            <div className="small muted" data-fvstatus aria-live="polite">{status}</div>
+            <div className="gstatus" data-fvstatus aria-live="polite">{status}</div>
             {duel ? (
               <div className="gameacts">
                 {done ? null : ask
                   ? <><span className="small">Finish with {g.score}? You have one try.</span><button name="duel-finish-yes" onClick={() => end(g)}>Finish</button><button name="duel-finish-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
-                  : <button name="duel-finish" className="secondary" onClick={() => setAsk(true)}>Finish now</button>}
+                  : <button name="duel-finish" className="secondary" onClick={() => setAsk(true)}><Lbl d={G.flag}>Finish now</Lbl></button>}
               </div>
             ) : <div className="gameacts">
               {ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="fv-new-yes" className="danger" onClick={fresh}>Start over</button><button name="fv-new-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
-                : <button name="fv-new" className="secondary" onClick={() => (g.moves > 0 && !g.over ? setAsk(true) : fresh())}>New game</button>}
-              {!ask && onChallenge && <button name="fv-duel" className="secondary" onClick={onChallenge}>Challenge a chat</button>}
+                : <button name="fv-new" className="secondary" onClick={() => (g.moves > 0 && !g.over ? setAsk(true) : fresh())}><Lbl d={G.again}>New game</Lbl></button>}
+              {!ask && onChallenge && <button name="fv-duel" className="secondary" onClick={onChallenge}><Lbl d={G.cup}>Challenge</Lbl></button>}
             </div>}
-            <p className="small muted fvabout">{duel ? 'A challenge: everyone in the chat gets the same start and, move for move, the same new beads. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}A move that clears a line is free. After any other move three new beads land where the small dots show. For one player; the game and your best score stay on this device, so it works with no connection too.</p>
           </>}
         </div>
       </div>

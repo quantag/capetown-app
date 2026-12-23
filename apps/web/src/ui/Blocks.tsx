@@ -4,7 +4,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { COLS, ROWS, boxSize, cellsOf, down, drop, gameFrom, levelOf, loadBlocks, move, newGame, nothing, pieceColour, pieceName, resting, saveBlocks, shape, tick, turn, type Game, type Happened } from '../lib/games/blocks';
+import { G, GameHead, Lbl } from './GameKit';
 import { I, Icon } from './icons';
+import { alpha, darker, ground, mix, readPal, slab, type Pal } from './paint';
 
 /** Our own colours for the pieces. They are mid tones, so they show on a dark and on a light field. */
 export const BLOCK_COLOURS = ['#2fa89a', '#3d8fd9', '#7d6be0', '#d15a9a', '#dc7330', '#bd8e16', '#5c9f3c'];
@@ -19,7 +21,7 @@ function Mini({ k, size }: { k: number; size: number }) {
   const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0 + 1, h = Math.max(...ys) - y0 + 1;
   return (
     <span className="blkmini" data-piece={pieceName(k)} style={{ width: w * size, height: h * size }}>
-      {cells.map(([x, y], i) => <i key={i} style={{ left: (x - x0) * size, top: (y - y0) * size, width: size - 2, height: size - 2, background: BLOCK_COLOURS[pieceColour(k) - 1] }} />)}
+      {cells.map(([x, y], i) => <i key={i} style={{ left: (x - x0) * size, top: (y - y0) * size, width: size - 2, height: size - 2, '--c': BLOCK_COLOURS[pieceColour(k) - 1] } as React.CSSProperties} />)}
     </span>
   );
 }
@@ -100,34 +102,34 @@ export function Blocks({ onClose, duel, onChallenge }: { onClose: () => void; du
     const cv = canvas.current, el = area.current; if (!cv || !el) return;
     const c = cv.getContext('2d'); if (!c) return;
     let raf = 0, last = 0;
-    let col = { bg: '#000', card: '#222', text: '#fff', accent: '#2f9e8f', border: '#333', muted: '#888' };
-    const readColours = () => { const s = getComputedStyle(cv), v = (n: string, d: string) => s.getPropertyValue(n).trim() || d; col = { bg: v('--bg', col.bg), card: v('--card', col.card), text: v('--text', col.text), accent: v('--accent', col.accent), border: v('--border', col.border), muted: v('--muted', col.muted) }; };
-    readColours();
+    let col: Pal = readPal(cv);
+    const readColours = () => { col = readPal(cv); };
     const themed = new MutationObserver(readColours);
     themed.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     const fit = () => { const dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.round(w * H / W); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } };
     const sized = new ResizeObserver(fit); sized.observe(cv); fit();
 
     const block = (x: number, y: number, colour: string) => {
-      c.beginPath(); c.roundRect(x * U + 1.25, y * U + 1.25, U - 2.5, U - 2.5, 5); c.fillStyle = colour; c.fill();
-      c.beginPath(); c.roundRect(x * U + 5.5, y * U + 5.5, U - 11, U - 11, 2.5); c.fillStyle = 'rgba(255,255,255,.3)'; c.fill();
+      const px = x * U + 1, py = y * U + 1, w = U - 2;
+      slab(c, px, py, w, w, 4.5, colour);
+      c.beginPath(); c.roundRect(px + 0.6, py + 0.6, w - 1.2, w - 1.2, 4); c.strokeStyle = alpha(darker(colour, 0.5), 0.55); c.lineWidth = 1.2; c.stroke();
     };
     const draw = (g: Game) => {
       const k = cv.width / W;
       c.setTransform(k, 0, 0, k, 0, 0);
-      c.fillStyle = col.bg; c.fillRect(0, 0, W, H);
-      // A small mark where four cells meet, so that columns are easy to follow.
-      c.fillStyle = col.border;
-      for (let y = 1; y < ROWS; y++) for (let x = 1; x < COLS; x++) c.fillRect(x * U - 0.75, y * U - 0.75, 1.5, 1.5);
+      ground(c, W, H, col, U);
       for (let i = 0; i < g.cells.length; i++) { const v = g.cells[i]; if (v) block(i % COLS, Math.floor(i / COLS), BLOCK_COLOURS[v - 1]); }
       if (!g.cur) return;
+      const mine = BLOCK_COLOURS[pieceColour(g.cur.k) - 1];
       const rest = resting(g);
       if (rest && rest.y !== g.cur.y) {
-        c.strokeStyle = col.muted; c.lineWidth = 1.25; c.setLineDash([3, 3]);
-        for (const [x, y] of cellsOf(rest)) if (y >= 0) { c.beginPath(); c.roundRect(x * U + 2.5, y * U + 2.5, U - 5, U - 5, 4); c.stroke(); }
-        c.setLineDash([]);
+        // Where the piece will land: its shape in its own colour, faint.
+        for (const [x, y] of cellsOf(rest)) if (y >= 0) {
+          c.beginPath(); c.roundRect(x * U + 2, y * U + 2, U - 4, U - 4, 4);
+          c.fillStyle = alpha(mine, 0.16); c.fill(); c.strokeStyle = alpha(mix(mine, col.text, 0.35), 0.75); c.lineWidth = 1.25; c.stroke();
+        }
       }
-      for (const [x, y] of cellsOf(g.cur)) if (y >= 0) block(x, y, BLOCK_COLOURS[pieceColour(g.cur.k) - 1]);
+      for (const [x, y] of cellsOf(g.cur)) if (y >= 0) block(x, y, mine);
     };
     const frame = (t: number) => {
       raf = requestAnimationFrame(frame);
@@ -215,30 +217,30 @@ export function Blocks({ onClose, duel, onChallenge }: { onClose: () => void; du
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal blocks" onClick={(e) => e.stopPropagation()} data-blocks={hud ? (over ? 'over' : hud.paused ? 'paused' : 'play') : ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <header><b>{duel ? 'Blocks challenge' : 'Blocks'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <GameHead game="blocks" title={duel ? 'Blocks challenge' : 'Blocks'} about={<>{duel ? 'A challenge: everyone in the chat gets the same pieces in the same order. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Arrow keys move and turn the piece, Space lets it fall; on a phone tap to turn, drag to move, swipe down to let it fall. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             <div className="blkrow">
-              <div className="blkarea" ref={area}>
-                <div className="blkfield">
+              <div className="blkarea garea" ref={area}>
+                <div className="blkfield gfield">
                   <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Blocks, level ${level}. Score ${hud.score}.`} />
-                  {hud.note && !over && !hud.paused && <div className="blknote" data-blknote>{hud.note}</div>}
-                  {!over && hud.paused && <div className="blkhint">{hud.fresh ? 'Tap to start' : 'Paused. Tap to go on'}</div>}
+                  {hud.note && !over && !hud.paused && <div className="blknote gnote" data-blknote>{hud.note}</div>}
+                  {!over && hud.paused && <div className="blkhint ghint">{hud.fresh ? 'Tap to start' : 'Paused. Tap to go on'}</div>}
                   {over && (
-                    <div className="blkover">
+                    <div className="blkover gover">
                       <b>Game over</b>
                       <span>Score {hud.score}, {hud.rows === 1 ? '1 row' : `${hud.rows} rows`}</span>
-                      {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="blk-again" onClick={fresh}>New game</button>}
+                      {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="blk-again" onClick={fresh}><Lbl d={G.again}>New game</Lbl></button>}
                     </div>
                   )}
                 </div>
               </div>
               <div className="blkside">
-                <div className="blknum blknext" data-next={hud.next}><span className="small muted">Next</span>{hud.next.split(',').map((k, i) => <span key={i} className="blkslot"><Mini k={Number(k)} size={i ? 9 : 13} /></span>)}</div>
-                <div className="blknum"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
-                {!duel && <div className="blknum"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
-                <div className="blknum"><span className="small muted">Level</span><b data-level>{level}</b></div>
-                <div className="blknum"><span className="small muted">Rows</span><b data-rows>{hud.rows}</b></div>
+                <div className="blknum gstat blknext" data-next={hud.next}><span className="small muted">Next</span>{hud.next.split(',').map((k, i) => <span key={i} className="blkslot"><Mini k={Number(k)} size={i ? 9 : 13} /></span>)}</div>
+                <div className="blknum gstat"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
+                {!duel && <div className="blknum gstat"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
+                <div className="blknum gstat"><span className="small muted">Level</span><b data-level>{level}</b></div>
+                <div className="blknum gstat"><span className="small muted">Rows</span><b data-rows>{hud.rows}</b></div>
               </div>
             </div>
             <div className="blkpad">
@@ -248,18 +250,17 @@ export function Blocks({ onClose, duel, onChallenge }: { onClose: () => void; du
               <button name="blk-down" className="secondary" aria-label="Down" disabled={over || hud.paused} {...press(lower, true)}><Icon d={I.blkDown} /></button>
               <button name="blk-drop" className="secondary" aria-label="Drop" disabled={over || hud.paused} {...press(fall, false)}><Icon d={I.blkDrop} /></button>
             </div>
-            <div className="small muted" data-blkstatus aria-live="polite">{status}</div>
+            <div className="gstatus" data-blkstatus aria-live="polite">{status}</div>
             <div className="gameacts">
               {duel ? (done ? null : ask
                 ? <><span className="small">Finish with {hud.score}? You have one try.</span><button name="duel-finish-yes" onClick={end}>Finish</button><button name="duel-finish-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
-                : <><button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}>Finish now</button>
-                  <button name="blk-pause" className="secondary" disabled={over} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? (hud.fresh ? 'Start' : 'Go on') : 'Pause'}</button></>)
+                : <><button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}><Lbl d={G.flag}>Finish now</Lbl></button>
+                  <button name="blk-pause" className="secondary" disabled={over} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? (hud.fresh ? 'Start' : 'Go on') : 'Pause'}</Lbl></button></>)
                 : ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="blk-new-yes" className="danger" onClick={fresh}>Start over</button><button name="blk-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
-                : <><button name="blk-new" className="secondary" onClick={() => { if (hud.score > 0 && !over) { pause(true); setAsk(true); } else fresh(); }}>New game</button>
-                  <button name="blk-pause" className="secondary" disabled={over} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? (hud.fresh ? 'Start' : 'Go on') : 'Pause'}</button>{onChallenge && <button name="blk-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}>Challenge a chat</button>}</>}
+                : <><button name="blk-new" className="secondary" onClick={() => { if (hud.score > 0 && !over) { pause(true); setAsk(true); } else fresh(); }}><Lbl d={G.again}>New game</Lbl></button>
+                  <button name="blk-pause" className="secondary" disabled={over} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? (hud.fresh ? 'Start' : 'Go on') : 'Pause'}</Lbl></button>{onChallenge && <button name="blk-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.cup}>Challenge</Lbl></button>}</>}
             </div>
-            <p className="small muted blkabout">{duel ? 'A challenge: everyone in the chat gets the same pieces in the same order. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Arrow keys move and turn the piece, Space lets it fall; on a phone tap to turn, drag to move, swipe down to let it fall. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</p>
           </>}
         </div>
       </div>

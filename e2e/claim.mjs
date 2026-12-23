@@ -8,6 +8,8 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
 const SHOTS = '/mnt/project-files/capetown/redesign';
+// The ground of a field is the skin's background with a breath of the game's colour: close to it, not equal.
+const near = (a, b) => { const x = a.split(',').map(Number), y = b.split(',').map(Number); return x.every((v, i) => Math.abs(v - y[i]) <= 56); };
 const b = await chromium.launch();
 const errors = [];
 let ok = true;
@@ -249,7 +251,7 @@ try {
     await A.evaluate(() => { const g = window.__claim.current; g.balls.forEach((q, i) => { q.x = 20.5 + 4 * i; q.y = 30.5 + 3 * i; }); g.x = g.fromX = 25; g.y = g.fromY = 12; g.cells[12 * 40 + 25] = 2; });
     await A.waitForTimeout(250);
     const d = await drawn(A);
-    check(`${skin} ${light ? 'light' : 'dark'}: the water has the skin's background`, d.bg === d.want);
+    check(`${skin} ${light ? 'light' : 'dark'}: the water follows the skin's background`, near(d.bg, d.want));
     check(`${skin} ${light ? 'light' : 'dark'}: all shows on the water (land ${d.land.toFixed(1)}, ball ${d.ball.toFixed(1)}, crawler ${d.crawler.toFixed(1)}, player ${d.player.toFixed(1)})`, d.land >= 2.4 && d.ball >= 2.4 && d.crawler >= 2.4 && d.player >= 2.4);
     await shot(A, `claim-${skin}-${light ? 'light' : 'dark'}`);
     await A.evaluate(() => { const g = window.__claim.current; g.cells[12 * 40 + 25] = 0; g.x = g.fromX = 20; g.y = g.fromY = 0; });

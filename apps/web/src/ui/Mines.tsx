@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { CLOSED, FLAG, LEVELS, MAX_SECS, OPEN, around, fieldFrom, loadMines, minesLeft, newField, open, openAround, saveMines, toggleFlag, type Field, type LevelId, type MinesState } from '../lib/games/mines';
 import { seeded, type DuelRun } from '../lib/games/duel';
+import { G, GameHead, Lbl } from './GameKit';
 import { I, Icon } from './icons';
 
 /** A finger must rest this long (ms) on a cell to put a flag on it, and may not travel further than this (px). */
@@ -147,22 +148,22 @@ export function Mines({ onClose, duel, onChallenge }: { onClose: () => void; due
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal mines" onClick={(e) => e.stopPropagation()} data-mines={st?.level ?? ''} data-over={f?.over ?? '0'} data-laid={f?.mines ? '1' : '0'} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <header><b>{duel ? 'Mines challenge' : 'Mines'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <GameHead game="mines" title={duel ? 'Mines challenge' : 'Mines'} about={<>{duel ? 'A challenge: everyone in the chat gets the same field with the same first area open, and the clock runs from the moment you open it. You have one try; your time goes into the chat, end-to-end encrypted.' : 'A number says how many mines touch that cell. Tap a number with all its flags set to open the cells around it. The game and your best times stay on this device. With "Challenge" your friends clear the same field and the chat ranks the times.'}</>} onClose={onClose} />
         <div className="body">
           {st && f && <>
             {!duel && <div className="seg" role="radiogroup" aria-label="Field size">
               {LEVELS.map((l) => <button key={l.id} type="button" role="radio" aria-checked={st.level === l.id} name={`mf-${l.id}`} className={st.level === l.id ? 'on' : ''} onClick={() => pick(l.id)}>{l.name}<span className="small muted">{l.w}×{l.h}</span></button>)}
             </div>}
-            <div className="mftop">
-              <div className="dblnum"><span className="small muted">Mines</span><b data-left>{minesLeft(f)}</b></div>
-              <div className="dblnum"><span className="small muted">Time</span><b data-time>{mmss(f.secs)}</b></div>
-              {!duel && <div className="dblnum"><span className="small muted">Best</span><b data-best>{st.best[st.level] ? mmss(st.best[st.level]) : '–'}</b></div>}
+            <div className="mftop gstats">
+              <div className="dblnum gstat"><span className="small muted">Mines</span><b data-left>{minesLeft(f)}</b></div>
+              <div className="dblnum gstat"><span className="small muted">Time</span><b data-time>{mmss(f.secs)}</b></div>
+              {!duel && <div className="dblnum gstat"><span className="small muted">Best</span><b data-best>{st.best[st.level] ? mmss(st.best[st.level]) : '–'}</b></div>}
               <div className="seg" role="radiogroup" aria-label="What a tap does">
                 <button type="button" role="radio" aria-checked={mode === 'open'} name="mf-mode-open" className={mode === 'open' ? 'on' : ''} onClick={() => setMode('open')}>Open</button>
                 <button type="button" role="radio" aria-checked={mode === 'flag'} name="mf-mode-flag" className={mode === 'flag' ? 'on' : ''} onClick={() => setMode('flag')}><span className="mfglyph"><Flag /></span>Flag</button>
               </div>
             </div>
-            <div className="mfarea">
+            <div className="mfarea garea">
               <div className={`mfboard${f.over ? ` ${f.over}` : ''}`} ref={boardEl} style={{ '--w': f.w, '--h': f.h } as React.CSSProperties} role="group" aria-label={`Field ${f.w} by ${f.h} with ${f.count} mines`}
                 onPointerDown={onDown} onPointerMove={onMove} onPointerUp={drop} onPointerCancel={drop} onPointerLeave={drop} onClick={onClick} onContextMenu={onMenu} onKeyDown={onKey}>
                 {f.st.map((s, i) => {
@@ -178,20 +179,19 @@ export function Mines({ onClose, duel, onChallenge }: { onClose: () => void; due
                 })}
               </div>
             </div>
-            <div className="small muted" data-mfstatus aria-live="polite">{status}</div>
+            <div className="gstatus" data-mfstatus aria-live="polite">{status}</div>
             {duel ? (
               <div className="gameacts">
                 {done ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : ask
                   ? <><span className="small">Stop here? You have one try.</span><button name="duel-finish-yes" onClick={() => end(f)}>Stop</button><button name="duel-finish-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
-                  : <button name="duel-finish" className="secondary" onClick={() => setAsk(true)}>Give up</button>}
+                  : <button name="duel-finish" className="secondary" onClick={() => setAsk(true)}><Lbl d={G.flag}>Give up</Lbl></button>}
               </div>
             ) : <div className="gameacts">
               {ask
                 ? <><span className="small">Start over? This game will be dropped.</span><button name="mf-new-yes" className="danger" onClick={again}>Start over</button><button name="mf-new-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
-                : <button name="mf-new" className={f.over ? '' : 'secondary'} onClick={() => (running ? setAsk(true) : again())}>New game</button>}
-              {!ask && onChallenge && <button name="mf-duel" className="secondary" onClick={() => onChallenge(st.level)}>Challenge a chat</button>}
+                : <button name="mf-new" className={f.over ? '' : 'secondary'} onClick={() => (running ? setAsk(true) : again())}><Lbl d={G.again}>New game</Lbl></button>}
+              {!ask && onChallenge && <button name="mf-duel" className="secondary" onClick={() => onChallenge(st.level)}><Lbl d={G.cup}>Challenge</Lbl></button>}
             </div>}
-            <p className="small muted">{duel ? 'A challenge: everyone in the chat gets the same field with the same first area open, and the clock runs from the moment you open it. You have one try; your time goes into the chat, end-to-end encrypted.' : 'A number says how many mines touch that cell. Tap a number with all its flags set to open the cells around it. The game and your best times stay on this device. With "Challenge a chat" your friends clear the same field and the chat ranks the times.'}</p>
           </>}
         </div>
       </div>

@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { GOAL, SIZES, boardFrom, canMove, cells, loadDoubles, newBoard, play, saveDoubles, type Board, type Dir, type DoublesState, type Size } from '../lib/games/doubles';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
+import { G, GameHead, Lbl } from './GameKit';
 import { I, Icon } from './icons';
 
 const KEYS: Record<string, Dir> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', a: 'left', d: 'right', w: 'up', s: 'down' };
@@ -118,45 +119,44 @@ export function Doubles({ onClose, duel, onChallenge }: { onClose: () => void; d
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal doubles" onClick={(e) => e.stopPropagation()} data-doubles={st?.size ?? ''} data-over={over ? '1' : '0'} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <header><b>{duel ? 'Doubles challenge' : 'Doubles'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <GameHead game="doubles" title={duel ? 'Doubles challenge' : 'Doubles'} about={<>{duel ? 'A challenge: everyone in the chat gets the same board and the same new tiles. You have one try; your score goes into the chat, end-to-end encrypted.' : 'The game and your best score stay on this device; nothing is sent, so it works with no connection too. With "Challenge" your friends play the same board and the chat ranks the scores.'}</>} onClose={onClose} />
         <div className="body">
           {st && b && <>
-            <div className="dbltop">
-              <div className="dblnum"><span className="small muted">Score</span><b data-score>{b.score}</b></div>
-              {!duel && <div className="dblnum"><span className="small muted">Best</span><b data-best>{st.best[st.size]}</b></div>}
+            <div className="dbltop gstats">
+              <div className="dblnum gstat"><span className="small muted">Score</span><b data-score>{b.score}</b></div>
+              {!duel && <div className="dblnum gstat"><span className="small muted">Best</span><b data-best>{st.best[st.size]}</b></div>}
               <span className="grow" />
               {!duel && <div className="seg" role="radiogroup" aria-label="Board size">
                 {SIZES.map((n) => <button key={n} type="button" role="radio" aria-checked={st.size === n} name={`size-${n}`} className={st.size === n ? 'on' : ''} onClick={() => resize(n)}>{n}×{n}</button>)}
               </div>}
             </div>
-            <div className="dblarea" ref={area}>
+            <div className="dblarea garea" ref={area}>
               <div className="dblboard" style={{ '--n': b.n } as React.CSSProperties} role="img" aria-label={`Board ${b.n} by ${b.n}. Highest tile ${Math.max(...b.tiles.map((t) => t.v))}.`}>
                 {Array.from({ length: b.n * b.n }, (_, i) => <span key={`c${i}`} className="dblcell" style={{ '--x': i % b.n, '--y': Math.floor(i / b.n) } as React.CSSProperties}><i /></span>)}
                 {b.tiles.map((t) => (
                   <span key={t.id} className={`dbltile${t.gone ? ' gone' : ''}${t.born ? ` ${t.born}` : ''}`} data-v={t.gone ? undefined : t.v} data-p={t.gone ? undefined : t.p} data-lv={Math.min(12, Math.log2(t.v))} data-len={String(t.v).length} style={{ '--x': t.p % b.n, '--y': Math.floor(t.p / b.n) } as React.CSSProperties}><i>{t.v}</i></span>
                 ))}
                 {(over || done) && (
-                  <div className="dblover">
+                  <div className="dblover gover">
                     <b>{over ? 'No moves left' : 'Finished'}</b>
                     <span>Score {b.score}</span>
-                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="dbl-again" onClick={fresh}>New game</button>}
+                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="dbl-again" onClick={fresh}><Lbl d={G.again}>New game</Lbl></button>}
                   </div>
                 )}
               </div>
             </div>
-            <div className="small muted" data-dblstatus aria-live="polite">{status}</div>
+            <div className="gstatus" data-dblstatus aria-live="polite">{status}</div>
             {duel ? (
               <div className="gameacts">
                 {done ? null : ask
                   ? <><span className="small">Finish with {b.score}? You have one try.</span><button name="duel-finish-yes" onClick={() => end(b)}>Finish</button><button name="duel-finish-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
-                  : <button name="duel-finish" className="secondary" onClick={() => setAsk(true)}>Finish now</button>}
+                  : <button name="duel-finish" className="secondary" onClick={() => setAsk(true)}><Lbl d={G.flag}>Finish now</Lbl></button>}
               </div>
             ) : <div className="gameacts">
               {ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="dbl-new-yes" className="danger" onClick={fresh}>Start over</button><button name="dbl-new-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
-                : <><button name="dbl-new" className="secondary" onClick={() => (b.score > 0 && !over ? setAsk(true) : fresh())}>New game</button><button name="dbl-undo" className="secondary" disabled={!undo} onClick={back}>Undo</button>{onChallenge && <button name="dbl-duel" className="secondary" onClick={() => onChallenge(String(st.size))}>Challenge a chat</button>}</>}
+                : <><button name="dbl-new" className="secondary" onClick={() => (b.score > 0 && !over ? setAsk(true) : fresh())}><Lbl d={G.again}>New game</Lbl></button><button name="dbl-undo" className="secondary" disabled={!undo} onClick={back}><Lbl d={G.undo}>Undo</Lbl></button>{onChallenge && <button name="dbl-duel" className="secondary" onClick={() => onChallenge(String(st.size))}><Lbl d={G.cup}>Challenge</Lbl></button>}</>}
             </div>}
-            <p className="small muted">{duel ? 'A challenge: everyone in the chat gets the same board and the same new tiles. You have one try; your score goes into the chat, end-to-end encrypted.' : 'The game and your best score stay on this device; nothing is sent, so it works with no connection too. With "Challenge a chat" your friends play the same board and the chat ranks the scores.'}</p>
           </>}
         </div>
       </div>

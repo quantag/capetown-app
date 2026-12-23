@@ -4,7 +4,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { BH, BW, COLS, CRACKED, DROP, H, HARD, MAX_LIVES, PH, PY, R, SOLID, TOP, W, barWidth, gameFrom, launch, loadBricks, newGame, run, saveBricks, setBar, type Bonus, type Game, type Happened } from '../lib/games/bricks';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
+import { G, GameHead, Lbl } from './GameKit';
 import { I, Icon } from './icons';
+import { alpha, ball, ground, halo, mix, readPal, slab, type Pal } from './paint';
 
 /** Our own brick colours, one per kind of plain brick. They are mid tones, so they show on a dark and on a light field. */
 const COLOURS = ['#2fa89a', '#3d8fd9', '#7d6be0', '#d15a9a', '#dc7330', '#bd8e16'];
@@ -17,10 +19,6 @@ const BONUS: Record<Bonus, { sign: string; name: string; colour: string }> = {
 /** How fast the arrow keys move the bar, in field units a second. */
 const KEY_SPEED = 340;
 interface Hud { score: number; best: number; level: number; lives: number; phase: Game['phase']; paused: boolean; note: string }
-
-function box(c: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
-  c.beginPath(); c.roundRect(x, y, w, h, r);
-}
 
 /**
  * Bricks, the game for one player (rules, levels and storage in lib/games/bricks.ts). The bar follows a finger,
@@ -83,41 +81,51 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
     const c = cv.getContext('2d'); if (!c) return;
     const keys = new Set<string>();
     let raf = 0, last = 0, carry = 0;
-    let col = { bg: '#000', card: '#222', text: '#fff', accent: '#2f9e8f', border: '#333', muted: '#888' };
-    const readColours = () => { const s = getComputedStyle(cv), v = (n: string, d: string) => s.getPropertyValue(n).trim() || d; col = { bg: v('--bg', col.bg), card: v('--card', col.card), text: v('--text', col.text), accent: v('--accent', col.accent), border: v('--border', col.border), muted: v('--muted', col.muted) }; };
-    readColours();
+    let col: Pal = readPal(cv);
+    const readColours = () => { col = readPal(cv); };
     const themed = new MutationObserver(readColours);
     themed.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     const fit = () => { const dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.round(w * H / W); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } };
     const sized = new ResizeObserver(fit); sized.observe(cv); fit();
 
+    // The ball leaves a short trail; the last places it was at are kept here, per ball.
+    const trail = new Map<object, number[]>();
     const draw = (g: Game) => {
       const k = cv.width / W;
       c.setTransform(k, 0, 0, k, 0, 0);
-      c.fillStyle = col.bg; c.fillRect(0, 0, W, H);
+      ground(c, W, H, col, BW / 2);
       for (let i = 0; i < g.cells.length; i++) {
         const v = g.cells[i]; if (!v) continue;
         const x = (i % COLS) * BW + 1.5, y = TOP + Math.floor(i / COLS) * BH + 1.5, w = BW - 3, h = BH - 3;
+        c.beginPath(); c.roundRect(x + 0.5, y + 2, w, h, 4); c.fillStyle = 'rgba(0,0,0,.28)'; c.fill();
         if (v === SOLID) {
-          box(c, x, y, w, h, 1.5); c.fillStyle = col.muted; c.fill(); c.strokeStyle = col.bg; c.lineWidth = 1.2;
-          c.beginPath(); for (let d = 6; d < w; d += 7) { c.moveTo(x + d, y + 2); c.lineTo(x + d - 4, y + h - 2); } c.stroke();
+          slab(c, x, y, w, h, 2.5, mix(col.muted, col.bg, 0.15)); c.strokeStyle = alpha(col.bg, 0.55); c.lineWidth = 1.2;
+          c.beginPath(); for (let d = 6; d < w; d += 7) { c.moveTo(x + d, y + 2.5); c.lineTo(x + d - 4, y + h - 2.5); } c.stroke();
         } else if (v === HARD || v === CRACKED) {
-          box(c, x, y, w, h, 4); c.fillStyle = '#566373'; c.fill(); c.strokeStyle = '#aeb9c6'; c.lineWidth = 1.5; c.stroke();
-          if (v === CRACKED) { c.strokeStyle = col.bg; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x + w * 0.3, y); c.lineTo(x + w * 0.45, y + h * 0.55); c.lineTo(x + w * 0.38, y + h * 0.6); c.lineTo(x + w * 0.6, y + h); c.stroke(); }
-        } else {
-          box(c, x, y, w, h, 4); c.fillStyle = COLOURS[v - 1]; c.fill();
-          box(c, x + 2.5, y + 2, w - 5, 2.5, 1.25); c.fillStyle = 'rgba(255,255,255,.28)'; c.fill();
-        }
+          slab(c, x, y, w, h, 4, '#5b6a7c'); c.beginPath(); c.roundRect(x + 0.75, y + 0.75, w - 1.5, h - 1.5, 3.5); c.strokeStyle = '#c3cedb'; c.lineWidth = 1.5; c.stroke();
+          if (v === CRACKED) { c.strokeStyle = alpha(col.bg, 0.9); c.lineWidth = 1.5; c.beginPath(); c.moveTo(x + w * 0.3, y); c.lineTo(x + w * 0.45, y + h * 0.55); c.lineTo(x + w * 0.38, y + h * 0.6); c.lineTo(x + w * 0.6, y + h); c.stroke(); }
+        } else slab(c, x, y, w, h, 4, COLOURS[v - 1]);
       }
-      c.font = '700 8.5px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = '800 8.5px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
       for (const d of g.drops) {
-        box(c, d.x - DROP.w / 2, d.y - DROP.h / 2, DROP.w, DROP.h, DROP.h / 2); c.fillStyle = BONUS[d.kind].colour; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 1; c.stroke();
+        halo(c, d.x, d.y, DROP.w * 0.9, BONUS[d.kind].colour, 0.4);
+        slab(c, d.x - DROP.w / 2, d.y - DROP.h / 2, DROP.w, DROP.h, DROP.h / 2, BONUS[d.kind].colour);
         c.fillStyle = '#fff'; c.fillText(BONUS[d.kind].sign, d.x, d.y + 0.5);
       }
       const pw = barWidth(g);
-      box(c, g.px - pw / 2, PY, pw, PH, PH / 2); c.fillStyle = col.accent; c.fill();
-      box(c, g.px - pw / 2 + 5, PY + 2, pw - 10, 2, 1); c.fillStyle = 'rgba(255,255,255,.35)'; c.fill();
-      for (const b of g.balls) { c.beginPath(); c.arc(b.x, b.y, R, 0, Math.PI * 2); c.fillStyle = col.text; c.fill(); c.strokeStyle = col.bg; c.lineWidth = 1; c.stroke(); }
+      halo(c, g.px, PY + PH / 2, pw * 0.7, col.game, col.dark ? 0.3 : 0.18);
+      c.beginPath(); c.roundRect(g.px - pw / 2 + 0.5, PY + 2.5, pw, PH, PH / 2); c.fillStyle = 'rgba(0,0,0,.3)'; c.fill();
+      slab(c, g.px - pw / 2, PY, pw, PH, PH / 2, col.accent);
+      const seen = new Set<object>(g.balls);
+      for (const key of trail.keys()) if (!seen.has(key)) trail.delete(key);
+      for (const b of g.balls) {
+        let t = trail.get(b); if (!t) { t = []; trail.set(b, t); }
+        if (g.phase === 'play' && !paused.current) { t.push(b.x, b.y); if (t.length > 16) t.splice(0, 2); } else t.length = 0;
+        for (let i = 0; i + 1 < t.length; i += 2) { c.beginPath(); c.arc(t[i], t[i + 1], R * (0.35 + 0.6 * i / t.length), 0, Math.PI * 2); c.fillStyle = alpha(col.text, 0.05 + 0.2 * i / t.length); c.fill(); }
+        halo(c, b.x, b.y, R * 3.2, col.text, col.dark ? 0.28 : 0.12);
+        c.beginPath(); c.arc(b.x, b.y, R + 0.8, 0, Math.PI * 2); c.fillStyle = alpha(col.bg, 0.9); c.fill();
+        ball(c, b.x, b.y, R, col.text);
+      }
     };
 
     const frame = (t: number) => {
@@ -190,42 +198,41 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal bricks" onClick={(e) => e.stopPropagation()} data-bricks={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <header><b>{duel ? 'Bricks challenge' : 'Bricks'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <GameHead game="bricks" title={duel ? 'Bricks challenge' : 'Bricks'} about={<>{duel ? 'A challenge: everyone in the chat plays from level 1 with three lives and the same bonuses. You have one try; your score goes into the chat, end-to-end encrypted.' : 'Some bricks drop a bonus: catch it with the bar. The game and your best score stay on this device; nothing is sent, so it works with no connection too. With "Challenge" your friends play the same game and the chat ranks the scores.'}</>} onClose={onClose} />
         <div className="body">
           {hud && <>
-            <div className="brktop">
-              <div className="brknum"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
-              {!duel && <div className="brknum"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
-              <div className="brknum"><span className="small muted">Level</span><b data-level>{hud.level}</b></div>
+            <div className="brktop gstats">
+              <div className="brknum gstat"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
+              {!duel && <div className="brknum gstat"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
+              <div className="brknum gstat"><span className="small muted">Level</span><b data-level>{hud.level}</b></div>
               <span className="grow" />
-              <div className="brklives" role="img" aria-label={`Lives: ${hud.lives}`}>{Array.from({ length: MAX_LIVES }, (_, i) => <i key={i} className={i < hud.lives ? 'on' : ''} />)}</div>
+              <div className="brklives glives" role="img" aria-label={`Lives: ${hud.lives}`}>{Array.from({ length: MAX_LIVES }, (_, i) => <i key={i} className={i < hud.lives ? 'on' : ''} />)}</div>
             </div>
-            <div className="brkarea" ref={area}>
-              <div className="brkfield">
+            <div className="brkarea garea" ref={area}>
+              <div className="brkfield gfield">
                 <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Bricks, level ${hud.level}. Score ${hud.score}.`} />
-                {hud.note && !over && <div className="brknote" data-brknote>{hud.note}</div>}
-                {!over && (hud.paused || hud.phase === 'ready') && <div className="brkhint">{hud.paused ? 'Paused. Tap to go on' : `Level ${hud.level}. Tap to start`}</div>}
+                {hud.note && !over && <div className="brknote gnote" data-brknote>{hud.note}</div>}
+                {!over && (hud.paused || hud.phase === 'ready') && <div className="brkhint ghint">{hud.paused ? 'Paused. Tap to go on' : `Level ${hud.level}. Tap to start`}</div>}
                 {over && (
-                  <div className="brkover">
+                  <div className="brkover gover">
                     <b>{done && hud.lives > 0 ? 'Finished' : 'Game over'}</b>
                     <span>Score {hud.score}, level {hud.level}</span>
-                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="brk-again" onClick={fresh}>New game</button>}
+                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="brk-again" onClick={fresh}><Lbl d={G.again}>New game</Lbl></button>}
                   </div>
                 )}
               </div>
             </div>
-            <div className="small muted" data-brkstatus aria-live="polite">{status}</div>
+            <div className="gstatus" data-brkstatus aria-live="polite">{status}</div>
             <div className="gameacts">
               {duel ? (done ? null : ask
                 ? <><span className="small">Finish with {hud.score}? You have one try.</span><button name="duel-finish-yes" onClick={end}>Finish</button><button name="duel-finish-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
-                : <><button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}>Finish now</button>
-                  <button name="brk-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button></>)
+                : <><button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}><Lbl d={G.flag}>Finish now</Lbl></button>
+                  <button name="brk-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button></>)
                 : ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="brk-new-yes" className="danger" onClick={fresh}>Start over</button><button name="brk-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
-                : <><button name="brk-new" className="secondary" onClick={() => { if (hud.score > 0 && !over) { pause(true); setAsk(true); } else fresh(); }}>New game</button>
-                  <button name="brk-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button>{onChallenge && <button name="brk-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}>Challenge a chat</button>}</>}
+                : <><button name="brk-new" className="secondary" onClick={() => { if (hud.score > 0 && !over) { pause(true); setAsk(true); } else fresh(); }}><Lbl d={G.again}>New game</Lbl></button>
+                  <button name="brk-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button>{onChallenge && <button name="brk-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.cup}>Challenge</Lbl></button>}</>}
             </div>
-            <p className="small muted brkabout">{duel ? 'A challenge: everyone in the chat plays from level 1 with three lives and the same bonuses. You have one try; your score goes into the chat, end-to-end encrypted.' : 'Some bricks drop a bonus: catch it with the bar. The game and your best score stay on this device; nothing is sent, so it works with no connection too. With "Challenge a chat" your friends play the same game and the chat ranks the scores.'}</p>
           </>}
         </div>
       </div>

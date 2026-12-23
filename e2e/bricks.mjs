@@ -8,6 +8,8 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
 const SHOTS = '/mnt/project-files/capetown/redesign';
+// The ground of a field is the skin's background with a breath of the game's colour: close to it, not equal.
+const near = (a, b) => { const x = a.split(',').map(Number), y = b.split(',').map(Number); return x.every((v, i) => Math.abs(v - y[i]) <= 56); };
 const b = await chromium.launch();
 const errors = [];
 let ok = true;
@@ -39,7 +41,7 @@ const drawn = (p) => p.evaluate(async () => {
   const lum = (rgb) => { const [r, gr, bl] = rgb.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * gr + 0.0722 * bl; };
   const bg = px(m.W / 2, m.H - 20), lb = lum(bg);
   let low = 99; const kinds = new Set();
-  g.cells.forEach((v, i) => { if (!v) return; const col = px((i % m.COLS) * m.BW + m.BW / 2 + 5, m.TOP + Math.floor(i / m.COLS) * m.BH + m.BH * 0.68); kinds.add(v + ':' + col.join()); const l = lum(col); low = Math.min(low, (Math.max(l, lb) + 0.05) / (Math.min(l, lb) + 0.05)); });
+  g.cells.forEach((v, i) => { if (!v) return; const col = px((i % m.COLS) * m.BW + m.BW / 2 + 5, m.TOP + Math.floor(i / m.COLS) * m.BH + m.BH * 0.56); kinds.add(v + ':' + col.map((x) => x >> 4).join()); const l = lum(col); low = Math.min(low, (Math.max(l, lb) + 0.05) / (Math.min(l, lb) + 0.05)); });
   const bar = lum(px(g.px, m.PY + m.PH * 0.7)), ball = lum(px(g.balls[0].x, g.balls[0].y));
   const ratio = (l) => (Math.max(l, lb) + 0.05) / (Math.min(l, lb) + 0.05);
   const want = getComputedStyle(cv).getPropertyValue('--bg').trim();
@@ -199,7 +201,7 @@ try {
     await A.evaluate(([l, k]) => { l ? localStorage.setItem('capetown.theme', 'light') : localStorage.removeItem('capetown.theme'); k === 'classic' ? localStorage.removeItem('capetown.skin') : localStorage.setItem('capetown.skin', k); }, [light, skin]);
     await A.reload(); await A.waitForSelector('.sidebar'); await openGame(A); await A.waitForTimeout(250);
     const d = await drawn(A);
-    check(`${skin} ${light ? 'light' : 'dark'}: the field has the skin's background`, d.bg === d.want);
+    check(`${skin} ${light ? 'light' : 'dark'}: the field follows the skin's background`, near(d.bg, d.want));
     check(`${skin} ${light ? 'light' : 'dark'}: every kind of brick shows on the field (lowest contrast ${d.low.toFixed(1)}), bar ${d.bar.toFixed(1)}, ball ${d.ball.toFixed(1)}`, d.low >= 2.4 && d.bar >= 2.4 && d.ball >= 4.5);
     check(`${skin} ${light ? 'light' : 'dark'}: the nine kinds of brick look different`, d.kinds === 9 && d.colours >= 8);
     await shot(A, `bricks-${skin}-${light ? 'light' : 'dark'}`);

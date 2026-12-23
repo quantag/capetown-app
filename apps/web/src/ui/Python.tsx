@@ -4,7 +4,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { BERRY, COLS, ROWS, cellX, cellY, gameFrom, keptFrom, launch, loadPython, newGame, run, savePython, turn, type Dir, type Game, type Happened } from '../lib/games/python';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
+import { G, GameHead, Lbl } from './GameKit';
 import { I, Icon } from './icons';
+import { alpha, ball, darker, ground, halo, lighter, mix, readPal, slab, type Pal } from './paint';
 
 /** Our own colours for what lies on the field. Mid tones, so they show on a dark and on a light field. */
 const APPLE_RED = '#d9534a', LEAF = '#4f9a52', GOLD = '#e0a526';
@@ -72,9 +74,8 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
     const cv = canvas.current, el = area.current; if (!cv || !el) return;
     const c = cv.getContext('2d'); if (!c) return;
     let raf = 0, last = 0;
-    let col = { bg: '#000', card: '#222', text: '#fff', accent: '#2f9e8f', border: '#333', muted: '#888' };
-    const readColours = () => { const s = getComputedStyle(cv), v = (n: string, d: string) => s.getPropertyValue(n).trim() || d; col = { bg: v('--bg', col.bg), card: v('--card', col.card), text: v('--text', col.text), accent: v('--accent', col.accent), border: v('--border', col.border), muted: v('--muted', col.muted) }; };
-    readColours();
+    let col: Pal = readPal(cv);
+    const readColours = () => { col = readPal(cv); };
     const themed = new MutationObserver(readColours);
     themed.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     const fit = () => { const dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.round(w * ROWS / COLS); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } };
@@ -84,22 +85,30 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
     const draw = (g: Game, now: number) => {
       const k = cv.width / COLS;
       c.setTransform(k, 0, 0, k, 0, 0);
-      c.fillStyle = col.bg; c.fillRect(0, 0, COLS, ROWS);
+      ground(c, COLS, ROWS, col);
       // A faint chequer, so that the cells can be counted.
-      c.fillStyle = col.card; c.globalAlpha = 0.35;
+      c.fillStyle = alpha(col.text, col.dark ? 0.035 : 0.045);
       for (let y = 0; y < ROWS; y++) for (let x = y % 2; x < COLS; x += 2) c.fillRect(x, y, 1, 1);
-      c.globalAlpha = 1;
-      for (const s of g.stones) { const [x, y] = mid(s); c.beginPath(); c.roundRect(x - 0.4, y - 0.4, 0.8, 0.8, 0.22); c.fillStyle = col.muted; c.fill(); c.strokeStyle = col.text; c.globalAlpha = 0.35; c.lineWidth = 0.07; c.stroke(); c.globalAlpha = 1; }
+      for (const s of g.stones) {
+        const [x, y] = mid(s);
+        c.beginPath(); c.ellipse(x, y + 0.36, 0.4, 0.12, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(0,0,0,.3)'; c.fill();
+        slab(c, x - 0.42, y - 0.42, 0.84, 0.8, 0.26, mix(col.muted, col.dark ? '#ffffff' : '#000000', 0.08));
+      }
       if (g.food >= 0) {
         const [x, y] = mid(g.food);
-        c.beginPath(); c.arc(x, y + 0.05, 0.34, 0, Math.PI * 2); c.fillStyle = APPLE_RED; c.fill();
-        c.beginPath(); c.ellipse(x + 0.14, y - 0.3, 0.17, 0.08, -0.6, 0, Math.PI * 2); c.fillStyle = LEAF; c.fill();
+        halo(c, x, y, 1.1, APPLE_RED, col.dark ? 0.3 : 0.16);
+        c.beginPath(); c.ellipse(x, y + 0.4, 0.3, 0.09, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(0,0,0,.3)'; c.fill();
+        ball(c, x, y + 0.05, 0.37, APPLE_RED);
+        c.beginPath(); c.moveTo(x, y - 0.26); c.lineTo(x + 0.04, y - 0.44); c.strokeStyle = '#6b4a2b'; c.lineWidth = 0.07; c.lineCap = 'round'; c.stroke();
+        c.beginPath(); c.ellipse(x + 0.17, y - 0.36, 0.17, 0.08, -0.6, 0, Math.PI * 2); c.fillStyle = LEAF; c.fill();
       }
       // The golden berry breathes, and blinks when it is about to go.
       if (g.berry >= 0 && (g.berryLeft > 12 || Math.floor(now / 160) % 2 === 0)) {
         const [x, y] = mid(g.berry), r = 0.44 + 0.05 * Math.sin(now / 180);
+        halo(c, x, y, 1.4, GOLD, 0.45);
         c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath();
-        c.fillStyle = GOLD; c.fill(); c.strokeStyle = col.bg; c.lineWidth = 0.07; c.stroke();
+        const gg = c.createLinearGradient(x - r, y - r, x + r, y + r); gg.addColorStop(0, lighter(GOLD, 0.5)); gg.addColorStop(0.5, GOLD); gg.addColorStop(1, darker(GOLD, 0.25));
+        c.fillStyle = gg; c.fill(); c.strokeStyle = alpha(col.bg, 0.8); c.lineWidth = 0.06; c.stroke();
       }
       // The python, as one line through its cells; head and tail end are between two cells while it moves.
       const n = g.snake.length, t = Math.min(1, Math.max(0, g.part));
@@ -112,14 +121,18 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
         c.lineTo(tx0 + (tx1 - tx0) * t, ty0 + (ty1 - ty0) * t);
       };
       c.lineCap = 'round'; c.lineJoin = 'round';
-      path(); c.strokeStyle = col.bg; c.lineWidth = 0.92; c.stroke();
-      path(); c.strokeStyle = col.accent; c.lineWidth = 0.76; c.stroke();
+      const skin = col.dark ? col.game : darker(col.game, 0.34), edge = darker(skin, 0.5);
+      c.save(); c.translate(0.06, 0.12); path(); c.strokeStyle = 'rgba(0,0,0,.28)'; c.lineWidth = 0.86; c.stroke(); c.restore();
+      path(); c.strokeStyle = edge; c.lineWidth = 0.9; c.stroke();
+      path(); c.strokeStyle = skin; c.lineWidth = 0.72; c.stroke();
+      path(); c.strokeStyle = alpha(lighter(skin, 0.6), 0.45); c.lineWidth = 0.26; c.stroke();
       // Its pattern: marks along the back, which travel with the body.
-      path(); c.setLineDash([0.02, 0.98]); c.lineDashOffset = -0.75; c.strokeStyle = col.bg; c.globalAlpha = 0.5; c.lineWidth = 0.3; c.stroke();
+      path(); c.setLineDash([0.02, 0.98]); c.lineDashOffset = -0.75; c.strokeStyle = edge; c.globalAlpha = 0.7; c.lineWidth = 0.3; c.stroke();
       c.setLineDash([]); c.lineDashOffset = 0; c.globalAlpha = 1;
       // The head, with eyes that look where it goes.
       const dx = [0, 0, 1, 0, -1][g.dir], dy = [0, -1, 0, 1, 0][g.dir];
-      c.beginPath(); c.arc(hx, hy, 0.46, 0, Math.PI * 2); c.fillStyle = col.accent; c.fill(); c.strokeStyle = col.bg; c.lineWidth = 0.08; c.stroke();
+      c.beginPath(); c.arc(hx, hy, 0.5, 0, Math.PI * 2); c.fillStyle = edge; c.fill();
+      ball(c, hx, hy, 0.44, skin);
       for (const side of [-1, 1]) {
         const ex = hx + dx * 0.16 - dy * 0.2 * side, ey = hy + dy * 0.16 + dx * 0.2 * side;
         c.beginPath(); c.arc(ex, ey, 0.13, 0, Math.PI * 2); c.fillStyle = '#fff'; c.fill();
@@ -202,40 +215,39 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal python" onClick={(e) => e.stopPropagation()} data-python={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-len={hud?.len ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <header><b>{duel ? 'Python challenge' : 'Python'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <GameHead game="python" title={duel ? 'Python challenge' : 'Python'} about={<>{duel ? 'A challenge: everyone in the chat starts with the same python, and apples, berries and stones come from the same row of numbers. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}An apple is 10 points and makes the python longer and faster; a golden berry is {BERRY}. Every eighth apple brings a stone. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {hud && <>
-            <div className="pytop">
-              <div className="pynum"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
-              {!duel && <div className="pynum"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
-              <div className="pynum"><span className="small muted">Length</span><b data-len>{hud.len}</b></div>
+            <div className="pytop gstats">
+              <div className="pynum gstat"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
+              {!duel && <div className="pynum gstat"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
+              <div className="pynum gstat"><span className="small muted">Length</span><b data-len>{hud.len}</b></div>
             </div>
-            <div className="pyarea" ref={area}>
-              <div className="pyfield">
+            <div className="pyarea garea" ref={area}>
+              <div className="pyfield gfield">
                 <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Python. Length ${hud.len}. Score ${hud.score}.`} />
-                {hud.note && !over && <div className="pynote" data-pynote>{hud.note}</div>}
-                {!over && (hud.paused || hud.phase === 'ready') && <div className="pyhint">{hud.paused ? 'Paused. Tap to go on' : hud.score > 0 ? 'Swipe or tap to go on' : 'Swipe to start'}</div>}
+                {hud.note && !over && <div className="pynote gnote" data-pynote>{hud.note}</div>}
+                {!over && (hud.paused || hud.phase === 'ready') && <div className="pyhint ghint">{hud.paused ? 'Paused. Tap to go on' : hud.score > 0 ? 'Swipe or tap to go on' : 'Swipe to start'}</div>}
                 {over && (
-                  <div className="pyover">
+                  <div className="pyover gover">
                     <b>{hud.full ? 'The whole field!' : 'Game over'}</b>
                     <span>Score {hud.score}, length {hud.len}</span>
-                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="py-again" onClick={fresh}>New game</button>}
+                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="py-again" onClick={fresh}><Lbl d={G.again}>New game</Lbl></button>}
                   </div>
                 )}
               </div>
             </div>
-            <div className="small muted" data-pystatus aria-live="polite">{status}</div>
+            <div className="gstatus" data-pystatus aria-live="polite">{status}</div>
             <div className="gameacts">
               {duel ? (done ? null : ask
                 ? <><span className="small">Finish with {hud.score}? You have one try.</span><button name="duel-finish-yes" onClick={end}>Finish</button><button name="duel-finish-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
-                : <><button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}>Finish now</button>
-                  <button name="py-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button></>)
+                : <><button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}><Lbl d={G.flag}>Finish now</Lbl></button>
+                  <button name="py-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button></>)
                 : ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="py-new-yes" className="danger" onClick={fresh}>Start over</button><button name="py-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
-                : <><button name="py-new" className="secondary" onClick={() => { if (hud.score > 0 && !over) { pause(true); setAsk(true); } else fresh(); }}>New game</button>
-                  <button name="py-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button>{onChallenge && <button name="py-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}>Challenge a chat</button>}</>}
+                : <><button name="py-new" className="secondary" onClick={() => { if (hud.score > 0 && !over) { pause(true); setAsk(true); } else fresh(); }}><Lbl d={G.again}>New game</Lbl></button>
+                  <button name="py-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button>{onChallenge && <button name="py-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.cup}>Challenge</Lbl></button>}</>}
             </div>
-            <p className="small muted pyabout">{duel ? 'A challenge: everyone in the chat starts with the same python, and apples, berries and stones come from the same row of numbers. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}An apple is 10 points and makes the python longer and faster; a golden berry is {BERRY}. Every eighth apple brings a stone. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</p>
           </>}
         </div>
       </div>

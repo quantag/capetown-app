@@ -8,6 +8,8 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
 const SHOTS = '/mnt/project-files/capetown/redesign';
+// The ground of a field is the skin's background with a breath of the game's colour: close to it, not equal.
+const near = (a, b) => { const x = a.split(',').map(Number), y = b.split(',').map(Number); return x.every((v, i) => Math.abs(v - y[i]) <= 56); };
 const b = await chromium.launch();
 const errors = [];
 let ok = true;
@@ -243,7 +245,7 @@ try {
     await A.evaluate(([l, k]) => { l ? localStorage.setItem('capetown.theme', 'light') : localStorage.removeItem('capetown.theme'); k === 'classic' ? localStorage.removeItem('capetown.skin') : localStorage.setItem('capetown.skin', k); }, [light, skin]);
     await A.reload(); await A.waitForSelector('.sidebar'); await openGame(A, false); await A.waitForTimeout(300);
     const d = await drawn(A);
-    check(`${skin} ${light ? 'light' : 'dark'}: the sky has the skin's background`, d.bg === d.want);
+    check(`${skin} ${light ? 'light' : 'dark'}: the sky follows the skin's background`, near(d.bg, d.want));
     check(`${skin} ${light ? 'light' : 'dark'}: runner, roof edge and wall show on it (${d.me.toFixed(1)}, ${d.edge.toFixed(1)}, ${d.wall.toFixed(1)})`, d.me >= 2.4 && d.edge >= 3 && d.wall >= 1.25);
     await shot(A, `rooftops-${skin}-${light ? 'light' : 'dark'}`);
   }

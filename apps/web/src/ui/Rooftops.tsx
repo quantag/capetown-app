@@ -4,7 +4,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { COIN, DOOR, FLAG, H, HEART, LEVELS, MAX_LIVES, PLANK, PLANK_TIME, ROOF, ROWS, SH, SPIKE, SW, TOP, VIEW, begin, gameFrom, kept, loadRooftops, newGame, nothing, run, saveRooftops, setInput, type Game } from '../lib/games/rooftops';
 import type { DuelRun } from '../lib/games/duel';
+import { G, GameHead, Lbl } from './GameKit';
 import { I, Icon } from './icons';
+import { alpha, ball, darker, ground, halo, lighter, readPal, slab, type Pal } from './paint';
 
 /** Our own colours for what stands on the roofs. They are mid tones, so they show on a dark and on a light sky. */
 const GOLD = '#c8860f', RED = '#d0604e', WOOD = '#b07a3c', SWEEPER = '#7d6be0', SKIN = '#eebf8f', DARK = '#1c2530';
@@ -78,9 +80,8 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
     const cv = canvas.current, el = area.current; if (!cv || !el) return;
     const c = cv.getContext('2d'); if (!c) return;
     let raf = 0, last = 0, carry = 0, cam = -1, stride = 0;
-    let col = { bg: '#000', text: '#fff', accent: '#2f9e8f', muted: '#888' };
-    const readColours = () => { const s = getComputedStyle(cv), v = (n: string, d: string) => s.getPropertyValue(n).trim() || d; col = { bg: v('--bg', col.bg), text: v('--text', col.text), accent: v('--accent', col.accent), muted: v('--muted', col.muted) }; };
-    readColours();
+    let col: Pal = readPal(cv);
+    const readColours = () => { col = readPal(cv); };
     const themed = new MutationObserver(readColours);
     themed.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     const fit = () => { const dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.round(w * (ROWS - TOP) / VIEW); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } };
@@ -93,11 +94,15 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
       cam = cam < 0 || Math.abs(want - cam) > VIEW ? want : cam + (want - cam) * Math.min(1, dt * 5);
       c.setTransform(k, 0, 0, k, 0, 0);
       c.globalAlpha = 1; c.lineJoin = 'round'; c.lineCap = 'round';
-      c.fillStyle = col.bg; c.fillRect(0, 0, VIEW, ROWS);
-      // The evening sun, and two rows of far houses that pass more slowly than the roofs in front.
-      c.globalAlpha = 0.28; c.fillStyle = GOLD; c.beginPath(); c.arc(VIEW * 0.76, 1.9, 1.05, 0, Math.PI * 2); c.fill();
-      for (const [slow, wide, alpha, low] of [[0.25, 2.6, 0.13, 3], [0.5, 1.9, 0.2, 1.5]] as const) {
-        c.globalAlpha = alpha; c.fillStyle = col.muted;
+      // The evening sky: warm light along the horizon, the low sun, and two rows of far houses that pass more
+      // slowly than the roofs in front.
+      ground(c, VIEW, ROWS, col);
+      const dusk = c.createLinearGradient(0, ROWS * 0.25, 0, ROWS - TOP); dusk.addColorStop(0, alpha(col.game, 0)); dusk.addColorStop(1, alpha(col.game, col.dark ? 0.42 : 0.3));
+      c.fillStyle = dusk; c.fillRect(0, 0, VIEW, ROWS);
+      halo(c, VIEW * 0.76, 1.9, 3.6, GOLD, col.dark ? 0.3 : 0.4);
+      c.globalAlpha = col.dark ? 0.75 : 0.9; ball(c, VIEW * 0.76, 1.9, 1.05, GOLD);
+      for (const [slow, wide, faint, low] of [[0.25, 2.6, 0.13, 3], [0.5, 1.9, 0.2, 1.5]] as const) {
+        c.globalAlpha = faint; c.fillStyle = col.muted;
         const off = cam * slow;
         for (let i = Math.floor(off / wide) - 1; (i - 1) * wide - off < VIEW; i++) {
           const h = low + (mix(i, slow * 100) % 30) / 10, x = i * wide - off, w = wide * (0.7 + (mix(i, 7) % 3) / 10);
@@ -118,11 +123,12 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
         if (at(x, y) !== ROOF) continue;
         if (at(x, y - 1) === ROOF && at(x - 1, y) === ROOF && at(x + 1, y) === ROOF) {
           const m = mix(x, y) % 5;
-          if (m < 2) { c.globalAlpha = m ? 0.3 : 0.7; c.fillStyle = m ? col.bg : GOLD; c.fillRect(x + 0.3, y + 0.2, 0.4, 0.55); c.globalAlpha = 1; }
+          if (m < 2) { if (!m) halo(c, x + 0.5, y + 0.47, 0.75, GOLD, 0.22); c.globalAlpha = m ? 0.3 : 0.85; c.fillStyle = m ? col.bg : GOLD; c.beginPath(); c.roundRect(x + 0.3, y + 0.2, 0.4, 0.55, 0.05); c.fill(); c.globalAlpha = 1; }
         }
       }
-      c.fillStyle = col.text;
-      for (let y = 0; y < ROWS; y++) for (let x = c0; x <= c1; x++) if (at(x, y) === ROOF && at(x, y - 1) !== ROOF) c.fillRect(x - (at(x - 1, y) === ROOF ? 0 : 0.08), y, 1.02 + (at(x - 1, y) === ROOF ? 0 : 0.08) + (at(x + 1, y) === ROOF ? 0 : 0.08), 0.16);
+      // The roof's edge: a strip of tiles in the game's own colour with a light line on top.
+      const tiles = col.dark ? lighter(col.game, 0.25) : darker(col.game, 0.1);
+      for (let y = 0; y < ROWS; y++) for (let x = c0; x <= c1; x++) if (at(x, y) === ROOF && at(x, y - 1) !== ROOF) { const l = at(x - 1, y) === ROOF ? 0 : 0.1, r = at(x + 1, y) === ROOF ? 0 : 0.1; c.fillStyle = tiles; c.fillRect(x - l, y, 1.02 + l + r, 0.24); c.fillStyle = alpha(col.text, 0.85); c.fillRect(x - l, y, 1.02 + l + r, 0.06); c.fillStyle = 'rgba(0,0,0,.22)'; c.fillRect(x, y + 0.24, 1.02, 0.1); }
       // What lies and stands on them.
       for (let y = 0; y < ROWS; y++) for (let x = c0; x <= c1; x++) {
         const i = y * g.w + x, v = g.cells[i];
@@ -138,7 +144,9 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
           c.fill();
         } else if (v === COIN) {
           const turn = Math.max(0.25, Math.abs(Math.cos(now / 320 + x * 0.7)));
-          c.fillStyle = GOLD; c.beginPath(); c.ellipse(x + 0.5, y + 0.5, 0.22 * turn, 0.22, 0, 0, Math.PI * 2); c.fill();
+          halo(c, x + 0.5, y + 0.5, 0.6, GOLD, 0.35);
+          c.fillStyle = GOLD; c.beginPath(); c.ellipse(x + 0.5, y + 0.5, 0.24 * turn, 0.24, 0, 0, Math.PI * 2); c.fill();
+          c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(x + 0.5 - 0.07 * turn, y + 0.42, 0.06 * turn, 0.09, 0, 0, Math.PI * 2); c.fill();
           c.strokeStyle = col.bg; c.globalAlpha = 0.6; c.lineWidth = 0.045; c.beginPath(); c.ellipse(x + 0.5, y + 0.5, 0.11 * turn, 0.11, 0, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
         } else if (v === HEART) {
           const cx = x + 0.5, cy = y + 0.5 + Math.sin(now / 260) * 0.05;
@@ -157,7 +165,7 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
       // The sweepers: small machines on two wheels with one eye.
       for (const s of g.sweepers) {
         if (!s.alive || s.x < cam - 1 || s.x > cam + VIEW + 1) continue;
-        c.fillStyle = SWEEPER; c.beginPath(); c.roundRect(s.x - SW, s.y - SH, SW * 2, SH - 0.12, 0.16); c.fill();
+        slab(c, s.x - SW, s.y - SH, SW * 2, SH - 0.12, 0.16, SWEEPER);
         c.strokeStyle = SWEEPER; c.lineWidth = 0.05; c.beginPath(); c.moveTo(s.x, s.y - SH); c.lineTo(s.x - s.dir * 0.08, s.y - SH - 0.16); c.stroke();
         c.fillStyle = DARK; for (const e of [-1, 1]) { c.beginPath(); c.arc(s.x + e * 0.2, s.y - 0.1, 0.1, 0, Math.PI * 2); c.fill(); }
         c.fillStyle = '#fff'; c.beginPath(); c.arc(s.x + s.dir * 0.12, s.y - SH * 0.62, 0.13, 0, Math.PI * 2); c.fill();
@@ -170,7 +178,7 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
         const swing = !g.ground ? 0.16 : moving ? Math.sin(stride) * 0.2 : 0;
         c.strokeStyle = col.text; c.lineWidth = 0.1;
         c.beginPath(); c.moveTo(x - 0.08, y - 0.34); c.lineTo(x - 0.08 + swing, y - (g.ground ? 0.02 : 0.1)); c.moveTo(x + 0.08, y - 0.34); c.lineTo(x + 0.08 - swing, y - (g.ground ? 0.02 : 0.16)); c.stroke();
-        c.fillStyle = col.accent; c.beginPath(); c.roundRect(x - 0.21, y - 0.68, 0.42, 0.38, 0.11); c.fill();
+        slab(c, x - 0.21, y - 0.68, 0.42, 0.38, 0.11, col.accent);
         c.fillStyle = SKIN; c.beginPath(); c.arc(x + f * 0.02, y - H + 0.14, 0.16, 0, Math.PI * 2); c.fill();
         c.fillStyle = DARK; c.beginPath(); c.arc(x + f * 0.1, y - H + 0.13, 0.035, 0, Math.PI * 2); c.fill();
         const wave = Math.sin(now / 90) * 0.05, back = -f * (0.3 + Math.min(0.25, Math.abs(g.vx) * 0.05));
@@ -249,30 +257,30 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal rooftops" onClick={(e) => e.stopPropagation()} data-rooftops={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-won={hud?.won ? '' : undefined} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <header><b>{duel ? 'Rooftops challenge' : 'Rooftops'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <GameHead game="rooftops" title={duel ? 'Rooftops challenge' : 'Rooftops'} about={<>{duel ? 'A challenge: everyone in the chat runs the same five levels from the first roof. You have one try; your score goes into the chat, end-to-end encrypted.' : 'Arrow keys or A and D run, Space jumps: the longer you hold, the higher. Coins, switched-off sweepers and a fast run bring points. The game and your best score stay on this device; nothing is sent, so it works with no connection too.'}</>} onClose={onClose} />
         <div className="body">
           {hud && <>
-            <div className="mztop">
-              <div className="mznum"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
-              {!duel && <div className="mznum"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
-              <div className="mznum"><span className="small muted">Level</span><b data-level>{hud.level}/{LEVELS.length}</b></div>
-              <div className="mznum"><span className="small muted">Coins</span><b data-coins>{hud.coins}/{hud.coinsAll}</b></div>
+            <div className="mztop gstats">
+              <div className="mznum gstat"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
+              {!duel && <div className="mznum gstat"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
+              <div className="mznum gstat"><span className="small muted">Level</span><b data-level>{hud.level}/{LEVELS.length}</b></div>
+              <div className="mznum gstat"><span className="small muted">Coins</span><b data-coins>{hud.coins}/{hud.coinsAll}</b></div>
               <span className="grow" />
-              <div className="mzlives" role="img" aria-label={`Lives: ${hud.lives}`}>{Array.from({ length: MAX_LIVES }, (_, i) => <i key={i} className={i < hud.lives ? 'on' : ''} />)}</div>
+              <div className="mzlives glives" role="img" aria-label={`Lives: ${hud.lives}`}>{Array.from({ length: MAX_LIVES }, (_, i) => <i key={i} className={i < hud.lives ? 'on' : ''} />)}</div>
             </div>
             <div className="rfarea" ref={area}>
-              <div className="rffield">
+              <div className="garea"><div className="rffield gfield">
                 <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Rooftops, level ${hud.level}: ${name}. Score ${hud.score}.`} />
-                {hud.note && !over && <div className="mznote" data-rfnote>{hud.note}</div>}
-                {!over && (hud.paused || hud.phase === 'ready') && <div className="mzhint">{hud.paused ? 'Paused. Tap or press a key to go on' : `Level ${hud.level}: ${name}`}</div>}
+                {hud.note && !over && <div className="mznote gnote" data-rfnote>{hud.note}</div>}
+                {!over && (hud.paused || hud.phase === 'ready') && <div className="mzhint ghint">{hud.paused ? 'Paused. Tap or press a key to go on' : `Level ${hud.level}: ${name}`}</div>}
                 {over && (
-                  <div className="mzover">
+                  <div className="mzover gover">
                     <b>{hud.won ? 'You made it!' : done && hud.lives > 0 ? 'Finished' : 'Game over'}</b>
                     <span>Score {hud.score}{hud.won ? '' : `, level ${hud.level}`}</span>
-                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="rf-again" onClick={fresh}>New game</button>}
+                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="rf-again" onClick={fresh}><Lbl d={G.again}>New game</Lbl></button>}
                   </div>
                 )}
-              </div>
+              </div></div>
               <div className="rfpad">
                 <button name="rf-left" className="secondary" aria-label="Left" disabled={over} {...press('left')}><Icon d={I.blkLeft} /></button>
                 <button name="rf-right" className="secondary" aria-label="Right" disabled={over} {...press('right')}><Icon d={I.blkRight} /></button>
@@ -280,18 +288,17 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
                 <button name="rf-jump" className="secondary" aria-label="Jump" disabled={over} {...press('jump')}><Icon d={I.rfJump} /></button>
               </div>
             </div>
-            <div className="small muted" data-rfstatus aria-live="polite">{status}</div>
+            <div className="gstatus" data-rfstatus aria-live="polite">{status}</div>
             <div className="gameacts">
               {duel ? (done ? null : ask
                 ? <><span className="small">Finish with {hud.score}? You have one try.</span><button name="duel-finish-yes" onClick={end}>Finish</button><button name="duel-finish-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
-                : <><button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}>Finish now</button>
-                  <button name="rf-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button></>)
+                : <><button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}><Lbl d={G.flag}>Finish now</Lbl></button>
+                  <button name="rf-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button></>)
                 : ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="rf-new-yes" className="danger" onClick={fresh}>Start over</button><button name="rf-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
-                : <><button name="rf-new" className="secondary" onClick={() => { if ((hud.score > 0 || hud.level > 1) && !over) { pause(true); setAsk(true); } else fresh(); }}>New game</button>
-                  <button name="rf-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button>{onChallenge && <button name="rf-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}>Challenge a chat</button>}</>}
+                : <><button name="rf-new" className="secondary" onClick={() => { if ((hud.score > 0 || hud.level > 1) && !over) { pause(true); setAsk(true); } else fresh(); }}><Lbl d={G.again}>New game</Lbl></button>
+                  <button name="rf-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button>{onChallenge && <button name="rf-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.cup}>Challenge</Lbl></button>}</>}
             </div>
-            <p className="small muted rfabout">{duel ? 'A challenge: everyone in the chat runs the same five levels from the first roof. You have one try; your score goes into the chat, end-to-end encrypted.' : 'Arrow keys or A and D run, Space jumps: the longer you hold, the higher. Coins, switched-off sweepers and a fast run bring points. The game and your best score stay on this device; nothing is sent, so it works with no connection too.'}</p>
           </>}
         </div>
       </div>

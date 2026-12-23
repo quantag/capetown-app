@@ -1356,13 +1356,9 @@ label.link { color: var(--accent-2); padding: 2px 6px; cursor: pointer; }
 /* The strip over a running challenge game: best result so far and who else is playing. */
 .duelbar { position: fixed; top: max(6px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 60; max-width: calc(100vw - 16px); display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; padding: 6px 14px; border-radius: 16px; background: var(--card); color: var(--text); border: 1px solid var(--border); box-shadow: 0 4px 16px rgba(0,0,0,.35); font-size: 13.5px; pointer-events: none; }
 .duelbar span { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
-/* Doubles, the game for one player. Tile colours are our own: the first steps are mixed from the skin's accent, so
-   they follow every skin and Night Mode; the higher ones are fixed colours with white numbers. */
-.doubles .dbltop { display: flex; gap: 8px; align-items: stretch; }
-.dblnum { display: flex; flex-direction: column; justify-content: center; min-width: 64px; padding: 4px 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); }
-.dblnum b { font-size: 18px; font-variant-numeric: tabular-nums; }
+/* Doubles, the game for one player. Tile colours are our own, fixed colours with white numbers (the first five steps
+   are set further down, under "Doubles: every step has a colour of its own"). */
 .doubles .seg { align-self: center; } .doubles .seg button { padding: 7px 12px; }
-.dblarea { display: flex; justify-content: center; padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; cursor: grab; }
 .dblboard { position: relative; width: min(100%, max(200px, 90vh - 330px)); aspect-ratio: 1; border-radius: 16px; background: var(--bg); border: 1px solid var(--border); box-sizing: border-box; container-type: inline-size; overflow: hidden; }
 .dblcell, .dbltile { position: absolute; left: 1.5cqw; top: 1.5cqw; width: calc(97cqw / var(--n)); height: calc(97cqw / var(--n)); padding: calc(5cqw / var(--n)); box-sizing: border-box; transform: translate(calc(var(--x) * 100%), calc(var(--y) * 100%)); }
 .dblcell i, .dbltile i { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; border-radius: 24%; font-style: normal; }
@@ -1385,8 +1381,6 @@ label.link { color: var(--accent-2); padding: 2px 6px; cursor: pointer; }
 @keyframes dblnew { from { transform: scale(.2); opacity: 0; } }
 @keyframes dbljoin { 0% { transform: scale(.85); } 60% { transform: scale(1.1); } }
 @keyframes dblgone { 0%, 85% { opacity: 1; } 100% { opacity: 0; } }
-.dblover { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; background: color-mix(in srgb, var(--panel) 84%, transparent); font-size: 15px; cursor: default; }
-.dblover b { font-size: 20px; }
 @media (prefers-reduced-motion: reduce) { .dbltile { transition: none; } .dbltile i, .dbltile.gone { animation: none; } .dbltile.gone { opacity: 0; } }
 /* Mines, the mine-clearing game for one player. Our own look: flat rounded cells in the skin's colours. The colours of
    the numbers are variables with a value for Night Mode and one for the light look. */
@@ -1394,11 +1388,7 @@ label.link { color: var(--accent-2); padding: 2px 6px; cursor: pointer; }
 html.light .mines { --mf1: #1c5fc0; --mf2: #0f7556; --mf3: #9a5600; --mf4: #6b3fc4; --mf5: #c02b45; --mf6: #0b6f80; --mf7: #a3327c; --mf8: #4a525c; }
 .mines > .body > .seg button { flex-direction: column; gap: 0; padding: 5px 8px; line-height: 1.25; }
 .gamemodal.mines { max-width: 520px; }
-.mftop { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
-.mftop .dblnum { min-width: 44px; padding: 4px 8px; } .mftop .dblnum .small { white-space: nowrap; }
-.mftop .seg { align-self: center; margin-left: auto; } .mftop .seg button { padding: 7px 10px; gap: 5px; }
 .mfglyph { display: inline-flex; width: 15px; height: 15px; } .mfglyph svg { width: 100%; height: 100%; }
-.mfarea { display: flex; justify-content: center; padding: 2px 0; }
 .mfboard { display: grid; grid-template-columns: repeat(var(--w), 1fr); grid-template-rows: repeat(var(--h), 1fr); gap: calc(7% / var(--w)); width: min(100%, max(240px, 100vh - 380px)); aspect-ratio: 1; padding: 1.2%; box-sizing: border-box; border-radius: 12px; background: var(--bg); border: 1px solid var(--border); container-type: inline-size; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .mfc { display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; padding: 0; overflow: hidden; border-radius: 22%; font-weight: 700; font-size: calc(58cqw / var(--w)); line-height: 1; font-variant-numeric: tabular-nums; color: var(--text); -webkit-tap-highlight-color: transparent; }
 .mfc.shut { background: color-mix(in srgb, var(--accent-2) 30%, var(--card)); box-shadow: 0 1px 1.5px rgba(0,0,0,.28); }
@@ -1444,34 +1434,14 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
 .lgame p { color: var(--muted); font-size: 15px; }
 @media (max-width: 760px) { .lgamegrid { grid-template-columns: minmax(0, 1fr); gap: 12px; max-width: 420px; } }
 /* Bricks, the ball-and-bar game for one player. The field is drawn on a canvas; its colours come from the skin. */
-.bricks .brktop { display: flex; gap: 8px; align-items: stretch; }
-.brknum { display: flex; flex-direction: column; justify-content: center; min-width: 52px; padding: 4px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); }
-.brknum b { font-size: 18px; font-variant-numeric: tabular-nums; }
-.brklives { display: flex; gap: 5px; align-items: center; }
-.brklives i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); box-sizing: border-box; }
-.brklives i.on { background: var(--accent); border-color: var(--accent); }
-.brkarea { display: flex; justify-content: center; padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; }
-.brkfield { position: relative; width: min(100%, max(180px, (90vh - 300px) * 0.6956)); aspect-ratio: 320 / 460; border-radius: 14px; border: 1px solid var(--border); box-sizing: border-box; overflow: hidden; background: var(--bg); }
-.brkfield canvas { display: block; width: 100%; height: 100%; outline: none; }
 .bricks[data-bricks="play"] .brkfield canvas { cursor: none; }
-.brkhint, .brknote { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
-.brkhint { top: 62%; font-size: 15px; color: var(--text); text-shadow: 0 0 6px var(--bg), 0 0 6px var(--bg); }
-.brknote { top: 6px; font-size: 12.5px; color: var(--muted); }
-.brkover { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; background: color-mix(in srgb, var(--panel) 84%, transparent); font-size: 15px; }
-.brkover b { font-size: 20px; }
-/* On a phone the room goes to the field. */
-@media (max-width: 600px), (max-height: 700px) { .bricks .brkabout { display: none; } .brkfield { width: min(100%, max(180px, (90vh - 282px) * 0.6956)); } }
 @media (max-width: 980px) and (min-width: 761px) { .lgamegrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 
 /* Sudoku, the number puzzle for one player. All colours come from the skin's variables, so it follows the skin and
    Night Mode. Digits the player put in are tinted; given digits are plain and bold. */
 .sudoku { --sdk-mine: color-mix(in srgb, var(--accent-2) 52%, var(--text)); --sdk-line: color-mix(in srgb, var(--text) 62%, var(--card)); --sdk-thin: color-mix(in srgb, var(--text) 24%, var(--card)); --sdk-bad: color-mix(in srgb, var(--danger) 55%, var(--text)); }
-.sudoku .sdktop { display: flex; gap: 8px; align-items: stretch; }
 .sudoku .seg { align-self: center; min-width: 0; } .sudoku .seg button { padding: 7px 9px; }
-.sdknum { display: flex; flex-direction: column; justify-content: center; align-items: flex-end; min-width: 64px; padding: 4px 10px; border-radius: 12px; white-space: nowrap; background: var(--card); border: 1px solid var(--border); }
-.sdknum b { font-size: 17px; font-variant-numeric: tabular-nums; }
-.sdkarea { display: flex; justify-content: center; padding: 2px 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .sdkboard { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; width: min(100%, max(240px, 100vh - 374px)); aspect-ratio: 1; padding: 2px; box-sizing: border-box; border-radius: 8px; background: var(--sdk-line); container-type: inline-size; overflow: hidden; }
 .sdkbox { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 1px; background: var(--sdk-thin); min-width: 0; min-height: 0; }
 .sdkcell { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; padding: 0; border-radius: 0; background: var(--card); color: var(--sdk-mine); font-size: 6.4cqw; font-weight: 500; line-height: 1; font-variant-numeric: tabular-nums; cursor: pointer; touch-action: manipulation; }
@@ -1497,94 +1467,31 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
 .sudoku[data-done="1"] .sdkcell { cursor: default; }
 
 /* Maze, the maze chase game for one player. The field is drawn on a canvas; its colours come from the skin. */
-.maze .mztop { display: flex; gap: 8px; align-items: stretch; }
-.mznum { display: flex; flex-direction: column; justify-content: center; min-width: 52px; padding: 4px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); }
-.mznum b { font-size: 18px; font-variant-numeric: tabular-nums; }
-.mzlives { display: flex; gap: 5px; align-items: center; }
-.mzlives i { width: 10px; height: 10px; border-radius: 3px; border: 1.5px solid var(--muted); box-sizing: border-box; }
-.mzlives i.on { background: var(--accent); border-color: var(--accent); }
-.mzarea { display: flex; justify-content: center; padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; }
-.mzfield { position: relative; width: min(100%, max(180px, (90vh - 300px) * 0.8823)); aspect-ratio: 15 / 17; border-radius: 14px; border: 1px solid var(--border); box-sizing: border-box; overflow: hidden; background: var(--bg); }
-.mzfield canvas { display: block; width: 100%; height: 100%; outline: none; }
-.mzhint, .mznote { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; text-shadow: 0 0 6px var(--bg), 0 0 6px var(--bg), 0 0 6px var(--bg); }
-.mzhint { top: 46%; font-size: 15px; font-weight: 600; color: var(--text); }
-.mznote { top: 36%; font-size: 13px; color: var(--text); }
-.mzover { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; background: color-mix(in srgb, var(--panel) 84%, transparent); font-size: 15px; }
-.mzover b { font-size: 20px; }
-/* On a phone the room goes to the field. */
-@media (max-width: 600px), (max-height: 700px) { .maze .mzabout { display: none; } .mzfield { width: min(100%, max(180px, (90vh - 282px) * 0.8823)); } }
 /* Blocks, the falling-pieces game for one player. The field is drawn on a canvas; its colours come from the skin. */
 .blkrow { display: flex; gap: 10px; justify-content: center; align-items: flex-start; }
-.blkarea { flex: 0 1 auto; min-width: 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; }
-.blkfield { position: relative; width: min(100vw - 150px, 330px, max(150px, (90vh - 270px) * 0.5625)); aspect-ratio: 9 / 16; border-radius: 14px; border: 1px solid var(--border); box-sizing: border-box; overflow: hidden; background: var(--bg); }
-.blkfield canvas { display: block; width: 100%; height: 100%; outline: none; }
 .blkside { display: flex; flex-direction: column; gap: 6px; width: 84px; flex: none; }
-.blknum { display: flex; flex-direction: column; justify-content: center; padding: 4px 10px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); }
-.blknum b { font-size: 17px; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
 .blknext { align-items: center; gap: 4px; padding-bottom: 8px; }
 .blknext > .small { align-self: flex-start; }
 .blkslot { display: flex; align-items: center; justify-content: center; height: 42px; }
 .blkslot + .blkslot { height: 30px; opacity: .75; }
 .blkmini { position: relative; display: block; }
-.blkmini i { position: absolute; border-radius: 3px; box-sizing: border-box; }
-.blkhint, .blknote { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
-.blkhint { top: 44%; font-size: 15px; color: var(--text); text-shadow: 0 0 6px var(--bg), 0 0 6px var(--bg), 0 0 10px var(--bg); }
-.blknote { top: 6px; font-size: 12.5px; color: var(--muted); text-shadow: 0 0 5px var(--bg), 0 0 5px var(--bg); }
-.blkover { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; text-align: center; background: color-mix(in srgb, var(--panel) 84%, transparent); font-size: 15px; }
-.blkover b { font-size: 20px; }
+.blkmini i { position: absolute; border-radius: 3px; box-sizing: border-box; background: linear-gradient(color-mix(in srgb, var(--c) 78%, #fff), var(--c) 50%, color-mix(in srgb, var(--c) 76%, #000)); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .22); }
 /* The buttons under the field are for fingers; with a mouse and keys they would only take room. */
 .blkpad { display: none; gap: 6px; justify-content: center; }
 .blkpad button { flex: 1 1 0; max-width: 76px; min-height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-@media (hover: none), (pointer: coarse) { .blkpad { display: flex; } .blkfield { width: min(100vw - 150px, 330px, max(150px, (90vh - 326px) * 0.5625)); } }
-@media (max-width: 600px), (max-height: 700px) { .blocks .blkabout { display: none; } }
-@media (max-width: 600px) and (hover: none), (max-width: 600px) and (pointer: coarse) { .blkfield { width: min(100vw - 150px, 330px, max(150px, (90vh - 296px) * 0.5625)); } }
 /* Claim, the land capture game for one player. The field is drawn on a canvas; its colours come from the skin. */
-.claim .clmtop { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
-.clmnum { display: flex; flex-direction: column; justify-content: center; min-width: 44px; padding: 4px 8px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); }
-.clmnum b { font-size: 18px; font-variant-numeric: tabular-nums; }
-.clmlives { display: flex; gap: 4px; align-items: center; margin-left: auto; }
-.clmlives i { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--muted); box-sizing: border-box; }
-.clmlives i.on { background: var(--accent); border-color: var(--accent); }
-.clmarea { display: flex; justify-content: center; padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; }
-.clmfield { position: relative; width: min(100%, max(180px, (90vh - 300px) * 0.7692)); aspect-ratio: 40 / 52; border-radius: 14px; border: 1px solid var(--border); box-sizing: border-box; overflow: hidden; background: var(--bg); }
-.clmfield canvas { display: block; width: 100%; height: 100%; outline: none; }
-.clmhint, .clmnote { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
-.clmhint { top: 46%; font-size: 15px; color: var(--text); text-shadow: 0 0 6px var(--bg), 0 0 6px var(--bg); }
-.clmnote { top: 6px; font-size: 12.5px; color: var(--muted); }
-.clmover { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; background: color-mix(in srgb, var(--panel) 84%, transparent); font-size: 15px; }
-.clmover b { font-size: 20px; }
-/* On a phone the room goes to the field. */
-@media (max-width: 600px), (max-height: 700px) { .claim .clmabout, .claim .clmof { display: none; } .clmfield { width: min(100%, max(180px, (90vh - 282px) * 0.7692)); } }
 /* Python, the snake game for one player. The field is drawn on a canvas; its colours come from the skin. */
-.python .pytop { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
-.pynum { display: flex; flex-direction: column; justify-content: center; min-width: 52px; padding: 4px 8px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); }
-.pynum b { font-size: 18px; font-variant-numeric: tabular-nums; }
-.pyarea { display: flex; justify-content: center; padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; }
-.pyfield { position: relative; width: min(100%, max(180px, (90vh - 300px) * 0.75)); aspect-ratio: 18 / 24; border-radius: 14px; border: 1px solid var(--border); box-sizing: border-box; overflow: hidden; background: var(--bg); }
-.pyfield canvas { display: block; width: 100%; height: 100%; outline: none; }
-.pyhint, .pynote { position: absolute; left: 0; right: 0; text-align: center; pointer-events: none; }
-.pyhint { top: 30%; font-size: 15px; color: var(--text); text-shadow: 0 0 6px var(--bg), 0 0 6px var(--bg); }
-.pynote { top: 6px; font-size: 12.5px; color: var(--muted); }
-.pyover { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; background: color-mix(in srgb, var(--panel) 84%, transparent); font-size: 15px; }
-.pyover b { font-size: 20px; }
-@media (max-width: 600px), (max-height: 700px) { .python .pyabout { display: none; } .pyfield { width: min(100%, max(180px, (90vh - 282px) * 0.75)); } }
 
 /* Sky Guard, the sky defence game for one player. It is laid out like Bricks (the same .brk* parts); the field is drawn on a canvas in the skin's colours. */
-.skyguard .brktop { display: flex; gap: 8px; align-items: stretch; }
-.skyguard .brkhint { top: 46%; }
-.skyguard .brkfield { width: min(100%, max(180px, (90vh - 318px) * 0.6956)); }
 .skyguard[data-skyguard="play"] .brkfield canvas { cursor: crosshair; }
 .skyguard .gameacts button[name=sg-pulse] { min-width: 96px; }
-@media (max-width: 600px), (max-height: 700px) { .skyguard .brkabout { display: none; } .skyguard .brkfield { width: min(100%, max(180px, (90vh - 300px) * 0.6956)); } }
 /* Fives, the bead puzzle for one player. The bead colours are our own and stay the same in every skin; each one
    also carries its own sign. The board itself takes the skin's colours. */
 .gamemodal.fives { max-width: 520px; }
-.fives .fvtop { display: flex; gap: 8px; align-items: stretch; }
 .fvtop .fvnext { min-width: 0; padding: 4px 10px; }
 .fvnextrow { display: flex; gap: 5px; align-items: center; height: 22px; }
 .fvnextrow .fvbead { width: 18px; height: 18px; flex: none; }
 .fvnextrow .fvbead.none { background: none; box-shadow: inset 0 0 0 1.5px var(--border); }
-.fvarea { display: flex; justify-content: center; padding: 4px 0; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .fvboard { position: relative; display: grid; grid-template-columns: repeat(9, 1fr); gap: 3px; width: min(100%, max(220px, 90vh - 330px)); aspect-ratio: 1; padding: 5px; border-radius: 16px; background: var(--bg); border: 1px solid var(--border); box-sizing: border-box; overflow: hidden; }
 .fvboard .fvcell { position: relative; display: flex; align-items: center; justify-content: center; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 22%; background: color-mix(in srgb, var(--card) 55%, transparent); color: inherit; aspect-ratio: 1; cursor: default; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .fvboard .fvcell[data-c], .fives[data-fives="play"] .fvboard:has(.sel) .fvcell:not([data-c]) { cursor: pointer; }
@@ -1605,15 +1512,10 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
 @keyframes fvgone { 0% { transform: scale(1); opacity: 1; } 40% { transform: scale(1.15); opacity: 1; } 100% { transform: scale(.2); opacity: 0; } }
 @keyframes fvnope { 0%, 100% { transform: none; } 25% { transform: translateX(-2px); } 75% { transform: translateX(2px); } }
 @media (prefers-reduced-motion: reduce) { .fvcell.sel .fvbead, .fvbead.fresh, .fvboard .fvcell.nope { animation: none; } .fvbead.gone { animation: none; opacity: 0; } }
-/* On a phone the room goes to the board. */
-@media (max-width: 600px), (max-height: 700px) { .fives .fvabout { display: none; } .fvboard { gap: 2px; padding: 4px; width: min(100%, max(220px, 90vh - 270px)); } }
 /* Solitaire, the card patience for one player. The cards are our own drawing: light faces with fixed red and black, so
    they read the same in every skin; the table and the card backs take their colours from the skin. */
 .solitaire { --sol-face: #fbfaf5; --sol-red: #c4283a; --sol-black: #1d2228; --sol-edge: rgba(20, 28, 36, .28); --sol-felt: color-mix(in srgb, var(--accent-2) 16%, var(--bg)); --sol-back: color-mix(in srgb, var(--accent-2) 78%, #1a2430); }
-.solitaire .soltop { display: flex; gap: 8px; align-items: stretch; }
 .solitaire .seg { align-self: center; min-width: 0; } .solitaire .seg button { padding: 7px 10px; white-space: nowrap; }
-.solnum { display: flex; flex-direction: column; justify-content: center; align-items: flex-end; min-width: 52px; padding: 4px 10px; border-radius: 12px; white-space: nowrap; background: var(--card); border: 1px solid var(--border); }
-.solnum b { font-size: 17px; font-variant-numeric: tabular-nums; }
 .solarea { display: flex; justify-content: center; width: min(100%, max(270px, 100vh - 330px)); margin: 0 auto; container-type: inline-size; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .solboard { --ch: 17.650cqw; position: relative; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); column-gap: 1.500cqw; row-gap: 3cqw; width: 100%; padding: 2cqw; box-sizing: border-box; border-radius: 12px; background: var(--sol-felt); border: 1px solid var(--border); }
 .solplace, .solpile { position: relative; min-width: 0; height: var(--ch); }
@@ -1640,8 +1542,6 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
 .solstock i { font-style: normal; font-size: 3.600cqw; font-weight: 700; color: #fff; background: rgba(0, 0, 0, .38); border-radius: 99px; padding: 0.300cqw 1.500cqw; font-variant-numeric: tabular-nums; }
 .solstock:disabled { opacity: .5; cursor: default; }
 .solitaire .gameacts [data-won] { margin-left: auto; }
-/* On a phone the room goes to the table. */
-@media (max-width: 600px), (max-height: 700px) { .solitaire .solabout { display: none; } .solarea { width: min(100%, max(270px, 100vh - 262px)); } }
 
 /* Public channels: the catalogue, the Public mark, the private/public choice. */
 .publicmark { display: inline-flex; align-items: center; gap: 3px; padding: 1px 7px; border-radius: 9px; background: var(--public-bg, rgba(240, 180, 40, 0.22)); color: var(--public-text, #f3c14b); font-size: 11px; font-weight: 600; vertical-align: middle; white-space: nowrap; }
@@ -1661,32 +1561,18 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 .modchannel { margin: 6px 0; padding: 8px; border-radius: 10px; background: var(--card); }
 .channels .chanabout { white-space: normal; }
 /* Rooftops, the run-and-jump game for one player. The numbers and notes are laid out like Maze (the same .mz* parts); the field is drawn on a canvas in the skin's colours. */
-.rooftops .mztop { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
-.rooftops .mznum { min-width: 44px; padding: 4px 8px; }
 .rooftops .mzlives { margin-left: auto; }
-.rfarea { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; }
-.rffield { position: relative; width: min(100%, max(220px, (90vh - 300px) * 1.4)); aspect-ratio: 14 / 10; border-radius: 14px; border: 1px solid var(--border); box-sizing: border-box; overflow: hidden; background: var(--bg); }
-.rffield canvas { display: block; width: 100%; height: 100%; outline: none; }
-.rffield .mzhint { top: 30%; }
-.rffield .mznote { top: 8px; }
 /* The three buttons are for thumbs: left and right under the left thumb, jump under the right one. With keys they would only take room. */
 .rfpad { display: none; gap: 10px; width: 100%; }
 .rfpad button { width: 72px; height: 60px; padding: 0; border-radius: 16px; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .rfpad button[name=rf-jump] { width: 96px; }
 .rfpad button:active { background: var(--accent); color: #fff; }
 @media (hover: none), (pointer: coarse) { .rfpad { display: flex; } }
-@media (max-width: 600px), (max-height: 700px) { .rooftops .rfabout { display: none; } }
 
 /* Cellars, the small first-person game for one player. The numbers and notes are laid out like Maze (the same .mz* parts); the picture is drawn on a canvas, far walls fade into the skin's background. */
 .gamemodal.cellars { width: min(760px, 100vw - 16px); max-width: 760px; }
-.cellars .mztop { display: flex; flex-wrap: wrap; gap: 6px; align-items: stretch; }
-.cellars .mznum { min-width: 44px; padding: 4px 8px; }
 .cellars .mzlives { margin-left: auto; }
-.clarea { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 4px 0; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; overscroll-behavior: contain; }
-.clfield { position: relative; width: min(100%, max(220px, (90vh - 300px) * 1.6)); aspect-ratio: 16 / 10; border-radius: 14px; border: 1px solid var(--border); box-sizing: border-box; overflow: hidden; background: var(--bg); }
 .clfield canvas { display: block; width: 100%; height: 100%; outline: none; cursor: crosshair; }
-.clfield .mzhint { top: 30%; }
-.clfield .mznote { top: 8px; }
 /* A stick for one thumb and a button for the other, for touch screens only. */
 .clpad { display: none; gap: 10px; width: 100%; align-items: center; }
 .clstick { position: relative; width: 112px; height: 112px; border-radius: 50%; background: var(--card); border: 1px solid var(--border); box-sizing: border-box; touch-action: none; }
@@ -1694,7 +1580,202 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 .clpad button { width: 92px; height: 92px; padding: 0; border-radius: 50%; display: flex; align-items: center; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .clpad button svg { width: 34px; height: 34px; }
 .clpad button:active { background: var(--accent); color: #fff; }
-@media (hover: none), (pointer: coarse) { .clpad { display: flex; } .clfield { width: min(100%, max(220px, (90vh - 420px) * 1.6)); } }
 @media (max-width: 600px) { .clfield { aspect-ratio: 4 / 3; } }
-@media (hover: none) and (max-width: 600px), (pointer: coarse) and (max-width: 600px) { .clfield { width: min(100%, max(220px, (90vh - 420px) * 1.3333)); } }
-@media (max-width: 600px), (max-height: 700px) { .cellars .clabout { display: none; } }
+
+/* ---------- Game windows: the shared look ----------
+   Every game in Apps is built from the same parts (ui/GameKit.tsx): a window that fills a phone's screen and is a
+   tall card on a computer, a head with the game's mark, a row of numbers, the field with as much room as there is,
+   one line of status, and one row of buttons. Each game has a colour of its own, --game, which tints the window,
+   the numbers and the main button; --game-ink is the text colour on it. Everything else comes from the skin, so
+   the games follow every skin and Night Mode. */
+.gamemodal.chess, .g-chess { --game: #5b6fd6; } .gamemodal.checkers, .g-checkers { --game: #c8643c; } .gamemodal.reversi, .g-reversi { --game: #0f8a78; }
+.gamemodal.doubles, .g-doubles { --game: #2f8f9e; } .gamemodal.mines, .g-mines { --game: #7a5fc4; } .gamemodal.bricks, .g-bricks { --game: #c2528d; }
+.gamemodal.sudoku, .g-sudoku { --game: #3f9a5c; } .gamemodal.maze, .g-maze { --game: #d9a520; --game-ink: #201600; } .gamemodal.blocks, .g-blocks { --game: #4f7fd0; }
+.gamemodal.claim, .g-claim { --game: #2f86c9; } .gamemodal.skyguard, .g-skyguard { --game: #56708f; } .gamemodal.fives, .g-fives { --game: #d0604e; }
+.gamemodal.solitaire, .g-solitaire { --game: #2e8b62; } .gamemodal.python, .g-python { --game: #86ad2b; --game-ink: #121a05; } .gamemodal.rooftops, .g-rooftops { --game: #b5653a; }
+.gamemodal.cellars, .g-cellars { --game: #5f6f8a; }
+.gamemodal { --game-ink: #fff; --game-soft: color-mix(in srgb, var(--game) 14%, var(--card)); --game-text: color-mix(in srgb, var(--game) 58%, var(--text));
+  position: relative; width: min(600px, 100vw - 24px); max-width: none; max-height: min(960px, 100vh - 24px); max-height: min(960px, 100dvh - 24px); overflow: hidden; border-radius: 22px;
+  border-color: color-mix(in srgb, var(--game) 28%, var(--border)); box-shadow: 0 24px 70px rgba(0, 0, 0, .5);
+  background: radial-gradient(130% 46% at 50% 0%, color-mix(in srgb, var(--game) 24%, var(--panel)), var(--panel) 72%) var(--panel); }
+.gamemodal .body { flex: 1 1 auto; min-height: 0; padding: 4px 16px 16px; gap: 10px; overscroll-behavior: contain; }
+.gamemodal .ghead { justify-content: flex-start; gap: 10px; padding: 10px 8px 6px 16px; border: 0; }
+.ghead > b { flex: 1; min-width: 0; font-size: 18px; font-weight: 800; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ghead > button { flex: none; color: var(--text); opacity: .8; } .ghead > button:hover { opacity: 1; }
+.gmark, .card2 .cardicon.gmark { flex: none; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; color: var(--game-ink, #fff);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--game) 78%, #fff), var(--game) 52%, color-mix(in srgb, var(--game) 78%, #000));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .35), 0 4px 12px color-mix(in srgb, var(--game) 40%, transparent); }
+/* "How to play": the words that used to stand under the buttons. */
+.gaboutwrap { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center; padding: 18px; background: rgba(0, 0, 0, .5); animation: gfade .16s ease-out; }
+.gabout { width: 100%; max-width: 420px; max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 20px; background: var(--card); border: 1px solid var(--border); box-shadow: 0 16px 40px rgba(0, 0, 0, .4); animation: gpop .2s ease-out; }
+.gabout > b { font-size: 17px; } .gabout p { margin: 0; font-size: 15px; line-height: 1.45; }
+.gabout button, .gover button { min-height: 46px; padding: 0 24px; border-radius: 999px; background: var(--game); color: var(--game-ink); font-weight: 700; font-size: 15.5px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+/* The numbers. */
+.gstats { display: flex; gap: 8px; align-items: stretch; min-width: 0; }
+.gstat { display: flex; flex-direction: column; justify-content: center; flex: 0 1 auto; min-width: 56px; padding: 6px 12px 7px; border-radius: 14px; white-space: nowrap; background: var(--game-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--game) 20%, transparent); }
+.gstat > .small { font-size: 10.5px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; line-height: 1.3; }
+.gstat b { font-size: 21px; font-weight: 800; line-height: 1.12; font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; }
+.gstats > .gstat:first-child b { color: var(--game-text); }
+.gstats > .seg { align-self: center; min-width: 0; }
+.gamemodal .seg { background: color-mix(in srgb, var(--text) 8%, transparent); border-radius: 14px; }
+.gamemodal .seg button { border-radius: 11px; padding: 8px 12px; font-weight: 600; white-space: nowrap; min-width: 0; }
+.gamemodal .seg button.on, html.light .gamemodal .seg button.on { background: var(--game); color: var(--game-ink); box-shadow: 0 2px 8px color-mix(in srgb, var(--game) 40%, transparent); }
+.gamemodal .seg button.on .muted { color: inherit; opacity: .8; }
+/* Lives are hearts. */
+.glives { display: flex; gap: 3px; align-items: center; margin-left: auto; flex: none; }
+.glives i { width: 18px; height: 17px; background: color-mix(in srgb, var(--text) 16%, transparent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 21.500C5.500 16.400 1 12.500 1 7.300 1 3.800 3.700 1 7 1c2 0 3.900 1 5 2.700C13.100 2 15 1 17 1c3.300 0 6 2.800 6 6.300 0 5.200-4.500 9.100-11 14.200z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 22'%3E%3Cpath d='M12 21.500C5.500 16.400 1 12.500 1 7.300 1 3.800 3.700 1 7 1c2 0 3.900 1 5 2.700C13.100 2 15 1 17 1c3.300 0 6 2.800 6 6.300 0 5.200-4.500 9.100-11 14.200z'/%3E%3C/svg%3E") center / contain no-repeat; }
+.glives i.on { background: #ff5a6e; }
+/* The field takes the room that is left. .garea is measured, and the field inside it is the largest box of the
+   game's own shape (--ratio, width to height) that fits. */
+.garea { --ratio: 1; flex: 1 1 auto; width: 100%; min-height: 150px; aspect-ratio: var(--ratio); container-type: size; display: flex; align-items: center; justify-content: center; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.dblarea, .brkarea, .mzarea, .blkarea, .clmarea, .pyarea, .rfarea, .clarea { touch-action: none; overscroll-behavior: contain; }
+.gfield, .garea > .dblboard, .garea > .mfboard, .garea > .sdkboard, .garea > .fvboard { flex: none; width: 100%; width: min(100cqw, 100cqh * var(--ratio)); aspect-ratio: var(--ratio); }
+.gfield { position: relative; overflow: hidden; border-radius: 18px; background: var(--bg); box-shadow: 0 0 0 1px color-mix(in srgb, var(--game) 34%, var(--border)), 0 12px 30px rgba(0, 0, 0, .3); }
+.gfield canvas { display: block; width: 100%; height: 100%; outline: none; }
+.brkarea { --ratio: 320 / 460; } .mzarea { --ratio: 15 / 17; } .clmarea { --ratio: 40 / 52; } .pyarea { --ratio: 18 / 24; } .blkarea { --ratio: 9 / 16; }
+.rooftops .garea { --ratio: 14 / 10; } .cellars .garea { --ratio: 16 / 10; }
+@media (max-width: 600px) { .cellars .garea { --ratio: 4 / 3; } }
+/* Words over the field: a short note on top, "tap to start" in the middle, the end of a game over everything. */
+.gnote, .ghint { position: absolute; left: 50%; max-width: 88%; text-align: center; pointer-events: none; color: var(--text); background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent), 0 6px 18px rgba(0, 0, 0, .25); }
+.gnote { top: 10px; transform: translateX(-50%); padding: 5px 13px; border-radius: 999px; font-size: 13px; font-weight: 650; animation: gdrop .22s ease-out; }
+.ghint { top: 50%; transform: translate(-50%, -50%); padding: 12px 20px; border-radius: 18px; font-size: 16px; font-weight: 700; line-height: 1.3; }
+.gover { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; gap: 6px; align-items: center; justify-content: center; text-align: center; padding: 16px; cursor: default;
+  background: color-mix(in srgb, var(--panel) 66%, transparent); -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); animation: gfade .25s ease-out; }
+.gover > b { font-size: 28px; font-weight: 800; letter-spacing: -.01em; animation: gpop .3s ease-out; }
+.gover > span { font-size: 16px; font-weight: 600; color: var(--game-text); font-variant-numeric: tabular-nums; }
+.gover button { margin-top: 10px; box-shadow: 0 8px 22px color-mix(in srgb, var(--game) 42%, transparent); }
+@keyframes gfade { from { opacity: 0; } }
+@keyframes gpop { from { transform: scale(.86); opacity: 0; } }
+@keyframes gdrop { from { transform: translate(-50%, -8px); opacity: 0; } }
+.gstatus { min-height: 18px; text-align: center; text-wrap: balance; font-size: 13.5px; line-height: 1.35; color: var(--muted); }
+/* The buttons under a game: one row, each with a sign. The main one has the game's colour. */
+.gamemodal .gameacts { flex-wrap: wrap; align-items: stretch; }
+.gamemodal .gameacts > button { flex: 1 1 0; min-width: 0; min-height: 48px; padding: 0 4px; border: 0; border-radius: 15px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 14.5px; font-weight: 650; white-space: nowrap; background: var(--game); color: var(--game-ink); touch-action: manipulation; }
+.gamemodal .gameacts > button.secondary { background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); }
+.gamemodal .gameacts > button.secondary:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 15%, transparent); }
+.gamemodal .gameacts > button.danger { background: var(--danger); color: #fff; }
+.gamemodal .gameacts > button:disabled { opacity: .4; cursor: default; }
+.gamemodal .gameacts > button > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.gamemodal .gameacts > .small { flex: 1 0 100%; text-align: center; font-size: 14px; }
+.gbi { display: inline-flex; flex: none; }
+/* Four buttons in a row leave no room for the signs on a phone. */
+@media (max-width: 480px) { .gamemodal .gameacts:has(> button:nth-child(4)) > button { font-size: 13.5px; gap: 0; } .gamemodal .gameacts:has(> button:nth-child(4)) .gbi { display: none; } }
+.gamemodal .body > .garea { flex-shrink: 1; }
+.gamemodal .body > .rfarea, .gamemodal .body > .clarea { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.gamemodal .body > .blkrow { flex: 1 1 640px; min-height: 220px; }
+.blkrow > .garea { flex: 1 1 0; width: auto; min-width: 0; align-self: stretch; aspect-ratio: auto; }
+/* Buttons for thumbs on a touch screen. */
+.blkpad, .rfpad, .clpad { display: none; }
+.blkpad button, .rfpad button, .clpad button { border: 0; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent); }
+.blkpad button:active:not(:disabled), .rfpad button:active, .clpad button:active { background: var(--game); color: var(--game-ink); }
+@media (hover: none), (pointer: coarse) { .blkpad, .rfpad, .clpad { display: flex; } }
+/* A phone: the game is the whole screen. */
+@media (max-width: 760px) {
+  /* The same box as the app itself (index.html keeps --app-top and --app-height in step with the visible part of the
+     screen), so that the buttons never end up under the browser's own bar. */
+  .backdrop.top:has(> .gamemodal:not(.gamedialog)) { padding: 0; top: var(--app-top, 0px); bottom: auto; height: var(--app-height, 100%); }
+  .gamemodal:not(.gamedialog) { width: 100%; height: 100%; max-height: none; border: 0; border-radius: 0; padding-top: env(safe-area-inset-top); }
+  .gamemodal .body { padding: 2px 12px max(12px, env(safe-area-inset-bottom)); }
+  .gstat { min-width: 0; padding: 5px 10px 6px; } .gstat b { font-size: 19px; } .glives i { width: 15px; height: 14px; }
+  .claim .clmof { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .gaboutwrap, .gabout, .gnote, .gover, .gover > b { animation: none; } }
+/* Boards made of buttons and tiles (Doubles, Mines, Sudoku, Fives): the same frame as a drawn field, and pieces
+   that catch the light from above. The piece's own colour stays its background-color; the light is laid over it. */
+.garea > .dblboard, .garea > .mfboard, .garea > .fvboard { border: 0; border-radius: 20px; background-color: color-mix(in srgb, var(--game) 9%, var(--bg)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--game) 30%, var(--border)), 0 12px 30px rgba(0, 0, 0, .3); }
+.dblcell i { background: color-mix(in srgb, var(--text) 7%, transparent); opacity: 1; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .25); }
+.dbltile i { font-weight: 800; background-image: linear-gradient(180deg, rgba(255, 255, 255, .17), rgba(255, 255, 255, 0) 46%, rgba(0, 0, 0, .15)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), inset 0 -2px 0 rgba(0, 0, 0, .16), 0 3px 7px rgba(0, 0, 0, .32); }
+.dbltile[data-lv="11"] i { box-shadow: 0 0 0 .8cqw rgba(255, 255, 255, .55) inset, 0 3px 7px rgba(0, 0, 0, .32), 0 0 5cqw rgba(201, 65, 90, .6); }
+.dbltile[data-lv="12"] i { box-shadow: 0 0 0 .8cqw #2f9e8f inset, 0 3px 7px rgba(0, 0, 0, .32), 0 0 5cqw rgba(47, 158, 143, .6); }
+.mfboard { gap: calc(6% / var(--w)); padding: 1.6%; }
+.mfc { border-radius: 24%; font-weight: 800; }
+.mfc.shut { background-image: linear-gradient(180deg, rgba(255, 255, 255, .2), rgba(255, 255, 255, 0) 50%, rgba(0, 0, 0, .16)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .28), inset 0 -1.5px 0 rgba(0, 0, 0, .2), 0 1.5px 3px rgba(0, 0, 0, .3); }
+.mfc.shut:not([data-s="flag"]):not(.wrong), html.light .mfc.shut:not([data-s="flag"]):not(.wrong) { background-color: color-mix(in srgb, var(--game) 62%, var(--card)); }
+.mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover, html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { background-color: color-mix(in srgb, var(--game) 80%, var(--card)); }
+.mfc.shut:not([data-s="flag"]):active { transform: scale(.93); }
+.mfc.open { background: color-mix(in srgb, var(--text) 6%, var(--bg)); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .22); }
+.mfc.hit { animation: gshake .35s ease-out; }
+.mfglyph { width: 17px; height: 17px; }
+.mines > .body > .seg button { flex-direction: column; gap: 0; padding: 6px 8px; line-height: 1.2; }
+.mftop { flex-wrap: wrap; } .mftop .seg { margin-left: auto; }
+@keyframes gshake { 20% { transform: translateX(-8%); } 45% { transform: translateX(7%); } 70% { transform: translateX(-4%); } }
+@media (prefers-reduced-motion: reduce) { .mfc.hit { animation: none; } .mfc.shut:active { transform: none; } }
+/* The list of games in Apps: a card per game, in the game's colour. */
+.gamegrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; margin: 2px 0 8px; }
+.gamecard { --game-ink: #fff; position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; min-height: 118px; padding: 12px 12px 11px; border-radius: 18px; text-align: left; overflow: hidden; color: var(--text);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--game) 30%, var(--card)), color-mix(in srgb, var(--game) 9%, var(--card)) 70%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--game) 30%, transparent); transition: transform .12s ease-out, box-shadow .12s ease-out; }
+.gamecard::after { content: ''; position: absolute; right: -26px; top: -26px; width: 96px; height: 96px; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--game) 55%, transparent), transparent 70%); opacity: .55; pointer-events: none; }
+.gamecard:hover { transform: translateY(-2px); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--game) 55%, transparent), 0 8px 20px rgba(0, 0, 0, .25); }
+.gamecard:active { transform: scale(.97); }
+.gamecard .gmark { width: 46px; height: 46px; border-radius: 14px; margin-bottom: 7px; }
+.gamecard .rowtitle { max-width: 100%; font-size: 16px; font-weight: 750; }
+.gamecard .small { font-size: 12.5px; line-height: 1.3; color: color-mix(in srgb, var(--text) 68%, transparent); }
+@media (prefers-reduced-motion: reduce) { .gamecard { transition: none; } .gamecard:hover, .gamecard:active { transform: none; } }
+/* Doubles: every step has a colour of its own with a white number, the same in every skin. */
+.dbltile i { color: #fff; background-color: #2e7d8c; text-shadow: 0 1px 1px rgba(0, 0, 0, .25); }
+.dbltile[data-lv="2"] i { background-color: #23806a; } .dbltile[data-lv="3"] i { background-color: #4d7c25; }
+.dbltile[data-lv="4"] i { background-color: #8a6a10; } .dbltile[data-lv="5"] i { background-color: #b3541c; }
+/* Sudoku in the shared look. */
+.sudoku { --sdk-mine: color-mix(in srgb, var(--game) 48%, var(--text)); }
+.garea > .sdkboard { gap: 2.5px; padding: 2.5px; border-radius: 16px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--game) 30%, var(--border)), 0 12px 30px rgba(0, 0, 0, .3); }
+.sdkcell { background: color-mix(in srgb, var(--game) 4%, var(--card)); font-weight: 600; }
+.sdkcell.given { font-weight: 800; }
+.sdkcell.same { background: color-mix(in srgb, var(--game) 24%, var(--card)); }
+.sdkcell.sel { background: color-mix(in srgb, var(--game) 34%, var(--card)); box-shadow: inset 0 0 0 2px var(--game); }
+.sdkpad { gap: 4px; }
+.sdkpad button { border: 0; border-radius: 13px; padding: 7px 0 5px; background: var(--game-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--game) 20%, transparent); }
+.sdkpad button b { font-size: 21px; font-weight: 800; }
+.sdkpad button.on { background: var(--game); color: var(--game-ink); border: 0; box-shadow: 0 3px 10px color-mix(in srgb, var(--game) 40%, transparent); } .sdkpad button.on span { color: inherit; opacity: .8; }
+.gamemodal .sdkacts > button { min-height: 44px; }
+.gamemodal .gameacts > button.on { background: var(--game); color: var(--game-ink); }
+.sdktop .gstat { align-items: flex-end; margin-left: auto; }
+/* Fives in the shared look: beads that catch the light. */
+.fvboard .fvcell { background: color-mix(in srgb, var(--text) 2%, transparent); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .22); }
+.fvboard .fvcell.sel { background: color-mix(in srgb, var(--game) 30%, var(--card)); box-shadow: inset 0 0 0 2px var(--game); }
+.fvbead { width: 82%; height: 82%; background-image: radial-gradient(circle at 34% 26%, rgba(255, 255, 255, .5), rgba(255, 255, 255, 0) 46%), radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, .28)); box-shadow: 0 2px 4px rgba(0, 0, 0, .4), inset 0 0 0 1.5px rgba(255, 255, 255, .2); }
+.fvnext .fvnextrow { display: flex; gap: 4px; align-items: center; }
+@media (max-width: 600px) { .garea > .fvboard { gap: 2px; padding: 4px; } }
+/* Solitaire in the shared look: a felt table in the game's green, cards with a patterned back. */
+.solitaire { --sol-felt: color-mix(in srgb, var(--game) 34%, var(--bg)); --sol-back: color-mix(in srgb, var(--game) 82%, #10201a); }
+html.light .solitaire { --sol-felt: color-mix(in srgb, var(--game) 30%, var(--card)); }
+.gamemodal .body > .solarea { flex: 1 1 auto; align-items: stretch; min-height: 0; }
+.solboard { align-content: start; border: 0; border-radius: 18px; background-image: radial-gradient(120% 80% at 50% 0%, rgba(255, 255, 255, .1), rgba(255, 255, 255, 0) 60%), radial-gradient(100% 100% at 50% 100%, rgba(0, 0, 0, .22), rgba(0, 0, 0, 0) 60%); box-shadow: 0 0 0 1px color-mix(in srgb, var(--game) 40%, var(--border)), 0 12px 30px rgba(0, 0, 0, .3); }
+.solcard { box-shadow: 0 1.5px 3px rgba(0, 0, 0, .35); }
+.solcard.back { background-image: repeating-linear-gradient(45deg, rgba(255, 255, 255, .13) 0 1.200cqw, rgba(255, 255, 255, 0) 1.200cqw 2.400cqw), repeating-linear-gradient(-45deg, rgba(0, 0, 0, .12) 0 1.200cqw, rgba(0, 0, 0, 0) 1.200cqw 2.400cqw); }
+.soltop .gstat { align-items: flex-end; }
+/* Chess, Checkers and Reversi in the shared look. Each board has its own two colours; the chess pieces are drawn. */
+.gamemodal .gamestatus { gap: 6px 8px; padding: 9px 12px; border-radius: 14px; background: var(--game-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--game) 20%, transparent); }
+.gamestatus .gmove { margin-left: auto; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.gamemodal .pcdot { width: 14px; height: 14px; box-shadow: 0 1px 2px rgba(0, 0, 0, .35); }
+.gamemodal .revcount { justify-content: center; gap: 8px; }
+.gamemodal .revcount > span { padding: 6px 14px; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); } .revcount b { font-size: 17px; font-variant-numeric: tabular-nums; }
+.garea > .board { flex: none; width: min(100cqw, 100cqh); border: 0; border-radius: 16px; box-shadow: 0 0 0 4px color-mix(in srgb, var(--game) 55%, #1a1a1a), 0 0 0 5px rgba(255, 255, 255, .12), 0 14px 34px rgba(0, 0, 0, .4); }
+.gamemodal .body > .garea:has(> .board) { padding: 6px; }
+.board.chess { --light-sq: #e7ebf7; --dark-sq: #7386cf; }
+.board.checkers { --light-sq: #f1e3c9; --dark-sq: #a9643b; }
+.board .sq.dark { background-image: linear-gradient(135deg, rgba(255, 255, 255, .07), rgba(0, 0, 0, .08)); }
+.board svg.pc { width: 86%; height: 86%; stroke-width: 1.500; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, .35)); overflow: visible; }
+svg.pc.w { fill: #fdfcf7; stroke: #2a2d3b; } svg.pc.b { fill: #2c2f3d; stroke: #ecebe4; }
+.promo svg.pc { width: 26px; height: 26px; stroke-width: 1.800; }
+.board .disc { box-shadow: 0 2px 4px rgba(0, 0, 0, .5), inset 0 2px 1px rgba(255, 255, 255, .25), inset 0 -3px 2px rgba(0, 0, 0, .2); }
+.board.reversi { border-radius: 16px; }
+.gamemodal .gameacts > button.link.danger { flex: 0 1 auto; margin: 0 auto; padding: 0 22px; min-height: 42px; background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+/* Small windows around the games (who to play with, a challenge's results): the same head, not the whole screen. */
+.gamemodal.gamedialog { width: min(440px, 100vw - 24px); }
+.gamemodal.gamedialog .body { padding-top: 8px; }
+.gamemodal.gamedialog input { border-radius: 14px; }
+/* Game and challenge cards in a chat: the game's mark, results as a small table, Play in the game's colour. */
+.card2 .cardicon.gmark { width: 46px; height: 46px; border-radius: 14px; }
+.duelgo { --game-ink: #fff; margin-top: 4px; min-height: 38px; padding: 0 18px; border-radius: 999px; display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14.5px; background: var(--game); color: var(--game-ink); box-shadow: 0 4px 12px color-mix(in srgb, var(--game) 40%, transparent); }
+.duelgo.g-maze { --game-ink: #201600; } .duelgo.g-python { --game-ink: #121a05; }
+.duelrank li { padding: 5px 9px; border-radius: 10px; align-items: center; }
+.duelrank li:nth-child(odd):not(.me) { background: color-mix(in srgb, currentColor 6%, transparent); }
+.duelrank .place { min-width: 1.5em; height: 1.5em; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-size: 12.5px; font-weight: 700; opacity: 1; background: color-mix(in srgb, currentColor 12%, transparent); }
+.duelrank li:first-child .place { background: #e2a92c; color: #2a1c00; }
+.duelrank .res { font-weight: 700; }
+.gamedialog .duelrank li { font-size: 15.5px; padding: 8px 11px; }
+@media (max-width: 760px) { .duelbar { top: calc(env(safe-area-inset-top) + 7px); max-width: calc(100vw - 150px); flex-wrap: nowrap; overflow: hidden; padding: 5px 12px; font-size: 12.5px; background: var(--card); } }
+html.light .mfc.open { background: color-mix(in srgb, var(--text) 2%, var(--card)); }
+.garea > .fvboard { background-color: color-mix(in srgb, var(--game) 3%, var(--bg)); }

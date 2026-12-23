@@ -65,7 +65,7 @@ try {
 
   // Doubles: A challenges the group from the game and plays first.
   await apps(A);
-  check('the rows of the thirteen games say they can be a challenge', (await A.$$eval('.apps button[name=app-doubles], .apps button[name=app-mines], .apps button[name=app-bricks], .apps button[name=app-sudoku], .apps button[name=app-maze], .apps button[name=app-blocks], .apps button[name=app-claim], .apps button[name=app-skyguard], .apps button[name=app-fives], .apps button[name=app-solitaire], .apps button[name=app-python], .apps button[name=app-rooftops], .apps button[name=app-cellars]', (els) => els.filter((e) => /challenge/.test(e.textContent)).length)) === 13);
+  check('the list says that the thirteen games can be a challenge', /challenge/i.test(await A.textContent('.apps h3.sect:nth-of-type(2)')) && (await A.$$eval('.apps h3.sect:nth-of-type(2) + .gamegrid button', (els) => els.length)) === 13);
   await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile');
   await A.keyboard.press('ArrowLeft'); await A.waitForTimeout(60);
   const ownBoard = await board(A), ownScore = await score(A);

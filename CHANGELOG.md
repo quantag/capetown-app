@@ -3,6 +3,18 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.67.0 (2026-12-23)
+- Apps, Games: a new look for all sixteen games. They were built one after another and each looked a little different; now they are one set.
+- On a phone a game fills the whole screen. On a computer it is a tall window, and the field takes all the room the window has. Before, a game sat in a small box with a long text under it.
+- Every game has the same parts in the same places: a head with the game's mark in its own colour, the numbers (score, best, level), hearts for lives, the field, one line that says what to do, and one row of buttons with small signs: New game, Pause, Undo, Challenge. "Tap to start", "Paused" and the end of a game are shown on the field in one style, with the result in large letters.
+- The explanation of each game moved behind the (i) button in its head, "How to play".
+- The fields are redrawn. Bricks, Blocks, Python, Maze, Claim, Sky Guard and Rooftops: lit blocks and balls, soft light around what matters, a ground in the game's colour; the ball in Bricks leaves a trail, Sky Guard has stars and far roofs, Rooftops an evening sky. Doubles: every step has its own colour. Mines, Sudoku, Fives: raised cells and beads. Solitaire: a green felt table and patterned card backs.
+- Chess has pieces drawn by us, the same on every device; before, they were letters of the system font and looked different on an iPhone and on Windows. Chess and Checkers boards have their own colours.
+- The list of games in Apps is now cards in each game's colour, in two groups: games for two, and games you play alone or as a challenge.
+- Challenge and game cards in a chat carry the game's mark; first place in the results has a gold badge; Play is a button in the game's colour.
+- Rules, points, saved games, best results and challenges are unchanged; a game you left open continues where it was. All games follow every skin and Night Mode as before.
+- No server update needed.
+
 ## 1.66.1 (2026-12-23)
 - New icon: a white mountain with a speech bubble on teal. It is on the Home Screen and desktop icon, the browser tab, notifications, the log-in screen and the home page, and on the picture that messengers and social networks show for a link to the site.
 - Android draws the icon in its own shape (a circle, a rounded square), so there is a version with room around the mountain. For the smallest sizes, such as a browser tab, the icon is a flat drawing of the same shape, which stays readable at 16 px. Notifications on Android carry the mountain as the small one-colour sign in the status bar.

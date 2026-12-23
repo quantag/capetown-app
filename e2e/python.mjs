@@ -8,6 +8,8 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
 const SHOTS = '/mnt/project-files/capetown/redesign';
+// The ground of a field is the skin's background with a breath of the game's colour: close to it, not equal.
+const near = (a, b) => { const x = a.split(',').map(Number), y = b.split(',').map(Number); return x.every((v, i) => Math.abs(v - y[i]) <= 56); };
 const b = await chromium.launch();
 const errors = [];
 let ok = true;
@@ -254,7 +256,7 @@ try {
     await A.evaluate(() => { const g = window.__python.current; g.berry = 17 * 18 + 5; g.berryLeft = 40; });
     await A.waitForTimeout(250);
     const d = await drawn(A);
-    check(`${skin} ${light ? 'light' : 'dark'}: the field has the skin's background`, d.bg === d.want);
+    check(`${skin} ${light ? 'light' : 'dark'}: the field follows the skin's background`, near(d.bg, d.want));
     check(`${skin} ${light ? 'light' : 'dark'}: all shows on the field (python ${d.body.toFixed(1)}, apple ${d.apple.toFixed(1)}, stone ${d.stone.toFixed(1)})`, d.body >= 2.4 && d.apple >= 2.4 && d.stone >= 2.4);
     await shot(A, `python-${skin}-${light ? 'light' : 'dark'}`);
   }

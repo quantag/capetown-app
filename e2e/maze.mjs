@@ -8,6 +8,8 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
 const SHOTS = '/mnt/project-files/capetown/redesign';
+// The ground of a field is the skin's background with a breath of the game's colour: close to it, not equal.
+const near = (a, b) => { const x = a.split(',').map(Number), y = b.split(',').map(Number); return x.every((v, i) => Math.abs(v - y[i]) <= 56); };
 const b = await chromium.launch();
 const errors = [];
 let ok = true;
@@ -261,7 +263,7 @@ try {
     await A.reload(); await A.waitForSelector('.sidebar'); await openGame(A); await A.waitForTimeout(250);
     await A.evaluate(() => { for (const c of window.__maze.current.chasers) c.wait = 0; }); await A.waitForTimeout(80);
     const d = await drawn(A);
-    check(`${skin} ${light ? 'light' : 'dark'}: the field has the skin's background`, d.bg === d.want);
+    check(`${skin} ${light ? 'light' : 'dark'}: the field follows the skin's background`, near(d.bg, d.want));
     check(`${skin} ${light ? 'light' : 'dark'}: all shows on the field (walls ${d.wall.toFixed(1)}, dots ${d.dot.toFixed(1)}, star ${d.star.toFixed(1)}, you ${d.me.toFixed(1)}, chasers from ${d.chaser.toFixed(1)})`, d.wall >= 2 && d.dot >= 4.5 && d.star >= 2.2 && d.me >= 2.4 && d.chaser >= 2.2);
     check(`${skin} ${light ? 'light' : 'dark'}: the chasers have different colours`, d.colours === 3);
     await shot(A, `maze-${skin}-${light ? 'light' : 'dark'}`);

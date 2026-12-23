@@ -10,10 +10,26 @@ import { chessMoves, chessParse, chessText, inCheck, type ChessMove } from '../l
 import { checkersMoves, checkersParse, checkersText } from '../lib/games/checkers';
 import { reversiCount, reversiMoves, reversiParse, reversiText, type Reversi } from '../lib/games/reversi';
 import { useEngine } from './App';
+import { GameHead } from './GameKit';
 import { I, Icon } from './icons';
 
-/** Chess pieces are plain text signs of the system font, drawn in our two colours; checkers and reversi pieces are CSS discs. */
-const GLYPH: Record<string, string> = { k: '\u265A', q: '\u265B', r: '\u265C', b: '\u265D', n: '\u265E', p: '\u265F' };
+/**
+ * Chess pieces are our own drawings (plain shapes on a 40 by 40 grid), the same on every device, filled in our two
+ * colours; checkers and reversi pieces are CSS discs.
+ */
+const BASE = <path d="M9.500 35.500h21v-3.200a1.500 1.500 0 0 0-1.500-1.500h-18a1.500 1.500 0 0 0-1.500 1.500z" />;
+const SHAPE: Record<string, React.ReactNode> = {
+  p: <><path d="M14 30.800c.3-6.300 3-8.800 4-12.300h4c1 3.500 3.700 6 4 12.300z" /><circle cx="20" cy="13" r="5.300" />{BASE}</>,
+  r: <><path d="M11.500 7h4v3.200h2.800V7h3.400v3.200h2.800V7h4v7.500l-3 2.800v9.200l2.500 4.300h-16l2.500-4.300v-9.200l-3-2.800z" />{BASE}</>,
+  b: <><path d="M20 7c4.300 3.900 6.300 7.400 6.300 10.300 0 2.600-1.500 4.400-2.800 5.400l2 8.100h-11l2-8.100c-1.300-1-2.800-2.800-2.800-5.400C13.700 14.400 15.700 10.900 20 7z" /><circle cx="20" cy="5.200" r="2.100" /><path d="M22 11.500l-3.600 5.400" fill="none" />{BASE}</>,
+  n: <><path d="M12.500 30.800c-.2-7.200 1.800-10.400 5.700-13.300l-4.900 1.200-2.100-3 6.600-6.900 1.300-4 2.700 3.400c5.300 2 8 6.900 8 13.600v9z" /><circle cx="18.300" cy="11.800" r="1" />{BASE}</>,
+  q: <><path d="M9 11.500l4.200 13.300-.9 6h15.400l-.9-6L31 11.500l-5.300 6.600L24 8.500l-4 8.700-4-8.700-1.700 9.600z" /><circle cx="9" cy="10.300" r="2" /><circle cx="15.800" cy="7.300" r="2" /><circle cx="24.200" cy="7.300" r="2" /><circle cx="31" cy="10.300" r="2" />{BASE}</>,
+  k: <><path d="M20 3.500v7.200M17 6.500h6" fill="none" /><path d="M12.700 30.800c-3.300-5.600-5-10.300-1.700-13.500 3-2.900 7.100-1.200 9 2 1.900-3.200 6-4.900 9-2 3.300 3.200 1.600 7.900-1.700 13.500z" />{BASE}</>,
+};
+/** One chess piece: `p` is its letter (k q r b n p), `white` its colour. */
+function Piece({ p, white }: { p: string; white: boolean }) {
+  return <svg className={`pc ${white ? 'w' : 'b'}`} viewBox="0 0 40 40" aria-hidden="true">{SHAPE[p]}</svg>;
+}
 const PIECE_NAME: Record<string, string> = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
 export const GAME_ICON: Record<GameKind, keyof typeof I> = { chess: 'chess', checkers: 'checkers', reversi: 'reversi' };
 /** What the two colours are called in a game: Reversi has dark and light discs, and dark moves first. */
@@ -46,7 +62,7 @@ export function GameCard({ m }: { m: Message }) {
   const g = m.game!;
   return (
     <div className="card2 game" data-game={g.kind} data-moves={g.moves.length} data-over={g.over ? g.over.why : undefined}>
-      <span className="cardicon"><Icon d={I[GAME_ICON[g.kind]]} size={26} /></span>
+      <span className={`cardicon gmark g-${g.kind}`}><Icon d={I[GAME_ICON[g.kind]]} size={24} stroke={1.9} /></span>
       <div>
         <b>{gameName(g.kind)}</b>
         <div className="muted small" data-gamestatus>{c ? gameStatus(g, c.userIds) : ''}</div>
@@ -130,13 +146,14 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
   const mustTake = pos.kind === 'checkers' && myTurn && checkersMoves(pos.s).some((x) => Math.abs((x[1] >> 3) - (x[0] >> 3)) > 1 || x.length > 2 || pos.s.b.some((p, i) => p && i !== x[0] && between(x[0], x[1]).includes(i)));
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal" onClick={(e) => e.stopPropagation()} data-gameboard={g.kind} data-turn={g.over ? 'over' : myTurn ? 'mine' : 'theirs'}>
-        <header><b>{gameName(g.kind)} with {engine.nameOf(other)}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+      <div className={`modal gamemodal ${g.kind}`} onClick={(e) => e.stopPropagation()} data-gameboard={g.kind} data-turn={g.over ? 'over' : myTurn ? 'mine' : 'theirs'}>
+        <GameHead game={g.kind} title={`${gameName(g.kind)} with ${engine.nameOf(other)}`} about={<>You play in your chat with {engine.nameOf(other)}: every move is an end-to-end encrypted message, checked against the rules on both devices. The server sees no board and no move.</>} onClose={onClose} />
         <div className="body">
           <div className="gamestatus" data-gamestatus>
             <span className={`pcdot ${myColour}`} /> You play {colourName(g.kind, myColour)}. <b>{gameStatus(g, c.userIds)}</b>
             {!g.over && check >= 0 && <span> · Check</span>}
             {mustTake && <span> · You must capture</span>}
+            <span className="gmove">Move {pos.kind === 'reversi' ? Math.min(g.moves.length + 1, 60) : Math.floor(g.moves.length / 2) + 1}</span>
             {skipped && <span data-skipped> · {myTurn ? `${engine.nameOf(other)} has no move, you go again` : 'You have no move'}</span>}
           </div>
           {count && (
@@ -144,24 +161,24 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
               {(['b', 'w'] as const).map((col) => <span key={col}><span className={`pcdot ${col}`} /> {col === myColour ? 'You' : engine.nameOf(other)} <b>{count[col === 'b' ? 0 : 1]}</b></span>)}
             </div>
           )}
-          <div className={`board ${g.kind}`} role="grid" aria-label={`${gameName(g.kind)} board`}>
+          <div className="garea"><div className={`board ${g.kind}`} role="grid" aria-label={`${gameName(g.kind)} board`}>
             {cells.map((sq) => {
               const p = pos.s.b[sq], dark = (((sq >> 3) + (sq & 7)) & 1) === 1;
               const cls = `sq ${dark ? 'dark' : 'light'}${sel.includes(sq) ? ' sel' : ''}${targets.has(sq) ? ' target' : ''}${last.includes(sq) ? ' last' : ''}${sq === check ? ' check' : ''}${myTurn && starts.has(sq) ? ' can' : ''}`;
               const label = pos.kind === 'reversi' ? `${'abcdefgh'[sq & 7]}${8 - (sq >> 3)}${p ? `, ${colourName('reversi', p as 'w' | 'b')} disc` : targets.has(sq) ? ', you can play here' : ''}` : `${'abcdefgh'[sq & 7]}${8 - (sq >> 3)}${p ? `, ${p === p.toUpperCase() === (pos.kind === 'chess') || (pos.kind === 'checkers' && p.toLowerCase() === 'w') ? 'white' : 'black'} ${pos.kind === 'chess' ? PIECE_NAME[p.toLowerCase()] : p === p.toUpperCase() ? 'king' : 'man'}` : ''}`;
               return (
                 <button key={sq} type="button" className={cls} data-sq={sq} data-p={p || undefined} aria-label={label} onClick={() => press(sq)}>
-                  {p && pos.kind === 'chess' && <span className={`pc ${p === p.toUpperCase() ? 'w' : 'b'}`}>{GLYPH[p.toLowerCase()]}{'\uFE0E'}</span>}
+                  {p && pos.kind === 'chess' && <Piece p={p.toLowerCase()} white={p === p.toUpperCase()} />}
                   {p && pos.kind === 'checkers' && <span className={`disc ${p.toLowerCase()}${p === p.toUpperCase() ? ' king' : ''}`} />}
                   {p && pos.kind === 'reversi' && <span key={`${p}${turned.has(sq) ? g.moves.length : ''}`} className={`disc ${p}${turned.has(sq) ? ' turned' : ''}`} />}
                 </button>
               );
             })}
-          </div>
+          </div></div>
           {promo && (
             <div className="promo" data-promo>
               <span className="muted small">Promote the pawn to</span>
-              {promo.map((x) => <button key={x.promo} name={`promo-${x.promo}`} className="secondary" onClick={() => send(chessText(x))}><span className={`pc ${myColour}`}>{GLYPH[x.promo!]}{'\uFE0E'}</span> {PIECE_NAME[x.promo!]}</button>)}
+              {promo.map((x) => <button key={x.promo} name={`promo-${x.promo}`} className="secondary" onClick={() => send(chessText(x))}><Piece p={x.promo!} white={myColour === 'w'} /> {PIECE_NAME[x.promo!]}</button>)}
             </div>
           )}
           {err && <p className="error small">{err}</p>}
@@ -174,7 +191,6 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
                 : <button name="resign" className="link danger" onClick={() => setAsk(true)}>Give up</button>}
             </div>
           )}
-          <p className="small muted">Move {pos.kind === 'reversi' ? Math.min(g.moves.length + 1, 60) : Math.floor(g.moves.length / 2) + 1}. Every move is an end-to-end encrypted message in your chat, checked against the rules on both devices.</p>
         </div>
       </div>
     </div>

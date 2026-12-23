@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { LEVELS, LEVEL_NAMES, conflicts, digitCounts, gameTime, hint, loadSudoku, newPuzzle, puzzleFrom, saveSudoku, setCell, solved, started, toggleNote, withWin, type Level, type Puzzle, type SudokuState } from '../lib/games/sudoku';
 import { seeded, type DuelRun } from '../lib/games/duel';
+import { G, GameHead, Lbl } from './GameKit';
 import { I, Icon } from './icons';
 
 const DIGITS = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -163,22 +164,22 @@ export function Sudoku({ onClose, duel, onChallenge }: { onClose: () => void; du
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal sudoku" onClick={(e) => e.stopPropagation()} data-sudoku={st?.level ?? ''} data-done={done ? '1' : '0'} data-left={p ? left : ''} data-duel={duel ? (gone ? 'done' : 'play') : undefined}>
-        <header><b>{duel ? 'Sudoku challenge' : 'Sudoku'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <GameHead game="sudoku" title={duel ? 'Sudoku challenge' : 'Sudoku'} about={<>{duel ? 'A challenge: everyone in the chat gets this same puzzle, without hints, and the clock runs from the moment you open it. You have one try; your time goes into the chat, end-to-end encrypted.' : 'Every puzzle is made on this device and has exactly one solution. Puzzles and best times stay on this device; nothing is sent, so it works with no connection too. A time with hints is not kept as a best time. With "Challenge" your friends solve the same puzzle and the chat ranks the times.'}</>} onClose={onClose} />
         <div className="body">
           {st && p && <>
-            <div className="sdktop">
+            <div className="sdktop gstats">
               {duel ? <b>{LEVEL_NAMES[st.level]}</b> : <div className="seg" role="radiogroup" aria-label="Level">
                 {LEVELS.map((l) => <button key={l} type="button" role="radio" aria-checked={st.level === l} name={`level-${l}`} className={st.level === l ? 'on' : ''} onClick={() => level(l)}>{LEVEL_NAMES[l]}</button>)}
               </div>}
               <span className="grow" />
-              <div className="sdknum" aria-label={`Time ${gameTime(p.seconds)}`}><b data-time>{gameTime(p.seconds)}</b>{!duel && <span className="small muted">Best <span data-best>{st.best[st.level] ? gameTime(st.best[st.level]) : '–'}</span></span>}</div>
+              <div className="sdknum gstat" aria-label={`Time ${gameTime(p.seconds)}`}><b data-time>{gameTime(p.seconds)}</b>{!duel && <span className="small muted">Best <span data-best>{st.best[st.level] ? gameTime(st.best[st.level]) : '–'}</span></span>}</div>
             </div>
-            <div className="sdkarea">
+            <div className="sdkarea garea">
               <div className="sdkboard" role="grid" aria-label={`Sudoku, ${LEVEL_NAMES[st.level]}. ${left} cells empty.`}>
                 {BOXES.map((cells, b) => <div key={b} className="sdkbox" role="presentation">{cells.map(cell)}</div>)}
               </div>
             </div>
-            <div className="small muted" data-sdkstatus aria-live="polite">{status}</div>
+            <div className="gstatus" data-sdkstatus aria-live="polite">{status}</div>
             {!done && !gone && <>
               <div className="sdkpad" role="group" aria-label="Digits">
                 {DIGITS.map((d) => <button key={d} type="button" name={`sdk-${d}`} className={selV === d ? 'on' : ''} disabled={!noting && counts[d] >= 9} aria-label={`${d}, ${Math.max(0, 9 - counts[d])} left`} onClick={() => enter(d)}><b>{d}</b><span>{Math.max(0, 9 - counts[d])}</span></button>)}
@@ -186,7 +187,7 @@ export function Sudoku({ onClose, duel, onChallenge }: { onClose: () => void; du
               <div className="gameacts sdkacts">
                 <button name="sdk-notes" className={noting ? 'on' : 'secondary'} aria-pressed={noting} onClick={() => setNotes(!noting)}>Notes{noting ? ' ✓' : ''}</button>
                 <button name="sdk-erase" className="secondary" onClick={erase}>Erase</button>
-                <button name="sdk-undo" className="secondary" disabled={!undoN} onClick={back}>Undo</button>
+                <button name="sdk-undo" className="secondary" disabled={!undoN} onClick={back}><Lbl d={G.undo}>Undo</Lbl></button>
                 {!duel && <button name="sdk-hint" className="secondary" onClick={help}>Hint</button>}
               </div>
             </>}
@@ -194,16 +195,15 @@ export function Sudoku({ onClose, duel, onChallenge }: { onClose: () => void; du
               <div className="gameacts">
                 {gone ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : ask
                   ? <><span className="small">Stop here? You have one try.</span><button name="duel-finish-yes" onClick={() => end(p)}>Stop</button><button name="duel-finish-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
-                  : <button name="duel-finish" className="secondary" onClick={() => setAsk(true)}>Give up</button>}
+                  : <button name="duel-finish" className="secondary" onClick={() => setAsk(true)}><Lbl d={G.flag}>Give up</Lbl></button>}
               </div>
             ) : <div className="gameacts">
               {ask
                 ? <><span className="small">Start over? This puzzle is lost.</span><button name="sdk-new-yes" className="danger" onClick={fresh}>Start over</button><button name="sdk-new-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
-                : <button name="sdk-new" className={done ? '' : 'secondary'} onClick={() => (started(p) && !done ? setAsk(true) : fresh())}>New puzzle</button>}
-              {!ask && onChallenge && <button name="sdk-duel" className="secondary" onClick={() => onChallenge(st.level)}>Challenge a chat</button>}
+                : <button name="sdk-new" className={done ? '' : 'secondary'} onClick={() => (started(p) && !done ? setAsk(true) : fresh())}><Lbl d={G.again}>New puzzle</Lbl></button>}
+              {!ask && onChallenge && <button name="sdk-duel" className="secondary" onClick={() => onChallenge(st.level)}><Lbl d={G.cup}>Challenge</Lbl></button>}
               {!ask && st.won[st.level] > 0 && <span className="small muted" data-won>Solved on {LEVEL_NAMES[st.level]}: {st.won[st.level]}</span>}
             </div>}
-            <p className="small muted">{duel ? 'A challenge: everyone in the chat gets this same puzzle, without hints, and the clock runs from the moment you open it. You have one try; your time goes into the chat, end-to-end encrypted.' : 'Every puzzle is made on this device and has exactly one solution. Puzzles and best times stay on this device; nothing is sent, so it works with no connection too. A time with hints is not kept as a best time. With "Challenge a chat" your friends solve the same puzzle and the chat ranks the times.'}</p>
           </>}
         </div>
       </div>

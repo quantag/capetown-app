@@ -4,7 +4,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { CHARGE, DART, DRIFTER, FOOT, GROUND, H, MAX_LIVES, SHIP, SHOT, TX, TY, W, WEIGHT, aimAt, begin, gameFrom, loadSkyGuard, newGame, pulse, run, saveSkyGuard, setAngle, tip, type Game, type Happened } from '../lib/games/skyguard';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
+import { G, GameHead, Lbl } from './GameKit';
 import { I, Icon } from './icons';
+import { alpha, ball, darker, ground, halo, lighter, mix, readPal, type Pal } from './paint';
 
 /** Our own colours for the airships and their drifters. They are mid tones, so they show on a dark and on a light sky. */
 const COLOURS = ['#2fa89a', '#3d8fd9', '#7d6be0', '#d15a9a', '#dc7330', '#bd8e16'];
@@ -76,9 +78,8 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
     const c = cv.getContext('2d'); if (!c) return;
     const keys = new Set<string>();
     let raf = 0, last = 0, carry = 0;
-    let col = { bg: '#000', card: '#222', text: '#fff', accent: '#2f9e8f', border: '#333', muted: '#888' };
-    const readColours = () => { const s = getComputedStyle(cv), v = (n: string, d: string) => s.getPropertyValue(n).trim() || d; col = { bg: v('--bg', col.bg), card: v('--card', col.card), text: v('--text', col.text), accent: v('--accent', col.accent), border: v('--border', col.border), muted: v('--muted', col.muted) }; };
-    readColours();
+    let col: Pal = readPal(cv);
+    const readColours = () => { col = readPal(cv); };
     const themed = new MutationObserver(readColours);
     themed.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     const fit = () => { const dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.round(w * H / W); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } };
@@ -87,13 +88,20 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
     const draw = (g: Game) => {
       const k = cv.width / W;
       c.setTransform(k, 0, 0, k, 0, 0);
-      c.fillStyle = col.bg; c.fillRect(0, 0, W, H);
+      // The sky: stars at night, a few clouds by day; far roofs along the horizon.
+      ground(c, W, H, col);
+      if (col.dark) { c.fillStyle = alpha(col.text, 0.5); for (let i = 0; i < 46; i++) { const sx = (i * 97 + 31) % W, sy = (i * 57 + (i % 7) * 23) % (GROUND - 60), r = i % 5 === 0 ? 1.1 : 0.6; c.globalAlpha = 0.35 + (i % 4) * 0.15; c.fillRect(sx, sy, r, r); } c.globalAlpha = 1; }
+      else { c.fillStyle = 'rgba(255,255,255,.75)'; for (const [cx, cy, cw] of [[60, 70, 34], [220, 120, 44], [130, 210, 30]]) { c.beginPath(); c.ellipse(cx, cy, cw, cw * 0.3, 0, 0, Math.PI * 2); c.ellipse(cx + cw * 0.5, cy - cw * 0.16, cw * 0.55, cw * 0.28, 0, 0, Math.PI * 2); c.fill(); } }
+      c.fillStyle = mix(col.bg, col.game, col.dark ? 0.3 : 0.22); c.beginPath(); c.moveTo(0, GROUND);
+      for (let x = 0, i = 0; x < W; i++) { const bw = 14 + (i * 7) % 16, bh = 8 + (i * 13) % 26; c.lineTo(x, GROUND - bh); c.lineTo(x + bw, GROUND - bh); x += bw; }
+      c.lineTo(W, GROUND); c.closePath(); c.fill();
       // The ground, with the Pulse meter in it.
-      c.fillStyle = col.card; c.fillRect(0, GROUND, W, H - GROUND);
-      c.fillStyle = col.border; c.fillRect(0, GROUND, W, 1.2);
+      const gg = c.createLinearGradient(0, GROUND, 0, H); gg.addColorStop(0, mix(col.card, col.game, 0.25)); gg.addColorStop(1, mix(col.card, col.bg, 0.4));
+      c.fillStyle = gg; c.fillRect(0, GROUND, W, H - GROUND);
+      c.fillStyle = alpha(col.text, 0.22); c.fillRect(0, GROUND, W, 1.2);
       const mw = 120, mx = TX - mw / 2, my = GROUND + 14;
       c.beginPath(); c.roundRect(mx, my, mw, 6, 3); c.fillStyle = col.border; c.fill();
-      if (g.charge > 0) { c.beginPath(); c.roundRect(mx, my, mw * g.charge / CHARGE, 6, 3); c.fillStyle = g.charge >= CHARGE ? col.accent : col.muted; c.fill(); }
+      if (g.charge > 0) { c.beginPath(); c.roundRect(mx, my, mw * g.charge / CHARGE, 6, 3); c.fillStyle = g.charge >= CHARGE ? col.accent : col.muted; c.fill(); if (g.charge >= CHARGE) halo(c, TX, my + 3, mw * 0.6, col.accent, 0.35); }
       if (g.flash > 0) {
         const f = 1 - g.flash / 0.45;
         c.strokeStyle = col.accent; c.globalAlpha = 1 - f; c.lineWidth = 3;
@@ -102,7 +110,8 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
       }
       // Airships: a rounded hull, a fin and a cabin.
       for (const s of g.ships) {
-        c.fillStyle = COLOURS[s.colour];
+        const hull = c.createLinearGradient(0, s.y - SHIP.h, 0, s.y + SHIP.h); hull.addColorStop(0, lighter(COLOURS[s.colour], 0.3)); hull.addColorStop(0.5, COLOURS[s.colour]); hull.addColorStop(1, darker(COLOURS[s.colour], 0.35));
+        c.fillStyle = hull;
         c.beginPath(); c.ellipse(s.x, s.y, SHIP.w, SHIP.h, 0, 0, Math.PI * 2); c.fill();
         c.beginPath(); c.moveTo(s.x - s.dir * (SHIP.w - 5), s.y); c.lineTo(s.x - s.dir * (SHIP.w + 4), s.y - 7); c.lineTo(s.x - s.dir * (SHIP.w + 4), s.y + 7); c.closePath(); c.fill();
         c.beginPath(); c.roundRect(s.x - 6, s.y + SHIP.h - 1.5, 12, 4.5, 2); c.fillStyle = col.muted; c.fill();
@@ -123,23 +132,24 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
           c.beginPath(); c.arc(d.x, cy, DRIFTER.canopy, Math.PI, Math.PI * 2); c.closePath(); c.fill();
         }
         c.beginPath(); c.arc(d.x, d.y, DRIFTER.r, 0, Math.PI * 2); c.fillStyle = col.text; c.fill();
-        c.beginPath(); c.arc(d.x, d.y, DRIFTER.r - 2.2, 0, Math.PI * 2); c.fillStyle = COLOURS[d.colour]; c.fill();
+        ball(c, d.x, d.y, DRIFTER.r - 2.2, COLOURS[d.colour]);
       }
       for (const k2 of g.weights) {
-        c.beginPath(); c.arc(k2.x, k2.y, WEIGHT.r, 0, Math.PI * 2); c.fillStyle = '#566373'; c.fill(); c.strokeStyle = '#aeb9c6'; c.lineWidth = 1.4; c.stroke();
+        ball(c, k2.x, k2.y, WEIGHT.r, '#5b6a7c'); c.beginPath(); c.arc(k2.x, k2.y, WEIGHT.r, 0, Math.PI * 2); c.strokeStyle = '#c3cedb'; c.lineWidth = 1.4; c.stroke();
       }
       // Walkers: the pod on the ground, on its way to the tower.
       for (const wk of g.walkers) {
         c.beginPath(); c.roundRect(wk.x - 5, GROUND - 10, 10, 10, 4); c.fillStyle = col.text; c.fill();
         c.beginPath(); c.arc(wk.x + Math.sign(TX - wk.x) * 1.6, GROUND - 6, 1.5, 0, Math.PI * 2); c.fillStyle = col.bg; c.fill();
       }
-      for (const s of g.shots) { c.beginPath(); c.arc(s.x, s.y, SHOT.r, 0, Math.PI * 2); c.fillStyle = col.text; c.fill(); }
+      for (const s of g.shots) { halo(c, s.x, s.y, SHOT.r * 4, col.accent, 0.5); c.beginPath(); c.arc(s.x, s.y, SHOT.r, 0, Math.PI * 2); c.fillStyle = col.text; c.fill(); }
       // The tower: a foot, a dome and the barrel.
       const t = tip(g);
       c.strokeStyle = col.text; c.lineWidth = 5.5; c.lineCap = 'round';
       c.beginPath(); c.moveTo(TX, TY); c.lineTo(t.x, t.y); c.stroke();
       c.lineCap = 'butt';
-      c.fillStyle = col.accent;
+      const tg = c.createLinearGradient(TX - FOOT, 0, TX + FOOT, 0); tg.addColorStop(0, lighter(col.accent, 0.18)); tg.addColorStop(1, darker(col.accent, 0.3));
+      c.fillStyle = tg;
       c.beginPath(); c.roundRect(TX - FOOT, TY, FOOT * 2, GROUND - TY, [5, 5, 0, 0]); c.fill();
       c.beginPath(); c.arc(TX, TY, 10, Math.PI, Math.PI * 2); c.fill();
       c.beginPath(); c.roundRect(TX - FOOT + 4, TY + 6, FOOT * 2 - 8, 2.5, 1.25); c.fillStyle = 'rgba(255,255,255,.35)'; c.fill();
@@ -226,41 +236,40 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal skyguard" onClick={(e) => e.stopPropagation()} data-skyguard={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-wave={hud?.wave ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <header><b>{duel ? 'Sky Guard challenge' : 'Sky Guard'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <GameHead game="skyguard" title={duel ? 'Sky Guard challenge' : 'Sky Guard'} about={<>{duel ? 'A challenge: everyone in the chat plays from wave 1 against the same sky. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Ten hits fill the Pulse, which clears the ground once. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {hud && <>
-            <div className="brktop">
-              <div className="brknum"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
-              {!duel && <div className="brknum"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
-              <div className="brknum"><span className="small muted">Wave</span><b data-wave>{hud.wave}</b></div>
+            <div className="brktop gstats">
+              <div className="brknum gstat"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
+              {!duel && <div className="brknum gstat"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
+              <div className="brknum gstat"><span className="small muted">Wave</span><b data-wave>{hud.wave}</b></div>
               <span className="grow" />
-              <div className="brklives" role="img" aria-label={`Lives: ${hud.lives}`}>{Array.from({ length: MAX_LIVES }, (_, i) => <i key={i} className={i < hud.lives ? 'on' : ''} />)}</div>
+              <div className="brklives glives" role="img" aria-label={`Lives: ${hud.lives}`}>{Array.from({ length: MAX_LIVES }, (_, i) => <i key={i} className={i < hud.lives ? 'on' : ''} />)}</div>
             </div>
-            <div className="brkarea" ref={area}>
-              <div className="brkfield">
+            <div className="brkarea garea" ref={area}>
+              <div className="brkfield gfield">
                 <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Sky Guard, wave ${hud.wave}. Score ${hud.score}.`} />
-                {hud.note && !over && <div className="brknote" data-sgnote>{hud.note}</div>}
-                {!over && (hud.paused || hud.phase === 'ready') && <div className="brkhint">{hud.paused ? 'Paused. Tap to go on' : `Wave ${hud.wave}. Tap to start`}</div>}
+                {hud.note && !over && <div className="brknote gnote" data-sgnote>{hud.note}</div>}
+                {!over && (hud.paused || hud.phase === 'ready') && <div className="brkhint ghint">{hud.paused ? 'Paused. Tap to go on' : `Wave ${hud.wave}. Tap to start`}</div>}
                 {over && (
-                  <div className="brkover">
+                  <div className="brkover gover">
                     <b>Game over</b>
                     <span>Score {hud.score}, wave {hud.wave}</span>
-                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="sg-again" onClick={fresh}>New game</button>}
+                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="sg-again" onClick={fresh}><Lbl d={G.again}>New game</Lbl></button>}
                   </div>
                 )}
               </div>
             </div>
-            <div className="small muted" data-sgstatus aria-live="polite">{status}</div>
+            <div className="gstatus" data-sgstatus aria-live="polite">{status}</div>
             <div className="gameacts">
               {duel && done ? null : duel && ask
                 ? <><span className="small">Finish with {hud.score}? You have one try.</span><button name="duel-finish-yes" onClick={end}>Finish</button><button name="duel-finish-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
                 : ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="sg-new-yes" className="danger" onClick={fresh}>Start over</button><button name="sg-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
-                : <>{duel ? <button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}>Finish now</button> : <button name="sg-new" className="secondary" onClick={() => { if ((hud.score > 0 || hud.wave > 1) && !over) { pause(true); setAsk(true); } else fresh(); }}>New game</button>}
-                  <button name="sg-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button>
-                  <button name="sg-pulse" className={full ? '' : 'secondary'} disabled={!full || !hud.ground || hud.paused || hud.phase !== 'play'} onClick={blast}>Pulse {full ? '' : `${hud.charge}/${CHARGE}`}</button>{!duel && onChallenge && <button name="sg-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}>Challenge a chat</button>}</>}
+                : <>{duel ? <button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}><Lbl d={G.flag}>Finish now</Lbl></button> : <button name="sg-new" className="secondary" onClick={() => { if ((hud.score > 0 || hud.wave > 1) && !over) { pause(true); setAsk(true); } else fresh(); }}><Lbl d={G.again}>New game</Lbl></button>}
+                  <button name="sg-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button>
+                  <button name="sg-pulse" className={full ? '' : 'secondary'} disabled={!full || !hud.ground || hud.paused || hud.phase !== 'play'} onClick={blast}>Pulse {full ? '' : `${hud.charge}/${CHARGE}`}</button>{!duel && onChallenge && <button name="sg-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.cup}>Challenge</Lbl></button>}</>}
             </div>
-            <p className="small muted brkabout">{duel ? 'A challenge: everyone in the chat plays from wave 1 against the same sky. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Ten hits fill the Pulse, which clears the ground once. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</p>
           </>}
         </div>
       </div>

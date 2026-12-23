@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { BRICK, BRUTE, DOOR, HEALTH, KINDS, LEVELS, MAX_LIVES, SPITTER, STONE, begin, cast, gameFrom, hit, kept, loadCellars, newGame, nothing, run, saveCellars, setInput, turnBy, type Game } from '../lib/games/cellars';
 import type { DuelRun } from '../lib/games/duel';
+import { G, GameHead, Lbl } from './GameKit';
 import { I, Icon } from './icons';
 
 /** Our own colours for the walls and for what lives in the cellars. They are mid tones, so they show in a dark and in a light skin. */
@@ -422,48 +423,47 @@ export function Cellars({ onClose, duel, onChallenge }: { onClose: () => void; d
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal cellars" onClick={(e) => e.stopPropagation()} data-cellars={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-won={hud?.won ? '' : undefined} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <header><b>{duel ? 'Cellars challenge' : 'Cellars'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <GameHead game="cellars" title={duel ? 'Cellars challenge' : 'Cellars'} about={<>{duel ? 'A challenge: everyone in the chat walks the same four cellars from the first one. You have one try; your score goes into the chat, end-to-end encrypted.' : 'W and S or the arrow keys walk, A and D step sideways, the left and right arrows or the mouse turn, Space or a click sends a spark. Popped slimes, gems and a fast way through bring points. The game and your best score stay on this device; nothing is sent, so it works with no connection too.'}</>} onClose={onClose} />
         <div className="body">
           {hud && <>
-            <div className="mztop">
-              <div className="mznum"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
-              {!duel && <div className="mznum"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
-              <div className="mznum"><span className="small muted">Level</span><b data-level>{hud.level}/{LEVELS.length}</b></div>
-              <div className="mznum"><span className="small muted">Health</span><b data-health>{hud.health}</b></div>
+            <div className="mztop gstats">
+              <div className="mznum gstat"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
+              {!duel && <div className="mznum gstat"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
+              <div className="mznum gstat"><span className="small muted">Level</span><b data-level>{hud.level}/{LEVELS.length}</b></div>
+              <div className="mznum gstat"><span className="small muted">Health</span><b data-health>{hud.health}</b></div>
               <span className="grow" />
-              <div className="mzlives" role="img" aria-label={`Lives: ${hud.lives}`}>{Array.from({ length: MAX_LIVES }, (_, i) => <i key={i} className={i < hud.lives ? 'on' : ''} />)}</div>
+              <div className="mzlives glives" role="img" aria-label={`Lives: ${hud.lives}`}>{Array.from({ length: MAX_LIVES }, (_, i) => <i key={i} className={i < hud.lives ? 'on' : ''} />)}</div>
             </div>
             <div className="clarea" ref={area}>
-              <div className="clfield">
+              <div className="garea"><div className="clfield gfield">
                 <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Cellars, level ${hud.level}: ${name}. Health ${hud.health}, score ${hud.score}.`} />
-                {hud.note && !over && <div className="mznote" data-clnote>{hud.note}</div>}
-                {!over && (hud.paused || hud.phase === 'ready') && <div className="mzhint">{hud.paused ? 'Paused. Tap or press a key to go on' : `Level ${hud.level}: ${name}`}</div>}
+                {hud.note && !over && <div className="mznote gnote" data-clnote>{hud.note}</div>}
+                {!over && (hud.paused || hud.phase === 'ready') && <div className="mzhint ghint">{hud.paused ? 'Paused. Tap or press a key to go on' : `Level ${hud.level}: ${name}`}</div>}
                 {over && (
-                  <div className="mzover">
+                  <div className="mzover gover">
                     <b>{hud.won ? 'You made it!' : done && hud.lives > 0 ? 'Finished' : 'Game over'}</b>
                     <span>Score {hud.score}{hud.won ? '' : `, level ${hud.level}`}</span>
-                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="cl-again" onClick={fresh}>New game</button>}
+                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="cl-again" onClick={fresh}><Lbl d={G.again}>New game</Lbl></button>}
                   </div>
                 )}
-              </div>
+              </div></div>
               <div className="clpad">
                 <div className="clstick" data-clstick role="group" aria-label="Walk and turn" {...(over ? {} : onStick)}><i ref={knob} /></div>
                 <span className="grow" />
                 <button name="cl-fire" className="secondary" aria-label="Spark" disabled={over} {...onFire}><Icon d={I.clSpark} /></button>
               </div>
             </div>
-            <div className="small muted" data-clstatus aria-live="polite">{status}</div>
+            <div className="gstatus" data-clstatus aria-live="polite">{status}</div>
             <div className="gameacts">
               {duel ? (done ? null : ask
                 ? <><span className="small">Finish with {hud.score}? You have one try.</span><button name="duel-finish-yes" onClick={end}>Finish</button><button name="duel-finish-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
-                : <><button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}>Finish now</button>
-                  <button name="cl-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button></>)
+                : <><button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}><Lbl d={G.flag}>Finish now</Lbl></button>
+                  <button name="cl-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button></>)
                 : ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="cl-new-yes" className="danger" onClick={fresh}>Start over</button><button name="cl-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
-                : <><button name="cl-new" className="secondary" onClick={() => { if ((hud.score > 0 || hud.level > 1) && !over) { pause(true); setAsk(true); } else fresh(); }}>New game</button>
-                  <button name="cl-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button>{onChallenge && <button name="cl-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}>Challenge a chat</button>}</>}
+                : <><button name="cl-new" className="secondary" onClick={() => { if ((hud.score > 0 || hud.level > 1) && !over) { pause(true); setAsk(true); } else fresh(); }}><Lbl d={G.again}>New game</Lbl></button>
+                  <button name="cl-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button>{onChallenge && <button name="cl-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.cup}>Challenge</Lbl></button>}</>}
             </div>
-            <p className="small muted clabout">{duel ? 'A challenge: everyone in the chat walks the same four cellars from the first one. You have one try; your score goes into the chat, end-to-end encrypted.' : 'W and S or the arrow keys walk, A and D step sideways, the left and right arrows or the mouse turn, Space or a click sends a spark. Popped slimes, gems and a fast way through bring points. The game and your best score stay on this device; nothing is sent, so it works with no connection too.'}</p>
           </>}
         </div>
       </div>

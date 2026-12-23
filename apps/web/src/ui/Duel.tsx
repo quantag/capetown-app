@@ -13,6 +13,7 @@ import { Bricks } from './Bricks';
 import { Claim } from './Claim';
 import { Doubles } from './Doubles';
 import { Fives } from './Fives';
+import { G, GameHead, Lbl } from './GameKit';
 import { I, Icon } from './icons';
 import { Maze } from './Maze';
 import { Mines } from './Mines';
@@ -114,13 +115,13 @@ export function DuelCard({ m }: { m: Message }) {
   const group = !!c && c.kind !== 'direct';
   return (
     <div className="card2 duel" data-duel={d.game} data-scores={Object.keys(d.scores).length} data-mine={mine ? '1' : '0'}>
-      <span className="cardicon"><Icon d={ICON[d.game]} size={26} /></span>
+      <span className={`cardicon gmark g-${d.game}`}><Icon d={ICON[d.game]} size={24} stroke={1.9} /></span>
       <div className="duelbody">
         <b>{duelName(d.game)} challenge{opt ? ` · ${opt}` : ''}</b>
         <div className="muted small">{m.mine ? (group ? 'You challenge this group.' : 'Your challenge.') : `${engine.nameOf(m.from)} challenges you.`} The same game for everyone, one try each.</div>
         <DuelRank d={d} />
         <LiveRows id={m.id} d={d} />
-        {!mine && c && !c.left && <button name="duelplay" className="link" onClick={() => setOpen(true)}>Play</button>}
+        {!mine && c && !c.left && <button name="duelplay" className={`duelgo g-${d.game}`} onClick={() => setOpen(true)}><Lbl d={G.play}>Play</Lbl></button>}
         {mine && d.unsent && <div className="small muted">Your result goes out as soon as you are online.</div>}
       </div>
       {open && createPortal(<DuelPlay msgId={m.id} onClose={() => setOpen(false)} />, document.body)}
@@ -181,13 +182,13 @@ export function DuelTable({ msgId, title, onClose }: { msgId: string; title: (c:
   const opt = optName(d.game, d.opt);
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} data-dueltable={d.game}>
-        <header><b>{duelName(d.game)} challenge{opt ? ` · ${opt}` : ''}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+      <div className={`modal gamemodal gamedialog g-${d.game}`} onClick={(e) => e.stopPropagation()} data-dueltable={d.game}>
+        <GameHead game={d.game} title={`${duelName(d.game)} challenge${opt ? ` · ${opt}` : ''}`} onClose={onClose} />
         <div className="body">
           <p className="small muted">In {title(c)}. {duelStatus(d)}.</p>
           <DuelRank d={d} all />
           <LiveRows id={msgId} d={d} />
-          {!d.scores[engine.me!.id] && !c.left && <div className="gameacts"><button name="duelplay" onClick={() => setPlay(true)}>Play</button></div>}
+          {!d.scores[engine.me!.id] && !c.left && <div className="gameacts"><button name="duelplay" onClick={() => setPlay(true)}><Lbl d={G.play}>Play</Lbl></button></div>}
         </div>
       </div>
     </div>
@@ -204,8 +205,8 @@ export function DuelPicker({ game, opt, title, photo, onPick, onClose }: { game:
   const what = optName(game, opt);
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} data-duelstart={game}>
-        <header><b>{duelName(game)} challenge{what ? ` · ${what}` : ''}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+      <div className={`modal gamemodal gamedialog g-${game}`} onClick={(e) => e.stopPropagation()} data-duelstart={game}>
+        <GameHead game={game} title={`${duelName(game)} challenge${what ? ` · ${what}` : ''}`} onClose={onClose} />
         <div className="body">
           <p className="small muted">Everyone in the chat gets the same game and one try. You play first; the chat ranks the results. Choose the chat:</p>
           <input name="duelwho" placeholder="Search your chats" value={q} onChange={(e) => setQ(e.target.value)} />

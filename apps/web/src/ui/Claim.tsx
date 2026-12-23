@@ -4,7 +4,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { COLS, LAND, LINE, MAX_LIVES, R, ROWS, TARGET, gameFrom, launch, loadClaim, newGame, run, saveClaim, setDir, stop, type Dir, type Game, type Happened } from '../lib/games/claim';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
+import { G, GameHead, Lbl } from './GameKit';
 import { I, Icon } from './icons';
+import { alpha, ball, darker, ground, halo, lighter, readPal, type Pal } from './paint';
 
 /** Our own colours for what moves on the field. Mid tones, so they show on a dark and on a light field. */
 const BALL = '#dc7330', CRAWLER = '#d15a9a';
@@ -71,9 +73,8 @@ export function Claim({ onClose, duel, onChallenge }: { onClose: () => void; due
     const cv = canvas.current, el = area.current; if (!cv || !el) return;
     const c = cv.getContext('2d'); if (!c) return;
     let raf = 0, last = 0, carry = 0;
-    let col = { bg: '#000', card: '#222', text: '#fff', accent: '#2f9e8f', border: '#333', muted: '#888' };
-    const readColours = () => { const s = getComputedStyle(cv), v = (n: string, d: string) => s.getPropertyValue(n).trim() || d; col = { bg: v('--bg', col.bg), card: v('--card', col.card), text: v('--text', col.text), accent: v('--accent', col.accent), border: v('--border', col.border), muted: v('--muted', col.muted) }; };
-    readColours();
+    let col: Pal = readPal(cv);
+    const readColours = () => { col = readPal(cv); };
     const themed = new MutationObserver(readColours);
     themed.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     const fit = () => { const dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.round(w * ROWS / COLS); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } };
@@ -82,27 +83,40 @@ export function Claim({ onClose, duel, onChallenge }: { onClose: () => void; due
     const draw = (g: Game) => {
       const k = cv.width / COLS;
       c.setTransform(k, 0, 0, k, 0, 0);
-      c.fillStyle = col.bg; c.fillRect(0, 0, COLS, ROWS);
-      // Land, as one shape (rows in runs that overlap a little), so that no seams show between cells.
-      c.fillStyle = col.accent; c.globalAlpha = 0.92; c.beginPath();
-      for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-        if (g.cells[y * COLS + x] !== LAND) continue;
-        let e = x; while (e + 1 < COLS && g.cells[y * COLS + e + 1] === LAND) e++;
-        c.rect(x, y, e - x + 1, 1.03); x = e;
-      }
-      c.fill();
-      c.globalAlpha = 1;
+      // Water: the ground, with short ripples.
+      ground(c, COLS, ROWS, col);
+      c.strokeStyle = alpha(col.text, col.dark ? 0.07 : 0.1); c.lineWidth = 0.12; c.lineCap = 'round'; c.beginPath();
+      for (let y = 2; y < ROWS; y += 3) for (let x = (y % 2 ? 1.5 : 4); x < COLS - 2; x += 6) { c.moveTo(x, y); c.quadraticCurveTo(x + 0.7, y - 0.45, x + 1.4, y); }
+      c.stroke();
+      // Land, as one shape (rows in runs that overlap a little), so that no seams show between cells. Under it a
+      // slightly wider light shape: the shore.
+      const land = (grow: number) => {
+        c.beginPath();
+        for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+          if (g.cells[y * COLS + x] !== LAND) continue;
+          let e = x; while (e + 1 < COLS && g.cells[y * COLS + e + 1] === LAND) e++;
+          c.rect(x - grow, y - grow, e - x + 1 + grow * 2, 1.03 + grow * 2); x = e;
+        }
+        c.fill();
+      };
+      c.fillStyle = alpha(lighter(col.accent, 0.6), 0.4); land(0.22);
+      const lg = c.createLinearGradient(0, 0, COLS, ROWS); lg.addColorStop(0, lighter(col.accent, 0.14)); lg.addColorStop(1, darker(col.accent, 0.16));
+      c.fillStyle = lg; land(0);
       // The line the player is drawing.
       c.fillStyle = col.text;
-      for (let i = 0; i < g.cells.length; i++) if (g.cells[i] === LINE) { c.beginPath(); c.roundRect((i % COLS) + 0.2, Math.floor(i / COLS) + 0.2, 0.6, 0.6, 0.15); c.fill(); }
-      for (const b of g.balls) { c.beginPath(); c.arc(b.x, b.y, R + 0.18, 0, Math.PI * 2); c.fillStyle = BALL; c.fill(); c.strokeStyle = col.bg; c.lineWidth = 0.08; c.stroke(); }
+      for (let i = 0; i < g.cells.length; i++) if (g.cells[i] === LINE) { c.beginPath(); c.roundRect((i % COLS) + 0.2, Math.floor(i / COLS) + 0.2, 0.6, 0.6, 0.2); c.fill(); }
+      for (const b of g.balls) { halo(c, b.x, b.y, (R + 0.18) * 2.6, BALL, 0.4); c.beginPath(); c.arc(b.x, b.y, R + 0.26, 0, Math.PI * 2); c.fillStyle = alpha(col.bg, 0.85); c.fill(); ball(c, b.x, b.y, R + 0.18, col.dark ? BALL : darker(BALL, 0.22)); }
       for (const m of g.crawlers) {
-        c.beginPath(); c.moveTo(m.x, m.y - R - 0.25); c.lineTo(m.x + R + 0.25, m.y); c.lineTo(m.x, m.y + R + 0.25); c.lineTo(m.x - R - 0.25, m.y); c.closePath();
-        c.fillStyle = CRAWLER; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 0.1; c.stroke();
+        const r = R + 0.25;
+        c.beginPath(); c.moveTo(m.x, m.y - r); c.lineTo(m.x + r, m.y); c.lineTo(m.x, m.y + r); c.lineTo(m.x - r, m.y); c.closePath();
+        const cg = c.createLinearGradient(m.x, m.y - r, m.x, m.y + r); cg.addColorStop(0, lighter(CRAWLER, 0.3)); cg.addColorStop(1, darker(CRAWLER, 0.25));
+        c.fillStyle = cg; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 0.1; c.lineJoin = 'round'; c.stroke();
       }
       // The player, between the cell it left and the cell it is going to.
       const t = Math.min(1, g.part), px = g.fromX + (g.x - g.fromX) * t, py = g.fromY + (g.y - g.fromY) * t;
-      c.beginPath(); c.roundRect(px - 0.1, py - 0.1, 1.2, 1.2, 0.35); c.fillStyle = col.text; c.fill(); c.strokeStyle = col.bg; c.lineWidth = 0.14; c.stroke();
+      halo(c, px + 0.5, py + 0.5, 1.8, col.text, col.dark ? 0.3 : 0.15);
+      c.beginPath(); c.roundRect(px - 0.17, py - 0.17, 1.34, 1.34, 0.4); c.fillStyle = col.bg; c.fill();
+      c.beginPath(); c.roundRect(px - 0.1, py - 0.1, 1.2, 1.2, 0.35); c.fillStyle = col.text; c.fill();
       c.beginPath(); c.roundRect(px + 0.28, py + 0.28, 0.44, 0.44, 0.12); c.fillStyle = col.accent; c.fill();
     };
 
@@ -189,42 +203,41 @@ export function Claim({ onClose, duel, onChallenge }: { onClose: () => void; due
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal claim" onClick={(e) => e.stopPropagation()} data-claim={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <header><b>{duel ? 'Claim challenge' : 'Claim'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <GameHead game="claim" title={duel ? 'Claim challenge' : 'Claim'} about={<>{duel ? 'A challenge: everyone in the chat plays from level 1 with the same balls. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Claim {TARGET}% of the water to finish a level; each level adds a ball, and later crawlers walk the land. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {hud && <>
-            <div className="clmtop">
-              <div className="clmnum"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
-              {!duel && <div className="clmnum"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
-              <div className="clmnum"><span className="small muted">Level</span><b data-level>{hud.level}</b></div>
-              <div className="clmnum"><span className="small muted">Claimed</span><b><span data-percent>{hud.percent}</span>%<span className="small muted clmof"> of {TARGET}%</span></b></div>
-              <div className="clmlives" role="img" aria-label={`Lives: ${hud.lives}`}>{Array.from({ length: MAX_LIVES }, (_, i) => <i key={i} className={i < hud.lives ? 'on' : ''} />)}</div>
+            <div className="clmtop gstats">
+              <div className="clmnum gstat"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>
+              {!duel && <div className="clmnum gstat"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
+              <div className="clmnum gstat"><span className="small muted">Level</span><b data-level>{hud.level}</b></div>
+              <div className="clmnum gstat"><span className="small muted">Claimed</span><b><span data-percent>{hud.percent}</span>%<span className="small muted clmof"> of {TARGET}%</span></b></div>
+              <div className="clmlives glives" role="img" aria-label={`Lives: ${hud.lives}`}>{Array.from({ length: MAX_LIVES }, (_, i) => <i key={i} className={i < hud.lives ? 'on' : ''} />)}</div>
             </div>
-            <div className="clmarea" ref={area}>
-              <div className="clmfield">
+            <div className="clmarea garea" ref={area}>
+              <div className="clmfield gfield">
                 <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Claim, level ${hud.level}. ${hud.percent}% claimed. Score ${hud.score}.`} />
-                {hud.note && !over && <div className="clmnote" data-clmnote>{hud.note}</div>}
-                {!over && (hud.paused || hud.phase === 'ready') && <div className="clmhint">{hud.paused ? 'Paused. Tap to go on' : `Level ${hud.level}. Swipe to start`}</div>}
+                {hud.note && !over && <div className="clmnote gnote" data-clmnote>{hud.note}</div>}
+                {!over && (hud.paused || hud.phase === 'ready') && <div className="clmhint ghint">{hud.paused ? 'Paused. Tap to go on' : `Level ${hud.level}. Swipe to start`}</div>}
                 {over && (
-                  <div className="clmover">
+                  <div className="clmover gover">
                     <b>Game over</b>
                     <span>Score {hud.score}, level {hud.level}</span>
-                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="clm-again" onClick={fresh}>New game</button>}
+                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="clm-again" onClick={fresh}><Lbl d={G.again}>New game</Lbl></button>}
                   </div>
                 )}
               </div>
             </div>
-            <div className="small muted" data-clmstatus aria-live="polite">{status}</div>
+            <div className="gstatus" data-clmstatus aria-live="polite">{status}</div>
             <div className="gameacts">
               {duel ? (done ? null : ask
                 ? <><span className="small">Finish with {hud.score}? You have one try.</span><button name="duel-finish-yes" onClick={end}>Finish</button><button name="duel-finish-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
-                : <><button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}>Finish now</button>
-                  <button name="clm-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button></>)
+                : <><button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}><Lbl d={G.flag}>Finish now</Lbl></button>
+                  <button name="clm-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button></>)
                 : ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="clm-new-yes" className="danger" onClick={fresh}>Start over</button><button name="clm-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
-                : <><button name="clm-new" className="secondary" onClick={() => { if (hud.score > 0 && !over) { pause(true); setAsk(true); } else fresh(); }}>New game</button>
-                  <button name="clm-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}>{hud.paused ? 'Go on' : 'Pause'}</button>{onChallenge && <button name="clm-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}>Challenge a chat</button>}</>}
+                : <><button name="clm-new" className="secondary" onClick={() => { if (hud.score > 0 && !over) { pause(true); setAsk(true); } else fresh(); }}><Lbl d={G.again}>New game</Lbl></button>
+                  <button name="clm-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button>{onChallenge && <button name="clm-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.cup}>Challenge</Lbl></button>}</>}
             </div>
-            <p className="small muted clmabout">{duel ? 'A challenge: everyone in the chat plays from level 1 with the same balls. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Claim {TARGET}% of the water to finish a level; each level adds a ball, and later crawlers walk the land. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</p>
           </>}
         </div>
       </div>

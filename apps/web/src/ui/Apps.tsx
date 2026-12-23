@@ -14,8 +14,9 @@ import { Claim } from './Claim';
 import { Doubles } from './Doubles';
 import { Fives } from './Fives';
 import { DuelPicker, DuelPlay, DuelTable, duelStatus } from './Duel';
-import { GAME_ICON, GameBoard, colourName, gameStatus } from './GameBoard';
-import { I, Icon, Tile } from './icons';
+import { GameBoard, colourName, gameStatus } from './GameBoard';
+import { GameHead, type GameId } from './GameKit';
+import { I, Icon } from './icons';
 import { Maze } from './Maze';
 import { Mines } from './Mines';
 import { Python } from './Python';
@@ -24,6 +25,8 @@ import { Cellars } from './Cellars';
 import { SkyGuard } from './SkyGuard';
 import { Solitaire } from './Solitaire';
 import { Sudoku } from './Sudoku';
+
+const TWO_HINT: Record<GameKind, string> = { chess: 'The classic game, all rules', checkers: 'You must capture, kings fly', reversi: 'Catch discs and turn them yours' };
 
 /** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess, Checkers and Reversi for two, Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, Sky Guard, Fives, Solitaire, Python, Rooftops and Cellars for one. */
 export function Apps({ title, photo }: { title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined }) {
@@ -86,68 +89,35 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
       </button>
     );
   };
+  // One game in the list: a card in the game's own colour with its mark.
+  const card = (id: GameId, name: string, hint: string, open: () => void) => (
+    <button key={id} className={`gamecard g-${id}`} name={`app-${id}`} onClick={open}>
+      <span className="gmark" aria-hidden="true"><Icon d={I[id]} size={26} stroke={1.9} /></span>
+      <span className="rowtitle">{name}</span>
+      <span className="small">{hint}</span>
+    </button>
+  );
   return (
     <div className="pagebody apps">
-      <h3 className="sect">Games</h3>
-      <div className="group">
-        {GAME_KINDS.map((k) => (
-          <button key={k.id} className="rowbtn" name={`app-${k.id}`} onClick={() => { setStart(k.id); setColour('any'); setQ(''); }}>
-            <Tile d={I[GAME_ICON[k.id]]} color={k.id === 'chess' ? '#5b6fd6' : k.id === 'checkers' ? '#c8643c' : '#0f7d6e'} />
-            <span className="grow"><span className="rowtitle">{k.name}</span><span className="small muted">{k.hint}</span></span>
-          </button>
-        ))}
-        <button className="rowbtn" name="app-doubles" onClick={() => setSolo(true)}>
-          <Tile d={I.doubles} color="#2f8f9e" />
-          <span className="grow"><span className="rowtitle">Doubles</span><span className="small muted">Join equal tiles up to 2048. Alone, or as a challenge to a chat</span></span>
-        </button>
-        <button className="rowbtn" name="app-mines" onClick={() => setMines(true)}>
-          <Tile d={I.mines} color="#7a5fc4" />
-          <span className="grow"><span className="rowtitle">Mines</span><span className="small muted">Clear the field without touching a mine. Alone, or as a challenge to a chat</span></span>
-        </button>
-        <button className="rowbtn" name="app-bricks" onClick={() => setBricks(true)}>
-          <Tile d={I.bricks} color="#c2528d" />
-          <span className="grow"><span className="rowtitle">Bricks</span><span className="small muted">Break the bricks with a ball and a bar. Alone, or as a challenge to a chat</span></span>
-        </button>
-        <button className="rowbtn" name="app-sudoku" onClick={() => setSudoku(true)}>
-          <Tile d={I.sudoku} color="#3f9a5c" />
-          <span className="grow"><span className="rowtitle">Sudoku</span><span className="small muted">The number puzzle, three levels. Alone, or as a challenge to a chat</span></span>
-        </button>
-        <button className="rowbtn" name="app-maze" onClick={() => setMaze(true)}>
-          <Tile d={I.maze} color="#c99a1e" />
-          <span className="grow"><span className="rowtitle">Maze</span><span className="small muted">Pick up every dot and keep away from the chasers. Alone, or as a challenge to a chat</span></span>
-        </button>
-        <button className="rowbtn" name="app-blocks" onClick={() => setBlocks(true)}>
-          <Tile d={I.blocks} color="#4f7fd0" />
-          <span className="grow"><span className="rowtitle">Blocks</span><span className="small muted">Turn the falling pieces and fill the rows. Alone, or as a challenge to a chat</span></span>
-        </button>
-        <button className="rowbtn" name="app-claim" onClick={() => setClaim(true)}>
-          <Tile d={I.claim} color="#4a8fd0" />
-          <span className="grow"><span className="rowtitle">Claim</span><span className="small muted">Cut off the water, away from the balls. Alone, or as a challenge to a chat</span></span>
-        </button>
-        <button className="rowbtn" name="app-skyguard" onClick={() => setSky(true)}>
-          <Tile d={I.skyguard} color="#56708f" />
-          <span className="grow"><span className="rowtitle">Sky Guard</span><span className="small muted">Guard your tower against what comes down from the sky. Alone, or as a challenge to a chat</span></span>
-        </button>
-        <button className="rowbtn" name="app-fives" onClick={() => setFives(true)}>
-          <Tile d={I.fives} color="#d0604e" />
-          <span className="grow"><span className="rowtitle">Fives</span><span className="small muted">Move the beads and line up five of one colour. Alone, or as a challenge to a chat</span></span>
-        </button>
-        <button className="rowbtn" name="app-solitaire" onClick={() => setSolitaire(true)}>
-          <Tile d={I.solitaire} color="#2e8b62" />
-          <span className="grow"><span className="rowtitle">Solitaire</span><span className="small muted">The classic card patience, Klondike. Alone, or as a challenge to a chat</span></span>
-        </button>
-        <button className="rowbtn" name="app-python" onClick={() => setPython(true)}>
-          <Tile d={I.python} color="#7d9a2e" />
-          <span className="grow"><span className="rowtitle">Python</span><span className="small muted">The snake game: eat apples, grow, and do not bite your tail. Alone, or as a challenge to a chat</span></span>
-        </button>
-        <button className="rowbtn" name="app-rooftops" onClick={() => setRooftops(true)}>
-          <Tile d={I.rooftops} color="#b5653a" />
-          <span className="grow"><span className="rowtitle">Rooftops</span><span className="small muted">Run and jump across the roofs to the door. Alone, or as a challenge to a chat</span></span>
-        </button>
-        <button className="rowbtn" name="app-cellars" onClick={() => setCellars(true)}>
-          <Tile d={I.cellars} color="#5f6f8a" />
-          <span className="grow"><span className="rowtitle">Cellars</span><span className="small muted">A small first-person game: find the key, pop the slimes, reach the way down. Alone, or as a challenge to a chat</span></span>
-        </button>
+      <h3 className="sect">Games for two</h3>
+      <div className="gamegrid">
+        {GAME_KINDS.map((k) => card(k.id, k.name, TWO_HINT[k.id], () => { setStart(k.id); setColour('any'); setQ(''); }))}
+      </div>
+      <h3 className="sect">Alone, or as a challenge</h3>
+      <div className="gamegrid">
+        {card('doubles', 'Doubles', 'Join equal tiles up to 2048', () => setSolo(true))}
+        {card('mines', 'Mines', 'Clear the field, touch no mine', () => setMines(true))}
+        {card('bricks', 'Bricks', 'A ball, a bar and a wall of bricks', () => setBricks(true))}
+        {card('sudoku', 'Sudoku', 'The number puzzle, three levels', () => setSudoku(true))}
+        {card('maze', 'Maze', 'Pick up every dot, dodge the chasers', () => setMaze(true))}
+        {card('blocks', 'Blocks', 'Turn the falling pieces, fill the rows', () => setBlocks(true))}
+        {card('claim', 'Claim', 'Cut off the water, away from the balls', () => setClaim(true))}
+        {card('skyguard', 'Sky Guard', 'Guard your tower against the sky', () => setSky(true))}
+        {card('fives', 'Fives', 'Line up five beads of one colour', () => setFives(true))}
+        {card('solitaire', 'Solitaire', 'The classic card patience', () => setSolitaire(true))}
+        {card('python', 'Python', 'The snake game: eat, grow, mind your tail', () => setPython(true))}
+        {card('rooftops', 'Rooftops', 'Run and jump across the roofs', () => setRooftops(true))}
+        {card('cellars', 'Cellars', 'First person: find the key, pop the slimes', () => setCellars(true))}
       </div>
       <p className="small muted">Chess, Checkers and Reversi you play with one person, inside your chat with them. The other games you play alone, or you challenge a chat: a friend or a whole group plays the same game and the chat ranks the results. Moves and results are end-to-end encrypted like every message; the server sees no board, no move and no score.</p>
       {err && <p className="error small">{err}</p>}
@@ -164,8 +134,8 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
       {done.length > 0 && <><h3 className="sect">Finished</h3><div className="group">{done.map(row)}</div></>}
       {start && (
         <div className="backdrop top" onClick={() => setStart(null)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()} data-gamestart={start}>
-            <header><b>New game of {gameName(start)}</b><button className="round flat" aria-label="Close" onClick={() => setStart(null)}><Icon d={I.close} /></button></header>
+          <div className={`modal gamemodal gamedialog g-${start}`} onClick={(e) => e.stopPropagation()} data-gamestart={start}>
+            <GameHead game={start} title={`New game of ${gameName(start)}`} onClose={() => setStart(null)} />
             <div className="body">
               <div className="seg" role="radiogroup" aria-label="Your colour">
                 {([['any', 'Random'], ['me', `I play ${colourName(start, firstColour(start))}`], ['them', `I play ${colourName(start, firstColour(start) === 'w' ? 'b' : 'w')}`]] as const).map(([v, t]) => <button key={v} type="button" role="radio" aria-checked={colour === v} name={`colour-${v}`} className={colour === v ? 'on' : ''} onClick={() => setColour(v)}>{t}</button>)}
