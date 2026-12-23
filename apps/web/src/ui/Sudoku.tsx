@@ -39,7 +39,7 @@ export function Sudoku({ onClose, duel, onChallenge }: { onClose: () => void; du
   const end = (p: Puzzle) => { if (!duel || sent.current) return; sent.current = true; setGone(true); setAsk(false); duel.finish(solved(p) ? { v: Math.max(1, p.seconds), done: true } : { v: right(p) }); };
   const save = () => {
     const s = ref.current; if (!s) return;
-    if (duel) { const p = s.puzzles[s.level]; if (p && !sent.current) duel.save({ g: p.given, c: p.cells, n: p.notes, t: p.seconds, h: 0 }); return; }
+    if (duel) { const p = s.puzzles[s.level]; if (p && !sent.current) { duel.save({ g: p.given, c: p.cells, n: p.notes, t: p.seconds, h: 0 }); duel.live?.(p.cells.reduce((n, v, i) => n + (v && !p.given[i] ? 1 : 0), 0)); } return; }
     saving.current = saving.current.then(() => saveSudoku(s)).catch(() => {});
   };
   /** A new state. `keep` is the puzzle before the move (for Undo); null empties Undo; undefined leaves it. */

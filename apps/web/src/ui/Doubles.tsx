@@ -37,6 +37,7 @@ export function Doubles({ onClose, duel, onChallenge }: { onClose: () => void; d
     if (duel) {
       const b = next.boards[next.size]!;
       duel.save({ c: cells(b), score: b.score, goal: b.goal, n: rng.current?.n ?? 0 });
+      duel.live?.(b.score);
       if (!canMove(b)) end(b);
     } else saving.current = saving.current.then(() => saveDoubles(next)).catch(() => {});
   };

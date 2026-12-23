@@ -7,7 +7,7 @@
  * whose members are devices with credential identity "userId:deviceId".
  */
 import { endAfter, gameName, legalNext, MAX_MOVES, toMove, type Game, type GameKind } from './games';
-import { duelFrom, duelName, duelSpec, MAX_SCORES, newSeed, optName, resultFrom, resultText, type Duel, type DuelGameId, type DuelResult } from './games/duel';
+import { duelFrom, duelName, duelSpec, PROG_EVERY, LIVE_MAX_MEMBERS, LIVE_MAX_SENDS, liveFrom, MAX_SCORES, newSeed, optName, resultFrom, resultText, type Duel, type DuelGameId, type DuelResult, type Live } from './games/duel';
 import { clock } from './time';
 import { validThumb } from './photo';
 import { forgetPositions } from './scrollpos';
@@ -347,6 +347,8 @@ type Wire =
   | { t: 'move'; target: string; n: number; mv?: string; act?: 'resign' | 'offer' | 'accept' | 'decline' }
   /** My result in a challenge (the card is `target`). */
   | { t: 'score'; target: string; v: number; done?: boolean }
+  /** How far I am in a challenge I am playing right now (the card is `target`). Shown while fresh, never stored. */
+  | { t: 'prog'; target: string; v: number }
   | { t: 'loc'; target: string; lat?: number; lon?: number; acc?: number; at: number; stop?: boolean }
   | { t: 'edit'; target: string; text: string; at: number }
   | { t: 'delete'; target: string }
@@ -1936,10 +1938,26 @@ export class Engine {
         const m = await getMessage<Message>(w.target);
         if (!m || m.conv !== convId || !m.duel) return;
         if (!this.applyScore(m, c, userId, w, Date.parse(serverAt))) return;
+        this.dropProgress(m.id, userId);
         await putMessage(m);
         // News only for those who take part: who sent the challenge, and who has played it.
         const me = this.me!.id;
         if (!mine && !c.archived && (m.from === me || m.duel.scores[me])) notifyLocal(this.nameOf(userId), undefined, `${duelName(m.duel.game)} challenge: ${resultText(m.duel.game, m.duel.scores[userId])}`);
+        this.emit();
+        return;
+      }
+      case 'prog': {
+        // Someone is playing a challenge right now. Kept in memory only, and only from a member who has no result yet.
+        if (mine || c.saved || c.hidden || c.isChannel || !c.userIds.includes(userId)) return;
+        const m = await getMessage<Message>(w.target);
+        if (!m || m.conv !== convId || !m.duel || m.duel.scores[userId]) return;
+        const v = liveFrom(m.duel.game, w.v);
+        if (v === undefined) return;
+        const at = Math.min(Date.parse(serverAt), Date.now());
+        if (!Number.isFinite(at) || Date.now() - at > 60_000) return; // old news (it waited on the server while this app was closed)
+        const of = this.duelLive.get(m.id) ?? {};
+        if (!of[userId] && Object.keys(of).length >= MAX_SCORES) return;
+        this.duelLive.set(m.id, { ...of, [userId]: { v, at } });
         this.emit();
         return;
       }
@@ -3818,6 +3836,57 @@ export class Engine {
     d.scores = { ...d.scores, [userId]: { ...r, at: Number.isFinite(at) ? at : Date.now() } };
     return true;
   }
+  /** Who is playing which challenge right now and how far they are (by card id, then user id). In memory only. */
+  duelLive = new Map<string, Record<string, Live>>();
+  private dropProgress(msgId: string, userId: string) {
+    const of = this.duelLive.get(msgId);
+    if (!of?.[userId]) return;
+    const { [userId]: _gone, ...rest } = of;
+    if (Object.keys(rest).length) this.duelLive.set(msgId, rest); else this.duelLive.delete(msgId);
+  }
+  /**
+   * May my progress in a challenge be shown to this chat? Not when I hide my online status from its people (progress
+   * says "in the app right now"), and not in a large chat (one stored message per member device for each update).
+   */
+  duelLiveAllowed(c: Conversation | undefined): boolean {
+    if (!c || c.saved || c.hidden || c.isChannel || c.left || c.userIds.length > LIVE_MAX_MEMBERS) return false;
+    return this.lastSeenPolicy !== 'nobody' && this.presenceAllowed(c);
+  }
+  private liveOut = new Map<string, { last: number; sentV: number; v: number; n: number; timer?: ReturnType<typeof setTimeout> }>();
+  /**
+   * My progress in a challenge I am playing. Goes out at most every PROG_EVERY ms, only when the number changed,
+   * and without waking closed apps. Losing one does not matter: the next one, or the result, follows.
+   */
+  duelProgress(msgId: string, v: number) {
+    if (!Number.isInteger(v) || v < 0) return;
+    const o = this.liveOut.get(msgId) ?? { last: 0, sentV: -1, v, n: 0 };
+    o.v = v;
+    this.liveOut.set(msgId, o);
+    if (o.timer || o.v === o.sentV) return;
+    const send = async () => {
+      o.timer = undefined;
+      if (o.v === o.sentV || o.n >= LIVE_MAX_SENDS || !this.liveOut.has(msgId)) return;
+      const m = await getMessage<Message>(msgId).catch(() => undefined);
+      const c = m && this.conversations.get(m.conv);
+      if (!m?.duel || !c || !this.duelLiveAllowed(c) || m.duel.scores[this.me!.id] || this.withBlocked(c) || navigator.onLine === false) return;
+      o.sentV = o.v; o.last = Date.now(); o.n++;
+      await this.sendWire(m.conv, { t: 'prog', target: msgId, v: o.sentV }, true).catch(() => {});
+    };
+    o.timer = setTimeout(() => { void send(); }, Math.max(0, o.last + PROG_EVERY - Date.now()));
+  }
+  /** While my game is open and nothing changes (thinking over a puzzle), the last number is said again now and then, so I stay on the others' lists. */
+  duelProgressBeat(msgId: string) {
+    const o = this.liveOut.get(msgId);
+    if (!o || document.hidden) return;
+    o.sentV = -1;
+    this.duelProgress(msgId, o.v);
+  }
+  /** My game of a challenge is closed or over: nothing more goes out for it. */
+  duelProgressEnd(msgId: string) {
+    const o = this.liveOut.get(msgId);
+    if (o?.timer) clearTimeout(o.timer);
+    this.liveOut.delete(msgId);
+  }
   /** Sends a challenge into a chat with one person or a group. Returns the card's id. */
   async startDuel(convId: string, game: DuelGameId, opt: string): Promise<string> {
     const c = this.conversations.get(convId), spec = duelSpec(game);
@@ -3834,6 +3903,7 @@ export class Engine {
     const c = m && this.conversations.get(m.conv);
     if (!m?.duel || !c) throw new Error('This challenge is no longer here.');
     const me = this.me!.id;
+    this.duelProgressEnd(msgId);
     if (m.duel.scores[me]) return;
     if (!this.applyScore(m, c, me, r, Date.now())) throw new Error('That result cannot be sent.');
     m.duel.unsent = true;

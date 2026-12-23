@@ -30,6 +30,7 @@ export function Maze({ onClose, duel, onChallenge }: { onClose: () => void; duel
 
   const show = () => {
     const g = game.current; if (!g) return;
+    if (duel && !sent.current) duel.live?.(g.score);
     best.current = Math.max(best.current, g.score);
     const frozen = g.frozen > 0;
     setHud((h) => (h && h.score === g.score && h.best === best.current && h.level === g.level && h.lives === g.lives && h.phase === g.phase && h.paused === paused.current && h.note === note.current && h.frozen === frozen

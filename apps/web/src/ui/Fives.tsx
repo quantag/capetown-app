@@ -53,7 +53,7 @@ export function Fives({ onClose, duel, onChallenge }: { onClose: () => void; due
   const end = (g: Game) => { if (!duel || sent.current) return; sent.current = true; setDone(true); setAsk(false); duel.finish({ v: g.score }); };
   const keep = (next: FivesState) => {
     ref.current = next;
-    if (duel) { if (next.game && !sent.current) { duel.save({ ...toKept(next.game), rn: rng.current?.n ?? 0 }); if (next.game.over) end(next.game); } return; }
+    if (duel) { if (next.game && !sent.current) { duel.save({ ...toKept(next.game), rn: rng.current?.n ?? 0 }); duel.live?.(next.game.score); if (next.game.over) end(next.game); } return; }
     // One write after the other, so that an older state can never land on top of a newer one.
     saving.current = saving.current.then(() => saveFives(next)).catch(() => {});
   };

@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { engine, type Conversation, type Message } from '../lib/engine';
 import { getMessage } from '../lib/storage';
-import { duelName, keepRun, loadRun, optName, ranking, resultText, type Duel, type DuelGameId, type DuelRun } from '../lib/games/duel';
+import { LIVE_FRESH, LIVE_MAX_MEMBERS, duelName, keepRun, liveText, loadRun, optName, ranking, resultText, type Duel, type DuelGameId, type DuelRun } from '../lib/games/duel';
 import { useEngine } from './App';
 import { Avatar } from './Avatar';
 import { Blocks } from './Blocks';
@@ -29,6 +29,53 @@ export function duelStatus(d: Duel): string {
   const me = engine.me!.id, rows = ranking(d), mine = rows.find((r) => r.user === me);
   if (!mine) return rows.length ? `${rows.length === 1 ? '1 person has' : `${rows.length} people have`} played. Your turn` : 'Nobody has played yet';
   return `You: ${resultText(d.game, mine.r)}, place ${mine.place} of ${rows.length}`;
+}
+
+/** Who is playing this challenge right now (not me, and only while their last sign is fresh), furthest first. */
+function useLive(id: string, d: Duel): { user: string; v: number }[] {
+  useEngine();
+  const [, tick] = useState(0);
+  const of = engine.duelLive.get(id);
+  const now = Date.now();
+  const rows = Object.entries(of ?? {}).filter(([u, l]) => !d.scores[u] && now - l.at < LIVE_FRESH).map(([user, l]) => ({ user, v: l.v })).sort((a, b) => b.v - a.v);
+  // A player who stops sending drops off the list by time alone, so the list looks again while anyone is on it.
+  useEffect(() => { if (!rows.length) return; const t = setInterval(() => tick((n) => n + 1), 5000); return () => clearInterval(t); }, [rows.length > 0]);
+  return rows;
+}
+
+/** The people playing right now, with how far they are. */
+function LiveRows({ id, d }: { id: string; d: Duel }) {
+  const rows = useLive(id, d);
+  if (!rows.length) return null;
+  return (
+    <ul className="duelrank duellive" data-duellive aria-label="Playing now">
+      {rows.slice(0, SHOWN).map((r) => (
+        <li key={r.user} data-live={r.v}><span className="place"><i className="livedot" /></span><span className="who">{engine.nameOf(r.user)} is playing</span><span className="res">{liveText(d.game, r.v)}</span></li>
+      ))}
+    </ul>
+  );
+}
+
+/** A strip over a running challenge game: the best result so far and who else is playing right now. */
+function LiveBar({ id }: { id: string }) {
+  const version = useEngine();
+  const [m, setM] = useState<Message | null>(null);
+  useEffect(() => { getMessage<Message>(id).then((x) => setM(x ?? null)).catch(() => {}); }, [id, version]);
+  const d = m?.duel;
+  const rows = useLive(id, d ?? { game: 'doubles', opt: '', seed: '', scores: {} });
+  if (!d) return null;
+  const top = ranking(d)[0];
+  const c = engine.conversations.get(m!.conv);
+  // Said once, where it matters: others are playing and see nothing of me, because of my own setting.
+  const hidden = rows.length > 0 && !!c && !engine.duelLiveAllowed(c) && c.userIds.length <= LIVE_MAX_MEMBERS;
+  if (!rows.length && !top) return null;
+  return (
+    <div className="duelbar" data-duelbar role="status">
+      {top && <span>Best so far: <b>{top.user === engine.me!.id ? 'You' : engine.nameOf(top.user)} {resultText(d.game, top.r)}</b></span>}
+      {rows.slice(0, 3).map((r) => <span key={r.user} data-live={r.v}><i className="livedot" />{engine.nameOf(r.user)} <b>{liveText(d.game, r.v)}</b></span>)}
+      {hidden && <span className="muted" data-livehidden>They do not see you play: your online status is hidden</span>}
+    </div>
+  );
 }
 
 /** The results of a challenge, best first. */
@@ -69,6 +116,7 @@ export function DuelCard({ m }: { m: Message }) {
         <b>{duelName(d.game)} challenge{opt ? ` · ${opt}` : ''}</b>
         <div className="muted small">{m.mine ? (group ? 'You challenge this group.' : 'Your challenge.') : `${engine.nameOf(m.from)} challenges you.`} The same game for everyone, one try each.</div>
         <DuelRank d={d} />
+        <LiveRows id={m.id} d={d} />
         {!mine && c && !c.left && <button name="duelplay" className="link" onClick={() => setOpen(true)}>Play</button>}
         {mine && d.unsent && <div className="small muted">Your result goes out as soon as you are online.</div>}
       </div>
@@ -91,12 +139,18 @@ export function DuelPlay({ msgId, onClose }: { msgId: string; onClose: () => voi
           seed: m.duel.seed, opt: m.duel.opt, saved,
           save: (data) => { void keepRun(msgId, data); },
           finish: (r) => { void keepRun(msgId, undefined); engine.duelFinish(msgId, r).catch(() => {}); },
+          live: (v) => engine.duelProgress(msgId, v),
         },
       });
     }).catch(() => onClose());
-    return () => { live = false; };
+    const beat = setInterval(() => engine.duelProgressBeat(msgId), 15_000);
+    return () => { live = false; clearInterval(beat); engine.duelProgressEnd(msgId); };
   }, [msgId]);
   if (!run) return null;
+  return <>{game(run.game, run.run, onClose)}{createPortal(<LiveBar id={msgId} />, document.body)}</>;
+}
+function game(g: DuelGameId, r: DuelRun, onClose: () => void) {
+  const run = { game: g, run: r };
   if (run.game === 'doubles') return <Doubles onClose={onClose} duel={run.run} />;
   if (run.game === 'mines') return <Mines onClose={onClose} duel={run.run} />;
   if (run.game === 'sudoku') return <Sudoku onClose={onClose} duel={run.run} />;
@@ -126,6 +180,7 @@ export function DuelTable({ msgId, title, onClose }: { msgId: string; title: (c:
         <div className="body">
           <p className="small muted">In {title(c)}. {duelStatus(d)}.</p>
           <DuelRank d={d} all />
+          <LiveRows id={msgId} d={d} />
           {!d.scores[engine.me!.id] && !c.left && <div className="gameacts"><button name="duelplay" onClick={() => setPlay(true)}>Play</button></div>}
         </div>
       </div>

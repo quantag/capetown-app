@@ -41,7 +41,7 @@ export function Mines({ onClose, duel, onChallenge }: { onClose: () => void; due
   const end = (f: Field) => { if (!duel || sent.current) return; sent.current = true; setDone(true); setAsk(false); duel.finish(f.over === 'won' ? { v: Math.max(1, f.secs), done: true } : { v: opened(f) }); };
   const save = () => {
     const s = ref.current; if (!s) return;
-    if (duel) { const f = s.fields[s.level]; if (f && !sent.current) duel.save({ m: f.mines ? f.mines.flatMap((x, i) => (x ? [i] : [])) : undefined, s: f.st.join(''), secs: f.secs }); return; }
+    if (duel) { const f = s.fields[s.level]; if (f && !sent.current) { duel.save({ m: f.mines ? f.mines.flatMap((x, i) => (x ? [i] : [])) : undefined, s: f.st.join(''), secs: f.secs }); duel.live?.(opened(f)); } return; }
     saving.current = saving.current.then(() => saveMines(s)).catch(() => {});
   };
   const put = (next: MinesState) => { ref.current = next; setSt(next); setAsk(false); save(); };

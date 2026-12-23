@@ -3,6 +3,14 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.61.0 (2026-12-23)
+- Challenges, live: while someone plays a challenge, the others in the chat see it. The card shows "… is playing" with their score so far (in Mines, Sudoku and Solitaire the cells or cards so far), and it moves as they play. Open the same challenge at the same time and it is a race you can watch.
+- Inside a challenge game a small strip at the top shows the best result so far and who else is playing right now, with their numbers.
+- How it travels: the player's app says how far it is at most every five seconds, and only when the number changed (every fifteen seconds while nothing changes), as an end-to-end encrypted message that wakes no closed app, the same way a live location is updated. It is shown only while it is fresh (25 seconds), is never stored, and stops when the game is closed or its result is sent. A number the game cannot have is ignored. Works for all ten games.
+- Privacy: progress tells the chat that you are in the app right now, so it follows your "Last seen and online" setting. It is sent only to chats whose people may see your online status: to everyone if the setting is "Everyone", only in a one-to-one chat with a contact if it is "My contacts", never if it is "Nobody". You still play and your result still arrives; the strip in the game says when the others do not see you play.
+- Large groups: progress is sent only in chats of up to 20 people. In bigger ones the card shows results only.
+- No server update needed.
+
 ## 1.60.0 (2026-12-23)
 - Challenges: Claim, Sky Guard, Fives and Solitaire joined, so every one-player game now has the button "Challenge a chat". Everyone in the chat plays the same game from the same seed, one try each, and the card in the chat ranks the results.
 - Claim: the same balls for everyone, the higher score wins. Sky Guard: the same sky for everyone, the higher score wins; a challenge that was put away goes on from the start of its wave. Fives: the same start and, move for move, the same new beads; the higher score wins.

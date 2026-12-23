@@ -50,7 +50,7 @@ export function Solitaire({ onClose, duel, onChallenge }: { onClose: () => void;
   const end = (g: Game) => { if (!duel || sent.current) return; sent.current = true; setGone(true); setAsk(null); duel.finish(won(g) ? { v: Math.max(1, g.seconds), done: true } : { v: Math.min(51, home(g)) }); };
   const save = () => {
     const s = ref.current; if (!s) return;
-    if (duel) { if (s.game && !sent.current) duel.save(gameKept(s.game)); return; }
+    if (duel) { if (s.game && !sent.current) { duel.save(gameKept(s.game)); duel.live?.(Math.min(51, home(s.game))); } return; }
     saving.current = saving.current.then(() => saveSolitaire(s)).catch(() => {});
   };
   /** A new state. `keep` is the game before the move (for Undo); null empties Undo; undefined leaves it. */

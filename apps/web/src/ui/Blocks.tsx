@@ -43,6 +43,7 @@ export function Blocks({ onClose, duel, onChallenge }: { onClose: () => void; du
 
   const show = () => {
     const g = game.current; if (!g) return;
+    if (duel && !sent.current) duel.live?.(g.score);
     best.current = Math.max(best.current, g.score);
     const next = g.next.join(), fresh = g.score === 0;
     setHud((h) => (h && h.score === g.score && h.best === best.current && h.rows === g.rows && h.next === next && h.phase === g.phase && h.paused === paused.current && h.fresh === fresh && h.note === note.current

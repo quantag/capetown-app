@@ -60,6 +60,8 @@ try {
   await A.fill('.modal input[name=newtitle]', GR); await pick(A, ['bea', 'cal']); await A.click('.modal button[name=creategroup]');
   await A.waitForFunction((t) => document.querySelector('.chathead .title')?.textContent.includes(t), GR, { timeout: 20000 });
   for (const p of [B, C]) { await p.waitForSelector(`.convlist li:has-text("${GR}")`, { timeout: 20000 }); await open(p, GR); }
+  // Progress while playing follows the online status setting: these two show theirs to everyone.
+  for (const p of [A, B]) await p.evaluate(async () => { const e = globalThis.capetown; await e.setPrivacy({ calls: 'everyone', photo: 'contacts', groups: 'everyone', ...(e.me.privacy ?? {}), lastSeen: 'everyone' }); });
 
   // Doubles: A challenges the group from the game and plays first.
   await apps(A);
@@ -81,8 +83,22 @@ try {
   // B gets the card and the very same game.
   await B.waitForSelector('.card2.duel[data-duel=doubles]', { timeout: 15000 });
   check('the others get a card with Play', /challenges you/.test(await B.textContent('.card2.duel')) && !!(await B.$('.card2.duel button[name=duelplay]')));
+  // Live: A is playing, so B and C see A's score on the card before any result exists.
+  const liveA = await score(A);
+  const liveOn = (p) => p.waitForFunction((v) => document.querySelector('.card2.duel [data-duellive] li')?.dataset.live === String(v), liveA, { timeout: 15000 }).then(() => true, () => false);
+  check('live: the card shows that A is playing, with the score so far', (await liveOn(B)) && (await liveOn(C)) && /ann\d+ is playing/.test(await C.textContent('.card2.duel [data-duellive]')) && (await C.getAttribute('.card2.duel', 'data-scores')) === '0');
+  check('live: the player does not list themselves', !(await A.$('[data-duelbar] [data-live]')));
+  // A number the game cannot have, and progress for a card that is none, are ignored.
+  const liveId = await A.evaluate(() => globalThis.capetown.duels[0].id);
+  await raw(B, GR, { t: 'prog', target: liveId, v: 1e12 });
+  await raw(B, GR, { t: 'prog', target: 'no-such-card', v: 5 });
+  await raw(B, GR, { t: 'prog', target: liveId, v: 7.5 });
+  await C.waitForTimeout(700);
+  check('live: progress out of range is ignored', (await C.$$('.card2.duel [data-duellive] li')).length === 1);
   await B.click('.card2.duel button[name=duelplay]'); await B.waitForSelector('.doubles[data-duel=play] .dbltile');
   check('same seed, same start: B has the board A started with', (await board(B)) === startA);
+  check('live: inside the game a strip shows who else is playing', await B.waitForFunction((v) => document.querySelector('[data-duelbar] [data-live]')?.dataset.live === String(v), liveA, { timeout: 8000 }).then(() => true, () => false));
+  await shot(B, 'duel-live'); await shot(C, 'duel-live-card');
   let same = true;
   for (let i = 0; i < 6; i++) { await B.keyboard.press(KEYS[i]); await B.waitForTimeout(50); if ((await board(B)) !== trail[i]) same = false; }
   // Put away and taken up again: the board, the score and the tiles still to come are the same.
@@ -102,6 +118,8 @@ try {
   check('Finish ends my try: the board takes no more moves', await (async () => { const x = await board(A); await A.keyboard.press('ArrowUp'); await A.keyboard.press('ArrowRight'); await A.waitForTimeout(80); return (await board(A)) === x; })());
   await A.click('.doubles button[name=duel-close]'); await A.waitForSelector('.doubles', { state: 'detached' });
   check('B sees the first result on the card', (await scores(B, 1)) && (await rank(B)).includes(`${scoreA}`));
+  check('live: with the result in, A is no longer listed as playing; B, still playing, is', await C.waitForFunction((n) => { const li = [...document.querySelectorAll('.card2.duel [data-duellive] li')]; return li.length === 1 && li[0].textContent.includes(n); }, `bea${s}`, { timeout: 15000 }).then(() => true, () => false));
+  check('live: the strip in the game shows the best result so far', /Best so far/.test(await B.textContent('[data-duelbar]').catch(() => '')));
   await B.click('.doubles button[name=duel-finish]'); await B.click('.doubles button[name=duel-finish-yes]'); await B.click('.doubles button[name=duel-close]');
   check('both results reach everyone', (await scores(A, 2)) && (await scores(B, 2)) && (await scores(C, 2)));
   const first = scoreB > scoreA ? 'bea' : 'ann';
@@ -119,7 +137,8 @@ try {
   await raw(A, GR, { t: 'text', id: crypto.randomUUID(), at: Date.now(), text: 'bad challenge', duel: { game: 'doubles', opt: '77', seed: 'zz' } });
   await C.waitForSelector('.msg .bubble:has-text("bad challenge")');
   await A.waitForTimeout(600);
-  check('a second result and results out of range change nothing', (await rank(A, '.card2.duel')) === rA && (await rank(C, '.card2.duel')) === rC && (await C.$$('.card2.duel')).length === 1);
+  await raw(B, GR, { t: 'prog', target: id, v: 50 });
+  check('a second result and results out of range change nothing', (await rank(A, '.card2.duel')) === rA && (await rank(C, '.card2.duel')) === rC && (await C.$$('.card2.duel')).length === 1 && !(await C.$('.card2.duel [data-duellive] li')));
   check('my own game of Doubles was not touched by the challenge', await (async () => { await apps(A); await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile'); const r = (await board(A)) === ownBoard && (await score(A)) === ownScore; await A.click('.doubles button[aria-label=Close]'); return r; })());
   check('Apps lists the challenge with my place', /place \d of 2/.test(await A.textContent('.apps [data-duelrow=doubles]').catch(() => '')));
   await A.click('.apps [data-duelrow=doubles]'); await A.waitForSelector('[data-dueltable=doubles] .duelrank li');
@@ -159,6 +178,19 @@ try {
   const brScore = Number(await A.textContent('.bricks [data-score]'));
   await A.click('.bricks button[name=duel-close]');
   check('a Bricks challenge: the score at the finish lands on the card', (await scores(C, 1, '.card2.duel[data-duel=bricks]')) && (await rank(C, '.card2.duel[data-duel=bricks]')) === `1 ann${s} ${brScore}`);
+
+  // Who hides their online status sends no progress: C (set to "nobody") plays, and nobody sees C playing.
+  await C.evaluate(async () => { const e = globalThis.capetown; await e.setPrivacy({ calls: 'everyone', photo: 'contacts', groups: 'everyone', ...(e.me.privacy ?? {}), lastSeen: 'nobody' }); });
+  const policy = await C.evaluate(() => { const e = globalThis.capetown; const c = [...e.conversations.values()].find((x) => x.title === 'Game Night'); return [e.lastSeenPolicy, e.duelLiveAllowed(c)].join(); });
+  await C.click('.card2.duel[data-duel=doubles] button[name=duelplay]'); await C.waitForSelector('.doubles[data-duel=play] .dbltile');
+  for (const k of ['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowDown']) { await C.keyboard.press(k); await C.waitForTimeout(50); }
+  await C.waitForTimeout(7000);
+  check(`live: a person who hides their online status is not shown as playing (${policy})`, policy === 'nobody,false' && !(await B.$('.card2.duel[data-duel=doubles] [data-duellive] li')) && (await B.evaluate(() => [...globalThis.capetown.duelLive.values()].every((of) => !Object.keys(of).length))));
+  await C.click('.doubles button[name=duel-finish]'); await C.click('.doubles button[name=duel-finish-yes]'); await C.click('.doubles button[name=duel-close]');
+  check('live: their result still arrives', await scores(B, 3, '.card2.duel[data-duel=doubles]'));
+  await C.evaluate(async () => { const e = globalThis.capetown; await e.setPrivacy({ calls: 'everyone', photo: 'contacts', groups: 'everyone', ...(e.me.privacy ?? {}), lastSeen: 'everyone' }); });
+  const big = await A.evaluate(async () => { const d = await import('/src/lib/games/duel.ts'); const e = globalThis.capetown; const c = [...e.conversations.values()].find((x) => x.title === 'Game Night'); return [e.duelLiveAllowed(c), e.duelLiveAllowed({ ...c, userIds: Array.from({ length: d.LIVE_MAX_MEMBERS + 1 }, (_, i) => `u${i}`) }), d.LIVE_MAX_MEMBERS].join(); });
+  check(`live: no progress in chats of more than 20 people (${big})`, big === 'true,false,20');
 
   // Sudoku: the same puzzle for both; solved beats given up; no hints in a challenge.
   await A.click('.apps button[name=app-sudoku]'); await A.waitForSelector('.sudoku .sdkcell');

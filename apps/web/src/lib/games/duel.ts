@@ -125,6 +125,32 @@ export interface DuelRun {
   save: (data: unknown) => void;
   /** The game has ended: this is the result. Called once. */
   finish: (r: DuelResult) => void;
+  /** How far the running game is (a score, or cells or cards so far). The others in the chat see it move. Call it as often as it changes; it is sent at most every few seconds. */
+  live?: (v: number) => void;
+}
+
+/**
+ * Live progress: while someone plays a challenge, their app tells the chat how far they are, so a challenge that
+ * several people open at the same time is a race they can watch. It is sent at most every PROG_EVERY ms and only
+ * when the number changed, as an encrypted message that wakes no closed app; it is shown only while it is fresh
+ * and is never stored.
+ *
+ * Progress tells the chat that the player is in the app right now. So it is not sent at all when the player hides
+ * their online status from the people of that chat (the same test as for the online status itself), and not in
+ * chats of more than LIVE_MAX_MEMBERS people. The result still arrives either way.
+ */
+export const PROG_EVERY = 5000, LIVE_FRESH = 25_000, LIVE_MAX_SENDS = 300;
+/** Progress is sent only in chats of at most this many people: every update is a stored message for each member's every device. */
+export const LIVE_MAX_MEMBERS = 20;
+export interface Live { v: number; at: number }
+/** Progress in words. In a game ranked by time the number counts cells or cards so far. */
+export function liveText(game: DuelGameId, v: number): string {
+  const spec = duelSpec(game)!;
+  return spec.mode === 'score' ? String(v) : `${v} ${spec.unit ?? 'point'}${v === 1 ? '' : 's'}`;
+}
+/** Reads a progress number that came from outside. */
+export function liveFrom(game: DuelGameId, v: unknown): number | undefined {
+  return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= duelSpec(game)!.max ? v : undefined;
 }
 
 // ---- kept on this device ----

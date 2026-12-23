@@ -1340,6 +1340,12 @@ label.link { color: var(--accent-2); padding: 2px 6px; cursor: pointer; }
 .duelrank .place { flex: none; min-width: 1.4em; text-align: right; font-variant-numeric: tabular-nums; opacity: .75; }
 .duelrank .who { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .duelrank .res { flex: none; font-variant-numeric: tabular-nums; }
+.duelrank.duellive li { opacity: .9; font-style: italic; }
+.livedot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #2fbf71; animation: livepulse 1.8s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .livedot { animation: none; } }
+/* The strip over a running challenge game: best result so far and who else is playing. */
+.duelbar { position: fixed; top: max(6px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 60; max-width: calc(100vw - 16px); display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; padding: 6px 14px; border-radius: 16px; background: var(--card); color: var(--text); border: 1px solid var(--border); box-shadow: 0 4px 16px rgba(0,0,0,.35); font-size: 13.5px; pointer-events: none; }
+.duelbar span { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
 /* Doubles, the game for one player. Tile colours are our own: the first steps are mixed from the skin's accent, so
    they follow every skin and Night Mode; the higher ones are fixed colours with white numbers. */
 .doubles .dbltop { display: flex; gap: 8px; align-items: stretch; }
