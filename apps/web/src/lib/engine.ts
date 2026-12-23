@@ -2822,6 +2822,7 @@ export class Engine {
     const claimed = await api<Record<string, string | null>>('POST', '/key-packages/claim', { deviceIds: wanted.map((w) => w.deviceId), ...(pq ? { suite: 'pq' } : {}) });
     const kps: Uint8Array[] = [];
     const addDevices: string[] = [];
+    const adding: { deviceId: string; identity: string; kp: Uint8Array }[] = []; // a device and its own key package, kept together
     const hadUsers = new Set([...present].map((i) => parseIdentity(i).userId));
     const addedUsers: string[] = [];
     for (const w of wanted) {
@@ -2834,13 +2835,19 @@ export class Engine {
       }
       kps.push(unb64(kp));
       addDevices.push(w.deviceId);
+      adding.push({ deviceId: w.deviceId, identity: `${w.userId}:${w.deviceId}`, kp: unb64(kp) });
       if (!hadUsers.has(w.userId) && !addedUsers.includes(w.userId)) addedUsers.push(w.userId);
     }
     if (!kps.length) return refuse();
     if (this.conversations.get(convId)?.isChannel && present.size + kps.length > CHANNEL_MAX_DEVICES) throw new Error('This channel is full.');
     await this.commit(convId, () => {
-      const r = this.mls!.addMembers(convId, kps) as { commit: Uint8Array; welcome: Uint8Array };
-      return { commit: r.commit, welcome: r.welcome, addDevices };
+      // Someone else (the other side, or another device of mine) may have added the same device meanwhile, also
+      // between two attempts of this commit: whoever is in the group by now is left out.
+      const now = new Set((this.mls!.members(convId) as Member[]).map((m) => m.identity));
+      const keep = adding.filter((x) => !now.has(x.identity));
+      if (!keep.length) return null;
+      const r = this.mls!.addMembers(convId, keep.map((x) => x.kp)) as { commit: Uint8Array; welcome: Uint8Array };
+      return { commit: r.commit, welcome: r.welcome, addDevices: keep.map((x) => x.deviceId) };
     });
     for (const w of wanted) this.lastAdded.set(`${convId}:${w.userId}`, this.mls!.epoch(convId));
     // New members don't see earlier messages, so re-send the group's title for them.

@@ -3,6 +3,15 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.69.0 (2026-12-23)
+- Cellars looks like a real cellar now. The walls are painted: stone blocks with cracks and moss, brick with worn and dark bricks, a plank door with iron bands and a brass lock. The floor is laid with stone slabs, and overhead are boards and beams.
+- Light: the cellars are dark, in every skin. You carry a lamp that reaches a few cells, torches burn on the walls and light the rooms around them, and a spark lights everything up for a moment. Far corridors fade into the dark.
+- The slimes are round and wet instead of flat, with a shadow under them; a slime in the dark shows only when light falls on it. The key, the hearts, the gems and the way down glow, so you see them from afar. The wand has a glowing tip and a brighter spark.
+- The rules, the levels and the controls are unchanged, and so are saved games and challenges.
+- The picture is counted by the game itself, point by point, so it does not depend on a fast graphics chip. All the wall pictures are painted by the program when the game opens; there are no picture files, nothing is downloaded.
+- The home page and the games page show the new look.
+- No server update needed.
+
 ## 1.68.0 (2026-12-23)
 - The games are now open to everyone on the website, with no account: capetown-app.site/games. All sixteen are there, on a phone and on a computer. Nothing to install, no ads.
 - Every game has an address of its own, for example /games/mines or /games/chess, that you can send to someone. Each address is a real page with its own title, description and a short "How to play", so search engines can find the games one by one; they are in sitemap.xml too.

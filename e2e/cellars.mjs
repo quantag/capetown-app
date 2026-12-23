@@ -273,8 +273,8 @@ try {
   await A.click('.apps button[name=app-cellars]'); await A.waitForSelector('.cellars canvas');
   check('a stored game that cannot be one gives a new game; the best score stays', (await A.getAttribute('.cellars', 'data-level')) === '1' && (await score(A)) === 0 && (await best(A)) === 120);
 
-  // The picture in the skin's colours, dark and light: far walls fade into the skin's background, near walls,
-  // a slime and the door show on it.
+  // The picture in every skin, dark and light: the cellars keep their own dark, the walls are painted (not one
+  // flat colour), and a slime and a near wall show in the lamp's light.
   const drawn = (p) => p.evaluate(async () => {
     const m = await import('/src/lib/games/cellars.ts');
     const g = window.__cellars.current; m.startLevel(g, 2); m.begin(g);
@@ -287,13 +287,16 @@ try {
     const bg = [...t.getImageData(0, 0, 1, 1).data].slice(0, 3), lb = lum(bg), ratio = (rgb) => { const l = lum(rgb); return (Math.max(l, lb) + 0.05) / (Math.min(l, lb) + 0.05); };
     const dist = (a, b2) => Math.max(...a.map((v, i) => Math.abs(v - b2[i])));
     // Straight ahead the corridor is eight cells long; the slime stands three cells away, in the middle of the picture.
-    return { horizon: dist(px(0.02, 0.495), bg), slime: ratio(px(0.5, 0.56)), near: ratio(px(0.03, 0.4)), green: px(0.5, 0.56) };
+    const strip = c.getImageData(Math.round(0.02 * W), Math.round(0.3 * H), 1, Math.round(0.4 * H)).data, tones = new Set();
+    for (let i = 0; i < strip.length; i += 4) tones.add(strip[i] >> 3);
+    const night = lum([7, 9, 15]), over = (rgb) => (lum(rgb) + 0.05) / (night + 0.05);
+    return { far: lum(px(0.5, 0.44)), slime: over(px(0.5, 0.57)), near: over(px(0.03, 0.4)), green: px(0.5, 0.57), tones: tones.size, skin: lum(bg), mix: dist(bg, [7, 9, 15]) };
   });
   for (const light of [false, true]) for (const skin of ['classic', 'meadow', 'modern']) {
     await A.evaluate(([l, k]) => { l ? localStorage.setItem('capetown.theme', 'light') : localStorage.removeItem('capetown.theme'); k === 'classic' ? localStorage.removeItem('capetown.skin') : localStorage.setItem('capetown.skin', k); }, [light, skin]);
     await A.reload(); await A.waitForSelector('.sidebar'); await openGame(A, false); await A.waitForTimeout(300);
     const d = await drawn(A);
-    check(`${skin} ${light ? 'light' : 'dark'}: a slime and a near wall show on the skin's background (${d.slime.toFixed(1)}, ${d.near.toFixed(1)}), and the slime is green`, d.slime >= 1.8 && d.near >= 1.25 && d.green[1] > d.green[0] && d.green[1] > d.green[2]);
+    check(`${skin} ${light ? 'light' : 'dark'}: the far end is dark (${d.far.toFixed(3)}), a slime and a near wall show in the lamp's light (${d.slime.toFixed(1)}, ${d.near.toFixed(1)}), the wall is painted (${d.tones} tones), the slime is green`, d.far < 0.05 && d.slime >= 3 && d.near >= 2 && d.tones >= 5 && d.green[1] > d.green[0] && d.green[1] > d.green[2]);
     await shot(A, `cellars-${skin}-${light ? 'light' : 'dark'}`);
   }
   await A.evaluate(() => { localStorage.removeItem('capetown.theme'); localStorage.removeItem('capetown.skin'); });
