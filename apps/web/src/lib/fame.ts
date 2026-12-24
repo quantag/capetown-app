@@ -71,11 +71,15 @@ export interface FameState {
   name: string | null | undefined;
   /** A moderator took this account out. */
   removed: boolean;
+  /** The public games pages: played with no account, so nothing can reach a hall. */
+  guest: boolean;
 }
-let state: FameState = { on: false, name: undefined, removed: false };
+let state: FameState = { on: false, name: undefined, removed: false, guest: false };
 const listeners = new Set<(s: FameState) => void>();
 const set = (p: Partial<FameState>) => { state = { ...state, ...p }; for (const l of listeners) l(state); };
 export const fameState = () => state;
+/** Called by the public games pages (no account): the game windows then say that results stay in this browser. */
+export const fameGuest = (): void => set({ guest: true });
 export const onFame = (f: (s: FameState) => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 
 /** Bests seen in this session (key "game/opt"), what the server has from us, and what still has to go. */

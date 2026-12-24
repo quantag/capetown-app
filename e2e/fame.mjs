@@ -53,6 +53,7 @@ try {
   for (let i = 0; i < 40 && Number(await A.p.textContent('.doubles [data-best]')) < 8; i++) { await A.p.keyboard.press(['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowUp'][i % 4]); await A.p.waitForTimeout(140); }
   const best = Number(await A.p.textContent('.doubles [data-best]'));
   check('a score was made', best >= 8);
+  check('during the game a line says that a top ten result gets into the table', /top 10 result puts you in the table/.test(await A.p.textContent('.doubles [data-fame-line=out]')));
   await A.p.waitForTimeout(4000);
   check('nothing was sent while not listed', (await rowsOf(A.id)).length === 0);
   await A.p.click('.doubles button[name=game-fame]');
@@ -68,6 +69,7 @@ try {
   check('after joining my best is in the table, first, marked as mine', t.length === 1 && t[0].place === '1' && t[0].who === `${an} (you)` && t[0].res.replace(/\D/g, '') === String(best));
   check('the server keeps the name and that one number', (await db.query('SELECT fame_name FROM users WHERE id=$1', [A.id])).rows[0].fame_name === an && JSON.stringify(await rowsOf(A.id)) === JSON.stringify([{ game: 'doubles', opt: '4', v: best }]));
 
+  check('once listed, the line in the game says under which name', (await A.p.textContent('.doubles [data-fame-line=in]')).includes(`you play as ${an}`));
   // Names: one person each, nothing that passes for the service.
   check('the same name in other letters is taken', (await call(B, 'POST', '/fame/me', { name: an.toUpperCase() })).status === 409);
   check('a name of the service is refused', (await call(B, 'POST', '/fame/me', { name: 'CapeTown Team' })).status === 400 && (await call(B, 'POST', '/fame/me', { name: 'Supp0rt' })).status === 400);
@@ -169,8 +171,9 @@ try {
   await D.p.waitForSelector('.fameinvite[data-fame-invite=in]');
   check('a name and one tap: listed, and told the place', /Place 1 in the hall of fame/.test(await D.p.textContent('.fameinvite')) && JSON.stringify(await rowsOf(D.id)) === JSON.stringify([{ game: 'fives', opt: '', v: 246 }]) && (await db.query('SELECT fame_name FROM users WHERE id=$1', [D.id])).rows[0].fame_name === dn);
   await D.p.screenshot({ path: `${SHOTS}/end-of-game-listed.png` }).catch(() => {});
-  await D.p.click('.fameinvite button[name=fame-invite-table]'); await shown(D.p, 'fives', '');
-  check('the note opens the table', (await table(D.p)).find((r) => r.me)?.res === '246');
+  await D.p.click('.fameinvite button[name=fame-invite-close]'); await D.p.screenshot({ path: `${SHOTS}/line-listed.png` }).catch(() => {});
+  await D.p.click('.fives [data-fame-line=in]'); await shown(D.p, 'fives', '');
+  check('the line opens the table', (await table(D.p)).find((r) => r.me)?.res === '246');
   // A name that is taken is said in the note.
   const H = await mk('fmh');
   await apps(H.p); await playOut(H.p);
@@ -212,6 +215,10 @@ try {
   const asked = []; G.on('request', (r) => { if (r.url().startsWith(API)) asked.push(r.url()); });
   await G.goto(`${URL}/games/doubles/`); await G.waitForSelector('.gamemodal button[name=game-sound]');
   check('the public games page has no cup and asks the server nothing', !(await G.$('button[name=game-fame]')) && asked.length === 0);
+  check('it says in the game that there is no account and results stay in the browser, with a way to sign in', /No account: results stay in this browser/.test(await G.textContent('.gamemodal [data-fame-line=guest]')) && (await G.getAttribute('.gamemodal a[data-fame-line=guest]', 'href')) === '/');
+  await G.setViewportSize({ width: 390, height: 844 }); await G.waitForTimeout(300);
+  check('the line fits a phone', await G.evaluate(() => { const l = document.querySelector('.gamemodal .gfame').getBoundingClientRect(); return l.left >= 0 && l.right <= innerWidth && l.height < 30; }));
+  await G.screenshot({ path: `${SHOTS}/line-guest.png` }).catch(() => {});
 } catch (e) { console.log('FAIL', e.message); ok = false; }
 if (errors.length) { console.log('page errors:', errors); ok = false; }
 await b.close(); await db.end();

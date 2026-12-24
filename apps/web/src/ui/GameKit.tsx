@@ -112,6 +112,20 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, onClo
         {canFull && <button className="round flat gfullbtn" name="game-full" aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'} aria-pressed={full} onClick={toggleFull}><Icon d={full ? G.small : G.full} /></button>}
         <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
       </header>
+      {canFull && fame && (() => {
+        // One line under the head, all through the game: where does this result go. In a challenge to the chat;
+        // with no account (the public games pages) nowhere; otherwise to the hall of fame, under which name, or
+        // by the offer at the end when it stands among the first ten.
+        if (fm.guest) return <a className="gfame" data-fame-line="guest" href="/"><Icon d={I.info} size={14} stroke={2.2} /><span>No account: results stay in this browser.</span><u>Sign in</u></a>;
+        if (duel) return <div className="gfame" data-fame-line="duel"><Icon d={G.cup} size={14} stroke={2.2} /><span>Challenge: your result goes to the chat, not to the hall of fame.</span></div>;
+        if (!fameOn || fm.removed || fm.name === undefined) return null;
+        return (
+          <button className="gfame" data-fame-line={fm.name ? 'in' : 'out'} onClick={() => { setNote(null); setHall(true); }}>
+            <Icon d={G.cup} size={14} stroke={2.2} />
+            {fm.name ? <span>Hall of fame: you play as <b>{fm.name}</b>.</span> : <span>Hall of fame: a top {FAME_OFFER_TOP} result puts you in the table.</span>}
+          </button>
+        );
+      })()}
       {open && about && (
         <div className="gaboutwrap" onClick={() => setOpen(false)}>
           <div className="gabout" role="note" onClick={(e) => e.stopPropagation()}>

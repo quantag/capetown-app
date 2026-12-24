@@ -3,6 +3,11 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.79.2 (2026-12-24)
+- Games: every game window now says, all through the game, where your result goes. One line under the game's name: "Hall of fame: you play as (your name in the tables)" when you are listed; "Hall of fame: a top 10 result puts you in the table" when you are not yet; in a challenge, that the result goes to the chat. A tap on the line opens the table.
+- On the public games pages (/games), which need no account, the line says "No account: results stay in this browser", with "Sign in" next to it that leads to the messenger. Those pages still send nothing to the server.
+- No server update needed.
+
 ## 1.79.1 (2026-12-24)
 - Halls of fame, simpler: when a game ends and your result stands among the first ten of its table, the game offers the table right there. The first time you type a name into the note and tap "Add me"; that is all it takes. After that your results enter by themselves, and the note at the end of a game tells you your place.
 - A result outside the first ten brings no note any more (1.75.2 showed one after every game), and neither does a lost game or a challenge. Nothing about your result is sent before you agree: the app reads the table and compares on the device.

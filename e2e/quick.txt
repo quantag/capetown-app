@@ -23,3 +23,4 @@ games-site
 games
 mines
 duel
+bricks
