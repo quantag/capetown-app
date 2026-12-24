@@ -253,6 +253,7 @@ try {
     const lum = (rgb) => { const [r, g, bl] = rgb.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * bl; };
     const ratio = (a, d) => (Math.max(lum(a), lum(d)) + 0.05) / (Math.min(lum(a), lum(d)) + 0.05);
     const ground = over(getComputedStyle(document.querySelector('.fvboard')).backgroundColor, getComputedStyle(document.querySelector('.fvcell:not([data-c]):not(.sel)')).backgroundColor);
+    const under = over(getComputedStyle(document.querySelector('.fvboard')).backgroundColor), grid = ratio(ground, under);
     let onBoard = 99, sign = 99; const cols = new Set();
     for (let k = 1; k <= 7; k++) {
       // A ball is shaded: its own colour and its dark side. One of the two must stand out from the board; the sign's ink from the colour.
@@ -261,7 +262,7 @@ try {
       cols.add(bead.join()); onBoard = Math.min(onBoard, Math.max(ratio(bead, ground), ratio(dark, ground))); sign = Math.min(sign, ratio(bead, over(st.color)));
     }
     const r = document.querySelector('.fvboard').getBoundingClientRect(), m = document.querySelector('.fives').getBoundingClientRect();
-    return { n: cols.size, onBoard, sign, fits: r.width > 250 && r.right <= m.right && Math.abs(r.width - r.height) < 1 };
+    return { n: cols.size, onBoard, sign, grid, fits: r.width > 250 && r.right <= m.right && Math.abs(r.width - r.height) < 1 };
   });
   await A.evaluate(() => localStorage.setItem('capetown.fives.signs', '1'));
   for (const light of [false, true]) for (const skin of ['classic', 'meadow', 'modern']) {
@@ -269,6 +270,7 @@ try {
     await A.reload(); await A.waitForSelector('.sidebar'); await openGame(A);
     const l = await look();
     check(`${skin} ${light ? 'light' : 'dark'}: seven glossy ball colours, each clear on the board (lowest ${l.onBoard.toFixed(1)}) and under its sign (lowest ${l.sign.toFixed(1)})`, l.n === 7 && l.onBoard >= 3 && l.sign >= 3 && l.fits);
+    check(`${skin} ${light ? 'light' : 'dark'}: the grid stands out from the board (cell against board ${l.grid.toFixed(2)})`, l.grid >= 1.15);
     await shot(A, `fives-${skin}-${light ? 'light' : 'dark'}`);
   }
   await A.evaluate(() => { localStorage.removeItem('capetown.theme'); localStorage.removeItem('capetown.skin'); localStorage.removeItem('capetown.fives.signs'); });

@@ -28,3 +28,4 @@ bricks
 sudoku
 duel
 games-site
+fives

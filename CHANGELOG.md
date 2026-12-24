@@ -3,6 +3,11 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.75.1 (2026-12-24)
+- Fives: the grid is easy to see now. In the dark look the cells almost merged with the black background; every cell is a lighter tile with a fine edge, in the light look too.
+- A few ball colours are a shade lighter, so they stay clear on the lighter cells.
+- No server update needed.
+
 ## 1.75.0 (2026-12-24)
 - Fives: new graphics. The pieces are glossy balls now, shaded like real ones, each with a highlight and a shadow on the floor of its cell. The colours are brighter: red, blue, green, yellow, purple, cyan and pink.
 - The ball you chose bounces on the spot until you send it somewhere or let it go. New balls drop in with a small bounce, and a cleared line pops.

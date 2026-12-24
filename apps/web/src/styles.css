@@ -1884,9 +1884,9 @@ a.gbtn:hover, a.lplay:hover { filter: brightness(1.08); }
 /* Fives: glossy balls. Each ball is a shadow on the floor of its cell (the outer box) and the ball itself above it.
    --fvc is the ball's colour, --fvl its lit side, --fvd its shaded side, --fvi the ink of its sign. The chosen
    ball bounces on the spot: up and down, a little flat when it touches the floor, its shadow smaller while it is up. */
-.fv1 { --fvc: #e23a3f; --fvl: #ff8f86; --fvd: #9c1420; --fvi: #fff; } .fv2 { --fvc: #2f7cf0; --fvl: #86bcff; --fvd: #153f9e; --fvi: #fff; }
-.fv3 { --fvc: #2fae48; --fvl: #86e58f; --fvd: #14702a; --fvi: #06300f; } .fv4 { --fvc: #f2c41c; --fvl: #fff08a; --fvd: #a87a04; --fvi: #3a2a00; }
-.fv5 { --fvc: #9a50e2; --fvl: #cfa0ff; --fvd: #5a2496; --fvi: #fff; } .fv6 { --fvc: #1cb7c9; --fvl: #8cecf2; --fvd: #0b7080; --fvi: #062f36; }
+.fv1 { --fvc: #ea484c; --fvl: #ff8f86; --fvd: #9c1420; --fvi: #fff; } .fv2 { --fvc: #3f8af6; --fvl: #86bcff; --fvd: #153f9e; --fvi: #fff; }
+.fv3 { --fvc: #2fae48; --fvl: #86e58f; --fvd: #126626; --fvi: #06300f; } .fv4 { --fvc: #f2c41c; --fvl: #fff08a; --fvd: #8f6600; --fvi: #3a2a00; }
+.fv5 { --fvc: #a661ea; --fvl: #cfa0ff; --fvd: #5a2496; --fvi: #fff; } .fv6 { --fvc: #1cb7c9; --fvl: #8cecf2; --fvd: #0a6675; --fvi: #062f36; }
 .fv7 { --fvc: #ee4fa9; --fvl: #ffa3d6; --fvd: #9c1f68; --fvi: #fff; }
 .fvbead, .fvsoon { position: relative; display: block; width: 86%; height: 86%; border-radius: 0; background: none; box-shadow: none; }
 .fvsoon { width: 30%; height: 30%; }
@@ -1916,3 +1916,8 @@ html.light .fvbead::after, html.light .fvsoon::after { background: radial-gradie
 @keyframes fvpop { 0% { transform: scale(1); opacity: 1; filter: brightness(1); } 35% { transform: scale(1.2); opacity: 1; filter: brightness(1.5); } 100% { transform: scale(1.5); opacity: 0; filter: brightness(1.8); } }
 @keyframes fvfade { to { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .fvcell.sel .fvball, .fvcell.sel .fvbead::after, .fvbead.fresh .fvball { animation: none; } .fvbead.gone .fvball, .fvbead.gone::after { animation: none; opacity: 0; } }
+/* Fives: the grid must be easy to see, also on a black background: every cell is a lighter tile with a fine edge. */
+.fvboard .fvcell { background: color-mix(in srgb, var(--text) 11%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 13%, transparent), inset 0 2px 3px rgba(0, 0, 0, .25); }
+html.light .fvboard .fvcell { background: color-mix(in srgb, var(--text) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent), inset 0 1px 2px rgba(0, 0, 0, .08); }
+.fvboard .fvcell.sel, html.light .fvboard .fvcell.sel { background: color-mix(in srgb, var(--game) 26%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--game) 80%, transparent); }
+.fvboard .fvcell.nope, html.light .fvboard .fvcell.nope { box-shadow: inset 0 0 0 2px #d9534f; }
