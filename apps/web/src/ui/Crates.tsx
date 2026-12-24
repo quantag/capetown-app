@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest } from '../lib/fame';
 import { BANDS, LEVELS, MAX_SECS, cornered, crateAt, doneCount, duelLevel, gameFrom, home, keptFrom, loadCrates, newGame, nextTo, reachable, room, saveCrates, solved, step, undo, wayTo, type CratesState, type Dir, type Game } from '../lib/games/crates';
@@ -206,14 +207,14 @@ export function Crates({ onClose, duel, onChallenge }: { onClose: () => void; du
 
     /** A step from a key or a swipe: at most one more waits behind the one that is being taken. */
     const walk = (d: Dir) => { const g = game.current; if (!g || sent.current || solved(g)) return; if (todo.current.length < 2) todo.current.push(d); else todo.current = [todo.current[0], d]; };
-    const name = (e: KeyboardEvent): Dir | 0 => (({ ArrowUp: 1, ArrowRight: 2, ArrowDown: 3, ArrowLeft: 4, w: 1, d: 2, s: 3, a: 4 } as Record<string, Dir>)[e.key.length === 1 ? e.key.toLowerCase() : e.key] ?? 0);
+    const name = (e: KeyboardEvent): Dir | 0 => (({ ArrowUp: 1, ArrowRight: 2, ArrowDown: 3, ArrowLeft: 4, w: 1, d: 2, s: 3, a: 4 } as Record<string, Dir>)[keyOf(e)] ?? 0);
     const onDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       const t = e.target as HTMLElement | null;
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
       const d = name(e);
       if (d) { e.preventDefault(); walk(d); return; }
-      const key = e.key.toLowerCase();
+      const key = keyOf(e);
       if (key === 'z' || key === 'u' || e.key === 'Backspace') { e.preventDefault(); back(); }
       else if (key === 'r' && !e.repeat) { e.preventDefault(); restart(); }
     };

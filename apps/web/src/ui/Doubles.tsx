@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest } from '../lib/fame';
 import { GOAL, SIZES, boardFrom, canMove, cells, loadDoubles, newBoard, play, saveDoubles, type Board, type Dir, type DoublesState, type Size } from '../lib/games/doubles';
@@ -86,7 +87,7 @@ export function Doubles({ onClose, duel, onChallenge }: { onClose: () => void; d
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       const t = e.target as HTMLElement | null;
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-      const dir = KEYS[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+      const dir = KEYS[keyOf(e)];
       if (!dir) return;
       e.preventDefault();
       move(dir);

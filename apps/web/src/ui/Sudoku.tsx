@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest } from '../lib/fame';
 import { LEVELS, LEVEL_NAMES, conflicts, digitCounts, gameTime, hint, loadSudoku, newPuzzle, puzzleFrom, saveSudoku, setCell, solved, started, toggleNote, withWin, type Level, type Puzzle, type SudokuState } from '../lib/games/sudoku';
@@ -129,7 +130,7 @@ export function Sudoku({ onClose, duel, onChallenge }: { onClose: () => void; du
       if (e.altKey || e.isComposing) return;
       const t = e.target as HTMLElement | null;
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-      if (e.ctrlKey || e.metaKey) { if (e.key.toLowerCase() === 'z') { e.preventDefault(); back(); } return; }
+      if (e.ctrlKey || e.metaKey) { if (keyOf(e) === 'z') { e.preventDefault(); back(); } return; }
       if (e.key in STEP) {
         const i = selRef.current, d = STEP[e.key];
         // The arrows stop at the edge of the board.
@@ -138,7 +139,7 @@ export function Sudoku({ onClose, duel, onChallenge }: { onClose: () => void; du
         document.querySelector<HTMLElement>(`.sdkcell[data-i="${to}"]`)?.focus();
       } else if (/^[1-9]$/.test(e.key)) { e.preventDefault(); enter(Number(e.key)); }
       else if (e.key === '0' || e.key === 'Backspace' || e.key === 'Delete') { e.preventDefault(); erase(); }
-      else if (e.key.toLowerCase() === 'n') { e.preventDefault(); setNotes(!notingRef.current); }
+      else if (keyOf(e) === 'n') { e.preventDefault(); setNotes(!notingRef.current); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);

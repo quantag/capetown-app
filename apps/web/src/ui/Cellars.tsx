@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest } from '../lib/fame';
 import { LEVELS, MAX_LIVES, begin, gameFrom, kept, loadCellars, newGame, nothing, run, saveCellars, setInput, turnBy, type Game } from '../lib/games/cellars';
@@ -130,7 +131,7 @@ export function Cellars({ onClose, duel, onChallenge }: { onClose: () => void; d
     // Keys on a computer: W and S or the up and down arrows walk, A and D step sideways, the left and right
     // arrows (or Q and E) turn, Space sends a spark, P pauses.
     type Key = keyof typeof keys.current;
-    const which = (e: KeyboardEvent) => ({ ArrowUp: 'fwd', w: 'fwd', ArrowDown: 'back', s: 'back', a: 'left', d: 'right', ArrowLeft: 'tl', q: 'tl', ArrowRight: 'tr', e: 'tr', ' ': 'fire', f: 'fire' } as Record<string, Key>)[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    const which = (e: KeyboardEvent) => ({ ArrowUp: 'fwd', w: 'fwd', ArrowDown: 'back', s: 'back', a: 'left', d: 'right', ArrowLeft: 'tl', q: 'tl', ArrowRight: 'tr', e: 'tr', ' ': 'fire', f: 'fire' } as Record<string, Key>)[keyOf(e)];
     const onDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       const t = e.target as HTMLElement | null;
@@ -138,7 +139,7 @@ export function Cellars({ onClose, duel, onChallenge }: { onClose: () => void; d
       const k = which(e);
       if (k && !(e.key === ' ' && t?.tagName === 'BUTTON')) { e.preventDefault(); if (!e.repeat) { keys.current[k] = true; held(true); } return; }
       if (t?.tagName === 'BUTTON' || e.repeat) return;
-      if (e.key.toLowerCase() === 'p') { e.preventDefault(); pause(!paused.current); }
+      if (keyOf(e) === 'p') { e.preventDefault(); pause(!paused.current); }
     };
     const onUp = (e: KeyboardEvent) => { const k = which(e); if (k && keys.current[k]) { keys.current[k] = false; held(false); } };
     const away = () => pause(true);

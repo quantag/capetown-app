@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest } from '../lib/fame';
 import { BH, BW, COLS, CRACKED, DROP, H, HARD, MAX_LIVES, PH, PRIZE, PY, R, SHOT_H, SOLID, TOP, W, barWidth, gameFrom, launch, loadBricks, newGame, run, saveBricks, setBar, type Bonus, type Game, type Happened } from '../lib/games/bricks';
@@ -165,7 +166,7 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
     raf = requestAnimationFrame(frame);
 
     // Keys on a computer: arrows (or A and D) move the bar, Space starts the ball and pauses.
-    const name = (e: KeyboardEvent) => ({ ArrowLeft: 'left', ArrowRight: 'right', a: 'left', d: 'right' } as Record<string, string>)[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    const name = (e: KeyboardEvent) => ({ ArrowLeft: 'left', ArrowRight: 'right', a: 'left', d: 'right' } as Record<string, string>)[keyOf(e)];
     const onDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       const t = e.target as HTMLElement | null;
@@ -175,7 +176,7 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
       if (t?.tagName === 'BUTTON' || e.repeat) return;
       const g = game.current; if (!g) return;
       if (e.key === ' ' || e.key === 'Enter' || e.key === 'ArrowUp') { e.preventDefault(); if (g.phase === 'play' && !paused.current) pause(true); else go(); }
-      else if (e.key.toLowerCase() === 'p') pause(!paused.current);
+      else if (keyOf(e) === 'p') pause(!paused.current);
     };
     const onUp = (e: KeyboardEvent) => { const k = name(e); if (k) keys.delete(k); };
     const away = () => { keys.clear(); pause(true); };

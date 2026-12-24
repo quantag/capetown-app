@@ -198,6 +198,18 @@ try {
   await A.keyboard.press('d');
   await A.waitForFunction((x) => window.__maze.current.me.dir === 1 || window.__maze.current.phase !== 'play', k0.me.x);
   check('keys: W A S D steer too', (await game(A)).me.dir === 1);
+  // A keyboard that types other letters (here Russian): the same keys steer and pause. The browser reports the typed letter and the key's place.
+  const typed = (key, code) => A.evaluate(([k, c]) => { window.dispatchEvent(new KeyboardEvent('keydown', { key: k, code: c, bubbles: true, cancelable: true })); }, [key, code]);
+  await A.evaluate(() => { const g = window.__maze.current; for (const c of g.chasers) c.wait = 99; });
+  await typed('ф', 'KeyA');
+  const ru1 = (await game(A)).me.dir;
+  await typed('В', 'KeyD');
+  const ru2 = (await game(A)).me.dir;
+  await typed('з', 'KeyP');
+  const ru3 = await state(A);
+  await typed('з', 'KeyP');
+  check('keys: with a Russian keyboard layout the same keys steer (A, D) and pause (P)', ru1 === 3 && ru2 === 1 && ru3 === 'paused' && (await state(A)) === 'play');
+  await A.evaluate(() => { const g = window.__maze.current; for (const c of g.chasers) c.wait = 0; });
   await shot(A, 'maze-play');
   await A.click('.maze button[name=mz-pause]');
   check('Pause stops the game', (await state(A)) === 'paused');

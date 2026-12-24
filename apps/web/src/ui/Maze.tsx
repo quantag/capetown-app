@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest } from '../lib/fame';
 import { COLS, DOT, DX, DY, MAX_LIVES, ROWS, STAR, WALL, gameFrom, loadMaze, newGame, nothing, place, run, saveMaze, steer, type Dir, type Game } from '../lib/games/maze';
@@ -165,7 +166,7 @@ export function Maze({ onClose, duel, onChallenge }: { onClose: () => void; duel
     raf = requestAnimationFrame(frame);
 
     // Keys on a computer: arrows (or W A S D) steer, Space and P pause.
-    const dirOf = (e: KeyboardEvent) => ({ ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3, w: 0, d: 1, s: 2, a: 3 } as Record<string, Dir>)[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    const dirOf = (e: KeyboardEvent) => ({ ArrowUp: 0, ArrowRight: 1, ArrowDown: 2, ArrowLeft: 3, w: 0, d: 1, s: 2, a: 3 } as Record<string, Dir>)[keyOf(e)];
     const onDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       const t = e.target as HTMLElement | null;
@@ -173,7 +174,7 @@ export function Maze({ onClose, duel, onChallenge }: { onClose: () => void; duel
       const d = dirOf(e);
       if (d !== undefined) { e.preventDefault(); turn(d); return; }
       if (t?.tagName === 'BUTTON' || e.repeat) return;
-      if (e.key === ' ' || e.key.toLowerCase() === 'p') { e.preventDefault(); pause(!paused.current); }
+      if (e.key === ' ' || keyOf(e) === 'p') { e.preventDefault(); pause(!paused.current); }
     };
     const away = () => pause(true);
     const hidden = () => { if (document.hidden) away(); };

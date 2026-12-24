@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest } from '../lib/fame';
 import { COIN, DOOR, FLAG, H, HEART, LEVELS, MAX_LIVES, PLANK, PLANK_TIME, ROOF, ROWS, SH, SPIKE, SW, TOP, VIEW, begin, gameFrom, kept, loadRooftops, newGame, nothing, run, saveRooftops, setInput, type Game } from '../lib/games/rooftops';
@@ -213,7 +214,7 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
     raf = requestAnimationFrame(frame);
 
     // Keys on a computer: arrows or A and D run, Space, the up arrow or W jump, P pauses.
-    const which = (e: KeyboardEvent) => ({ ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'jump', w: 'jump', ' ': 'jump' } as Record<string, 'left' | 'right' | 'jump'>)[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+    const which = (e: KeyboardEvent) => ({ ArrowLeft: 'left', a: 'left', ArrowRight: 'right', d: 'right', ArrowUp: 'jump', w: 'jump', ' ': 'jump' } as Record<string, 'left' | 'right' | 'jump'>)[keyOf(e)];
     const onDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       const t = e.target as HTMLElement | null;
@@ -221,7 +222,7 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
       const k = which(e);
       if (k && !(e.key === ' ' && t?.tagName === 'BUTTON')) { e.preventDefault(); if (!e.repeat) { keys.current[k] = true; held(true); } return; }
       if (t?.tagName === 'BUTTON' || e.repeat) return;
-      if (e.key.toLowerCase() === 'p') { e.preventDefault(); pause(!paused.current); }
+      if (keyOf(e) === 'p') { e.preventDefault(); pause(!paused.current); }
     };
     const onUp = (e: KeyboardEvent) => { const k = which(e); if (k && keys.current[k]) { keys.current[k] = false; held(false); } };
     const away = () => pause(true);

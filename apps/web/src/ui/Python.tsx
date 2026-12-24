@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest } from '../lib/fame';
 import { BERRY, COLS, ROWS, cellX, cellY, gameFrom, keptFrom, launch, loadPython, newGame, run, savePython, turn, type Dir, type Game, type Happened } from '../lib/games/python';
@@ -163,7 +164,7 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
     };
 
     // Keys on a computer: the arrows (or W A S D) turn. Space starts and pauses.
-    const name = (e: KeyboardEvent): Dir | 0 => (({ ArrowUp: 1, ArrowRight: 2, ArrowDown: 3, ArrowLeft: 4, w: 1, d: 2, s: 3, a: 4 } as Record<string, Dir>)[e.key.length === 1 ? e.key.toLowerCase() : e.key] ?? 0);
+    const name = (e: KeyboardEvent): Dir | 0 => (({ ArrowUp: 1, ArrowRight: 2, ArrowDown: 3, ArrowLeft: 4, w: 1, d: 2, s: 3, a: 4 } as Record<string, Dir>)[keyOf(e)] ?? 0);
     const onDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       const t = e.target as HTMLElement | null;
@@ -173,7 +174,7 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
       if (t?.tagName === 'BUTTON' || e.repeat) return;
       const g = game.current; if (!g) return;
       if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (g.phase === 'play' && !paused.current) pause(true); else go(); }
-      else if (e.key.toLowerCase() === 'p') pause(!paused.current);
+      else if (keyOf(e) === 'p') pause(!paused.current);
     };
     const away = () => pause(true);
     const hidden = () => { if (document.hidden) away(); };

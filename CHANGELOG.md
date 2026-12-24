@@ -3,6 +3,10 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.80.1 (2026-12-24)
+- Games: W, A, S, D and the other letter keys (P for pause, F for a flag, Z for undo and so on) now work with any keyboard layout. With a Russian layout, or another one that types non-Latin letters, the games took the typed letter and so did nothing; now they go by the key itself. Fixed in Maze, Bricks, Doubles, Mines, Sudoku, Blocks, Claim, Sky Guard, Python, Fives, Rooftops, Cellars, Crates and Solitaire.
+- No server update needed.
+
 ## 1.80.0 (2026-12-24)
 - Installing CapeTown is now easy to find. The home page has an "Install app" button in its header and "Install on this computer" under the headline. In the messenger the same button stands above the chat list (it can be hidden with the cross) and as "Install app" in the menu.
 - On Windows the button opens a small window with the two ways side by side. Way 1, from your browser (recommended): Chrome or Edge makes CapeTown an app with its own window and icon, nothing is downloaded, and it keeps the account, chats and keys of that browser. When the browser is ready it is one "Install now" button, otherwise the steps for your browser. Way 2, the Windows program: a separate download with an icon by the clock; it shares nothing with the browser, so you log in there once more, and Windows asks before the first start because it is not signed yet.

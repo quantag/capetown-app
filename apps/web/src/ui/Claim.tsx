@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest } from '../lib/fame';
 import { COLS, LAND, LINE, MAX_LIVES, R, ROWS, TARGET, gameFrom, launch, loadClaim, newGame, run, saveClaim, setDir, stop, type Dir, type Game, type Happened } from '../lib/games/claim';
@@ -144,7 +145,7 @@ export function Claim({ onClose, duel, onChallenge }: { onClose: () => void; due
 
     // Keys on a computer: the arrows (or W A S D) walk while they are held. Space starts and pauses.
     const held: Dir[] = [];
-    const name = (e: KeyboardEvent): Dir => (({ ArrowUp: 1, ArrowRight: 2, ArrowDown: 3, ArrowLeft: 4, w: 1, d: 2, s: 3, a: 4 } as Record<string, Dir>)[e.key.length === 1 ? e.key.toLowerCase() : e.key] ?? 0);
+    const name = (e: KeyboardEvent): Dir => (({ ArrowUp: 1, ArrowRight: 2, ArrowDown: 3, ArrowLeft: 4, w: 1, d: 2, s: 3, a: 4 } as Record<string, Dir>)[keyOf(e)] ?? 0);
     const onDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       const t = e.target as HTMLElement | null;
@@ -154,7 +155,7 @@ export function Claim({ onClose, duel, onChallenge }: { onClose: () => void; due
       if (t?.tagName === 'BUTTON' || e.repeat) return;
       const g = game.current; if (!g) return;
       if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); if (g.phase === 'play' && !paused.current) pause(true); else go(); }
-      else if (e.key.toLowerCase() === 'p') pause(!paused.current);
+      else if (keyOf(e) === 'p') pause(!paused.current);
     };
     const onUp = (e: KeyboardEvent) => {
       const d = name(e), i = held.indexOf(d); if (!d || i < 0) return;

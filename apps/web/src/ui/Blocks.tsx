@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest } from '../lib/fame';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
@@ -152,7 +153,7 @@ export function Blocks({ onClose, duel, onChallenge }: { onClose: () => void; du
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       const t = e.target as HTMLElement | null;
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-      const key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const key = keyOf(e);
       const g = game.current; if (!g) return;
       if (key === 'ArrowLeft' || key === 'a') { e.preventDefault(); left(); }
       else if (key === 'ArrowRight' || key === 'd') { e.preventDefault(); right(); }

@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { fameBest } from '../lib/fame';
 import { seeded, type DuelRun } from '../lib/games/duel';
@@ -140,7 +141,7 @@ export function Solitaire({ onClose, duel, onChallenge }: { onClose: () => void;
       if (e.altKey || e.isComposing) return;
       const t = e.target as HTMLElement | null;
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-      const k = e.key.toLowerCase();
+      const k = keyOf(e);
       if (e.ctrlKey || e.metaKey) { if (k === 'z') { e.preventDefault(); back(); } return; }
       if (k === 'd' || (k === ' ' && t?.tagName !== 'BUTTON')) { e.preventDefault(); turnStock(); }
       else if (k === 'u') { e.preventDefault(); back(); }

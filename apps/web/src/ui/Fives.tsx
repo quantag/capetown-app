@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { fameBest } from '../lib/fame';
 import { DROP, N, NEED, gameFrom, loadFives, move, newGame, saveFives, toKept, type Coming, type FivesState, type Game } from '../lib/games/fives';
@@ -126,7 +127,7 @@ export function Fives({ onClose, duel, onChallenge }: { onClose: () => void; due
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       const t = e.target as HTMLElement | null;
       if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
-      const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+      const k = keyOf(e);
       if (k in ARROWS) {
         e.preventDefault();
         const at = curRef.current ?? selRef.current ?? (N * N - 1) / 2, d = ARROWS[k];

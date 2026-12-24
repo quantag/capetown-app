@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest } from '../lib/fame';
 import { CHARGE, DART, DRIFTER, FOOT, GROUND, H, MAX_LIVES, SHIP, SHOT, TX, TY, W, WEIGHT, aimAt, begin, gameFrom, loadSkyGuard, newGame, pulse, run, saveSkyGuard, setAngle, tip, type Game, type Happened } from '../lib/games/skyguard';
@@ -183,8 +184,8 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
     raf = requestAnimationFrame(frame);
 
     // Keys on a computer: arrows (or A and D) turn the barrel, Space fires, X sends the Pulse, P pauses.
-    const name = (e: KeyboardEvent) => ({ ArrowLeft: 'left', ArrowRight: 'right', a: 'left', d: 'right' } as Record<string, string>)[e.key.length === 1 ? e.key.toLowerCase() : e.key];
-    const isFire = (e: KeyboardEvent) => e.key === ' ' || e.key === 'ArrowUp' || e.key.toLowerCase() === 'w';
+    const name = (e: KeyboardEvent) => ({ ArrowLeft: 'left', ArrowRight: 'right', a: 'left', d: 'right' } as Record<string, string>)[keyOf(e)];
+    const isFire = (e: KeyboardEvent) => e.key === ' ' || e.key === 'ArrowUp' || keyOf(e) === 'w';
     const onDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
       const t = e.target as HTMLElement | null;
@@ -196,8 +197,8 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
       if (isFire(e)) { e.preventDefault(); if (g.phase === 'play' && !paused.current) g.trigger = true; else if (!e.repeat) go(); return; }
       if (e.repeat) return;
       if (e.key === 'Enter') { e.preventDefault(); if (g.phase === 'play' && !paused.current) pause(true); else go(); }
-      else if (e.key.toLowerCase() === 'p') pause(!paused.current);
-      else if (e.key.toLowerCase() === 'x' || e.key === 'ArrowDown') { e.preventDefault(); if (!paused.current && pulse(g)) { sfx('pulse'); show(); } }
+      else if (keyOf(e) === 'p') pause(!paused.current);
+      else if (keyOf(e) === 'x' || e.key === 'ArrowDown') { e.preventDefault(); if (!paused.current && pulse(g)) { sfx('pulse'); show(); } }
     };
     const onUp = (e: KeyboardEvent) => { const k = name(e); if (k) keys.delete(k); const g = game.current; if (g && isFire(e)) g.trigger = false; };
     const away = () => { keys.clear(); held = null; const g = game.current; if (g) g.trigger = false; pause(true); };

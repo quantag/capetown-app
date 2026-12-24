@@ -16,6 +16,11 @@ api-hostile
 limits
 
 # For the fix being released (replace these with the tests for what the next fix touches):
+maze
+python
+doubles
+sudoku
+blocks
 fame
 fives
 sound

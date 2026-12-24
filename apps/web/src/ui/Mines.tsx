@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest } from '../lib/fame';
 import { CLOSED, FLAG, LEVELS, MAX_SECS, OPEN, around, fieldFrom, loadMines, minesLeft, newField, open, openAround, saveMines, toggleFlag, type Field, type LevelId, type MinesState } from '../lib/games/mines';
@@ -139,7 +140,7 @@ export function Mines({ onClose, duel, onChallenge }: { onClose: () => void; due
     const x = i % f.w, y = Math.floor(i / f.w);
     const to = e.key === 'ArrowLeft' ? (x > 0 ? i - 1 : i) : e.key === 'ArrowRight' ? (x < f.w - 1 ? i + 1 : i) : e.key === 'ArrowUp' ? (y > 0 ? i - f.w : i) : e.key === 'ArrowDown' ? (y < f.h - 1 ? i + f.w : i) : -1;
     if (to >= 0) { e.preventDefault(); setCur(to); (boardEl.current?.querySelector(`[data-i="${to}"]`) as HTMLElement | null)?.focus(); }
-    else if (e.key === 'f' || e.key === 'F') { e.preventDefault(); act(i, 'flag'); }
+    else if (keyOf(e) === 'f') { e.preventDefault(); act(i, 'flag'); }
   };
 
   const running = !!f?.mines && !f.over;
