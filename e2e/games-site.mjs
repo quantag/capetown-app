@@ -105,6 +105,23 @@ try {
     check(`${name}: chess, giving up`, /White won by resignation/.test(await p.textContent('[data-gamestatus]')));
     await p.click('button[name=lb-new]');
     check(`${name}: chess, a new game`, (await p.getAttribute('[data-gameboard=chess]', 'data-moves')) === '0');
+    // A pawn walks to the last row: the piece it becomes is picked from pictures, and what was taken on the way is shown.
+    await p.evaluate(() => { window.__moved = 0; new MutationObserver((l) => { for (const x of l) if (x.target.classList?.contains('moving')) window.__moved++; }).observe(document.querySelector('.board'), { subtree: true, attributes: true, attributeFilter: ['class'] }); });
+    for (const [a, c] of [['a2', 'a4'], ['b7', 'b5'], ['a4', 'b5'], ['a7', 'a6'], ['b5', 'a6'], ['c8', 'b7'], ['a6', 'b7'], ['h7', 'h6']]) await move(a, c);
+    check(`${name}: chess, a piece slides to its square`, (await p.evaluate(() => window.__moved)) >= 8);
+    await move('b7', 'a8');
+    await p.waitForSelector('[data-promo]');
+    check(`${name}: chess, the pawn's new piece is picked from four pictures, no words`, (await p.$$eval('[data-promo] button', (e) => e.map((x) => `${x.name}:${x.textContent.trim()}:${x.querySelector('svg.pc.w') ? 'pic' : ''}:${x.getAttribute('aria-label')}`).join())) === 'promo-q::pic:queen,promo-r::pic:rook,promo-b::pic:bishop,promo-n::pic:knight');
+    check(`${name}: chess, the pictures are large enough to press`, await p.$eval('[data-promo] button', (e) => e.getBoundingClientRect().width >= 44));
+    await p.click('[data-promo]', { position: { x: 6, y: 6 } });
+    check(`${name}: chess, a press beside the pictures puts the pawn back`, !(await p.$('[data-promo]')) && (await p.getAttribute('[data-gameboard=chess]', 'data-moves')) === '8');
+    await move('b7', 'a8'); await p.click('button[name=promo-n]');
+    await p.waitForSelector('[data-gameboard=chess][data-moves="9"]');
+    check(`${name}: chess, the pawn became the picked piece`, (await p.getAttribute(`.board .sq[data-sq="${sq('a8')}"]`, 'data-p')) === 'N');
+    check(`${name}: chess, taken pieces are shown for both sides`, (await p.getAttribute('.taken[data-by=w]', 'data-taken')) === 'rbpp' && (await p.getAttribute('.taken[data-by=b]', 'data-taken')) === '' && (await p.$$('.taken[data-by=w] svg.pc.b')).length === 4 && /\+12/.test(await p.textContent('.taken[data-by=w]')));
+    await p.waitForTimeout(600);
+    await p.screenshot({ path: `${SHOTS}/chess-taken-${name}.png` }).catch(() => {});
+    await p.click('button[name=lb-new]');
     // Checkers and Reversi: a first move each.
     await p.goto(`${URL}/games/checkers/`); await p.waitForSelector('[data-gameboard=checkers]');
     if ((await p.getAttribute('[data-gameboard=checkers]', 'data-moves')) !== '0') await p.click('button[name=lb-new]');

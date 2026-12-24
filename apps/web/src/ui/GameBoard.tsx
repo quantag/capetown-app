@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { fameWin } from '../lib/fame';
 import { createPortal } from 'react-dom';
 import { engine, type Message } from '../lib/engine';
@@ -11,7 +11,7 @@ import { chessMoves, chessParse, chessText, inCheck, type ChessMove } from '../l
 import { checkersMoves, checkersParse, checkersText } from '../lib/games/checkers';
 import { reversiCount, reversiMoves, reversiParse, reversiText, type Reversi } from '../lib/games/reversi';
 import { useEngine } from './App';
-import { PIECE_NAME, Piece, between, colourName, useBoardSound } from './boardParts';
+import { OnBoard, PIECE_NAME, PromoPick, Taken, between, colourName, useBoardSound, useMoveAnim, useTaken } from './boardParts';
 import { GameHead } from './GameKit';
 import { I, Icon } from './icons';
 
@@ -31,6 +31,9 @@ export function gameStatus(g: Game, convUserIds: string[]): string {
       const hi = Math.max(dark, light), lo = Math.min(dark, light);
       return g.over.winner === me ? `You won, ${hi} to ${lo}` : `${engine.nameOf(g.over.winner)} won, ${hi} to ${lo}`;
     }
+    // Not a result: the game was closed, and nobody won or lost it.
+    if (g.over.why === 'double') return 'Closed: you both started a game at the same moment, and the other one counts';
+    if (g.over.why === 'left') return g.moves.length ? 'Called off: no move for a long time' : 'Called off before the first move';
     const how = END_TEXT[g.over.why];
     if (!g.over.winner) return `Draw: ${how.replace(/, a draw$/, '').replace(/^a draw /, '')}`;
     return g.over.winner === me ? `You won by ${how}` : `${engine.nameOf(g.over.winner)} won by ${how}`;
@@ -67,12 +70,16 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
   const [promo, setPromo] = useState<ChessMove[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [ask, setAsk] = useState(false);
+  const [askDrop, setAskDrop] = useState(false);
   useEffect(() => { getMessage<Message>(msgId).then((x) => setM(x ?? null)).catch(() => setM(null)); }, [msgId, version]);
   useEffect(() => { engine.gameNudge(msgId).catch(() => {}); }, [msgId]);
   const g = m?.game;
   const pos = useMemo(() => (g ? replay(g.kind, g.moves) : null), [g?.kind, g?.moves.length]);
   useEffect(() => { setSel([]); setPromo(null); }, [g?.moves.length]);
   useBoardSound(g, engine.me?.id);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const ghosts = useMoveAnim(boardRef, g);
+  const taken = useTaken(g, pos);
   const c = m ? engine.conversations.get(m.conv) : undefined;
   if (!m || !g || !pos || !c) return null;
   const me = engine.me!.id, black = c.userIds.find((u) => u !== g.white) ?? '', other = c.userIds.find((u) => u !== me) ?? '';
@@ -80,7 +87,7 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
   const myColour: 'w' | 'b' = g.white === me ? first : first === 'w' ? 'b' : 'w';
   const myTurn = !g.over && toMove(g, black) === me;
   const send = (text: string) => { setSel([]); setPromo(null); setErr(null); engine.gameMove(msgId, text).catch((e) => setErr(e.message)); };
-  const act = (a: 'resign' | 'offer' | 'accept' | 'decline') => { setErr(null); engine.gameAct(msgId, a).catch((e) => setErr(e.message)); };
+  const act = (a: 'resign' | 'offer' | 'accept' | 'decline' | 'drop') => { setErr(null); engine.gameAct(msgId, a).catch((e) => setErr(e.message)); };
 
   // Which squares can be pressed next, and what the last move was.
   let targets = new Set<number>(), starts = new Set<number>(), turned = new Set<number>(), last: number[] = [], check = -1;
@@ -127,6 +134,7 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
     setSel(starts.has(sq) && sel[0] !== sq ? [sq] : []);
   };
   const flip = myColour === 'b' && pos.kind !== 'reversi';
+  const canDrop = engine.canDropGame(m);
   const count = pos.kind === 'reversi' ? reversiCount(pos.s) : null;
   // Reversi: who has no move is skipped. Said in words, or the same person moving twice looks like a fault.
   const skipped = pos.kind === 'reversi' && !g.over && g.moves.length > 0 && lastMover(g, black) === toMove(g, black);
@@ -149,35 +157,38 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
               {(['b', 'w'] as const).map((col) => <span key={col}><span className={`pcdot ${col}`} /> {col === myColour ? 'You' : engine.nameOf(other)} <b>{count[col === 'b' ? 0 : 1]}</b></span>)}
             </div>
           )}
-          <div className="garea"><div className={`board ${g.kind}`} role="grid" aria-label={`${gameName(g.kind)} board`}>
+          {pos.kind !== 'reversi' && <Taken kind={g.kind} by={myColour === 'w' ? 'b' : 'w'} who={`${engine.nameOf(other)} took`} pieces={taken[myColour === 'w' ? 'b' : 'w']} plus={myColour === 'w' ? -taken.lead : taken.lead} />}
+          <div className="garea">
+            <div ref={boardRef} className={`board ${g.kind}`} role="grid" aria-label={`${gameName(g.kind)} board`}>
             {cells.map((sq) => {
               const p = pos.s.b[sq], dark = (((sq >> 3) + (sq & 7)) & 1) === 1;
               const cls = `sq ${dark ? 'dark' : 'light'}${sel.includes(sq) ? ' sel' : ''}${targets.has(sq) ? ' target' : ''}${last.includes(sq) ? ' last' : ''}${sq === check ? ' check' : ''}${myTurn && starts.has(sq) ? ' can' : ''}`;
               const label = pos.kind === 'reversi' ? `${'abcdefgh'[sq & 7]}${8 - (sq >> 3)}${p ? `, ${colourName('reversi', p as 'w' | 'b')} disc` : targets.has(sq) ? ', you can play here' : ''}` : `${'abcdefgh'[sq & 7]}${8 - (sq >> 3)}${p ? `, ${p === p.toUpperCase() === (pos.kind === 'chess') || (pos.kind === 'checkers' && p.toLowerCase() === 'w') ? 'white' : 'black'} ${pos.kind === 'chess' ? PIECE_NAME[p.toLowerCase()] : p === p.toUpperCase() ? 'king' : 'man'}` : ''}`;
               return (
                 <button key={sq} type="button" className={cls} data-sq={sq} data-p={p || undefined} aria-label={label} onClick={() => press(sq)}>
-                  {p && pos.kind === 'chess' && <Piece p={p.toLowerCase()} white={p === p.toUpperCase()} />}
-                  {p && pos.kind === 'checkers' && <span className={`disc ${p.toLowerCase()}${p === p.toUpperCase() ? ' king' : ''}`} />}
+                  {ghosts.has(sq) && <span key={`gone${ghosts.get(sq)!.tick}`} className="ghost" aria-hidden="true" style={{ animationDelay: `${ghosts.get(sq)!.delay}ms` }}><OnBoard kind={pos.kind} p={ghosts.get(sq)!.p} /></span>}
+                  {p && pos.kind !== 'reversi' && <OnBoard kind={pos.kind} p={p} />}
                   {p && pos.kind === 'reversi' && <span key={`${p}${turned.has(sq) ? g.moves.length : ''}`} className={`disc ${p}${turned.has(sq) ? ' turned' : ''}`} />}
                 </button>
               );
             })}
-          </div></div>
-          {promo && (
-            <div className="promo" data-promo>
-              <span className="muted small">Promote the pawn to</span>
-              {promo.map((x) => <button key={x.promo} name={`promo-${x.promo}`} className="secondary" onClick={() => send(chessText(x))}><Piece p={x.promo!} white={myColour === 'w'} /> {PIECE_NAME[x.promo!]}</button>)}
-            </div>
-          )}
+          </div>
+            {promo && <PromoPick moves={promo} white={myColour === 'w'} onPick={(x) => send(chessText(x))} onCancel={() => { setPromo(null); setSel([]); }} />}
+          </div>
+          {pos.kind !== 'reversi' && <Taken kind={g.kind} by={myColour} who="You took" pieces={taken[myColour]} plus={myColour === 'w' ? taken.lead : -taken.lead} />}
           {err && <p className="error small">{err}</p>}
           {!g.over && (
             <div className="gameacts">
               {g.offer && g.offer !== me ? (
                 <><button name="drawaccept" onClick={() => act('accept')}>Accept the draw</button><button name="drawdecline" className="secondary" onClick={() => act('decline')}>Decline</button></>
               ) : !g.offer && g.moves.length > 1 ? <button name="drawoffer" className="secondary" onClick={() => act('offer')}>Offer a draw</button> : null}
-              {ask ? <><button name="resignyes" className="danger" onClick={() => { setAsk(false); act('resign'); }}>Yes, give up</button><button className="secondary" onClick={() => setAsk(false)}>No</button></>
-                : <button name="resign" className="link danger" onClick={() => setAsk(true)}>Give up</button>}
+              {askDrop ? <><button name="dropyes" onClick={() => { setAskDrop(false); act('drop'); }}>Yes, call it off</button><button className="secondary" onClick={() => setAskDrop(false)}>No</button></>
+                : ask ? <><button name="resignyes" className="danger" onClick={() => { setAsk(false); act('resign'); }}>Yes, give up</button><button className="secondary" onClick={() => setAsk(false)}>No</button></>
+                : <>{canDrop && <button name="gamedrop" className="secondary" onClick={() => setAskDrop(true)}>Call off the game</button>}{g.moves.length > 0 && <button name="resign" className="link danger" onClick={() => setAsk(true)}>Give up</button>}</>}
             </div>
+          )}
+          {!g.over && canDrop && (
+            <p className="small muted gnote" data-dropnote>{g.moves.length ? `${engine.nameOf(other)} has not moved for three days. You can call the game off: nobody wins, and you can start a new one.` : 'Nobody has moved yet. You can call the game off, and nobody wins or loses.'}</p>
           )}
         </div>
       </div>

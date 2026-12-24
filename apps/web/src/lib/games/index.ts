@@ -19,7 +19,7 @@ export const GAME_KINDS: { id: GameKind; name: string; hint: string }[] = [
   { id: 'reversi', name: 'Reversi', hint: 'Catch discs between yours to turn them to your colour' },
 ];
 export const gameName = (k: GameKind) => GAME_KINDS.find((g) => g.id === k)?.name ?? 'Game';
-export interface GameOver { why: 'count' | 'mate' | 'stalemate' | 'material' | 'fifty' | 'repeat' | 'stuck' | 'quiet' | 'resign' | 'agreed' | 'limit'; winner?: string }
+export interface GameOver { why: 'double' | 'left' | 'count' | 'mate' | 'stalemate' | 'material' | 'fifty' | 'repeat' | 'stuck' | 'quiet' | 'resign' | 'agreed' | 'limit'; winner?: string }
 export interface Game {
   kind: GameKind;
   /**
@@ -31,7 +31,21 @@ export interface Game {
   /** User id of who offered a draw. It stands until the other player accepts or declines (or the game ends). */
   offer?: string;
   over?: GameOver;
+  /**
+   * The newest game of this chat that the starter's device knew when it started this one ('' for none), and the
+   * starter's clock at that moment. Both come with the card and never change, so every device reads the same
+   * pair. Two games of one chat with the same `prev` were started without knowing of each other: only the earlier
+   * one counts (engine.settleDoubles). Cards from before 1.84 have neither.
+   */
+  prev?: string;
+  t?: number;
+  /** When this device last saw a step in the game (its own clock; kept on the device only). */
+  touched?: number;
 }
+/** Two games started at once count as doubles only if their starting times are no further apart than this. */
+export const DOUBLE_WINDOW = 24 * 3_600_000;
+/** After this long with no step from the player who is to move, the other may call the game off. */
+export const LEFT_AFTER = 3 * 86_400_000;
 export const MAX_MOVES = 600;
 
 /** The colour of the pieces that move first. */
@@ -42,6 +56,31 @@ export function replay(kind: GameKind, moves: string[]): Position {
   if (kind === 'chess') { let s = chessStart(); for (const t of moves) s = chessApply(s, chessParse(t)!); return { kind, s }; }
   if (kind === 'reversi') { let s = reversiStart(); for (const t of moves) s = reversiApply(s, reversiParse(t)!); return { kind, s }; }
   let s = checkersStart(); for (const t of moves) s = checkersApply(s, checkersParse(t)!); return { kind, s };
+}
+/**
+ * What each colour has taken so far in Chess or Checkers, in the order it happened: `w` is what white took (black
+ * pieces), `b` what black took. Chess pieces are their small letters (q r b n p); in Checkers 'm' is a man and
+ * 'k' a king. Reversi takes nothing off the board.
+ */
+export function takenBy(kind: GameKind, moves: string[]): { w: string[]; b: string[] } {
+  const out = { w: [] as string[], b: [] as string[] };
+  if (kind === 'chess') {
+    let s = chessStart();
+    for (const t of moves) {
+      const m = chessParse(t)!;
+      const hit = s.b[m.to] ? s.b[m.to].toLowerCase() : s.b[m.from].toLowerCase() === 'p' && m.to === s.ep ? 'p' : '';
+      if (hit) out[s.turn].push(hit);
+      s = chessApply(s, m, false);
+    }
+  } else if (kind === 'checkers') {
+    let s = checkersStart();
+    for (const t of moves) {
+      const n = checkersApply(s, checkersParse(t)!);
+      s.b.forEach((p, i) => { if (p && p.toLowerCase() !== s.turn && n.b[i] !== p) out[s.turn].push(p === p.toUpperCase() ? 'k' : 'm'); });
+      s = n;
+    }
+  }
+  return out;
 }
 /** Is `text` a legal next move in this game? */
 export function legalNext(g: Game, text: string): boolean {
@@ -73,6 +112,7 @@ export function toMove(g: Game, black: string): string {
 /** User id of who made the last move, if there is one. */
 export const lastMover = (g: Game, black: string): string | undefined => (g.moves.length ? toMove({ ...g, moves: g.moves.slice(0, -1) }, black) : undefined);
 export const END_TEXT: Record<GameOver['why'], string> = {
+  double: 'two games started at once', left: 'called off',
   count: 'more discs',
   mate: 'checkmate', stalemate: 'stalemate, a draw', material: 'not enough pieces to win, a draw', fifty: 'fifty moves without progress, a draw',
   repeat: 'the same position three times, a draw', stuck: 'no moves left', quiet: 'kings only and no capture for 15 moves, a draw', resign: 'resignation', agreed: 'a draw by agreement', limit: 'the limit of 300 moves each, a draw',

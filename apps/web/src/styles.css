@@ -1351,9 +1351,6 @@ label.link { color: var(--accent-2); padding: 2px 6px; cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .board.reversi .disc.turned { animation: none; } }
 .revcount { display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; font-size: 14.5px; }
 .revcount > span { display: inline-flex; gap: 6px; align-items: center; min-width: 0; }
-.promo { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.promo button { display: inline-flex; gap: 6px; align-items: center; }
-.promo .pc { font-size: 22px; }
 .gameacts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .card2.game .cardicon { color: var(--accent-2); }
 /* Challenges: the card in the chat with the ranked results. */
@@ -1799,7 +1796,32 @@ html.light .solitaire { --sol-felt: color-mix(in srgb, var(--game) 30%, var(--ca
 .board .sq.dark { background-image: linear-gradient(135deg, rgba(255, 255, 255, .07), rgba(0, 0, 0, .08)); }
 .board svg.pc { width: 86%; height: 86%; stroke-width: 1.500; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, .35)); overflow: visible; }
 svg.pc.w { fill: #fdfcf7; stroke: #2a2d3b; } svg.pc.b { fill: #2c2f3d; stroke: #ecebe4; }
-.promo svg.pc { width: 26px; height: 26px; stroke-width: 1.800; }
+/* A move in Chess and Checkers: the piece slides (boardParts.tsx moves it), and what it took fades on its square. */
+.board .sq.moving { z-index: 3; }
+.board .sq.moving > .pc, .board .sq.moving > .disc { will-change: transform; }
+.board .ghost { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; animation: pcgone .2s ease-in both; }
+@keyframes pcgone { from { opacity: 1; transform: none; } to { opacity: 0; transform: scale(.6); } }
+@media (prefers-reduced-motion: reduce) { .board .ghost { display: none; } }
+/* The pieces a pawn can become: four pictures over the middle of the board. */
+.gamemodal .body > .garea:has(> .board) { position: relative; }
+.promopick { position: absolute; top: 50%; left: 50%; width: min(100cqw, 100cqh); aspect-ratio: 1; transform: translate(-50%, -50%); z-index: 5; display: flex; align-items: center; justify-content: center; border-radius: 16px; background: rgba(10, 14, 24, .5); animation: promoin .14s ease-out; }
+.promobox { display: flex; gap: min(2.4cqmin, 12px); padding: min(2.4cqmin, 12px); border-radius: 20px; background: var(--card); box-shadow: 0 0 0 1px var(--border), 0 16px 40px rgba(0, 0, 0, .5); }
+.promobox button { width: min(19cqmin, 88px); height: min(19cqmin, 88px); min-height: 0; padding: 0; border-radius: 14px; display: flex; align-items: center; justify-content: center; background: #7386cf; background-image: linear-gradient(135deg, rgba(255, 255, 255, .12), rgba(0, 0, 0, .1)); }
+.promobox button:hover, .promobox button:focus-visible { background-color: #8b9cdf; box-shadow: 0 0 0 3px color-mix(in srgb, var(--game) 70%, #fff); }
+.promobox svg.pc { width: 82%; height: 82%; stroke-width: 1.500; stroke-linejoin: round; stroke-linecap: round; filter: drop-shadow(0 1.5px 1.5px rgba(0, 0, 0, .35)); overflow: visible; }
+@keyframes promoin { from { opacity: 0; } to { opacity: 1; } }
+/* What each side has taken: one line above the board (the other side's) and one below (mine). */
+.gamemodal .body > .taken { flex: none; }
+.taken { display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 0 6px; font-size: 13px; color: var(--muted); }
+.taken .tkwho { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+.taken .tkrow { display: flex; align-items: center; min-width: 0; flex: 0 1 auto; padding-left: 8px; }
+.taken .tk { width: 22px; height: 22px; margin-left: -8px; flex: 0 1 auto; min-width: 9px; display: flex; align-items: center; justify-content: center; }
+.taken .tk.gap { margin-left: 1px; }
+.taken svg.pc { width: 22px; height: 22px; flex: none; stroke-width: 1.800; stroke-linejoin: round; stroke-linecap: round; overflow: visible; }
+.taken .disc { width: 18px; height: 18px; flex: none; border-radius: 50%; box-sizing: border-box; box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
+.taken .disc.king::after { border-width: 2px; }
+.taken .disc.b { border-color: #8a8f9a; }
+.taken .tkplus { font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
 .board .disc { box-shadow: 0 2px 4px rgba(0, 0, 0, .5), inset 0 2px 1px rgba(255, 255, 255, .25), inset 0 -3px 2px rgba(0, 0, 0, .2); }
 .board.reversi { border-radius: 16px; }
 .gamemodal .gameacts > button.link.danger { flex: 0 1 auto; margin: 0 auto; padding: 0 22px; min-height: 42px; background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }

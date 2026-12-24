@@ -83,9 +83,20 @@ try {
   await A.evaluate(([c, g]) => window.capetown.sendWire(c, { t: 'move', target: g, n: 3, mv: 'e2e4' }), [cA, gid]);
   await A.waitForTimeout(1500);
   check('a move out of turn, against the rules or out of order is ignored', (await moves(A)) === 0 && (await moves(B)) === 0);
+  await B.evaluate(() => { window.__moved = 0; new MutationObserver((l) => { for (const x of l) if (x.target.classList?.contains('moving')) window.__moved++; }).observe(document.querySelector('.gamemodal .board'), { subtree: true, attributes: true, attributeFilter: ['class'] }); });
   await move(A, sq('f2'), sq('f3')); await waitMoves(B, 1);
+  check('the other person sees the piece slide to its square', await B.waitForFunction(() => window.__moved > 0, null, { timeout: 5000 }).then(() => true, () => false));
+  check('both lines of taken pieces are there, empty', (await A.$$eval('.gamemodal .taken', (e) => e.map((x) => x.dataset.taken).join('|'))) === '|');
   await B.waitForSelector('.gamemodal[data-turn=mine]');
   await move(B, sq('e7'), sq('e5')); await waitMoves(A, 2);
+  // One game at a time between two people: a second one cannot be started, and picking the person opens the running game.
+  check('a second game with the same person is refused', await A.evaluate((c) => window.capetown.startGame(c, 'checkers', 'me').then(() => false, (e) => /One game at a time/.test(e.message)), cA));
+  check('nor by the other person', await B.evaluate((c) => window.capetown.startGame(c, 'reversi', 'me').then(() => false, () => true), cB));
+  await A.click('.gamemodal button[aria-label="Close"]');
+  await A.click('button[name=app-checkers]');
+  check('the list of people says that a game is running', !!(await A.waitForSelector(`.picklist li:has-text("tb${s}") [data-running=chess]`, { timeout: 5000 }).catch(() => null)));
+  await A.click(`.picklist li:has-text("tb${s}")`);
+  check('picking that person opens the running game', !!(await A.waitForSelector('.gamemodal[data-gameboard=chess][data-turn=mine]', { timeout: 5000 }).catch(() => null)) && (await A.$$('.card2.game')).length === 1);
   await A.click('button[name=drawoffer]'); await B.waitForSelector('button[name=drawdecline]');
   await B.click('button[name=drawdecline]'); await A.waitForSelector('button[name=drawoffer]');
   check('a draw can be offered and declined', true);
@@ -108,7 +119,8 @@ try {
   check('the board says a capture is due and offers only that piece', /You must capture/.test(await A.textContent('.gamemodal [data-gamestatus]')) && (await A.$$eval('.gamemodal .sq.can', (e) => e.map((x) => x.dataset.sq).join())) === '33');
   await shot(A, 'game-checkers');
   await move(A, 33, 19); await waitMoves(B, 3);
-  check('the captured man is gone on both boards', (await B.$$('.gamemodal .disc.b')).length === 11 && (await A.$$('.gamemodal .disc.b')).length === 11);
+  check('the captured man is gone on both boards', (await B.$$('.gamemodal .sq > .disc.b')).length === 11 && (await A.$$('.gamemodal .sq > .disc.b')).length === 11);
+  check('and lies with what white took, on both', (await A.getAttribute('.gamemodal .taken[data-by=w]', 'data-taken')) === 'm' && (await B.getAttribute('.gamemodal .taken[data-by=w]', 'data-taken')) === 'm' && /You took/.test(await A.textContent('.gamemodal .taken[data-by=w]')) && (await B.$$('.gamemodal .taken[data-by=w] .disc.b')).length === 1);
   await B.click('button[name=resign]'); await B.click('button[name=resignyes]');
   await A.waitForSelector('.gamemodal[data-turn=over]');
   check('giving up ends the game', /You won by resignation/.test(await A.textContent('.gamemodal [data-gamestatus]')));
@@ -121,6 +133,30 @@ try {
   await Promise.all([A.evaluate((g) => window.capetown.gameAct(g, 'offer'), g3), B.evaluate((g) => window.capetown.gameAct(g, 'offer'), g3)]);
   const overOn = (p) => p.waitForFunction(() => [...document.querySelectorAll('.card2.game')].pop()?.dataset.over === 'agreed', null, { timeout: 15000 }).then(() => true, () => false);
   check('two draw offers at once are a draw on both sides', (await overOn(A)) && (await overOn(B)));
+  // Both start a game without knowing of the other's (one of them has no network at that moment): both devices keep
+  // the same one, the one started first, and close the other.
+  await A.click('.gamemodal button[aria-label="Close"]'); await B.click('.gamemodal button[aria-label="Close"]').catch(() => {});
+  await B.context().setOffline(true);
+  const first = B.evaluate((c) => window.capetown.startGame(c, 'reversi', 'me'), cB);
+  await B.waitForSelector('.card2.game[data-game=reversi]');
+  const second = await A.evaluate((c) => window.capetown.startGame(c, 'chess', 'me'), cA);
+  await B.context().setOffline(false);
+  await B.evaluate(() => window.dispatchEvent(new Event('online')));
+  const firstId = await first;
+  const two = (p) => p.waitForFunction(([x, y]) => { const g = (id) => window.capetown.games.some((e) => e.id === id); return g(x) && g(y) && [...document.querySelectorAll('.card2.game')].some((e) => e.dataset.over === 'double'); }, [firstId, second], { timeout: 30000 }).then(() => p.$$eval('.card2.game', (e) => e.slice(-2).map((x) => `${x.dataset.game}:${x.dataset.over ?? 'on'}`).sort().join()), () => 'none');
+  const [seenA, seenB] = [await two(A), await two(B)];
+  check('two games started at once: the first one goes on, the other is closed, the same on both devices', seenA === 'chess:double,reversi:on' && seenB === seenA);
+  check('the closed game says why', /started a game at the same moment/.test(await A.textContent('.card2.game[data-over=double] [data-gamestatus]')));
+  // A game nobody has moved in can be called off by either side: nobody wins, and a new game can start.
+  await A.click('.card2.game[data-game=reversi]:not([data-over]) button[name=gameopen]');
+  await A.waitForSelector('.gamemodal[data-gameboard=reversi] button[name=gamedrop]');
+  check('before the first move there is no giving up, only calling off', !(await A.$('.gamemodal button[name=resign]')));
+  await A.click('button[name=gamedrop]'); await A.click('button[name=dropyes]');
+  await A.waitForSelector('.gamemodal[data-turn=over]');
+  const leftOn = (p) => p.waitForFunction(() => [...document.querySelectorAll('.card2.game[data-game=reversi]')].pop()?.dataset.over === 'left', null, { timeout: 15000 }).then(() => true, () => false);
+  check('a game is called off for both, with no winner', (await leftOn(A)) && (await leftOn(B)) && /Called off/.test(await A.textContent('.gamemodal [data-gamestatus]')));
+  await A.click('.gamemodal button[aria-label="Close"]');
+  check('after that a new game can be started', await A.evaluate((c) => window.capetown.startGame(c, 'checkers', 'me').then(() => true, () => false), cA));
   check('a game cannot be started in a group or with myself', await A.evaluate(async () => { const saved = await window.capetown.openSaved(); try { await window.capetown.startGame(saved, 'chess', 'me'); return false; } catch { return true; } }));
   console.log(ok ? 'PASS' : 'FAIL (see checks)');
 } catch (e) { console.log('FAIL', e.message.split('\n')[0]); for (const [i, c] of b.contexts().entries()) await c.pages()[0]?.screenshot({ path: `/tmp/e2e/games-fail-${i}.png` }); }

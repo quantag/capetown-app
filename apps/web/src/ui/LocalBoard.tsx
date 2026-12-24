@@ -7,7 +7,7 @@ import { END_TEXT, endAfter, firstColour, gameName, legalNext, replay, type Game
 import { chessMoves, chessParse, chessText, inCheck, type ChessMove } from '../lib/games/chess';
 import { checkersMoves, checkersParse, checkersText } from '../lib/games/checkers';
 import { reversiCount, reversiMoves, reversiParse, reversiText, type Reversi } from '../lib/games/reversi';
-import { PIECE_NAME, Piece, between, colourName, useBoardSound } from './boardParts';
+import { OnBoard, PIECE_NAME, PromoPick, Taken, between, colourName, useBoardSound, useMoveAnim, useTaken } from './boardParts';
 import { G, GameHead, Lbl } from './GameKit';
 
 /**
@@ -51,6 +51,9 @@ export function LocalBoard({ kind, onClose }: { kind: GameKind; onClose: () => v
   };
   const pos = useMemo(() => (g ? replay(g.kind, g.moves) : null), [g?.moves.length, g?.kind]);
   useBoardSound(g);
+  const boardRef = useRef<HTMLDivElement>(null);
+  const ghosts = useMoveAnim(boardRef, g);
+  const taken = useTaken(g, pos);
   if (!g || !pos) return null;
   const first = firstColour(kind), other = first === 'w' ? 'b' : 'w';
   const colourOf = (side: string) => (side === FIRST ? first : other);
@@ -137,7 +140,9 @@ export function LocalBoard({ kind, onClose }: { kind: GameKind; onClose: () => v
               {(['b', 'w'] as const).map((col) => <span key={col}><span className={`pcdot ${col}`} /> {cap(colourName(kind, col))} <b>{count[col === 'b' ? 0 : 1]}</b></span>)}
             </div>
           )}
-          <div className="garea"><div className={`board ${kind}`} role="grid" aria-label={`${gameName(kind)} board`}>
+          {pos.kind !== 'reversi' && <Taken kind={kind} by="b" who="Black took" pieces={taken.b} plus={-taken.lead} />}
+          <div className="garea">
+            <div ref={boardRef} className={`board ${kind}`} role="grid" aria-label={`${gameName(kind)} board`}>
             {Array.from({ length: 64 }, (_, sq) => {
               const p = pos.s.b[sq], dark = (((sq >> 3) + (sq & 7)) & 1) === 1;
               const cls = `sq ${dark ? 'dark' : 'light'}${sel.includes(sq) ? ' sel' : ''}${targets.has(sq) ? ' target' : ''}${last.includes(sq) ? ' last' : ''}${sq === check ? ' check' : ''}${open && starts.has(sq) ? ' can' : ''}`;
@@ -147,19 +152,16 @@ export function LocalBoard({ kind, onClose }: { kind: GameKind; onClose: () => v
                 : `${where}${p ? `, ${p.toLowerCase() === 'w' ? 'white' : 'black'} ${p === p.toUpperCase() ? 'king' : 'man'}` : ''}`;
               return (
                 <button key={sq} type="button" className={cls} data-sq={sq} data-p={p || undefined} aria-label={label} onClick={() => press(sq)}>
-                  {p && pos.kind === 'chess' && <Piece p={p.toLowerCase()} white={p === p.toUpperCase()} />}
-                  {p && pos.kind === 'checkers' && <span className={`disc ${p.toLowerCase()}${p === p.toUpperCase() ? ' king' : ''}`} />}
+                  {ghosts.has(sq) && <span key={`gone${ghosts.get(sq)!.tick}`} className="ghost" aria-hidden="true" style={{ animationDelay: `${ghosts.get(sq)!.delay}ms` }}><OnBoard kind={pos.kind} p={ghosts.get(sq)!.p} /></span>}
+                  {p && pos.kind !== 'reversi' && <OnBoard kind={pos.kind} p={p} />}
                   {p && pos.kind === 'reversi' && <span key={`${p}${turned.has(sq) ? g.moves.length : ''}`} className={`disc ${p}${turned.has(sq) ? ' turned' : ''}`} />}
                 </button>
               );
             })}
-          </div></div>
-          {promo && (
-            <div className="promo" data-promo>
-              <span className="muted small">Promote the pawn to</span>
-              {promo.map((x) => <button key={x.promo} name={`promo-${x.promo}`} className="secondary" onClick={() => send(chessText(x))}><Piece p={x.promo!} white={turn === 'w'} /> {PIECE_NAME[x.promo!]}</button>)}
-            </div>
-          )}
+          </div>
+            {promo && <PromoPick moves={promo} white={turn === 'w'} onPick={(x) => send(chessText(x))} onCancel={() => { setPromo(null); setSel([]); }} />}
+          </div>
+          {pos.kind !== 'reversi' && <Taken kind={kind} by="w" who="White took" pieces={taken.w} plus={taken.lead} />}
           <div className="gameacts">
             {ask ? (
               <><button name="resignyes" className="danger" onClick={() => keep({ ...g, over: { why: 'resign', winner: side === FIRST ? SECOND : FIRST } })}>Yes, {colourName(kind, turn)} gives up</button><button className="secondary" onClick={() => setAsk(false)}>No</button></>

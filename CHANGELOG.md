@@ -3,6 +3,14 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.84.0 (2026-12-24)
+- Chess and Checkers: pieces now move. A piece slides from its square to the new one, through every stop of a Checkers capture, and the rook slides too when castling. A piece that is taken fades as the other one arrives. It works in a chat and on the public games pages, and is still for people who turned motion off on their device.
+- Chess: when a pawn reaches the last row, the piece it becomes is picked from four large pictures over the board (queen, rook, bishop, knight) instead of buttons with words. A press beside them puts the pawn back.
+- Chess and Checkers: the board shows what has been taken. Above the board lies what the other person took, below it what you took, the strongest pieces first; in Chess the side that is ahead also sees by how many points.
+- One game at a time between two people. If you already have an unfinished game with somebody (Chess, Checkers or Reversi), a new one cannot be started with them: picking them opens the running game, and the list of people says so.
+- If two people start a game at the same moment, or one of them had no network, both devices keep the same single game, the one started first, and close the other with a note. The choice reads only what came with the two game cards, so it comes out the same on both sides. This holds between devices on 1.84 or newer.
+- A game that was left alone no longer blocks a new one: while nobody has moved, and when the other person is to move and has not for three days, the board offers "Call off the game". Nobody wins or loses a game that was called off. Before the first move there is no "Give up" any more, only calling off.
+- Games that already run side by side with the same person stay as they are; finish them, give up or call them off, and from then on it is one at a time.
 ## 1.83.1 (2026-12-24)
 - CapeTown that is already installed from Chrome or Edge is now recognised, also when it was installed before the Install button existed: the installed app leaves a note for its browser each time it runs, and from then on the site and the messenger in a tab of that browser stop offering the install. "Open chats" is what remains. Open the installed app once after this update for the note to appear.
 - If the app is removed later, the button comes back as soon as the browser offers the install again.

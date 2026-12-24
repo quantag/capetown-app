@@ -1,9 +1,10 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useRef, type ReactNode } from 'react';
-import { replay, type Game, type GameKind } from '../lib/games';
-import { inCheck } from '../lib/games/chess';
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
+import { replay, takenBy, type Game, type GameKind, type Position } from '../lib/games';
+import { chessParse, inCheck, type ChessMove } from '../lib/games/chess';
+import { checkersParse } from '../lib/games/checkers';
 import { sfx } from '../lib/gameSound';
 
 // What the two board windows share: the one inside a chat (GameBoard.tsx) and the one for two people at one device
@@ -59,3 +60,123 @@ export function useBoardSound(g: Game | null | undefined, me?: string) {
     else sfx(count(now.s.b) < count(before.s.b) ? 'take' : 'place');
   }, [n, over]);
 }
+
+/** A piece as it stands on a square: a drawn chess piece, or a disc. `p` is the letter the rules use for it. */
+export function OnBoard({ kind, p }: { kind: GameKind; p: string }) {
+  if (kind === 'chess') return <Piece p={p.toLowerCase()} white={p === p.toUpperCase()} />;
+  return <span className={`disc ${p.toLowerCase()}${kind === 'checkers' && p === p.toUpperCase() ? ' king' : ''}`} />;
+}
+
+const WORTH: Record<string, number> = { q: 9, r: 5, b: 3, n: 3, p: 1, k: 0 };
+const ORDER = 'qrbnpkm';
+/**
+ * What both colours have taken so far (Chess and Checkers), sorted from the strongest piece down, and in Chess how
+ * many points of pieces white is ahead on the board (negative: black is ahead).
+ */
+export function useTaken(g: Game | null | undefined, pos: Position | null): { w: string[]; b: string[]; lead: number } {
+  return useMemo(() => {
+    if (!g || !pos || g.kind === 'reversi') return { w: [], b: [], lead: 0 };
+    const t = takenBy(g.kind, g.moves), sort = (a: string[]) => [...a].sort((x, y) => ORDER.indexOf(x) - ORDER.indexOf(y));
+    const lead = pos.kind === 'chess' ? pos.s.b.reduce((n, p) => n + (p ? (p === p.toUpperCase() ? 1 : -1) * WORTH[p.toLowerCase()] : 0), 0) : 0;
+    return { w: sort(t.w), b: sort(t.b), lead };
+  }, [g?.kind, g?.moves.length, pos]);
+}
+const TAKEN_NAME: Record<string, string> = { ...PIECE_NAME, m: 'man' };
+/**
+ * One line of taken pieces: what the side `by` has taken, drawn small in the colour of the other side. `who` says
+ * whose line it is ("You took"); `plus` is that side's lead in points, shown when it is ahead.
+ */
+export function Taken({ kind, by, who, pieces, plus }: { kind: GameKind; by: 'w' | 'b'; who: string; pieces: string[]; plus?: number }) {
+  const theirs = by === 'w' ? 'b' : 'w';
+  const words = pieces.length ? pieces.map((p) => TAKEN_NAME[p]).join(', ') : 'nothing yet';
+  return (
+    <div className="taken" data-taken={pieces.join('')} data-by={by} role="img" aria-label={`${who}: ${words}`}>
+      <span className="tkwho">{who}</span>
+      <span className="tkrow">
+        {pieces.map((p, i) => (
+          <span key={i} className={`tk${i && pieces[i - 1] !== p ? ' gap' : ''}`}>
+            {kind === 'chess' ? <Piece p={p} white={theirs === 'w'} /> : <span className={`disc ${theirs}${p === 'k' ? ' king' : ''}`} />}
+          </span>
+        ))}
+      </span>
+      {!!plus && plus > 0 && <span className="tkplus">+{plus}</span>}
+    </div>
+  );
+}
+
+/** The four pieces a pawn can become, as pictures over the board. A press beside them puts the pawn back. */
+export function PromoPick({ moves, white, onPick, onCancel }: { moves: ChessMove[]; white: boolean; onPick: (m: ChessMove) => void; onCancel: () => void }) {
+  return (
+    <div className="promopick" data-promo onClick={onCancel}>
+      <div className="promobox" role="group" aria-label="Promote the pawn to" onClick={(e) => e.stopPropagation()}>
+        {moves.map((x) => (
+          <button key={x.promo} type="button" name={`promo-${x.promo}`} title={`Promote to a ${PIECE_NAME[x.promo!]}`} aria-label={PIECE_NAME[x.promo!]} onClick={() => onPick(x)}>
+            <Piece p={x.promo!} white={white} />
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** How long a piece travels from one square to the next stop of its move, in milliseconds. */
+const STEP_MS = 230;
+export interface Ghost { p: string; delay: number; tick: number }
+/**
+ * The move that was just made, shown: the piece slides from where it stood (through every stop of a Checkers
+ * capture; the rook too when castling), and what it took fades as the piece gets there. Only a move that arrives
+ * while the board is open is animated; opening a board, taking a move back or a new game are still. Returns the
+ * taken pieces to draw on their old squares for the time of the move ("ghosts").
+ */
+export function useMoveAnim(board: RefObject<HTMLElement | null>, g: Game | null | undefined): Map<number, Ghost> {
+  const st = useRef<{ n: number; live: number; tick: number; played: boolean } | null>(null);
+  const n = g?.moves.length;
+  if (g && n !== undefined) {
+    if (!st.current) st.current = { n, live: -1, tick: 0, played: true };
+    else if (st.current.n !== n) st.current = { n, live: n === st.current.n + 1 && g.kind !== 'reversi' ? n : -1, tick: st.current.tick + 1, played: false };
+  }
+  const live = !!g && st.current?.live === n, tick = st.current?.tick ?? 0;
+  // Every piece that moves, as the squares it passes, and every piece that leaves the board.
+  const plan = useMemo(() => {
+    const paths: number[][] = [], ghosts = new Map<number, Ghost>();
+    if (!g || !live) return { paths, ghosts };
+    const before = replay(g.kind, g.moves.slice(0, -1)).s.b, now = replay(g.kind, g.moves).s.b, text = g.moves[g.moves.length - 1];
+    if (g.kind === 'chess') {
+      const m = chessParse(text);
+      if (!m) return { paths, ghosts };
+      paths.push([m.from, m.to]);
+      if (before[m.from].toLowerCase() === 'k' && Math.abs(m.to - m.from) === 2) paths.push(m.to > m.from ? [m.from + 3, m.from + 1] : [m.from - 4, m.from - 1]);
+    } else { const m = checkersParse(text); if (m) paths.push(m); }
+    const path = paths[0] ?? [], mover = before[path[0]] ?? '';
+    const sideOf = (p: string) => (g.kind === 'chess' ? p === p.toUpperCase() : p.toLowerCase() === 'w');
+    before.forEach((p, i) => {
+      if (!p || i === path[0] || now[i] === p || sideOf(p) === sideOf(mover)) return;
+      let seg = path.findIndex((a, k) => k < path.length - 1 && between(a, path[k + 1]).includes(i));
+      if (seg < 0) seg = path.length - 2;
+      ghosts.set(i, { p, delay: Math.round((seg + 0.55) * STEP_MS), tick });
+    });
+    return { paths, ghosts };
+  }, [live, tick]);
+  useLayoutEffect(() => {
+    const s = st.current, root = board.current;
+    if (!s || s.played) return;
+    s.played = true;
+    if (!root || !plan.paths.length || typeof root.animate !== 'function' || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    for (const path of plan.paths) {
+      const end = root.querySelector<HTMLElement>(`.sq[data-sq="${path[path.length - 1]}"]`);
+      const piece = end?.querySelector<HTMLElement | SVGElement>(':scope > .pc, :scope > .disc');
+      if (!end || !piece) continue;
+      const home = end.getBoundingClientRect();
+      const frames = path.map((sq) => {
+        const r = root.querySelector(`.sq[data-sq="${sq}"]`)?.getBoundingClientRect() ?? home;
+        return { transform: `translate(${r.left - home.left}px, ${r.top - home.top}px)` };
+      });
+      end.classList.add('moving');
+      const a = piece.animate(frames, { duration: STEP_MS * (path.length - 1), easing: path.length > 2 ? 'linear' : 'cubic-bezier(.3, .1, .25, 1)' });
+      const done = () => end.classList.remove('moving');
+      a.onfinish = done; a.oncancel = done;
+    }
+  });
+  return live ? plan.ghosts : NO_GHOSTS;
+}
+const NO_GHOSTS = new Map<number, Ghost>();

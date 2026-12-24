@@ -6,7 +6,7 @@
  * The server only ever sees ciphertext; every conversation (1:1 included) is an MLS group
  * whose members are devices with credential identity "userId:deviceId".
  */
-import { endAfter, gameName, isGameKind, lastMover, legalNext, MAX_MOVES, toMove, type Game, type GameKind } from './games';
+import { DOUBLE_WINDOW, endAfter, gameName, isGameKind, lastMover, legalNext, LEFT_AFTER, MAX_MOVES, toMove, type Game, type GameKind } from './games';
 import { duelFrom, duelName, duelSpec, PROG_EVERY, LIVE_MAX_MEMBERS, LIVE_MAX_SENDS, liveFrom, MAX_SCORES, newSeed, optName, resultFrom, resultText, type Duel, type DuelGameId, type DuelResult, type Live } from './games/duel';
 import { clock } from './time';
 import { validThumb } from './photo';
@@ -377,7 +377,7 @@ export const STORY_MAX_BYTES = 50 * 1024 * 1024;
 
 /** Payload inside an MLS application message. Sender identity comes from the MLS credential, never from here. */
 type Wire =
-  | { t: 'text'; id: string; at: number; text: string; replyTo?: string; story?: string; once?: boolean; loc?: Place; card?: Card; fwd?: Fwd; fwdFrom?: string; sticker?: string; game?: { kind: GameKind; white: string }; duel?: { game: DuelGameId; opt: string; seed: string }; sched?: { when: number; video: boolean; topic?: string }; ttl?: number }
+  | { t: 'text'; id: string; at: number; text: string; replyTo?: string; story?: string; once?: boolean; loc?: Place; card?: Card; fwd?: Fwd; fwdFrom?: string; sticker?: string; game?: { kind: GameKind; white: string; prev?: string }; duel?: { game: DuelGameId; opt: string; seed: string }; sched?: { when: number; video: boolean; topic?: string }; ttl?: number }
   | { t: 'sched-change'; target: string; at: number; when?: number; video?: boolean; topic?: string | null; cancel?: boolean }
   | { t: 'sched-rsvp'; target: string; going: boolean }
   | { t: 'pin'; target: string; on: boolean; at: number }
@@ -386,7 +386,7 @@ type Wire =
   | { t: 'recap'; for: string[]; file: FileRef }
   | { t: 'file'; id: string; at: number; file: FileRef; text?: string; replyTo?: string; once?: boolean; voice?: { dur: number; wave: number[] }; round?: { dur: number }; fwd?: Fwd; fwdFrom?: string; ttl?: number }
   | { t: 'timer'; secs: number }
-  | { t: 'move'; target: string; n: number; mv?: string; act?: 'resign' | 'offer' | 'accept' | 'decline' }
+  | { t: 'move'; target: string; n: number; mv?: string; act?: 'resign' | 'offer' | 'accept' | 'decline' | 'drop' }
   /** My result in a challenge (the card is `target`). */
   | { t: 'score'; target: string; v: number; done?: boolean }
   /** How far I am in a challenge I am playing right now (the card is `target`). Shown while fresh, never stored. */
@@ -1780,6 +1780,7 @@ export class Engine {
         if (await getMessage(msg.id)) return;
         // A game is between the two people of a 1:1 chat, and white is one of them.
         if (msg.game && (c.kind !== 'direct' || c.saved || c.hidden || c.userIds.length !== 2 || !c.userIds.includes(msg.game.white))) delete msg.game;
+        if (msg.game && msg.game.prev !== undefined && Number.isFinite(w.at)) msg.game.t = w.at; else if (msg.game) delete msg.game.prev;
         // A challenge is for chats where everyone can answer: not my own notes, not a channel.
         if (msg.duel && (c.saved || c.hidden || c.isChannel)) delete msg.duel;
         // A photo's preview is kept only in the form our own app makes it, and never for a view-once file.
@@ -1813,7 +1814,7 @@ export class Engine {
         }
         await putMessage(msg);
         if (msg.sched) this.indexSched(c, msg);
-        if (msg.game) await this.listGame(msg);
+        if (msg.game) { await this.listGame(msg); await this.settleDoubles(msg); }
         if (msg.duel) await this.listDuel(msg);
         // The first message this device learns of: the chat's time until now was only when it appeared here, which
         // is later than a message written before that (the list then showed a time and a tick no message had).
@@ -4276,11 +4277,62 @@ export class Engine {
     this.games = [{ id: m.id, conv: m.conv, kind: m.game.kind, at: m.at }, ...this.games].slice(0, 60);
     await secureSet('games', this.games);
   }
-  private applyGameStep(m: Message, c: Conversation, userId: string, w: { n: number; mv?: unknown; act?: unknown }): boolean {
+  /**
+   * One game at a time between two people. Two cards of one chat that name the same last game (`prev`) were
+   * started without knowing of each other, at the same moment or while offline: the one started first stays, the
+   * other is closed, whatever has happened in it. The choice reads only what came with the two cards (`prev`,
+   * the starter's time, the card's id), so every device makes the same one, in whatever order the cards arrive.
+   */
+  private async settleDoubles(m: Message) {
     const g = m.game!;
-    if (g.over || c.kind !== 'direct' || !c.userIds.includes(userId)) return false;
+    if (g.prev === undefined || g.t === undefined) return;
+    for (const e of this.games) {
+      if (e.id === m.id || e.conv !== m.conv) continue;
+      const o = await getMessage<Message>(e.id), og = o?.game;
+      if (!o || !og || og.prev !== g.prev || og.t === undefined || Math.abs(og.t - g.t) > DOUBLE_WINDOW) continue;
+      const lost = og.t < g.t || (og.t === g.t && o.id < m.id) ? m : o;
+      if (lost.game!.over?.why === 'double') continue;
+      lost.game!.over = { why: 'double' };
+      delete lost.game!.offer;
+      await putMessage(lost);
+    }
+  }
+  /** Every game of a chat that this device holds, the one started last first. */
+  private async gamesOf(convId: string): Promise<Message[]> {
+    const ms = await Promise.all(this.games.filter((e) => e.conv === convId).map((e) => getMessage<Message>(e.id).catch(() => undefined)));
+    const when = (x: Message) => x.game!.t ?? x.at;
+    return ms.filter((x): x is Message => !!x?.game).sort((a, b) => when(b) - when(a) || (a.id < b.id ? 1 : -1));
+  }
+  /** The unfinished game of a chat, if there is one (the one started last, should older chats hold several). */
+  async runningGame(convId: string): Promise<Message | undefined> {
+    return (await this.gamesOf(convId)).find((x) => !x.game!.over);
+  }
+  /**
+   * May I call this game off, with no winner? Yes while nobody has moved, and when the other person is to move
+   * and nothing has happened in it for three days: a game somebody walked away from must not block a new one.
+   */
+  canDropGame(m: Message): boolean {
+    const g = m.game, c = this.conversations.get(m.conv);
+    if (!g || g.over || !c) return false;
+    if (!g.moves.length) return true;
+    const black = c.userIds.find((u) => u !== g.white) ?? '';
+    return toMove(g, black) !== this.me!.id && Date.now() - (g.touched ?? m.at) >= LEFT_AFTER;
+  }
+  private applyGameStep(m: Message, c: Conversation, userId: string, w: { n: number; mv?: unknown; act?: unknown }): boolean {
+    if (!this.gameStepInner(m, c, userId, w)) return false;
+    m.game!.touched = Date.now();
+    return true;
+  }
+  private gameStepInner(m: Message, c: Conversation, userId: string, w: { n: number; mv?: unknown; act?: unknown }): boolean {
+    const g = m.game!;
+    if (c.kind !== 'direct' || !c.userIds.includes(userId)) return false;
     const black = c.userIds.find((u) => u !== g.white);
     if (!black) return false;
+    // A game that was called off and given up at the same moment: giving up counts, on both devices.
+    if (g.over && !(g.over.why === 'left' && w.act === 'resign')) return false;
+    // Calling off, like giving up, does not depend on the move count. Every device takes it; the app offers it
+    // only where canDropGame allows.
+    if (w.act === 'drop') { g.over = { why: 'left' }; delete g.offer; return true; }
     // Giving up and draw talk do not depend on the move count, so they come out the same on both sides
     // whatever order they and a move cross in. An offer stands until it is answered: if a move cleared it, an
     // offer and a move that cross would leave it standing on one side only, and an Accept there would end the
@@ -4312,14 +4364,17 @@ export class Engine {
     const c = this.conversations.get(convId);
     if (!c || c.kind !== 'direct' || c.saved || c.hidden || c.userIds.length !== 2) throw new Error('Games are played in a chat with one person.');
     const id = uuid(), them = c.userIds.find((u) => u !== this.me!.id)!;
-    await this.sendStored(convId, { t: 'text', id, at: Date.now(), text: `${gameName(kind)}: open CapeTown to play`, game: { kind, white: white === 'me' ? this.me!.id : them } });
+    const had = await this.gamesOf(convId), open = had.find((x) => !x.game!.over);
+    if (open) throw new Error(`Your game of ${gameName(open.game!.kind)} with ${this.nameOf(them)} is not finished yet. One game at a time: finish it first.`);
+    await this.sendStored(convId, { t: 'text', id, at: Date.now(), text: `${gameName(kind)}: open CapeTown to play`, game: { kind, white: white === 'me' ? this.me!.id : them, prev: had[0]?.id ?? '' } });
     return id;
   }
-  private async gameStep(msgId: string, step: { mv?: string; act?: 'resign' | 'offer' | 'accept' | 'decline' }) {
+  private async gameStep(msgId: string, step: { mv?: string; act?: 'resign' | 'offer' | 'accept' | 'decline' | 'drop' }) {
     const m = await getMessage<Message>(msgId);
     const c = m && this.conversations.get(m.conv);
     if (!m?.game || !c) throw new Error('This game is no longer here.');
     if (this.withBlocked(c)) throw new Error('Unblock this person to go on with the game.');
+    if (step.act === 'drop' && !this.canDropGame(m)) throw new Error('This game cannot be called off now.');
     const before: Game = { ...m.game, moves: [...m.game.moves] };
     const w = { t: 'move' as const, target: msgId, n: m.game.moves.length, ...step };
     if (!this.applyGameStep(m, c, this.me!.id, w)) throw new Error(step.mv ? 'That move is not possible.' : 'That is not possible now.');
@@ -4336,7 +4391,7 @@ export class Engine {
     }
   }
   gameMove(msgId: string, mv: string) { return this.gameStep(msgId, { mv }); }
-  gameAct(msgId: string, act: 'resign' | 'offer' | 'accept' | 'decline') { return this.gameStep(msgId, { act }); }
+  gameAct(msgId: string, act: 'resign' | 'offer' | 'accept' | 'decline' | 'drop') { return this.gameStep(msgId, { act }); }
   /** Sends my last move once more, in case it never left this device. The other side ignores a move it has. */
   async gameNudge(msgId: string) {
     const m = await getMessage<Message>(msgId);
@@ -4951,8 +5006,8 @@ function validWhen(x: unknown): x is number {
 }
 const tidyTopic = (x: unknown) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, SCHED_TOPIC_MAX) || undefined : undefined);
 function extras(w: { loc?: unknown; card?: unknown; sticker?: unknown; sched?: unknown; game?: unknown; duel?: unknown }): { loc?: Place; card?: Card; sticker?: string; sched?: Sched; game?: Game; duel?: Duel } {
-  const gm = w.game as { kind?: unknown; white?: unknown } | undefined;
-  if (gm && isGameKind(gm.kind) && typeof gm.white === 'string') return { game: { kind: gm.kind, white: gm.white, moves: [] } };
+  const gm = w.game as { kind?: unknown; white?: unknown; prev?: unknown } | undefined;
+  if (gm && isGameKind(gm.kind) && typeof gm.white === 'string') return { game: { kind: gm.kind, white: gm.white, moves: [], ...(typeof gm.prev === 'string' && gm.prev.length <= 64 ? { prev: gm.prev } : {}) } };
   const du = duelFrom(w.duel);
   if (du) return { duel: du };
   const l = w.loc as Place | undefined, c = w.card as Card | undefined;

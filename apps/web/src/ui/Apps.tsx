@@ -84,8 +84,11 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const people = [...engine.conversations.values()]
     .filter((c) => c.kind === 'direct' && !c.saved && !c.hidden && !c.left && !c.request && c.userIds.length === 2 && title(c).toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => b.lastAt - a.lastAt);
+  // One game at a time with one person: who I already play with opens that game.
+  const runningWith = (c: Conversation) => games.find((m) => m.conv === c.id && !m.game!.over);
   const go = (c: Conversation) => {
-    const k = start!;
+    const k = start!, open = runningWith(c);
+    if (open) { setStart(null); setErr(null); setBoard(open.id); return; }
     const white = colour === 'any' ? (crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? 'me' : 'them') : colour;
     setStart(null); setErr(null);
     engine.startGame(c.id, k, white).then(setBoard).catch((e) => setErr(e.message));
@@ -159,13 +162,13 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
               <div className="seg" role="radiogroup" aria-label="Your colour">
                 {([['any', 'Random'], ['me', `I play ${colourName(start, firstColour(start))}`], ['them', `I play ${colourName(start, firstColour(start) === 'w' ? 'b' : 'w')}`]] as const).map(([v, t]) => <button key={v} type="button" role="radio" aria-checked={colour === v} name={`colour-${v}`} className={colour === v ? 'on' : ''} onClick={() => setColour(v)}>{t}</button>)}
               </div>
-              <p className="small muted">{start === 'reversi' ? 'Dark' : 'White'} moves first. Choose who you play with:</p>
+              <p className="small muted">{start === 'reversi' ? 'Dark' : 'White'} moves first. One game at a time with each person. Choose who you play with:</p>
               <input name="gamewho" placeholder="Search your chats" value={q} onChange={(e) => setQ(e.target.value)} />
               <ul className="convlist picklist">
                 {people.map((c) => (
                   <li key={c.id} onClick={() => go(c)}>
                     <Avatar name={title(c)} src={photo(c)} size={40} />
-                    <div className="meta"><div className="row"><span className="title"><span className="name">{title(c)}</span></span></div></div>
+                    <div className="meta"><div className="row"><span className="title"><span className="name">{title(c)}</span></span></div>{runningWith(c) && <div className="small muted" data-running={runningWith(c)!.game!.kind}>Your game of {gameName(runningWith(c)!.game!.kind)} is not finished: opens it</div>}</div>
                   </li>
                 ))}
               </ul>
