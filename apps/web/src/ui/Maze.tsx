@@ -9,11 +9,11 @@ import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
-import { alpha, darker, ground, halo, lighter, mix, readPal, slab, type Pal } from './paint';
+import { alpha, darker, ground, halo, lighter, mix, readPal, type Pal } from './paint';
+import { MONSTERS, drawHero, drawMonster } from './mazeArt';
 
-/** Our own colours for the chasers and the stars. They are mid tones, so they show on a dark and on a light field. */
-const CHASERS = ['#d15a9a', '#7d6be0', '#dc7330', '#3d8fd9'];
-const FROZEN = '#7f93a8', STAR_COLOUR = '#c8860f';
+/** The stars, and the ice a frozen monster breaks into. */
+const STAR_COLOUR = '#c8860f', ICE_LIGHT = '#cfe6f7';
 /** How far (in screen pixels) a finger must move to count as a swipe. */
 const SWIPE = 18;
 interface Hud { score: number; best: number; level: number; lives: number; phase: Game['phase']; paused: boolean; note: string; frozen: boolean }
@@ -78,6 +78,7 @@ export function Maze({ onClose, duel, onChallenge }: { onClose: () => void; duel
     const cv = canvas.current, el = area.current; if (!cv || !el) return;
     const c = cv.getContext('2d'); if (!c) return;
     let raf = 0, last = 0, carry = 0;
+    let fx: { kind: 'ring' | 'bits' | 'text'; x: number; y: number; at: number; for: number; colour: string; text: string }[] = [];
     let col: Pal = readPal(cv);
     const readColours = () => { col = readPal(cv); };
     const themed = new MutationObserver(readColours);
@@ -117,31 +118,35 @@ export function Maze({ onClose, duel, onChallenge }: { onClose: () => void; duel
         for (let a = 0; a < 8; a++) { const rr = a % 2 ? r * 0.42 : r, an = a * Math.PI / 4 - Math.PI / 2; c[a ? 'lineTo' : 'moveTo'](cx + Math.cos(an) * rr, cy + Math.sin(an) * rr); }
         c.closePath(); c.fillStyle = lighter(STAR_COLOUR, col.dark ? 0.25 : 0); c.fill();
       }
-      // Chasers: diamonds with one eye. Frozen ones turn grey and flicker shortly before they move again.
+      // The monsters. Each looks at you; frozen ones turn to ice and flicker shortly before they move again.
+      const p = place(g.me), mx = p.x + 0.5, my = p.y + 0.5;
       g.chasers.forEach((ch, i) => {
-        const p = place(ch), cx = p.x + 0.5, cy = p.y + 0.5, r = 0.4;
+        const q = place(ch), dx = p.x - q.x, dy = p.y - q.y, far = Math.hypot(dx, dy) || 1;
         const frozen = g.frozen > 0 && ch.wait <= 0;
-        c.globalAlpha = ch.wait > 0 ? 0.35 : 1;
-        c.beginPath(); c.moveTo(cx, cy - r); c.lineTo(cx + r, cy); c.lineTo(cx, cy + r); c.lineTo(cx - r, cy); c.closePath();
-        const body = frozen && !(g.frozen < 1.5 && Math.floor(now / 150) % 2) ? FROZEN : CHASERS[i % CHASERS.length];
-        const cg = c.createLinearGradient(cx, cy - r, cx, cy + r); cg.addColorStop(0, lighter(body, col.dark ? 0.3 : 0.06)); cg.addColorStop(0.4, body); cg.addColorStop(1, darker(body, 0.3));
-        c.fillStyle = cg; c.lineJoin = 'round'; c.fill(); c.strokeStyle = alpha(col.bg, 0.85); c.lineWidth = 0.06; c.stroke();
-        const d = ch.dir < 0 ? 2 : ch.dir;
-        c.beginPath(); c.arc(cx + DX[d] * 0.06, cy + DY[d] * 0.06, 0.13, 0, Math.PI * 2); c.fillStyle = '#fff'; c.fill();
-        if (frozen) { c.strokeStyle = '#33414f'; c.lineWidth = 0.05; c.beginPath(); c.moveTo(cx - 0.08, cy); c.lineTo(cx + 0.08, cy); c.stroke(); }
-        else { c.beginPath(); c.arc(cx + DX[d] * 0.11, cy + DY[d] * 0.11, 0.06, 0, Math.PI * 2); c.fillStyle = '#1c2530'; c.fill(); }
-        c.globalAlpha = 1;
+        if (!frozen && ch.wait <= 0) halo(c, q.x + 0.5, q.y + 0.5, 0.8, MONSTERS[i % MONSTERS.length], col.dark ? 0.28 : 0.16);
+        c.save(); c.translate(q.x + 0.5, q.y + 0.5);
+        drawMonster(c, i, { now, lx: dx / far, ly: dy / far, walk: q.x + q.y, moving: ch.dir >= 0 && g.phase === 'play' && !paused.current, frozen, thaw: frozen && g.frozen < 1.5 && Math.floor(now / 150) % 2 === 1, asleep: ch.wait > 0 });
+        c.restore();
       });
-      // You: a rounded square in the skin's own colour, with two eyes that look where you go.
-      const p = place(g.me), mx = p.x + 0.5, my = p.y + 0.5, s = 0.36, d = g.me.dir < 0 ? 0 : g.me.dir;
+      // You, in the skin's own colour.
+      const d = g.me.dir < 0 ? -1 : g.me.dir;
       halo(c, mx, my, 0.95, col.accent, col.dark ? 0.35 : 0.2);
-      c.beginPath(); c.roundRect(mx - s - 0.04, my - s - 0.04, s * 2 + 0.08, s * 2 + 0.08, 0.2); c.fillStyle = alpha(col.bg, 0.85); c.fill();
-      slab(c, mx - s, my - s, s * 2, s * 2, 0.16, col.accent);
-      const sx = DY[d] ? 0.15 : 0, sy = DX[d] ? 0.15 : 0;
-      for (const e of [-1, 1]) {
-        const ex = mx + DX[d] * 0.1 + sx * e, ey = my + DY[d] * 0.1 + sy * e;
-        c.beginPath(); c.arc(ex, ey, 0.1, 0, Math.PI * 2); c.fillStyle = '#fff'; c.fill();
-        c.beginPath(); c.arc(ex + DX[d] * 0.04, ey + DY[d] * 0.04, 0.05, 0, Math.PI * 2); c.fillStyle = '#1c2530'; c.fill();
+      c.save(); c.translate(mx, my);
+      drawHero(c, col.accent, { now, lx: d < 0 ? 0 : DX[d], ly: d < 0 ? 0 : DY[d], walk: p.x + p.y, moving: d >= 0 && g.phase === 'play' && !paused.current }, g.frozen > 0);
+      c.restore();
+      // What just happened: rings, shards and the points won, fading out.
+      fx = fx.filter((f) => now - f.at < f.for);
+      for (const f of fx) {
+        const t = (now - f.at) / f.for;
+        if (f.kind === 'ring') { c.beginPath(); c.arc(f.x, f.y, 0.3 + 1.9 * t, 0, Math.PI * 2); c.strokeStyle = alpha(f.colour, 0.7 * (1 - t)); c.lineWidth = 0.12 * (1 - t) + 0.02; c.stroke(); }
+        else if (f.kind === 'bits') { c.fillStyle = alpha(f.colour, 1 - t); for (let i = 0; i < 9; i++) { const an = i * 0.7 + f.x * 3, r = 0.2 + (0.75 + 0.2 * (i % 3)) * t, sz = 0.11 * (1 - t) + 0.02; c.save(); c.translate(f.x + Math.cos(an) * r, f.y + Math.sin(an) * r + 0.4 * t * t); c.rotate(an + t * 4); c.fillRect(-sz / 2, -sz / 2, sz, sz); c.restore(); } }
+        else {
+          c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+          c.font = `800 ${Math.round(k * 0.5)}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+          const tx = Math.min(cv.width - k, Math.max(k, f.x * k)), ty = (f.y - 0.5 - 0.8 * t) * k;
+          c.globalAlpha = t < 0.7 ? 1 : (1 - t) / 0.3; c.lineWidth = k * 0.09; c.strokeStyle = col.bg; c.lineJoin = 'round'; c.strokeText(f.text, tx, ty); c.fillStyle = f.colour; c.fillText(f.text, tx, ty);
+          c.restore();
+        }
       }
     };
 
@@ -151,8 +156,12 @@ export function Maze({ onClose, duel, onChallenge }: { onClose: () => void; duel
       // A long gap (the tab was in the background) must not let anybody jump.
       const dt = Math.min(0.05, last ? (t - last) / 1000 : 0); last = t;
       if (!paused.current && g.phase === 'play') {
-        const what = nothing();
+        const what = nothing(), was = place(g.me), had = g.score;
         carry = run(g, carry + dt, rnd, what);
+        const here = what.lost || what.cleared ? was : place(g.me), fxAt = { x: here.x + 0.5, y: here.y + 0.5, at: t, text: '' };
+        if (what.star) fx.push({ ...fxAt, kind: 'ring', for: 600, colour: ICE_LIGHT });
+        if (what.caught) { fx.push({ ...fxAt, kind: 'bits', for: 550, colour: ICE_LIGHT }); fx.push({ ...fxAt, kind: 'text', for: 900, colour: '#ffd35a', text: `+${g.score - had - (what.ate ? 10 : 0)}` }); }
+        if (what.lost) fx.push({ ...fxAt, kind: 'bits', for: 700, colour: col.accent });
         if (what.over) sfx('over'); else if (what.lost) sfx('hurt'); else if (what.cleared) sfx('level'); else if (what.life) sfx('life'); else if (what.caught) sfx('stomp'); else if (what.star) sfx('star'); else if (what.ate) sfx('dot');
         if (what.life) note.current = 'One more life';
         if (what.lost) note.current = '';

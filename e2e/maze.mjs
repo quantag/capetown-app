@@ -40,14 +40,15 @@ const drawn = (p) => p.evaluate(async () => {
   const c = cv.getContext('2d');
   const px = (x, y) => [...c.getImageData(Math.round((x + 0.5) * k), Math.round((y + 0.5) * k), 1, 1).data].slice(0, 3);
   const lum = (rgb) => { const [r, gr, bl] = rgb.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * gr + 0.0722 * bl; };
-  // An open cell with nothing in it: where you start, a little off your own picture.
-  const bg = px(m.HOMES[2] % m.COLS + 0.44, Math.floor(m.HOMES[2] / m.COLS) + 0.44), lb = lum(bg);
+  // An open cell with nothing in it: the place of the fourth monster, which is not there on level 1.
+  const bg = px(m.HOMES[3] % m.COLS, Math.floor(m.HOMES[3] / m.COLS)), lb = lum(bg);
   const ratio = (rgb) => { const l = lum(rgb); return (Math.max(l, lb) + 0.05) / (Math.min(l, lb) + 0.05); };
   const dot = g.cells.findIndex((v) => v === m.DOT), star = g.cells.findIndex((v) => v === m.STAR);
-  const chasers = g.chasers.map((ch) => px(ch.x, ch.y - 0.25));
+  const art = await import('/src/ui/mazeArt.ts');
+  const chasers = g.chasers.map((ch, i) => px(ch.x + art.MONSTER_SPOT[i][0], ch.y + art.MONSTER_SPOT[i][1]));
   const want = getComputedStyle(cv).getPropertyValue('--bg').trim();
   const t = document.createElement('canvas').getContext('2d'); t.fillStyle = want; t.fillRect(0, 0, 1, 1);
-  return { bg: bg.join(), want: [...t.getImageData(0, 0, 1, 1).data].slice(0, 3).join(), wall: ratio(px(0, 0)), me: ratio(px(g.me.x, g.me.y + 0.2)), dot: ratio(px(dot % m.COLS, Math.floor(dot / m.COLS))), star: ratio(px(star % m.COLS, Math.floor(star / m.COLS))), chaser: Math.min(...chasers.map(ratio)), colours: new Set(chasers.map((x) => x.join())).size };
+  return { bg: bg.join(), want: [...t.getImageData(0, 0, 1, 1).data].slice(0, 3).join(), wall: ratio(px(0, 0)), me: ratio(px(g.me.x + art.HERO_SPOT[0], g.me.y + art.HERO_SPOT[1])), dot: ratio(px(dot % m.COLS, Math.floor(dot / m.COLS))), star: ratio(px(star % m.COLS, Math.floor(star / m.COLS))), chaser: Math.min(...chasers.map(ratio)), colours: new Set(chasers.map((x) => x.join())).size };
 });
 try {
   const A = await mk(`za${s}@x.com`, { viewport: { width: 1000, height: 760 } });

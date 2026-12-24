@@ -3,6 +3,14 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.80.2 (2026-12-24)
+- Maze: the monsters have a face now. Four of our own, each with its own shape and manner: Burr, a spiky ball with one eye that turns as it rolls; Slug, a jelly with eyes on stalks; Imp, a grumpy triangle hopping on two feet; and Flap, a round thing with beating wings and fangs. They look at you, blink and move as they go.
+- A frozen monster turns to ice, stares and shivers, and flickers before it moves again. A monster still waiting at its place sleeps.
+- You are a square fellow on two feet with a feeler, in your skin's colour, and smile wide while the monsters are frozen.
+- Small effects: a ring when you pick up a star, ice shards and the points won when you send a monster back.
+- All figures are drawn a quarter larger. The rules are unchanged. New picture of Maze on the home page.
+- No server update needed.
+
 ## 1.80.1 (2026-12-24)
 - Games: W, A, S, D and the other letter keys (P for pause, F for a flag, Z for undo and so on) now work with any keyboard layout. With a Russian layout, or another one that types non-Latin letters, the games took the typed letter and so did nothing; now they go by the key itself. Fixed in Maze, Bricks, Doubles, Mines, Sudoku, Blocks, Claim, Sky Guard, Python, Fives, Rooftops, Cellars, Crates and Solitaire.
 - No server update needed.
