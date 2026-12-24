@@ -112,6 +112,34 @@ try {
   check('inside the app: no menu row', !(await w.$('.menu button[name=menuinstall]')));
   await w.context().close();
 
+  // The app installed from this browser leaves a note in the storage it shares with the browser's tabs. This also
+  // covers an app that was installed before the button existed.
+  const alone = () => { const mm = window.matchMedia.bind(window); window.matchMedia = (q) => (q.includes('display-mode: standalone') ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} } : mm(q)); };
+  const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+  const appWin = await ctx.newPage();
+  await appWin.addInitScript(alone);
+  appWin.on('pageerror', (e) => errors.push(e.message));
+  await appWin.goto(URL); await appWin.waitForSelector('.card.login');
+  check('the installed app leaves its note', (await appWin.evaluate(() => localStorage.getItem('capetown.installed'))) === '1');
+  await signIn(appWin, 'insthad');
+  const t = await ctx.newPage();
+  t.on('pageerror', (e) => errors.push(e.message));
+  await t.goto(URL); await t.waitForSelector('.lhero .card.login');
+  check('a tab of the same browser offers no install on the home page', !(await t.$('button[name=install]')) && await t.isVisible('.lhead button:has-text("Open chats")'));
+  await t.click('.lhead button:has-text("Open chats")'); await t.waitForSelector('.sidebar');
+  check('nor in the messenger: no strip', !(await t.$('.installbar')));
+  await t.click('button[title="Menu"]'); await t.waitForSelector('.menu button[name=night]');
+  check('nor in the menu', !(await t.$('.menu button[name=menuinstall]')));
+  await t.click('.menuback');
+  await offer(t);
+  await t.waitForSelector('.installbar');
+  check('once the browser offers the install again (the app was removed), the button is back', true);
+  await t.goto(URL); await t.waitForSelector('.lhero .card.login'); await offer(t);
+  await t.waitForSelector('.lhead nav button[name=install]');
+  const bright = await t.$$eval('.lhead nav button', (l) => l.filter((e) => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)' && e.offsetParent).map((e) => e.textContent));
+  check(`signed in, only "Open chats" stands out in the header (${bright})`, bright.length === 1 && bright[0] === 'Open chats');
+  await ctx.close();
+
   // A phone: one way only, so a ready browser is asked straight from the button.
   const a = await page({ ...devices['Pixel 7'] });
   await a.goto(URL); await a.waitForSelector('.lhero .card.login');

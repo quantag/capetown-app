@@ -29,3 +29,4 @@ games
 mines
 duel
 bricks
+install

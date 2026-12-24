@@ -46,7 +46,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
             <button className="link" onClick={() => go(features.current)}>Features</button>
             <button className="link lwide" onClick={() => go(security.current)}>Security</button>
             {wantInstall()
-              ? <InstallButton className="linstbtn" onHelp={() => showHelp(true)} />
+              ? <InstallButton className={back ? 'link linstlink' : 'linstbtn'} onHelp={() => showHelp(true)} />
               : <button className="link" onClick={() => go(installRef.current)}>Install</button>}
             <a className="lgamesnav" href="/games/">Games</a>
             {back && <button className="lbackbtn" onClick={back}>Open chats</button>}

@@ -3,6 +3,12 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.83.1 (2026-12-24)
+- CapeTown that is already installed from Chrome or Edge is now recognised, also when it was installed before the Install button existed: the installed app leaves a note for its browser each time it runs, and from then on the site and the messenger in a tab of that browser stop offering the install. "Open chats" is what remains. Open the installed app once after this update for the note to appear.
+- If the app is removed later, the button comes back as soon as the browser offers the install again.
+- Home page, signed in: only "Open chats" stands out in the header; "Install app", while it is offered, is a plain link there.
+- No server update needed.
+
 ## 1.83.0 (2026-12-24)
 - Halls of fame: every finished game that stands among the first ten of its table now gets a row of its own, like on an arcade machine. One player can hold several rows; before, each player had one row with their best, so a second good game changed nothing. This is so in Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, Sky Guard, Fives, Solitaire, Python, Rooftops, Cellars and Salvo. Each of these tables shows its first ten.
 - A game counts when it ends: the field is full, the last life is gone, the puzzle is solved. A game put away half way has no result yet. The best results that were in the tables before stay, each as its player's first row.

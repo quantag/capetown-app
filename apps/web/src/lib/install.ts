@@ -35,6 +35,15 @@ export function watchInstall() {
     setHere(true);
     emit();
   });
+  // The app installed from Chrome or Edge shares its storage with that browser. So the app's own window leaves
+  // the note each time it runs, and a tab of the same browser reads it: this also covers an app that was
+  // installed before the note existed. On an iPhone the app has storage of its own, and Safari sees no note.
+  const alone = matchMedia('(display-mode: standalone)');
+  const mark = () => { if (alone.matches && !nativeApp()) setHere(true); };
+  mark();
+  alone.addEventListener?.('change', mark);
+  // A tab that is already open learns it when the app's window writes the note.
+  window.addEventListener('storage', (e) => { if (e.key === HERE) { here = e.newValue === '1'; emit(); } });
   // Chrome and Edge can say that the app is already installed from this browser. Not every version answers.
   const nav = navigator as Navigator & { getInstalledRelatedApps?: () => Promise<unknown[]> };
   nav.getInstalledRelatedApps?.().then((apps) => { if (apps.length > 0 && !offer) { setHere(true); emit(); } }).catch(() => {});
