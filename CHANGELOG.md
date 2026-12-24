@@ -3,6 +3,9 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.84.1 (2026-12-24)
+- Blocks: the faint outline at the bottom that showed where the falling piece would land is gone. The field shows only the pieces themselves.
+
 ## 1.84.0 (2026-12-24)
 - Chess and Checkers: pieces now move. A piece slides from its square to the new one, through every stop of a Checkers capture, and the rook slides too when castling. A piece that is taken fades as the other one arrives. It works in a chat and on the public games pages, and is still for people who turned motion off on their device.
 - Chess: when a pawn reaches the last row, the piece it becomes is picked from four large pictures over the board (queen, rook, bishop, knight) instead of buttons with words. A press beside them puts the pawn back.

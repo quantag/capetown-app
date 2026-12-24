@@ -5,11 +5,11 @@ import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest, fameDone } from '../lib/fame';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
-import { COLS, ROWS, boxSize, cellsOf, down, drop, gameFrom, levelOf, loadBlocks, move, newGame, nothing, pieceColour, pieceName, resting, saveBlocks, shape, tick, turn, type Game, type Happened } from '../lib/games/blocks';
+import { COLS, ROWS, boxSize, cellsOf, down, drop, gameFrom, levelOf, loadBlocks, move, newGame, nothing, pieceColour, pieceName, saveBlocks, shape, tick, turn, type Game, type Happened } from '../lib/games/blocks';
 import { G, GameHead, Lbl } from './GameKit';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
-import { alpha, darker, ground, mix, readPal, slab, type Pal } from './paint';
+import { alpha, darker, ground, readPal, slab, type Pal } from './paint';
 
 /** Our own colours for the pieces. They are mid tones, so they show on a dark and on a light field. */
 export const BLOCK_COLOURS = ['#2fa89a', '#3d8fd9', '#7d6be0', '#d15a9a', '#dc7330', '#bd8e16', '#5c9f3c'];
@@ -127,14 +127,6 @@ export function Blocks({ onClose, duel, onChallenge }: { onClose: () => void; du
       for (let i = 0; i < g.cells.length; i++) { const v = g.cells[i]; if (v) block(i % COLS, Math.floor(i / COLS), BLOCK_COLOURS[v - 1]); }
       if (!g.cur) return;
       const mine = BLOCK_COLOURS[pieceColour(g.cur.k) - 1];
-      const rest = resting(g);
-      if (rest && rest.y !== g.cur.y) {
-        // Where the piece will land: its shape in its own colour, faint.
-        for (const [x, y] of cellsOf(rest)) if (y >= 0) {
-          c.beginPath(); c.roundRect(x * U + 2, y * U + 2, U - 4, U - 4, 4);
-          c.fillStyle = alpha(mine, 0.16); c.fill(); c.strokeStyle = alpha(mix(mine, col.text, 0.35), 0.75); c.lineWidth = 1.25; c.stroke();
-        }
-      }
       for (const [x, y] of cellsOf(g.cur)) if (y >= 0) block(x, y, mine);
     };
     const frame = (t: number) => {

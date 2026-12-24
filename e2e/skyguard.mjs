@@ -59,7 +59,8 @@ const drawn = (p) => p.evaluate(async () => {
   return {
     bg: bg.join(), want: [...tc.getImageData(0, 0, 1, 1).data].slice(0, 3).join(),
     ships: Math.min(...ships.map(ratio)), colours: new Set(ships.map((x) => x.join())).size,
-    canopy: Math.min(...g.drifters.filter((x) => !x.cut).map((x) => ratio(px(x.x + 3, x.y - m.DRIFTER.top - 4)))), pod: Math.min(...g.drifters.filter((x) => !x.cut).map((x) => ratio(px(x.x, x.y - 1)))),
+    // A canopy has light and coloured stripes and sways, so it is looked at in several places: its strongest stripe counts.
+    canopy: Math.min(...g.drifters.filter((x) => !x.cut).map((x) => Math.max(...[-9, -7, -3, -1.5, 1.5, 3, 7, 9].map((o) => ratio(px(x.x + o, x.y - m.DRIFTER.top - 3)))))), pod: Math.min(...g.drifters.filter((x) => !x.cut).map((x) => ratio(px(x.x, x.y - 1)))),
     walker: ratio(px(g.walkers[0].x, m.GROUND - 11)), dart: ratio(px(g.darts[0].x, m.DART.y)), weight: ratio(px(g.weights[0].x, g.weights[0].y)),
     tower: ratio(px(m.TX, m.TY + 14)), barrel: ratio(px((m.TX + t.x) / 2 + (t.x - m.TX) / 4, (m.TY + t.y) / 2 + (t.y - m.TY) / 4)),
   };
