@@ -27,7 +27,9 @@ import { Profile } from './Profile';
 import { onBackground, onProfile, onReport, onForward, FORWARD_DRAG } from './profileBus';
 import { ReportDialog } from './Report';
 import { MAX_ACCOUNTS, accounts, addAccount, answerOn, otherAccounts, otherUnread, rememberActive, switchTo, takeAnswer, type BackgroundCall } from '../lib/accounts';
-import { takeInvite } from '../lib/invite';
+import { INVITE_GAMES, takeInvite, type InviteGame } from '../lib/invite';
+import { GameBoard } from './GameBoard';
+import { GameHead } from './GameKit';
 import { applyUpdate, onUpdateChange, setCallCheck, updateAvailable } from '../lib/update';
 import { CallView } from './CallView';
 import { FolderDialog, FolderTabs } from './Folders';
@@ -135,12 +137,26 @@ export function Main() {
   }, [search, engine.version]);
   const [profile, setProfile] = useState<string | null>(null);
   useEffect(() => onProfile(setProfile), []);
-  // Arrived through someone's invite link: open their profile so the two can start a chat.
+  // Arrived through someone's invite link: open their profile so the two can start a chat. A link that invites to
+  // a game asks first; opening a link alone never contacts anybody. An id the server does not know shows nothing.
+  const [gameAsk, setGameAsk] = useState<{ from: string; game: InviteGame; busy?: boolean; error?: string } | null>(null);
+  const [invBoard, setInvBoard] = useState<string | null>(null);
   useEffect(() => {
-    const inviter = takeInvite();
-    if (!inviter || inviter === engine.me?.id) return;
-    engine.directory([inviter]).then((d) => d.has(inviter) && setProfile(inviter)).catch(() => {});
+    const inv = takeInvite();
+    if (!inv || inv.from === engine.me?.id) return;
+    engine.directory([inv.from]).then((d) => { if (!d.has(inv.from)) return; if (inv.game) setGameAsk({ from: inv.from, game: inv.game }); else setProfile(inv.from); }).catch(() => {});
   }, []);
+  /** "Play" on a game invitation: a chat with the inviter, and the game in it (or the one the two already play). */
+  const playInvited = async () => {
+    const a = gameAsk!;
+    setGameAsk({ ...a, busy: true, error: undefined });
+    try {
+      const convId = await engine.createConversation('direct', [a.from]);
+      const running = await engine.runningGame(convId);
+      const id = running?.id ?? await engine.startGame(convId, a.game, crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? 'me' : 'them');
+      setGameAsk(null); setTab('chats'); setOpen(convId); setInvBoard(id);
+    } catch (e: any) { setGameAsk({ ...a, busy: false, error: e.message }); }
+  };
   const [newVersion, setNewVersion] = useState(updateAvailable());
   useEffect(() => onUpdateChange(() => setNewVersion(updateAvailable())), []);
   useEffect(() => setCallCheck(() => !!call), [call]);
@@ -790,6 +806,24 @@ export function Main() {
       )}
       {call && addToCall && <AddToCall call={call} onClose={() => setAddToCall(false)} onMoved={(to, id) => switchCall(to, id, call.video)} />}
       {(modal === 'new' || modal === 'group' || modal === 'channel') && <NewChat key={modal} group={modal !== 'new'} channel={modal === 'channel'} onClose={() => setModal(null)} onOpen={(id) => { setModal(null); setOpen(id); }} />}
+      {gameAsk && (
+        <div className="backdrop top">
+          <div className={`modal gamemodal gamedialog g-${gameAsk.game}`} data-gameinvite={gameAsk.game}>
+            <GameHead game={gameAsk.game} title="Invitation" fame={false} onClose={() => setGameAsk(null)} />
+            <div className="body gameinvite">
+              <Avatar name={engine.nameOf(gameAsk.from)} src={engine.avatarOf(gameAsk.from)} size={72} />
+              <p><b>{engine.nameOf(gameAsk.from)}</b> invites you to a game of {INVITE_GAMES[gameAsk.game]}.</p>
+              <p className="small muted">Play opens a chat with them and puts the board in it. If they are not here right now, the game waits for them: they get it as soon as they open CapeTown.</p>
+              {gameAsk.error && <p className="error small">{gameAsk.error}</p>}
+              <div className="gameacts">
+                <button name="invite-play" disabled={gameAsk.busy} onClick={playInvited}>{gameAsk.busy ? 'Starting…' : 'Play'}</button>
+                <button className="secondary" name="invite-later" disabled={gameAsk.busy} onClick={() => setGameAsk(null)}>Not now</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {invBoard && <GameBoard msgId={invBoard} onClose={() => setInvBoard(null)} />}
       {profile && (
         <Profile userId={profile} onClose={() => setProfile(null)}
           onOpenChat={(id) => { setProfile(null); setTab('chats'); setOpen(id); }}

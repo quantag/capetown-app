@@ -2059,3 +2059,12 @@ a.gfamelink { display: inline-flex; align-items: center; justify-content: center
 .gsite .lhead nav a { white-space: nowrap; }
 /* A phone has no room for three links next to the name; the name itself leads to the messenger. */
 @media (max-width: 520px) { .gsite .lhead nav a[href="/"] { display: none; } }
+/* Invitation to a game: the note on the home page, and the question after sign-in. */
+.linvite.game { border-left: 4px solid var(--accent); font-size: 16px; line-height: 1.5; margin: 0 0 28px !important; }
+@media (max-width: 980px) { .lherogrid.invited > .login { order: -1; } }
+.linvite.game b { display: block; font-size: 18px; margin-bottom: 2px; }
+.gamedialog .body.gameinvite { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.gamedialog .body.gameinvite > p { font-size: 17px; }
+.gamedialog .body.gameinvite > p.small { font-size: 14px; }
+.gamedialog .body.gameinvite .gameacts { justify-content: center; margin-top: 4px; }
+.gamedialog .body.gameinvite .gameacts button { min-width: 120px; min-height: 44px; }

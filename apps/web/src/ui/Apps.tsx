@@ -14,6 +14,8 @@ import { Claim } from './Claim';
 import { Crates } from './Crates';
 import { Doubles } from './Doubles';
 import { Fives } from './Fives';
+import { Invite } from './Invite';
+import { InlinePage } from './Modal';
 import { DuelPicker, DuelPlay, DuelTable, duelStatus } from './Duel';
 import { GameBoard, colourName, gameStatus } from './GameBoard';
 import { G, GameHead, type GameId } from './GameKit';
@@ -81,6 +83,8 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   // Games for two that I won count in their halls of fame (also the ones finished before I joined).
   useEffect(() => { for (const m of games) { const g = m.game!; if (g.over?.winner && g.over.winner === engine.me?.id) fameWin(g.kind, m.id, g.moves.length); } }, [games]);
   const [hall, setHall] = useState(false);
+  /** The game somebody outside CapeTown is being invited to (the link window). */
+  const [outside, setOutside] = useState<GameKind | null>(null);
   const people = [...engine.conversations.values()]
     .filter((c) => c.kind === 'direct' && !c.saved && !c.hidden && !c.left && !c.request && c.userIds.length === 2 && title(c).toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => b.lastAt - a.lastAt);
@@ -172,11 +176,13 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
                   </li>
                 ))}
               </ul>
-              {!people.length && <p className="small muted">No chat with one person yet. Start a chat first, then come back.</p>}
+              {!people.length && <p className="small muted">No chat with one person yet. Start a chat first, or invite somebody with a link.</p>}
+              <button className="secondary" name="gameinvite" onClick={() => { setOutside(start); setStart(null); }}>Invite someone who is not on CapeTown yet</button>
             </div>
           </div>
         </div>
       )}
+      {outside && <InlinePage.Provider value={false}><Invite game={outside} onClose={() => setOutside(null)} /></InlinePage.Provider>}
       {solo && <Doubles onClose={() => setSolo(false)} onChallenge={(opt) => setDuelAsk({ game: 'doubles', opt })} />}
       {mines && <Mines onClose={() => setMines(false)} onChallenge={(opt) => setDuelAsk({ game: 'mines', opt })} />}
       {bricks && <Bricks onClose={() => setBricks(false)} onChallenge={() => setDuelAsk({ game: 'bricks', opt: '' })} />}

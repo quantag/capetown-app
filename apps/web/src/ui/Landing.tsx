@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Login } from './Login';
 import { I, Icon } from './icons';
 import { VERSION } from '../lib/update';
-import { hasInvite } from '../lib/invite';
+import { INVITE_GAMES, hasInvite, invitedGame } from '../lib/invite';
 import { Help, rich } from './Help';
 import { canInstall, install, isInstalled, onInstallChange, platform, wantInstall, type Platform } from '../lib/install';
 import { InstallButton, installHere, useInstall } from './Install';
@@ -56,7 +56,8 @@ export function Landing({ back }: { back?: () => void } = {}) {
       </header>
 
       <section className="lhero">
-        <div className="lwrap lherogrid">
+        {!back && invitedGame() && <div className="lwrap"><p className="linvite game" data-invited={invitedGame()!}><b>You are invited to a game of {INVITE_GAMES[invitedGame()!]}.</b> Sign in, and CapeTown shows who invites you and opens the board. It is free and takes less than a minute.</p></div>}
+        <div className={`lwrap lherogrid${!back && invitedGame() ? ' invited' : ''}`}>
           <div className="lpitch">
             <p className="leyebrow">{MOTTO}</p>
             <h1>{HEADLINE}</h1>
@@ -68,7 +69,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
               {open && <li><Icon d={I.file} size={16} />Open source, {LICENSE}</li>}
             </ul>
             <p className="linsthero"><InstallButton className="lbtn ghost" label={installHere()} onHelp={() => showHelp(true)} /></p>
-            {!back && hasInvite() && <p className="linvite">You have an invitation. Continue, and CapeTown opens the profile of the person who invited you.</p>}
+            {!back && hasInvite() && !invitedGame() && <p className="linvite">You have an invitation. Continue, and CapeTown opens the profile of the person who invited you.</p>}
           </div>
           {back ? (
             <div className="card login">

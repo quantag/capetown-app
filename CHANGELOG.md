@@ -3,6 +3,14 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.86.0 (2026-12-24)
+- Invite somebody who has no account yet to a game. In the window "New game" of Chess, Checkers and Reversi there is a new button, "Invite someone who is not on CapeTown yet". It gives a link to send in any other app (Telegram, WhatsApp, Viber, email, or copied).
+- The person who opens the link sees, before anything else, that they are invited to a game. They sign in with Google, CapeTown shows who invites them, and "Play" opens the board in a new chat with that person. Who moves first is drawn at that moment.
+- If the inviting person is not in the app right then, the game waits: the newcomer sees the board and whose move it is, and the other side gets the game when CapeTown is next opened. With a private profile it arrives as a message request, like every first message from somebody new.
+- Opening the link starts nothing by itself. Only "Play" opens the chat, so a link pressed by mistake contacts nobody. "Not now" drops the invitation. A link that nobody signed in for is forgotten after a week.
+- The link holds the inviter's random code and the game's name, nothing else: no email, no @username, no name. One game at a time still holds: if the two already play, the link opens that game.
+- No server update needed.
+
 ## 1.85.0 (2026-12-24)
 - The halls of fame are on the web: capetown-app.site/games/fame/ names the champion of every game, and each game's table has an address of its own, for example /games/fame/mines/ (a level can be in the address too: ?level=medium). Anyone can open them, with no account. The games pages link to them ("Hall of fame" at the top, a cup in every game window).
 - What the public page gets from the server is a name and a number per row, nothing else, the same answer for everyone, made anew at most every half minute and limited per address.
