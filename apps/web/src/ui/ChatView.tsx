@@ -609,7 +609,7 @@ function Views({ m, viewers, onClose }: { m: Message; viewers: string[]; onClose
           </button>
         ))}
       </div>}
-      <p className="muted small viewsnote">Only the owner and admins of the channel see this list. Someone with an app older than 1.76 is not listed.</p>
+      <p className="muted small viewsnote">The app shows this list only to the owner and admins. Only people who show everyone when they are online are counted, so there may be more readers than names here. An app older than 1.76 is not counted either.</p>
     </Modal>
   );
 }
@@ -628,7 +628,7 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
   const others = conv.userIds.filter((u) => u !== engine.me?.id);
   const readAll = m.mine && others.length > 0 && others.every((u) => m.readBy.includes(u));
   // A channel's owner and admins see on every post how many have viewed it, and who.
-  const viewers = conv.isChannel && engine.canPost(conv) && !m.pending && !m.failed ? m.readBy.filter((u) => u !== engine.me?.id) : null;
+  const viewers = engine.viewsOn(conv) && engine.canPost(conv) && !m.pending && !m.failed ? m.readBy.filter((u) => u !== engine.me?.id) : null;
   const [showViews, setShowViews] = useState(false);
   const big = !m.once && !m.file && !reply && !m.story && !!m.text && (isOnlyEmoji(m.text) || (!!m.sticker && isSticker(m.sticker)));
   // With a mouse: drag the message onto a chat in the list to forward it. A message without text (photo, file,

@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { unb64 } from '../lib/bytes';
-import { CHANNEL_ABOUT_MAX, engine, type Conversation } from '../lib/engine';
+import { CHANNEL_ABOUT_MAX, VIEWS_MAX_PEOPLE, engine, type Conversation } from '../lib/engine';
 import { safetyNumber } from '../lib/identity';
 import { squarePhoto } from '../lib/photo';
 import { useEngine } from './App';
@@ -89,8 +89,13 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
           {pub
             ? ' Anyone on CapeTown can find this channel, join it and read what is posted, so do not treat it as private. Posts travel encrypted, but the door is open to everyone.'
             : ' By invitation only. Posts are end-to-end encrypted.'}
-          {!iPost && ' Other subscribers are not shown to you. Reactions are counted without names. The owner and admins can see who has viewed a post.'}
-          {iPost && ' The eye on a post shows who has viewed it; subscribers do not see that.'}
+          {!iPost && ' Other subscribers are not shown to you. Reactions are counted without names.'}
+          {!iPost && engine.viewsOn(conv) && (engine.sendsViews(conv)
+            ? ' When you open the channel, your app tells the channel that you have viewed its posts. The app shows that to the owner and admins only. To stop it, set "Last seen and online" in Settings to My contacts or Nobody.'
+            : ' Your views of posts are not sent, because you do not show everyone when you are online.')}
+          {iPost && (engine.viewsOn(conv)
+            ? ` The eye on a post shows who has viewed it. Views are counted in private channels of up to ${VIEWS_MAX_PEOPLE} people, from those who show everyone when they are online.`
+            : ` Views of posts are counted only in private channels of up to ${VIEWS_MAX_PEOPLE} people that were never public.`)}
         </p>
       )}
       {ch && mine && !conv.left && engine.config.publicChannels && (

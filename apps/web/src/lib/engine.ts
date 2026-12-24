@@ -1946,9 +1946,9 @@ export class Engine {
         break;
       }
       case 'read': {
-        // In a channel only the owner's and admins' devices keep who has viewed a post. A subscriber's device
-        // notes nothing about the others, so the app can show it to nobody else.
-        const keeps = !c.isChannel || this.canPost(c);
+        // In a channel only the owner's and admins' devices keep who has viewed a post, and only in a small
+        // channel that was never public (viewsOn). A subscriber's app notes nothing about the others.
+        const keeps = !c.isChannel || (this.canPost(c) && this.viewsOn(c));
         const msgs = keeps ? await listMessages<Message>(convId) : [];
         const when = Date.parse(serverAt) || Date.now();
         for (const m of msgs) {
@@ -3636,6 +3636,14 @@ export class Engine {
    * newcomer in only if the signed list it holds says "public".
    */
   isPublic(c: Conversation | undefined): boolean { return !!c?.isChannel && !!c.channel?.pub; }
+  /** Whether views of posts are counted in this channel: only one that is private, was never public, and has
+   *  at most VIEWS_MAX_PEOPLE people. A view reaches every device in the channel, so it stays out of channels
+   *  where strangers may sit. */
+  viewsOn(c: Conversation | undefined): boolean {
+    return !!c?.isChannel && !c.guarded && !this.isPublic(c) && c.userIds.length <= VIEWS_MAX_PEOPLE;
+  }
+  /** Whether my own views are sent in this channel (see sendRead). */
+  sendsViews(c: Conversation): boolean { return this.viewsOn(c) && this.presenceAllowed(c); }
 
   /** Owner only: opens the channel to everyone, or makes it private again. `about` is the description for the catalogue. */
   async setChannelPublic(convId: string, on: boolean, about = ''): Promise<void> {
@@ -4694,7 +4702,9 @@ export class Engine {
   /** Tells the chat how far I have read. In a channel it must not wake the closed apps of all subscribers, so it
    *  goes out only where the server can pass it on quietly. */
   private async sendRead(c: Conversation) {
-    if (c.isChannel && !this.config.quietSend) return;
+    // A view travels to every device in the channel, so it is sent only where the people know each other
+    // (viewsOn), and only by someone who lets others see when they are online.
+    if (c.isChannel && !(this.config.quietSend && this.viewsOn(c) && this.presenceAllowed(c))) return;
     await this.sendWire(c.id, { t: 'read', upTo: Date.now() }, !!c.isChannel);
   }
 
@@ -4875,6 +4885,7 @@ function mediaNote(w: { voice?: unknown; round?: unknown }): Pick<Message, 'voic
 }
 
 /** Checks the optional place or contact card of a received text message. */
+export const VIEWS_MAX_PEOPLE = 20;
 /** What only the owner and admins of a channel may send. Reactions, leaving and "I have viewed up to here" stay open to everyone. */
 const CHANNEL_POST_WIRES = new Set(['recap', 'loc', 'text', 'file', 'call', 'edit', 'delete', 'meta', 'icon', 'timer', 'sched-change', 'sched-rsvp', 'pin', 'story', 'story-del', 'profile', 'presence']);
 function validWhen(x: unknown): x is number {

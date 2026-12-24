@@ -12,11 +12,12 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 
 ## 1.76.0 (2026-12-24)
 - Channels: the owner and the admins see who has viewed a post. Every post carries an eye with the number of viewers; a click on it opens the list with names and the time of the view. A click on a name opens the profile.
+- Where it works: in private channels of up to 20 people that were never public. Public channels and larger ones count no views.
+- Whose views are counted: only people who show everyone when they are online ("Last seen and online" in Settings set to Everyone). Someone who shows it to contacts only, or to nobody, sends no views. The channel's page tells every subscriber which of the two applies to them.
 - A view is counted when a subscriber opens the channel with new posts in it, or reads a post with the channel open, the same way as "read" in a chat.
-- Subscribers see neither the number nor the names, and their app keeps nothing about who else has viewed a post. The channel's page tells every subscriber that the owner and admins can see who has viewed a post.
+- The app shows the number and the names to the owner and admins only, and a subscriber's app keeps nothing about who else has viewed a post. The view itself travels to the channel like a message, which is why it is limited to small private channels.
 - Views are counted from this version on. Posts read earlier, and subscribers whose app is older than 1.76, are not listed. An admin appointed later sees the views made after the appointment.
 - A view does not wake the closed apps of the other subscribers.
-- Read on one of your devices, a channel is now marked as read on your other devices too.
 - No server update needed.
 
 ## 1.75.2 (2026-12-24)
