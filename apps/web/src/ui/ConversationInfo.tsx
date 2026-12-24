@@ -89,7 +89,8 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
           {pub
             ? ' Anyone on CapeTown can find this channel, join it and read what is posted, so do not treat it as private. Posts travel encrypted, but the door is open to everyone.'
             : ' By invitation only. Posts are end-to-end encrypted.'}
-          {!iPost && ' Other subscribers are not shown to you. Reactions are counted without names.'}
+          {!iPost && ' Other subscribers are not shown to you. Reactions are counted without names. The owner and admins can see who has viewed a post.'}
+          {iPost && ' The eye on a post shows who has viewed it; subscribers do not see that.'}
         </p>
       )}
       {ch && mine && !conv.left && engine.config.publicChannels && (

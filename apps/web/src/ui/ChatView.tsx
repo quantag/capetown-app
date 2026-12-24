@@ -11,6 +11,8 @@ import { STICKERS, Sticker, isSticker } from './Stickers';
 import { AnimatedEmoji } from './AnimatedEmoji';
 import { splitEmoji } from '../lib/animEmoji';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Modal } from './Modal';
 import { EmojiPicker } from './EmojiPicker';
 import { RecordButton } from './Recorder';
 import { RoundNote, VoiceNote } from './MediaNotes';
@@ -586,6 +588,32 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
   );
 }
 
+/** For a channel's owner and admins: who has viewed a post, newest first. */
+function Views({ m, viewers, onClose }: { m: Message; viewers: string[]; onClose: () => void }) {
+  const list = [...viewers].sort((a, b) => (m.readAt?.[b] ?? 0) - (m.readAt?.[a] ?? 0));
+  // Someone who became an admin a moment ago has not asked the server about the subscribers yet.
+  const [, learned] = useState(0);
+  useEffect(() => {
+    const ask = viewers.filter((u) => !engine.contacts.has(u));
+    if (ask.length) engine.directory(ask).then(() => learned((x) => x + 1)).catch(() => {});
+  }, [viewers.join()]);
+  return (
+    <Modal title={viewers.length ? `Viewed by ${viewers.length}` : 'Views'} onClose={onClose}>
+      {!list.length && <p className="muted">Nobody has viewed this post yet.</p>}
+      {list.length > 0 && <div className="viewlist">
+        {list.map((u) => (
+          <button className="row item" key={u} onClick={() => { onClose(); openProfile(u); }}>
+            <Avatar name={engine.nameOf(u)} src={engine.avatarOf(u)} size={36} />
+            <span className="grow">{engine.nameOf(u)}</span>
+            {m.readAt?.[u] && <span className="muted small">{dateTime(m.readAt[u])}</span>}
+          </button>
+        ))}
+      </div>}
+      <p className="muted small viewsnote">Only the owner and admins of the channel see this list. Someone with an app older than 1.76 is not listed.</p>
+    </Modal>
+  );
+}
+
 function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnce, onEdit, onDelete, onSave, onJump, flash, menu, onCloseMenu, pick, onToggle }: { onJoinSched?: (video: boolean) => void; onSave: () => void; onJump?: (convId: string, msgId: string) => void;
   m: Message; conv: Conversation; reply?: Message; onReply: () => void; onMenu: () => void; onOpenOnce: () => void; onEdit: () => void; onDelete: () => void; flash: boolean; menu: boolean; onCloseMenu: () => void; pick: (e: string) => void; onToggle: (e: string) => void;
 }) {
@@ -599,6 +627,9 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
   }
   const others = conv.userIds.filter((u) => u !== engine.me?.id);
   const readAll = m.mine && others.length > 0 && others.every((u) => m.readBy.includes(u));
+  // A channel's owner and admins see on every post how many have viewed it, and who.
+  const viewers = conv.isChannel && engine.canPost(conv) && !m.pending && !m.failed ? m.readBy.filter((u) => u !== engine.me?.id) : null;
+  const [showViews, setShowViews] = useState(false);
   const big = !m.once && !m.file && !reply && !m.story && !!m.text && (isOnlyEmoji(m.text) || (!!m.sticker && isSticker(m.sticker)));
   // With a mouse: drag the message onto a chat in the list to forward it. A message without text (photo, file,
   // sticker, voice) is dragged by itself; one with text by the small grip beside it, so its text can still be selected.
@@ -666,12 +697,14 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
         )}
         <div className="foot">
           {m.expires && <span className="vanish" title={`Disappears ${dateTime(m.expires)}`}><Icon d={I.clock} size={12} stroke={2} /></span>}{m.edited && !m.once ? 'edited ' : ''}{fmtTime(m.at)} {m.failed ? <span className="notsent">Not sent</span> : m.pending ? <span className="ticks pendingtick" title={engine.status === 'online' ? 'Sending' : 'Waiting for network'}><Icon d={I.clock} size={14} stroke={2} /></span> : m.mine && <span className={`ticks ${readAll ? 'read' : ''}`} title={readAll ? 'Read' : 'Sent'}><Icon d={readAll ? I.ticks : I.tick} size={14} stroke={2} /></span>}
+          {viewers && <button className="views" title="Who viewed this post" aria-label={`Viewed by ${viewers.length}`} onPointerDown={(e) => e.stopPropagation()} onClick={() => setShowViews(true)}><Icon d={I.eye} size={14} stroke={2} /> {viewers.length}</button>}
         </div>
         <div className="actions">
           <button className="link" title="Reply" aria-label="Reply" onClick={onReply}><Icon d={I.reply} size={16} /></button>
           <button className="link" title="React" aria-label="React" onClick={onMenu}><Icon d={I.smile} size={16} /></button>
         </div>
       </div>
+      {viewers && showViews && createPortal(<Views m={m} viewers={viewers} onClose={() => setShowViews(false)} />, document.body)}
       {menu && (
         <>
           <div className="menu-backdrop" onClick={onCloseMenu} onContextMenu={(e) => { e.preventDefault(); onCloseMenu(); }} />

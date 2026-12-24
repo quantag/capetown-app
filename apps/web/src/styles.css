@@ -144,6 +144,13 @@ textarea { resize: none; max-height: 140px; }
 .bubble .quote { border-left: 3px solid var(--accent-2); padding-left: 6px; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
 .bubble .text { white-space: pre-wrap; word-wrap: break-word; }
 .bubble .foot { font-size: 11px; color: var(--muted); text-align: right; }
+/* Channel posts, for the owner and admins: the eye with the number of people who viewed the post. */
+.bubble .foot .views { background: transparent; border: 0; padding: 0 0 0 6px; margin: 0; font: inherit; color: inherit; display: inline-flex; align-items: center; gap: 3px; vertical-align: middle; cursor: pointer; min-height: 0; }
+.bubble .foot .views:hover { color: var(--text); }
+.viewlist { display: flex; flex-direction: column; max-height: 50vh; overflow-y: auto; margin-bottom: 10px; }
+.viewlist .item { display: flex; align-items: center; gap: 10px; padding: 8px 4px; background: transparent; border: 0; color: var(--text); text-align: left; font: inherit; border-radius: 8px; cursor: pointer; }
+.viewlist .item:hover { background: var(--hover, rgba(128,128,128,.12)); }
+.viewlist .item .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bubble .actions { position: absolute; top: -10px; right: 4px; display: none; background: var(--panel); border-radius: 8px; box-shadow: 0 1px 4px rgba(0,0,0,.15); }
 .bubble:hover .actions { display: flex; }
 .picker { display: flex; gap: 2px; padding: 4px 0; }

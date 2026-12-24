@@ -314,6 +314,8 @@ export interface Message {
   call?: { action: 'invite' | 'end' | 'move'; callId: string; video: boolean; to?: string; toCallId?: string; mode?: CallMode };
   reactions: Record<string, string[]>;
   readBy: string[];
+  /** In a channel, on the devices of those who run it: when each person in `readBy` viewed this post. */
+  readAt?: Record<string, number>;
   mine: boolean;
   /** A reply to a story: what the story showed (its caption, or "Photo"/"Video"). */
   story?: string;
@@ -1944,15 +1946,20 @@ export class Engine {
         break;
       }
       case 'read': {
-        const msgs = await listMessages<Message>(convId);
+        // In a channel only the owner's and admins' devices keep who has viewed a post. A subscriber's device
+        // notes nothing about the others, so the app can show it to nobody else.
+        const keeps = !c.isChannel || this.canPost(c);
+        const msgs = keeps ? await listMessages<Message>(convId) : [];
+        const when = Date.parse(serverAt) || Date.now();
         for (const m of msgs) {
           if (m.from !== userId && m.at <= w.upTo && !m.readBy.includes(userId)) {
             m.readBy.push(userId);
+            if (c.isChannel) m.readAt = { ...(m.readAt ?? {}), [userId]: when };
             await putMessage(m);
           }
         }
         if (mine) c.unread = 0;
-        else if (c.lastMine && w.upTo >= (c.lastMsgAt ?? c.lastAt) && !c.lastReadBy?.includes(userId)) c.lastReadBy = [...(c.lastReadBy ?? []), userId];
+        else if (keeps && c.lastMine && w.upTo >= (c.lastMsgAt ?? c.lastAt) && !c.lastReadBy?.includes(userId)) c.lastReadBy = [...(c.lastReadBy ?? []), userId];
         break;
       }
       case 'meta':
@@ -2493,7 +2500,7 @@ export class Engine {
     this.emit();
     // The request was read on screen before it was accepted, but nothing is told to the sender while it is only a
     // request. Now it is: without this their first message stayed on one tick until the next one was read.
-    if (!c.left && !c.isChannel && !(c.kind === 'direct' && c.userIds.some((u) => this.blocked.has(u)))) this.sendWire(convId, { t: 'read', upTo: Date.now() }).catch(() => {});
+    if (!c.left && !(c.kind === 'direct' && c.userIds.some((u) => this.blocked.has(u)))) this.sendRead(c).catch(() => {});
     this.shareProfile().catch(console.error);
   }
 
@@ -4681,8 +4688,14 @@ export class Engine {
     c.unread = 0;
     await this.saveConversations();
     this.emit();
-    // In a channel nobody tells the others what they have read.
-    if (hadUnread && !c.left && !c.request && !c.isChannel && !(c.kind === 'direct' && c.userIds.some((u) => this.blocked.has(u)))) await this.sendWire(convId, { t: 'read', upTo: Date.now() }).catch(() => {});
+    // In a channel this goes out too: the owner and admins see who has viewed a post, other subscribers do not.
+    if (hadUnread && !c.left && !c.request && !(c.kind === 'direct' && c.userIds.some((u) => this.blocked.has(u)))) await this.sendRead(c).catch(() => {});
+  }
+  /** Tells the chat how far I have read. In a channel it must not wake the closed apps of all subscribers, so it
+   *  goes out only where the server can pass it on quietly. */
+  private async sendRead(c: Conversation) {
+    if (c.isChannel && !this.config.quietSend) return;
+    await this.sendWire(c.id, { t: 'read', upTo: Date.now() }, !!c.isChannel);
   }
 
   setOpenConversation(id: string | null) {
@@ -4862,8 +4875,8 @@ function mediaNote(w: { voice?: unknown; round?: unknown }): Pick<Message, 'voic
 }
 
 /** Checks the optional place or contact card of a received text message. */
-/** What only the owner and admins of a channel may send. Reactions and leaving stay open to everyone. */
-const CHANNEL_POST_WIRES = new Set(['recap', 'loc', 'text', 'file', 'call', 'edit', 'delete', 'meta', 'icon', 'timer', 'sched-change', 'sched-rsvp', 'pin', 'story', 'story-del', 'read', 'profile', 'presence']);
+/** What only the owner and admins of a channel may send. Reactions, leaving and "I have viewed up to here" stay open to everyone. */
+const CHANNEL_POST_WIRES = new Set(['recap', 'loc', 'text', 'file', 'call', 'edit', 'delete', 'meta', 'icon', 'timer', 'sched-change', 'sched-rsvp', 'pin', 'story', 'story-del', 'profile', 'presence']);
 function validWhen(x: unknown): x is number {
   return typeof x === 'number' && Number.isFinite(x) && x > Date.now() - 366 * 86_400_000 && x < Date.now() + 2 * 366 * 86_400_000;
 }

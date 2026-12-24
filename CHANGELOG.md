@@ -3,6 +3,15 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.76.0 (2026-12-24)
+- Channels: the owner and the admins see who has viewed a post. Every post carries an eye with the number of viewers; a click on it opens the list with names and the time of the view. A click on a name opens the profile.
+- A view is counted when a subscriber opens the channel with new posts in it, or reads a post with the channel open, the same way as "read" in a chat.
+- Subscribers see neither the number nor the names, and their app keeps nothing about who else has viewed a post. The channel's page tells every subscriber that the owner and admins can see who has viewed a post.
+- Views are counted from this version on. Posts read earlier, and subscribers whose app is older than 1.76, are not listed. An admin appointed later sees the views made after the appointment.
+- A view does not wake the closed apps of the other subscribers.
+- Read on one of your devices, a channel is now marked as read on your other devices too.
+- No server update needed.
+
 ## 1.75.2 (2026-12-24)
 - Halls of fame: at the end of a game, someone who has not joined the halls is now told so in a note with a "Join" button, and the cup in the game's head carries a small dot until they join. Before, a finished game said nothing, and it looked as if the result had been lost. Joining from the note lists the result just made.
 - Halls of fame: if the app could not ask the server at its start whether you are listed (no connection at that moment), it did not ask again until the next start, and sent no results meanwhile. It asks again now, when a result is made or a table is opened.
