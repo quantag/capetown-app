@@ -3,6 +3,15 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.87.0 (2026-12-24)
+- New game in Apps: Buggies, a race of four funny toy cars. Each car has eyes on stalks that look where it steers, a grin, and an aerial that sways. Three laps round a track that is seen from above and a little from the side, with trees, toadstools and a fence of old tyres.
+- You drive like with a radio-controlled car: left and right turn the car as the car itself sees them. On a computer the arrow keys or W A S D (down brakes and backs up), on a phone four buttons under the field: left, right, brake, gas.
+- Shoving is allowed: a car that is hit is pushed off its line, with stars and a "BONK!". The tyres keep everybody on the track, and the rough edge beside the road is slow.
+- Three tracks: Meadow, Orchard and Pond. For now you race three cars of the computer, which stay close to you; a small map shows where everybody is. A race between people, each on their own device, comes next.
+- At the end: your place, your time and a score (the faster and the further in front, the more). The best time of each track stays on your device. The hall of fame has a table for each track.
+- The game is also on the public games pages, at /games/buggies/, with no account.
+- The hall of fame of Buggies needs the server update; until it is applied the game works and its tables stay empty.
+
 ## 1.86.0 (2026-12-24)
 - Invite somebody who has no account yet to a game. In the window "New game" of Chess, Checkers and Reversi there is a new button, "Invite someone who is not on CapeTown yet". It gives a link to send in any other app (Telegram, WhatsApp, Viber, email, or copied).
 - The person who opens the link sees, before anything else, that they are invited to a game. They sign in with Google, CapeTown shows who invites them, and "Play" opens the board in a new chat with that person. Who moves first is drawn at that moment.

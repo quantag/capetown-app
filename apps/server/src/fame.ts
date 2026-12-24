@@ -50,6 +50,8 @@ export const FAME_GAMES: Record<string, Spec> = {
   crates: { mode: 'score', opts: [''], max: 500 },
   // Salvo: the harm done, and more for a win (lib/games/salvo.ts, SCORE_MAX).
   salvo: { mode: 'score', opts: ['easy', 'medium', 'hard'], max: 1100, runs: true },
+  // Buggies: points for the race time and the place (lib/games/buggies.ts, SCORE_MAX).
+  buggies: { mode: 'score', opts: ['meadow', 'orchard', 'pond'], max: 2400, runs: true },
 };
 const TOP = 50;
 /** A hall of single games shows this many rows, and a game enters only when it stands among them. */

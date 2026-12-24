@@ -1496,6 +1496,19 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
 .blkpad { display: none; gap: 6px; justify-content: center; }
 .blkpad button { flex: 1 1 0; max-width: 76px; min-height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* Claim, the land capture game for one player. The field is drawn on a canvas; its colours come from the skin. */
+/* Buggies, the toy car race. The track and the cars are drawn on a canvas; under it, for fingers, two buttons to steer and two for gas and brake. */
+.buggies .bgarea { touch-action: none; overscroll-behavior: contain; }
+.buggies .bgtracks button { padding: 7px 4px; font-size: 13.5px; }
+.buggies .bgpads { display: none; gap: 10px; align-items: stretch; touch-action: none; }
+.buggies .bgpad { flex: none; width: 74px; min-height: 62px; padding: 0; border-radius: 18px; display: inline-flex; flex-direction: column; gap: 1px; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 700; touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; color: var(--text); background: color-mix(in srgb, var(--text) 10%, var(--card)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent); }
+.buggies .bgpad:active { transform: scale(.95); background: color-mix(in srgb, var(--game) 30%, var(--card)); }
+.buggies .bgpad.bggas { background: var(--game); color: var(--game-ink, #fff); }
+.buggies .bgover .bgrows { list-style: none; margin: 4px 0 8px; padding: 0; display: flex; flex-direction: column; gap: 3px; min-width: 210px; font-size: 14.5px; }
+.buggies .bgrows li { display: flex; gap: 8px; align-items: center; padding: 3px 10px; border-radius: 10px; }
+.buggies .bgrows li.me { background: color-mix(in srgb, var(--game) 22%, transparent); font-weight: 700; }
+.buggies .bgrows li i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.buggies .bgrows li span:nth-child(2) { flex: 1; text-align: left; }
+@media (pointer: coarse), (max-width: 760px) { .buggies .bgpads { display: flex; } .buggies .bgkeys { display: none; } }
 /* Salvo, the artillery battle. The hill, the dassies and the shots are drawn on a canvas; under it the row to walk, choose the weapon and fire. */
 .salvo .svarea { touch-action: none; }
 .salvo[data-mine="true"] .gfield canvas { cursor: crosshair; }
@@ -1631,7 +1644,7 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 .gamemodal.sudoku, .g-sudoku { --game: #3f9a5c; } .gamemodal.maze, .g-maze { --game: #d9a520; --game-ink: #201600; } .gamemodal.blocks, .g-blocks { --game: #4f7fd0; }
 .gamemodal.claim, .g-claim { --game: #2f86c9; } .gamemodal.skyguard, .g-skyguard { --game: #56708f; } .gamemodal.fives, .g-fives { --game: #d0604e; }
 .gamemodal.solitaire, .g-solitaire { --game: #2e8b62; } .gamemodal.python, .g-python { --game: #86ad2b; --game-ink: #121a05; } .gamemodal.rooftops, .g-rooftops { --game: #b5653a; }
-.gamemodal.cellars, .g-cellars { --game: #5f6f8a; } .gamemodal.crates, .g-crates { --game: #b07c3c; } .gamemodal.salvo, .g-salvo { --game: #b8434f; }
+.gamemodal.cellars, .g-cellars { --game: #5f6f8a; } .gamemodal.crates, .g-crates { --game: #b07c3c; } .gamemodal.salvo, .g-salvo { --game: #b8434f; } .gamemodal.buggies, .g-buggies { --game: #e0632b; }
 .gamemodal { --game-ink: #fff; --game-soft: color-mix(in srgb, var(--game) 14%, var(--card)); --game-text: color-mix(in srgb, var(--game) 58%, var(--text));
   position: relative; width: min(600px, 100vw - 24px); max-width: none; max-height: min(960px, 100vh - 24px); max-height: min(960px, 100dvh - 24px); overflow: hidden; border-radius: 22px;
   border-color: color-mix(in srgb, var(--game) 28%, var(--border)); box-shadow: 0 24px 70px rgba(0, 0, 0, .5);
@@ -1673,9 +1686,9 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 .gfield { position: relative; overflow: hidden; border-radius: 18px; background: var(--bg); box-shadow: 0 0 0 1px color-mix(in srgb, var(--game) 34%, var(--border)), 0 12px 30px rgba(0, 0, 0, .3); }
 .gfield canvas { display: block; width: 100%; height: 100%; outline: none; }
 .brkarea { --ratio: 320 / 460; } .mzarea { --ratio: 15 / 17; } .clmarea { --ratio: 40 / 52; } .pyarea { --ratio: 18 / 24; } .blkarea { --ratio: 9 / 16; }
-.rooftops .garea { --ratio: 14 / 10; } .salvo .garea { --ratio: 600 / 440; } .cellars .garea { --ratio: 16 / 10; }
+.rooftops .garea { --ratio: 14 / 10; } .buggies .garea { --ratio: 4 / 3; } .salvo .garea { --ratio: 600 / 440; } .cellars .garea { --ratio: 16 / 10; }
 @media (max-width: 600px) { .cellars .garea { --ratio: 4 / 3; } }
-@media (max-width: 760px) { .salvo .garea { --ratio: 600 / 640; } }
+@media (max-width: 760px) { .salvo .garea { --ratio: 600 / 640; } .buggies .garea { --ratio: 3 / 4; } }
 /* Words over the field: a short note on top, "tap to start" in the middle, the end of a game over everything. */
 .gnote, .ghint { position: absolute; left: 50%; max-width: 88%; text-align: center; pointer-events: none; color: var(--text); background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent), 0 6px 18px rgba(0, 0, 0, .25); }
 .gnote { top: 10px; transform: translateX(-50%); padding: 5px 13px; border-radius: 999px; font-size: 13px; font-weight: 650; animation: gdrop .22s ease-out; }

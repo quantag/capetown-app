@@ -20,6 +20,7 @@
   <url><loc>https://capetown-app.site/games/cellars/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://capetown-app.site/games/crates/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://capetown-app.site/games/salvo/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/buggies/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://capetown-app.site/games/fame/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://capetown-app.site/games/fame/chess/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://capetown-app.site/games/fame/checkers/</loc><changefreq>weekly</changefreq></url>
@@ -39,4 +40,5 @@
   <url><loc>https://capetown-app.site/games/fame/cellars/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://capetown-app.site/games/fame/crates/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://capetown-app.site/games/fame/salvo/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/fame/buggies/</loc><changefreq>weekly</changefreq></url>
 </urlset>

@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
 const SHOTS = '/mnt/project-files/capetown/games-web';
-const ONE = ['doubles', 'mines', 'bricks', 'sudoku', 'maze', 'blocks', 'claim', 'skyguard', 'fives', 'solitaire', 'python', 'rooftops', 'cellars', 'crates', 'salvo'];
+const ONE = ['doubles', 'mines', 'bricks', 'sudoku', 'maze', 'blocks', 'claim', 'skyguard', 'fives', 'solitaire', 'python', 'rooftops', 'cellars', 'crates', 'salvo', 'buggies'];
 const TWO = ['chess', 'checkers', 'reversi'];
 const b = await chromium.launch();
 const errors = [];
@@ -20,7 +20,7 @@ try {
   const ctx0 = await b.newContext({ javaScriptEnabled: false });
   const raw = await ctx0.newPage();
   await raw.goto(`${URL}/games/`);
-  check('list page without scripts', /^Free browser games/.test(await raw.title()) && (await raw.locator('a.gplay').count()) === 18 && (await raw.getAttribute('link[rel=canonical]', 'href')).endsWith('/games/'));
+  check('list page without scripts', /^Free browser games/.test(await raw.title()) && (await raw.locator('a.gplay').count()) === 19 && (await raw.getAttribute('link[rel=canonical]', 'href')).endsWith('/games/'));
   const titles = new Set();
   for (const id of [...ONE, ...TWO]) {
     await raw.goto(`${URL}/games/${id}/`);
@@ -28,7 +28,7 @@ try {
     titles.add(t);
     if (!t.startsWith(h1) || !canon.endsWith(`/games/${id}/`) || ld['@type'] !== 'VideoGame' || !(await raw.textContent('.gseo')).includes('How to play')) check(`page of ${id} without scripts`, false);
   }
-  check('eighteen game pages with their own titles', titles.size === 18);
+  check('nineteen game pages with their own titles', titles.size === 19);
   await raw.goto(`${URL}/games/mines`);
   check('address without the last slash', (await raw.title()).startsWith('Mines'));
   const map = await (await ctx0.request.get(`${URL}/sitemap.xml`)).text();
@@ -45,7 +45,7 @@ try {
     p.on('request', (r) => asked.push(r.url()));
     await p.goto(`${URL}/games/`);
     await p.waitForSelector('a.gplay[data-game]');
-    check(`${name}: the page replaced the written words`, !(await p.$('.gseo')) && (await p.locator('a.gplay').count()) === 18);
+    check(`${name}: the page replaced the written words`, !(await p.$('.gseo')) && (await p.locator('a.gplay').count()) === 19);
     check(`${name}: nothing sideways`, await p.evaluate(() => document.querySelector('.gsite').scrollWidth <= innerWidth));
     await p.screenshot({ path: `${SHOTS}/list-${name}.png` }).catch(() => {});
     // Every game for one opens from the list under its own address, shows its window, and closes back to the list.
@@ -60,7 +60,7 @@ try {
       await p.waitForSelector(`.gamemodal.${id}`, { state: 'detached' });
       if (new globalThis.URL(p.url()).pathname !== '/games/') { opened = false; console.log('does not close to the list:', id); }
     }
-    check(`${name}: fifteen games for one open and close`, opened);
+    check(`${name}: sixteen games for one open and close`, opened);
 
     // Doubles is played and kept: a move changes the board, and the game is there again after a reload of its address.
     await p.goto(`${URL}/games/doubles/`);

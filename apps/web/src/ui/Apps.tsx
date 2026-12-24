@@ -29,6 +29,7 @@ import { Mines } from './Mines';
 import { Python } from './Python';
 import { Rooftops } from './Rooftops';
 import { Salvo } from './Salvo';
+import { Buggies } from './Buggies';
 import { Cellars } from './Cellars';
 import { SkyGuard } from './SkyGuard';
 import { Solitaire } from './Solitaire';
@@ -36,7 +37,7 @@ import { Sudoku } from './Sudoku';
 
 const TWO_HINT: Record<GameKind, string> = { chess: 'The classic game, all rules', checkers: 'You must capture, kings fly', reversi: 'Catch discs and turn them yours' };
 
-/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess, Checkers and Reversi for two, Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, Sky Guard, Fives, Solitaire, Python, Rooftops, Cellars, Crates and Salvo for one. */
+/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess, Checkers and Reversi for two, Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, Sky Guard, Fives, Solitaire, Python, Rooftops, Cellars, Crates, Salvo and Buggies for one. */
 export function Apps({ title, photo }: { title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined }) {
   const version = useEngine();
   const [start, setStart] = useState<GameKind | null>(null);
@@ -75,6 +76,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const [cellars, setCellars] = useState(false);
   const [crates, setCrates] = useState(false);
   const [salvo, setSalvo] = useState(false);
+  const [buggies, setBuggies] = useState(false);
   useEffect(() => {
     let live = true;
     Promise.all(engine.games.map((g) => getMessage<Message>(g.id).catch(() => undefined))).then((ms) => { if (live) setGames(ms.filter((x): x is Message => !!x?.game && !!engine.conversations.get(x.conv))); });
@@ -144,6 +146,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
         {card('cellars', 'Cellars', 'First person: find the key, pop the slimes', () => setCellars(true))}
         {card('crates', 'Crates', 'Push every crate onto its spot', () => setCrates(true))}
         {card('salvo', 'Salvo', 'Artillery in turns: two teams, one hill', () => setSalvo(true))}
+        {card('buggies', 'Buggies', 'Toy cars: three laps, shoving allowed', () => setBuggies(true))}
       </div>
       <p className="small muted">Chess, Checkers and Reversi you play with one person, inside your chat with them. The other games you play alone, or you challenge a chat: a friend or a whole group plays the same game and the chat ranks the results. Moves and results are end-to-end encrypted like every message; the server sees no board, no move and no score{engine.config.fame ? ', unless you join the halls of fame: then it keeps your results under the name you chose, and the tables are public' : ''}.</p>
       {err && <p className="error small">{err}</p>}
@@ -198,6 +201,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
       {cellars && <Cellars onClose={() => setCellars(false)} onChallenge={() => setDuelAsk({ game: 'cellars', opt: '' })} />}
       {crates && <Crates onClose={() => setCrates(false)} onChallenge={(opt) => setDuelAsk({ game: 'crates', opt })} />}
       {salvo && <Salvo onClose={() => setSalvo(false)} onChallenge={(opt) => setDuelAsk({ game: 'salvo', opt })} />}
+      {buggies && <Buggies onClose={() => setBuggies(false)} />}
       {duelAsk && <DuelPicker game={duelAsk.game} opt={duelAsk.opt} title={title} photo={photo} onPick={challenge} onClose={() => setDuelAsk(null)} />}
       {duelPlay && <DuelPlay msgId={duelPlay} onClose={() => setDuelPlay(null)} />}
       {duelOpen && <DuelTable msgId={duelOpen} title={title} onClose={() => setDuelOpen(null)} />}

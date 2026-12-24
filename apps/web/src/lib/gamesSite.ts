@@ -12,7 +12,7 @@
  */
 import { SITE_URL } from './site';
 
-export type SiteGameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo';
+export type SiteGameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies';
 export interface SiteGame {
   id: SiteGameId;
   name: string;
@@ -50,11 +50,12 @@ export const SITE_GAMES: SiteGame[] = [
   { id: 'cellars', name: 'Cellars', kind: 'a small first-person game', lead: 'A small first-person game for one player: walk the cellars, find the key, pop the slimes with sparks and reach the way down.', how: 'W and S or the arrow keys walk, A and D step sideways, the mouse turns, Space or a click sends a spark. On a phone you play by touch. Popped slimes, gems and a fast way through bring points.' },
   { id: 'crates', name: 'Crates', kind: 'a crate-pushing puzzle', lead: 'A crate-pushing puzzle for one player: walk through the store room and push every crate onto a marked spot, level after level.', how: 'Swipe or press an arrow key to walk; the crate in front of you is pushed along. A crate can only be pushed, never pulled, and only one at a time, so mind the corners. Every step can be taken back. Tap a place to walk there.' },
   { id: 'salvo', name: 'Salvo', kind: 'a turn-based artillery battle', lead: 'A turn-based artillery battle: two teams of dassies on a hill above the water, rockets and bombs that bite into the ground, and the wind. Against the computer, or two players at one device.', how: 'On your turn walk a little, then drag back on the field like a slingshot, the further the stronger, and let go to fire. The rocket bends with the wind, the bomb bounces and bursts after three seconds, and each team has two crushers. Who falls into the water is out; the team that still has somebody standing wins.' },
+  { id: 'buggies', name: 'Buggies', kind: 'a toy car race', lead: 'A toy car race: four funny little cars with eyes on stalks, three laps, and plenty of shoving. You drive yours like a radio-controlled car, against three cars of the computer.', how: 'Left and right turn the car as the car itself sees them; hold the gas, and brake before a tight bend. On a computer use the arrow keys or W A S D, on a phone the buttons under the field. You may push the others off their line. The tyres round the track keep everybody in, and the rough edge beside the road is slow. Three laps, three tracks.' },
 ];
 export const siteGame = (id: string | null | undefined): SiteGame | undefined => SITE_GAMES.find((g) => g.id === id);
 
 export const GAMES_HEAD = 'Free games, right in your browser';
-export const GAMES_LEAD = `${SITE_GAMES.length === 18 ? 'Eighteen' : SITE_GAMES.length} games from the CapeTown messenger, open to everyone. No account, nothing to install, no ads. Your games and best scores stay on your device; nothing is sent anywhere.`;
+export const GAMES_LEAD = `${SITE_GAMES.length === 19 ? 'Nineteen' : SITE_GAMES.length} games from the CapeTown messenger, open to everyone. No account, nothing to install, no ads. Your games and best scores stay on your device; nothing is sent anywhere.`;
 export const GAMES_ONE_TITLE = 'For one player';
 export const GAMES_TWO_TITLE = 'For two, at one device';
 export const GAMES_SEO_TITLE = 'Free browser games, no account and no ads | CapeTown';
