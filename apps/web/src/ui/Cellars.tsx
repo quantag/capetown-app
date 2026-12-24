@@ -220,7 +220,7 @@ export function Cellars({ onClose, duel, onChallenge }: { onClose: () => void; d
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal cellars" onClick={(e) => e.stopPropagation()} data-cellars={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-won={hud?.won ? '' : undefined} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="cellars" title={duel ? 'Cellars challenge' : 'Cellars'} about={<>{duel ? 'A challenge: everyone in the chat walks the same four cellars from the first one. You have one try; your score goes into the chat, end-to-end encrypted.' : 'W and S or the arrow keys walk, A and D step sideways, the left and right arrows or the mouse turn, Space or a click sends a spark. Popped slimes, gems and a fast way through bring points. The game and your best score stay on this device; nothing is sent, so it works with no connection too.'}</>} onClose={onClose} />
+        <GameHead game="cellars" duel={!!duel} title={duel ? 'Cellars challenge' : 'Cellars'} about={<>{duel ? 'A challenge: everyone in the chat walks the same four cellars from the first one. You have one try; your score goes into the chat, end-to-end encrypted.' : 'W and S or the arrow keys walk, A and D step sideways, the left and right arrows or the mouse turn, Space or a click sends a spark. Popped slimes, gems and a fast way through bring points. The game and your best score stay on this device; nothing is sent, so it works with no connection too.'}</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             <div className="mztop gstats">

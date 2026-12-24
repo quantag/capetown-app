@@ -155,7 +155,7 @@ export function Fives({ onClose, duel, onChallenge }: { onClose: () => void; due
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal fives" onClick={(e) => e.stopPropagation()} data-fives={g ? (g.over ? 'over' : 'play') : ''} data-busy={fly ? '1' : '0'} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="fives" title={duel ? 'Fives challenge' : 'Fives'} about={<>{duel ? 'A challenge: everyone in the chat gets the same start and, move for move, the same new balls. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}A move that clears a line is free. After any other move three new balls land where the small dots show. For one player; the game and your best score stay on this device, so it works with no connection too.</>} onClose={onClose} />
+        <GameHead game="fives" duel={!!duel} title={duel ? 'Fives challenge' : 'Fives'} about={<>{duel ? 'A challenge: everyone in the chat gets the same start and, move for move, the same new balls. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}A move that clears a line is free. After any other move three new balls land where the small dots show. For one player; the game and your best score stay on this device, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {st && g && <>
             <div className="dbltop gstats fvtop">

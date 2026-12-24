@@ -153,7 +153,7 @@ export function Mines({ onClose, duel, onChallenge }: { onClose: () => void; due
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal mines" onClick={(e) => e.stopPropagation()} data-mines={st?.level ?? ''} data-over={f?.over ?? '0'} data-laid={f?.mines ? '1' : '0'} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="mines" fameOpt={duel ? duel.opt : st?.level} title={duel ? 'Mines challenge' : 'Mines'} about={<>{duel ? 'A challenge: everyone in the chat gets the same field with the same first area open, and the clock runs from the moment you open it. You have one try; your time goes into the chat, end-to-end encrypted.' : 'A number says how many mines touch that cell. Tap a number with all its flags set to open the cells around it. The game and your best times stay on this device. With "Challenge" your friends clear the same field and the chat ranks the times.'}</>} onClose={onClose} />
+        <GameHead game="mines" duel={!!duel} fameOpt={duel ? duel.opt : st?.level} title={duel ? 'Mines challenge' : 'Mines'} about={<>{duel ? 'A challenge: everyone in the chat gets the same field with the same first area open, and the clock runs from the moment you open it. You have one try; your time goes into the chat, end-to-end encrypted.' : 'A number says how many mines touch that cell. Tap a number with all its flags set to open the cells around it. The game and your best times stay on this device. With "Challenge" your friends clear the same field and the chat ranks the times.'}</>} onClose={onClose} />
         <div className="body">
           {st && f && <>
             {!duel && <div className="seg" role="radiogroup" aria-label="Field size">

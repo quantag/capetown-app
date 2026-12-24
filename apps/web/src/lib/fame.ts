@@ -80,12 +80,14 @@ export const onFame = (f: (s: FameState) => void) => { listeners.add(f); return 
 
 /** Bests seen in this session (key "game/opt"), what the server has from us, and what still has to go. */
 const seen = new Map<string, number>(), sent = new Map<string, number>(), wins = new Map<string, FameGameId>(), winsSent = new Set<string>();
-let who = '', asked = false, timer: ReturnType<typeof setTimeout> | undefined, first = 0, busy = false;
+let who = '', asked = false, timer: ReturnType<typeof setTimeout> | undefined, first = 0;
+/** Per "game/opt": how often the best got better in this session and when last (to tell a result made now from one read from the store). */
+const made = new Map<string, { n: number; at: number }>(), offered = new Set<string>();
 const better = (mode: FameSpec['mode'], a: number, b: number | undefined) => b === undefined || (mode === 'time' ? a < b : a > b);
 
 /** Called by the signed-in app once the server's abilities are known. `account` tells one account from another. */
 export function fameStart(on: boolean, account: string): void {
-  if (account !== who) { who = account; asked = false; seen.clear(); sent.clear(); wins.clear(); winsSent.clear(); set({ name: undefined, removed: false }); }
+  if (account !== who) { who = account; asked = false; seen.clear(); sent.clear(); wins.clear(); winsSent.clear(); made.clear(); offered.clear(); set({ name: undefined, removed: false }); }
   if (state.on !== on) set({ on });
   ask();
 }
@@ -99,11 +101,22 @@ function ask(): void {
   api<{ name: string | null; removed?: boolean }>('GET', '/fame/me').then((r) => { set({ name: r.name, removed: !!r.removed }); plan(); }).catch(() => { asked = false; });
 }
 export const fameAsk = (): void => { if (state.name === undefined) ask(); };
-/** There is a result of this game from this session that the halls could take (for the note at the end of a game). */
-export function fameHas(game: FameGameId): boolean {
-  if (fameSpec(game)?.mode === 'wins') return [...wins.values()].includes(game);
-  return [...seen.keys()].some((k) => k.startsWith(`${game}/`));
+/**
+ * For the note at the end of a game: my best of this game and board as this device knows it (for a game for two,
+ * the wins not yet counted), and whether it was made in this window (`since`: when the window opened) and not
+ * just read from the store. `fameNoted` marks it as spoken of.
+ */
+export function fameMine(game: FameGameId, opt: string, since: number): { v: number; fresh: boolean; first: boolean } | undefined {
+  const key = `${game}/${opt}`;
+  if (fameSpec(game)?.mode === 'wins') { const n = [...wins.values()].filter((g) => g === game).length; return n ? { v: n, fresh: true, first: !offered.has(key) } : undefined; }
+  const v = seen.get(key), m = made.get(key);
+  return v === undefined ? undefined : { v, fresh: !!m && (m.n >= 2 || m.at > since + 2000), first: !offered.has(key) };
 }
+export function fameNoted(game: FameGameId, opt: string): void { const key = `${game}/${opt}`; offered.add(key); made.set(key, { n: 1, at: 0 }); }
+/** The place a result would take among these rows (best first); equal results stand behind the earlier ones. */
+export const famePlace = (mode: FameSpec['mode'], rows: { v: number; me?: boolean }[], v: number): number => 1 + rows.filter((r) => !r.me && (mode === 'time' ? r.v <= v : r.v >= v)).length;
+/** A result among the first so many is offered the table at the end of a game. */
+export const FAME_OFFER_TOP = 10;
 
 /** A game tells its best result so far (0 or less: none yet). Cheap: call it as often as the number is at hand. */
 export function fameBest(game: FameGameId, opt: string | number, v: number): void {
@@ -111,6 +124,8 @@ export function fameBest(game: FameGameId, opt: string | number, v: number): voi
   const spec = fameSpec(game), key = `${game}/${opt}`;
   if (!spec || spec.mode === 'wins' || !better(spec.mode, v, seen.get(key))) return;
   seen.set(key, v);
+  const m = made.get(key);
+  made.set(key, { n: (m?.n ?? 0) + 1, at: Date.now() });
   plan();
 }
 
@@ -136,9 +151,15 @@ async function ref(id: string): Promise<string> {
   const h = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`capetown-fame:${id}`)));
   return [...h.slice(0, 16)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
-async function flush(): Promise<void> {
-  if (busy) return;
-  busy = true; first = 0;
+/** One sending at a time; whoever asks while one runs waits for it and then for one more, so that what they wait for holds everything known when they asked. */
+let running: Promise<void> = Promise.resolve();
+function flush(): Promise<void> {
+  const next = running.then(send, send);
+  running = next;
+  return next;
+}
+async function send(): Promise<void> {
+  first = 0;
   try {
     for (const [key, v] of [...seen]) {
       if (!state.name) break;
@@ -158,7 +179,7 @@ async function flush(): Promise<void> {
     if (f.code === 'not_joined') set({ name: null });
     else if (f.status === 400) { for (const [k, v] of seen) sent.set(k, v); }
     else if (f.status === 429) wins.clear();
-  } finally { busy = false; }
+  }
 }
 /** Sends what waits, now (before a table is read, so that it shows the newest). */
 export async function fameFlush(): Promise<void> { clearTimeout(timer); await flush(); }

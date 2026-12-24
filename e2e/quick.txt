@@ -21,3 +21,5 @@ fives
 sound
 games-site
 games
+mines
+duel

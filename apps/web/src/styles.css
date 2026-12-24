@@ -1934,12 +1934,18 @@ html.light .fvboard .fvcell { background: color-mix(in srgb, var(--text) 7%, tra
 .fvboard .fvcell.sel, html.light .fvboard .fvcell.sel { background: color-mix(in srgb, var(--game) 26%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--game) 80%, transparent); }
 .fvboard .fvcell.nope, html.light .fvboard .fvcell.nope { box-shadow: inset 0 0 0 2px #d9534f; }
 
-/* Halls of fame: the note at the end of a game for someone who has not joined, and the dot on the cup. */
-.fameinvite { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 84px); width: min(420px, 100vw - 24px); display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border-radius: 16px; color: var(--text); background: color-mix(in srgb, var(--panel) 92%, #e2a92c); box-shadow: 0 0 0 1px color-mix(in srgb, #e2a92c 55%, transparent), 0 10px 28px rgba(0, 0, 0, .4); animation: gdrop .25s ease-out; }
-.fameinvite .gbi { color: #e2a92c; flex: none; display: inline-flex; }
-.fameinvite .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14.5px; line-height: 1.3; }
-.fameinvite .small { opacity: .8; }
-.fameinvite button[name=fame-invite-join] { flex: none; min-height: 38px; padding: 0 16px; border-radius: 999px; font-weight: 700; background: #e2a92c; color: #2a1c00; }
+/* Halls of fame: the note at the end of a game whose result stands among the first ten, and the dot on the cup.
+   It sits above the buttons at the bottom of the part of the page that can be seen (main.tsx keeps --app-height),
+   so a phone's keyboard pushes it up and does not cover the name field. */
+.fameinvite { position: fixed; z-index: 60; left: 50%; transform: translate(-50%, -100%); top: calc(var(--app-top, 0px) + var(--app-height, 100vh) - env(safe-area-inset-bottom) - 84px); width: min(430px, 100vw - 20px); display: flex; align-items: flex-start; gap: 10px; padding: 12px 8px 12px 14px; border-radius: 18px; color: var(--text); background: color-mix(in srgb, var(--panel) 90%, #e2a92c); box-shadow: 0 0 0 1.5px color-mix(in srgb, #e2a92c 65%, transparent), 0 14px 34px rgba(0, 0, 0, .5); animation: famerise .25s ease-out; }
+@keyframes famerise { from { transform: translate(-50%, calc(-100% + 10px)); opacity: 0; } }
+.fameinvite .gbi { color: #e2a92c; flex: none; display: inline-flex; margin-top: 1px; }
+.fameinvite .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 15px; line-height: 1.3; }
+.fameinvite .small { opacity: .82; }
+.fameinvite .famerow { margin-top: 4px; }
+.fameinvite input { min-height: 40px; border-radius: 12px; font-size: 16px; }
+.fameinvite button[name=fame-invite-join], .fameinvite button[name=fame-invite-table] { flex: none; min-height: 40px; padding: 0 16px; border-radius: 999px; font-weight: 700; background: #e2a92c; color: #2a1c00; }
+.fameinvite button[name=fame-invite-table] { align-self: center; }
 .fameinvite .round { flex: none; }
 .ghead button.famedot { position: relative; }
 .ghead button.famedot::after { content: ''; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: #e2a92c; box-shadow: 0 0 0 2px var(--panel); }

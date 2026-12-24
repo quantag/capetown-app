@@ -116,7 +116,7 @@ try {
   await A.p.click('.apps button[name=app-fame]'); await shown(A.p, 'chess', '');
   check('the hall of a game for two counts wins', /Games won/.test(await A.p.textContent('.fame [data-fame-what]')) && (await table(A.p))[0].res === '2');
   await A.p.click('.fame button[name=fame-rename]'); await A.p.fill('.fame input[name=fame-name]', `${an} II`); await A.p.click('.fame button[name=fame-join]');
-  await A.p.waitForFunction((n) => document.querySelector('.fame [data-fame-name]')?.textContent === n, `${an} II`);
+  await A.p.waitForFunction((n) => document.querySelector('.fame [data-fame-name]')?.textContent === n && document.querySelector('.fame .famelist li.me .who')?.textContent === `${n} (you)`, `${an} II`);
   check('the name can be changed', (await table(A.p))[0].who === `${an} II (you)`);
 
   // A phone: the table fits.
@@ -152,27 +152,53 @@ try {
     await p.click('.fives .fvcell[data-p="0"]'); await p.click('.fives .fvcell[data-p="1"]');
     await p.waitForFunction(() => /board is full/i.test(document.querySelector('.fives')?.textContent ?? ''));
   };
-  // Someone who has not joined is told at the end, once, and joining from there lists the result just made.
+  // Someone who is not listed and whose result stands among the first ten is offered the table right there.
   const D = await mk('fmd', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   await D.p.click('.tabbar button:has-text("Apps")');
   await playOut(D.p);
-  await D.p.waitForSelector('.fameinvite');
-  check('not joined: the end of a game says that the result is not listed', /not in the hall of fame/.test(await D.p.textContent('.fameinvite')) && /not joined/.test(await D.p.textContent('.fameinvite')));
+  await D.p.waitForSelector('.fameinvite[data-fame-invite=offer]');
+  check('not listed, a result in the top ten: the end of the game offers the table with the place', /246 is place 1 in the hall of fame/.test(await D.p.textContent('.fameinvite')) && /shown to everyone in CapeTown/.test(await D.p.textContent('.fameinvite')));
   check('the note fits the phone and nothing was sent', await D.p.evaluate(() => { const r = document.querySelector('.fameinvite').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }) && (await rowsOf(D.id)).length === 0);
+  await D.p.waitForTimeout(500);
   await D.p.screenshot({ path: `${SHOTS}/end-of-game.png` }).catch(() => {});
-  await D.p.click('.fameinvite button[name=fame-invite-join]'); await shown(D.p, 'fives', '');
-  await D.p.fill('.fame input[name=fame-name]', `Dee ${s % 100000}`); await D.p.click('.fame button[name=fame-join]');
-  await D.p.waitForSelector('.fame .famelist li.me');
-  check('joining from the note lists the best made before joining', (await table(D.p)).find((r) => r.me)?.res === '246' && JSON.stringify(await rowsOf(D.id)) === JSON.stringify([{ game: 'fives', opt: '', v: 246 }]));
-  // Someone who joined first: a finished game is in the table by itself, with no note.
+  // The name has the letters the game itself listens to (W A S D): they must land in the field.
+  const dn = `Wasd ${s % 100000}`;
+  await D.p.click('.fameinvite input[name=fame-invite-name]'); await D.p.keyboard.type(dn);
+  check('the name can be typed while the game is open', (await D.p.inputValue('.fameinvite input[name=fame-invite-name]')) === dn);
+  await D.p.click('.fameinvite button[name=fame-invite-join]');
+  await D.p.waitForSelector('.fameinvite[data-fame-invite=in]');
+  check('a name and one tap: listed, and told the place', /Place 1 in the hall of fame/.test(await D.p.textContent('.fameinvite')) && JSON.stringify(await rowsOf(D.id)) === JSON.stringify([{ game: 'fives', opt: '', v: 246 }]) && (await db.query('SELECT fame_name FROM users WHERE id=$1', [D.id])).rows[0].fame_name === dn);
+  await D.p.screenshot({ path: `${SHOTS}/end-of-game-listed.png` }).catch(() => {});
+  await D.p.click('.fameinvite button[name=fame-invite-table]'); await shown(D.p, 'fives', '');
+  check('the note opens the table', (await table(D.p)).find((r) => r.me)?.res === '246');
+  // A name that is taken is said in the note.
+  const H = await mk('fmh');
+  await apps(H.p); await playOut(H.p);
+  await H.p.waitForSelector('.fameinvite[data-fame-invite=offer]');
+  check('an equal result stands behind the earlier one', /246 is place 2/.test(await H.p.textContent('.fameinvite')));
+  await H.p.fill('.fameinvite input[name=fame-invite-name]', dn.toUpperCase()); await H.p.click('.fameinvite button[name=fame-invite-join]');
+  check('a taken name is refused in the note', /Somebody else/.test(await (await H.p.waitForSelector('.fameinvite [data-fame-error]')).textContent()) && (await rowsOf(H.id)).length === 0);
+  await H.p.click('.fameinvite button[name=fame-invite-close]');
+  check('"Not now" puts the note away', !(await H.p.$('.fameinvite')));
+  // Someone who is listed: a finished game is in the table by itself, and the note tells the place.
   const E = await mk('fme');
   await apps(E.p); await E.p.click('.apps button[name=app-fame]'); await shown(E.p, 'chess', '');
   await E.p.fill('.fame input[name=fame-name]', `Eve ${s % 100000}`); await E.p.click('.fame button[name=fame-join]'); await E.p.waitForSelector('.fame [data-fame-name]');
   await E.p.click('.fame button[aria-label="Close"]');
   await playOut(E.p);
-  let listed = false; for (let i = 0; i < 40 && !listed; i++) { listed = (await rowsOf(E.id)).some((r) => r.game === 'fives' && r.v === 246); if (!listed) await E.p.waitForTimeout(250); }
-  check('joined: a finished game of Fives reaches the table by itself', listed);
-  check('and there is no note', !(await E.p.$('.fameinvite')));
+  await E.p.waitForSelector('.fameinvite[data-fame-invite=in]');
+  check('listed: a finished game of Fives reaches the table by itself, and the note tells the place', (await rowsOf(E.id)).some((r) => r.game === 'fives' && r.v === 246) && /Place 2 in the hall of fame/.test(await E.p.textContent('.fameinvite')));
+  // A result outside the first ten: nothing is offered.
+  for (let i = 0; i < 10; i++) {
+    const id = (await db.query(`INSERT INTO users (google_sub, email, name, fame_name) VALUES ($1,$2,'x',$3) RETURNING id`, [`fame-fill-${s}-${i}`, `fill${i}-${s}@x.com`, `Fill ${i} ${s % 100000}`])).rows[0].id;
+    await db.query(`INSERT INTO fame_scores (user_id, game, opt, v) VALUES ($1,'fives','',$2)`, [id, 1000 + i]);
+  }
+  const K = await mk('fmk');
+  await apps(K.p); await playOut(K.p);
+  await K.p.waitForTimeout(3000);
+  check('a result outside the top ten: no note', !(await K.p.$('.fameinvite')));
+  await db.query(`DELETE FROM users WHERE google_sub LIKE $1`, [`fame-fill-${s}-%`]);
+
   // The first question to the server failed (no connection at the start): it is asked again, not given up.
   const F = await (await b.newContext({ viewport: { width: 1100, height: 800 } })).newPage(); F.on('pageerror', (e) => errors.push(e.message));
   let dropped = 0; await F.route('**/fame/me', (r) => (dropped++ < 1 ? r.abort() : r.continue()));

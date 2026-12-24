@@ -126,7 +126,7 @@ export function Doubles({ onClose, duel, onChallenge }: { onClose: () => void; d
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal doubles" onClick={(e) => e.stopPropagation()} data-doubles={st?.size ?? ''} data-over={over ? '1' : '0'} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="doubles" fameOpt={duel ? duel.opt : st?.size} title={duel ? 'Doubles challenge' : 'Doubles'} about={<>{duel ? 'A challenge: everyone in the chat gets the same board and the same new tiles. You have one try; your score goes into the chat, end-to-end encrypted.' : 'The game and your best score stay on this device; nothing is sent, so it works with no connection too. With "Challenge" your friends play the same board and the chat ranks the scores.'}</>} onClose={onClose} />
+        <GameHead game="doubles" duel={!!duel} fameOpt={duel ? duel.opt : st?.size} title={duel ? 'Doubles challenge' : 'Doubles'} about={<>{duel ? 'A challenge: everyone in the chat gets the same board and the same new tiles. You have one try; your score goes into the chat, end-to-end encrypted.' : 'The game and your best score stay on this device; nothing is sent, so it works with no connection too. With "Challenge" your friends play the same board and the chat ranks the scores.'}</>} onClose={onClose} />
         <div className="body">
           {st && b && <>
             <div className="dbltop gstats">

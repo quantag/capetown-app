@@ -3,6 +3,12 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.79.1 (2026-12-24)
+- Halls of fame, simpler: when a game ends and your result stands among the first ten of its table, the game offers the table right there. The first time you type a name into the note and tap "Add me"; that is all it takes. After that your results enter by themselves, and the note at the end of a game tells you your place.
+- A result outside the first ten brings no note any more (1.75.2 showed one after every game), and neither does a lost game or a challenge. Nothing about your result is sent before you agree: the app reads the table and compares on the device.
+- The cup in the head of a game still opens the whole table, where you can also change your name or leave.
+- No server update needed.
+
 ## 1.79.0 (2026-12-24)
 - Bricks: prize bricks. Every level now has one or two red bricks with two white arrows on them. Break one and it always drops the gun bonus; catch it with the bar.
 - With the gun the bar shoots by itself for 8 seconds, two shots at a time from its ends. A shot breaks a plain brick, a grey brick takes two shots, a hatched block stops the shots. The guns blink in the last two seconds; a lost life takes the gun away.
