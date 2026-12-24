@@ -66,7 +66,7 @@ try {
 
   // Doubles: A challenges the group from the game and plays first.
   await apps(A);
-  check('the list says that the fourteen games can be a challenge', /challenge/i.test(await A.textContent('.apps h3.sect:nth-of-type(2)')) && (await A.$$eval('.apps h3.sect:nth-of-type(2) + .gamegrid button', (els) => els.length)) === 14);
+  check('the list says that the fifteen games can be a challenge', /challenge/i.test(await A.textContent('.apps h3.sect:nth-of-type(2)')) && (await A.$$eval('.apps h3.sect:nth-of-type(2) + .gamegrid button', (els) => els.length)) === 15);
   await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile');
   await A.keyboard.press('ArrowLeft'); await A.waitForTimeout(60);
   const ownBoard = await board(A), ownScore = await score(A);
@@ -295,6 +295,30 @@ try {
   await B.click('.crates button[name=duel-finish]'); await B.click('.crates button[name=cr-ask-yes]'); await B.waitForSelector('.crates[data-duel=done]');
   await B.click('.crates button[name=duel-close]');
   check('Crates: every crate home beats giving up', (await scores(C, 2, '.card2.duel[data-duel=crates]')) && new RegExp(`^1 ann${s} 0:\\d\\d \\| 2 bea${s} not finished, 0 crates$`).test(await rank(C, '.card2.duel[data-duel=crates]')));
+
+  // Salvo: the same hill and the same wind for both; a win beats giving up.
+  await A.click('.apps button[name=app-salvo]'); await A.waitForSelector('.salvo canvas');
+  await A.click('.salvo button[name=sv-duel]'); await A.click(`[data-duelstart=salvo] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.salvo[data-duel=play] canvas');
+  const hill = (p) => p.evaluate(() => { const g = window.__salvo.current; return `${g.land} ${g.wind} ${g.units.map((u) => `${u.team}:${u.x}`).join()}`; });
+  const hA = await hill(A);
+  await B.waitForSelector('.card2.duel[data-duel=salvo] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=salvo] button[name=duelplay]');
+  await B.waitForSelector('.salvo[data-duel=play] canvas');
+  check('Salvo: both get the same hill, the same wind and the same places, with no opponent to choose and no best score', (await hill(B)) === hA && !(await B.$('.salvo [data-best]')) && !(await B.$('.salvo button[name=sv-new]')) && !(await B.$('.salvo button[name^=sv-mode]')));
+  await A.evaluate(() => { window.__salvo.current.dealt = 120; });
+  await A.click('.salvo button[name=duel-finish]'); await A.click('.salvo button[name=duel-finish-yes]'); await A.waitForSelector('.salvo[data-duel=done]');
+  await A.click('.salvo button[name=duel-close]');
+  // B wins: one of the others is left with little health (put so by the test) and the best shot goes at it.
+  await B.evaluate(() => { const g = window.__salvo.current; let kept = false; for (const u of g.units) if (u.team === 1 && !u.dead) { if (kept) { u.dead = true; u.hp = 0; } else { kept = true; u.hp = 1; } } });
+  for (let i = 0; i < 8 && (await B.getAttribute('.salvo', 'data-salvo')) !== 'over'; i++) {
+    await B.waitForFunction(() => { const el = document.querySelector('.salvo'), g = window.__salvo.current; return el.dataset.mine === 'true' && !g.units[g.who].air; }, null, { timeout: 60000 });
+    await B.evaluate(async () => { const m = await import('/src/lib/games/salvo.ts'), g = window.__salvo.current; g.wind = 0; const sh = m.bestShot(g); m.setWeapon(g, sh.w); m.setAim(g, sh.a, sh.p); });
+    await B.click('.salvo button[name=sv-fire]');
+    await B.waitForFunction(() => { const el = document.querySelector('.salvo'); return el.dataset.salvo === 'over' || (el.dataset.mine === 'true' && el.dataset.salvo === 'aim'); }, null, { timeout: 60000 });
+  }
+  await B.waitForSelector('.salvo[data-duel=done][data-winner="0"]');
+  await B.click('.salvo button[name=duel-close]');
+  check('Salvo: a win beats giving up', (await scores(C, 2, '.card2.duel[data-duel=salvo]')) && new RegExp(`^1 bea${s} [3-9]\\d\\d \\| 2 ann${s} 120$`).test(await rank(C, '.card2.duel[data-duel=salvo]')));
 
   // Fives: the same beads at the start for both.
   await A.click('.apps button[name=app-fives]'); await A.waitForSelector('.fives .fvcell');

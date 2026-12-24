@@ -21,11 +21,12 @@ import { Python } from './Python';
 import { Rooftops } from './Rooftops';
 import { Cellars } from './Cellars';
 import { Crates } from './Crates';
+import { Salvo } from './Salvo';
 import { SkyGuard } from './SkyGuard';
 import { Solitaire } from './Solitaire';
 import { Sudoku } from './Sudoku';
 
-const ICON: Record<DuelGameId, React.ReactNode> = { doubles: I.doubles, mines: I.mines, bricks: I.bricks, sudoku: I.sudoku, maze: I.maze, blocks: I.blocks, claim: I.claim, skyguard: I.skyguard, fives: I.fives, solitaire: I.solitaire, python: I.python, rooftops: I.rooftops, cellars: I.cellars, crates: I.crates };
+const ICON: Record<DuelGameId, React.ReactNode> = { doubles: I.doubles, mines: I.mines, bricks: I.bricks, sudoku: I.sudoku, maze: I.maze, blocks: I.blocks, claim: I.claim, skyguard: I.skyguard, fives: I.fives, solitaire: I.solitaire, python: I.python, rooftops: I.rooftops, cellars: I.cellars, crates: I.crates, salvo: I.salvo };
 /** The card lists this many results; my own is always among them. */
 const SHOWN = 8;
 
@@ -168,6 +169,7 @@ function game(g: DuelGameId, r: DuelRun, onClose: () => void) {
   if (run.game === 'rooftops') return <Rooftops onClose={onClose} duel={run.run} />;
   if (run.game === 'cellars') return <Cellars onClose={onClose} duel={run.run} />;
   if (run.game === 'crates') return <Crates onClose={onClose} duel={run.run} />;
+  if (run.game === 'salvo') return <Salvo onClose={onClose} duel={run.run} />;
   if (run.game === 'blocks') return <Blocks onClose={onClose} duel={run.run} />;
   return <Bricks onClose={onClose} duel={run.run} />;
 }

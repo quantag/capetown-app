@@ -12,7 +12,7 @@
  */
 import { SITE_URL } from './site';
 
-export type SiteGameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates';
+export type SiteGameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo';
 export interface SiteGame {
   id: SiteGameId;
   name: string;
@@ -49,11 +49,12 @@ export const SITE_GAMES: SiteGame[] = [
   { id: 'rooftops', name: 'Rooftops', kind: 'a run-and-jump game', lead: 'A run-and-jump game for one player: cross the roofs of a town, over gaps, spikes and loose planks, to the door at the end of each level.', how: 'Arrow keys or A and D run, Space jumps: the longer you hold, the higher. On a phone you play by touch. Coins, switched-off sweepers and a fast run bring points.' },
   { id: 'cellars', name: 'Cellars', kind: 'a small first-person game', lead: 'A small first-person game for one player: walk the cellars, find the key, pop the slimes with sparks and reach the way down.', how: 'W and S or the arrow keys walk, A and D step sideways, the mouse turns, Space or a click sends a spark. On a phone you play by touch. Popped slimes, gems and a fast way through bring points.' },
   { id: 'crates', name: 'Crates', kind: 'a crate-pushing puzzle', lead: 'A crate-pushing puzzle for one player: walk through the store room and push every crate onto a marked spot, level after level.', how: 'Swipe or press an arrow key to walk; the crate in front of you is pushed along. A crate can only be pushed, never pulled, and only one at a time, so mind the corners. Every step can be taken back. Tap a place to walk there.' },
+  { id: 'salvo', name: 'Salvo', kind: 'a turn-based artillery battle', lead: 'A turn-based artillery battle: two teams of dassies on a hill above the water, rockets and bombs that bite into the ground, and the wind. Against the computer, or two players at one device.', how: 'On your turn walk a little, then drag back on the field like a slingshot, the further the stronger, and let go to fire. The rocket bends with the wind, the bomb bounces and bursts after three seconds, and each team has two crushers. Who falls into the water is out; the team that still has somebody standing wins.' },
 ];
 export const siteGame = (id: string | null | undefined): SiteGame | undefined => SITE_GAMES.find((g) => g.id === id);
 
 export const GAMES_HEAD = 'Free games, right in your browser';
-export const GAMES_LEAD = `${SITE_GAMES.length === 17 ? 'Seventeen' : SITE_GAMES.length} games from the CapeTown messenger, open to everyone. No account, nothing to install, no ads. Your games and best scores stay on your device; nothing is sent anywhere.`;
+export const GAMES_LEAD = `${SITE_GAMES.length === 18 ? 'Eighteen' : SITE_GAMES.length} games from the CapeTown messenger, open to everyone. No account, nothing to install, no ads. Your games and best scores stay on your device; nothing is sent anywhere.`;
 export const GAMES_ONE_TITLE = 'For one player';
 export const GAMES_TWO_TITLE = 'For two, at one device';
 export const GAMES_SEO_TITLE = 'Free browser games, no account and no ads | CapeTown';

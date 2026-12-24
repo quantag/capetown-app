@@ -43,6 +43,8 @@ export const FAME_GAMES: Record<string, Spec> = {
   cellars: { mode: 'score', opts: [''], max: 100_000 },
   // Crates counts the levels solved.
   crates: { mode: 'score', opts: [''], max: 500 },
+  // Salvo: the harm done, and more for a win (lib/games/salvo.ts, SCORE_MAX).
+  salvo: { mode: 'score', opts: ['easy', 'medium', 'hard'], max: 1100 },
 };
 const TOP = 50;
 /** Wins one account may report in a day (a win is one finished game against another person). */

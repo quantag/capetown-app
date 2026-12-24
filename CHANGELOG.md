@@ -3,6 +3,16 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.82.0 (2026-12-24)
+- New game in Apps: Salvo, a turn-based artillery battle. Two teams of three dassies (the rock rabbits of Table Mountain) stand on a hill above the water and take turns: walk a little, aim, fire. Every blast bites a hole into the hill, hurts and throws whoever is near, and who falls into the water is out. The team that still has somebody standing wins.
+- Three weapons: the rocket bends with the wind, the bomb bounces and bursts after three seconds, and the crusher is a heavy rocket that each team has twice. The wind changes every turn.
+- Against the computer in three strengths (Easy, Medium, Hard), or two players at one device, turn by turn.
+- Aiming: drag back anywhere on the field like a slingshot, the further the stronger, and let go; dots show the first stretch of the way. On a keyboard the arrows (or A D W S, in any layout) walk and turn the barrel, Space held fills the power, 1 2 3 choose the weapon. On a phone held upright the field shows more sky, so high shots stay in view.
+- The hill is made anew for every battle. A battle is kept on the device and goes on where it was left; a shot that was fired cannot be taken back by leaving.
+- Challenge a chat: everyone fights the computer on the same hill with the same wind, and the chat ranks the scores (harm done, and for a win 300 more, what is left of your team and something for a short battle).
+- A hall of fame per strength of the computer, a public page at /games/salvo with no account, a place on the home page, sounds, the full screen button.
+- Server update needed for one thing only: the hall of fame of Salvo. Until it is applied the game works everywhere, but its table stays empty.
+
 ## 1.81.0 (2026-12-24)
 - Sky Guard has a new picture. Little people now come down under striped parachutes, swing as they fall, and walk to your gun once they land. A jumper whose parachute is shot off falls waving his arms, and the parachute drifts away.
 - The airships have ribs, fins, a lit cabin and a turning propeller. The darts are small planes with a flame behind them, and what they throw is a bomb.

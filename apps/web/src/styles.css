@@ -1499,6 +1499,20 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
 .blkpad { display: none; gap: 6px; justify-content: center; }
 .blkpad button { flex: 1 1 0; max-width: 76px; min-height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* Claim, the land capture game for one player. The field is drawn on a canvas; its colours come from the skin. */
+/* Salvo, the artillery battle. The hill, the dassies and the shots are drawn on a canvas; under it the row to walk, choose the weapon and fire. */
+.salvo .svarea { touch-action: none; }
+.salvo[data-mine="true"] .gfield canvas { cursor: crosshair; }
+.salvo .svmodes button { padding: 7px 4px; font-size: 13.5px; white-space: nowrap; }
+.salvo .svteam { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--team) 34%, transparent); background: color-mix(in srgb, var(--team) 11%, var(--card)); }
+.salvo .svteam b, .salvo .gstats > .svteam:first-child b { color: color-mix(in srgb, var(--team) 72%, var(--text)); }
+.salvo .svteam.on { box-shadow: inset 0 0 0 2px var(--team); }
+.salvo .svbar { display: flex; gap: 8px; align-items: stretch; }
+.salvo .svbar .svwalk { flex: none; width: 46px; min-height: 42px; padding: 0; display: inline-flex; align-items: center; justify-content: center; touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+.salvo .svbar .svweapons { flex: 1 1 auto; min-width: 0; }
+.salvo .svbar .svweapons button { padding: 8px 4px; gap: 5px; font-size: 13.5px; white-space: nowrap; }
+.salvo .svbar .svweapons button:disabled { opacity: .45; }
+.salvo .svbar button[name=sv-fire] { flex: none; min-width: 64px; background: var(--game); color: var(--game-ink); font-weight: 700; }
+.salvo .svbar button[name=sv-fire]:disabled { opacity: .45; }
 /* Crates, the crate-pushing puzzle for one player. The room is drawn on a canvas in the skin's colours; its shape (--ratio) changes with the level. */
 .crlevel { min-width: 0; }
 .crpick { display: flex; align-items: center; gap: 2px; }
@@ -1620,7 +1634,7 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 .gamemodal.sudoku, .g-sudoku { --game: #3f9a5c; } .gamemodal.maze, .g-maze { --game: #d9a520; --game-ink: #201600; } .gamemodal.blocks, .g-blocks { --game: #4f7fd0; }
 .gamemodal.claim, .g-claim { --game: #2f86c9; } .gamemodal.skyguard, .g-skyguard { --game: #56708f; } .gamemodal.fives, .g-fives { --game: #d0604e; }
 .gamemodal.solitaire, .g-solitaire { --game: #2e8b62; } .gamemodal.python, .g-python { --game: #86ad2b; --game-ink: #121a05; } .gamemodal.rooftops, .g-rooftops { --game: #b5653a; }
-.gamemodal.cellars, .g-cellars { --game: #5f6f8a; } .gamemodal.crates, .g-crates { --game: #b07c3c; }
+.gamemodal.cellars, .g-cellars { --game: #5f6f8a; } .gamemodal.crates, .g-crates { --game: #b07c3c; } .gamemodal.salvo, .g-salvo { --game: #b8434f; }
 .gamemodal { --game-ink: #fff; --game-soft: color-mix(in srgb, var(--game) 14%, var(--card)); --game-text: color-mix(in srgb, var(--game) 58%, var(--text));
   position: relative; width: min(600px, 100vw - 24px); max-width: none; max-height: min(960px, 100vh - 24px); max-height: min(960px, 100dvh - 24px); overflow: hidden; border-radius: 22px;
   border-color: color-mix(in srgb, var(--game) 28%, var(--border)); box-shadow: 0 24px 70px rgba(0, 0, 0, .5);
@@ -1662,8 +1676,9 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 .gfield { position: relative; overflow: hidden; border-radius: 18px; background: var(--bg); box-shadow: 0 0 0 1px color-mix(in srgb, var(--game) 34%, var(--border)), 0 12px 30px rgba(0, 0, 0, .3); }
 .gfield canvas { display: block; width: 100%; height: 100%; outline: none; }
 .brkarea { --ratio: 320 / 460; } .mzarea { --ratio: 15 / 17; } .clmarea { --ratio: 40 / 52; } .pyarea { --ratio: 18 / 24; } .blkarea { --ratio: 9 / 16; }
-.rooftops .garea { --ratio: 14 / 10; } .cellars .garea { --ratio: 16 / 10; }
+.rooftops .garea { --ratio: 14 / 10; } .salvo .garea { --ratio: 600 / 440; } .cellars .garea { --ratio: 16 / 10; }
 @media (max-width: 600px) { .cellars .garea { --ratio: 4 / 3; } }
+@media (max-width: 760px) { .salvo .garea { --ratio: 600 / 640; } }
 /* Words over the field: a short note on top, "tap to start" in the middle, the end of a game over everything. */
 .gnote, .ghint { position: absolute; left: 50%; max-width: 88%; text-align: center; pointer-events: none; color: var(--text); background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent), 0 6px 18px rgba(0, 0, 0, .25); }
 .gnote { top: 10px; transform: translateX(-50%); padding: 5px 13px; border-radius: 999px; font-size: 13px; font-weight: 650; animation: gdrop .22s ease-out; }

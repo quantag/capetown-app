@@ -15,7 +15,7 @@ const FameTable = lazy(() => import('./Fame'));
  * mark, its name, "How to play", Close) and the small signs on the buttons. The look itself is in styles.css under
  * "Game windows: the shared look"; each game's own colour is the CSS variable --game, set there per game.
  */
-export type GameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates';
+export type GameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo';
 
 /**
  * The head of a game window. `about` is the text that used to stand under the buttons: it opens from the (i) button.

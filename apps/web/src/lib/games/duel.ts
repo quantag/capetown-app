@@ -16,7 +16,7 @@ import { secureGet, secureSet } from '../storage';
  * To add a game: give it an entry in DUEL_GAMES, make every random choice of its rules go through one
  * `rnd: () => number`, and let its component take a `DuelRun` (see ui/Duel.tsx for the three that do).
  */
-export type DuelGameId = 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates';
+export type DuelGameId = 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo';
 export interface DuelSpec {
   id: DuelGameId; name: string;
   /** 'score': the higher number wins. 'time': whoever finished wins, the fewer seconds the better; among those who did not finish, the higher number (how far they got) wins. */
@@ -43,6 +43,7 @@ export const DUEL_GAMES: DuelSpec[] = [
   { id: 'rooftops', name: 'Rooftops', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
   { id: 'cellars', name: 'Cellars', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
   { id: 'crates', name: 'Crates', mode: 'time', opts: [{ id: 'easy', name: 'Easy' }, { id: 'medium', name: 'Medium' }, { id: 'hard', name: 'Hard' }], max: 5999, unit: 'crate' },
+  { id: 'salvo', name: 'Salvo', mode: 'score', opts: [{ id: 'medium', name: 'Medium' }, { id: 'easy', name: 'Easy' }, { id: 'hard', name: 'Hard' }], max: 1100 },
 ];
 export const duelSpec = (id: unknown): DuelSpec | undefined => DUEL_GAMES.find((g) => g.id === id);
 export const duelName = (id: DuelGameId) => duelSpec(id)?.name ?? 'Game';
