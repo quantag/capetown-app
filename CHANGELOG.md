@@ -3,6 +3,10 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.74.1 (2026-12-24)
+- The link to the home page in the empty pane next to the chat list is gone from the installed apps, where it had no use. In a browser tab it is smaller and quieter and reads "About CapeTown". The row "CapeTown home page" in Settings stays everywhere.
+- No server update needed.
+
 ## 1.74.0 (2026-12-23)
 - The messenger has its own address: capetown-app.site/app. The site's address itself, capetown-app.site, is now always the home page, also for someone who is signed in; its button "Open chats" leads into the messenger.
 - Nothing is lost by this: it is the same site, so your keys, accounts and chats on the device are the same. Signing in on the home page takes you to the messenger.

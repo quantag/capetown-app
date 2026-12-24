@@ -1859,7 +1859,7 @@ a.gbtn:hover, a.lplay:hover { filter: brightness(1.08); }
 /* The empty right pane of the messenger: a way to the home page, at its bottom edge (tests and people click the
    middle of the pane to close menus). */
 .emptypane { position: relative; }
-.emptypane button[name=gohome] { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); }
+.emptypane button[name=gohome] { position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); font-size: 13px; color: var(--muted); }
 /* Full screen, from the button in the head of a game window: the window takes the whole screen. On a phone a game
    is the whole screen already, so the button is not shown there. */
 .backdrop.top:has(> .gamemodal.gfull) { padding: 0; }

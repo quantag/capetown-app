@@ -115,6 +115,7 @@ try {
     await inst.goto(URL); await inst.waitForSelector('.sidebar');
     if (await inst.$('.landing')) throw new Error('the installed app shows the home page at start');
     if (new globalThis.URL(inst.url()).pathname !== '/') throw new Error('the installed app left its start address');
+    if (name === 'desktop') { await inst.waitForSelector('.emptypane'); if (await inst.$('button[name=gohome]')) throw new Error('the installed app shows the home page link in the empty pane'); }
     await inst.close();
     console.log(name, 'signed in: the site address is the home page, Open chats leads to /app, the installed app opens the chats');
     await p.context().close();
