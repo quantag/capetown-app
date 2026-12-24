@@ -1,9 +1,9 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { Suspense, lazy, useEffect, useState, type ComponentType, type MouseEvent } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type ComponentType, type MouseEvent } from 'react';
 import { OPEN, COPYRIGHT, SOURCE_URL } from '../lib/site';
-import { CHALLENGE_TEXT, CHALLENGE_TITLE, GAMES_HEAD, GAMES_LEAD, GAMES_MORE_BUTTON, GAMES_MORE_TEXT, GAMES_MORE_TITLE, GAMES_ONE_TITLE, GAMES_PATH, GAMES_PRIVATE, GAMES_SEO_TITLE, GAMES_TWO_TITLE, SITE_GAMES, gamePath, gameSeoTitle, gameShot, siteGame, type SiteGame, type SiteGameId } from '../lib/gamesSite';
+import { CHALLENGE_TEXT, CHALLENGE_TITLE, GAMES_HEAD, GAMES_LEAD, GAMES_MORE_BUTTON, GAMES_MORE_TEXT, GAMES_MORE_TITLE, GAMES_ONE_TITLE, GAMES_PATH, GAMES_PRIVATE, GAMES_SEO_TITLE, GAMES_TWO_TITLE, FAME_HEAD, FAME_PATH, FAME_SEO_TITLE, SITE_GAMES, fameSeoTitle, gamePath, gameSeoTitle, gameShot, siteGame, type SiteGame, type SiteGameId } from '../lib/gamesSite';
 import type { GameKind } from '../lib/games';
 import { GameHead } from './GameKit';
 import { I, Icon } from './icons';
@@ -32,26 +32,42 @@ const ONE: Partial<Record<SiteGameId, ComponentType<OneProps>>> = {
   crates: one(() => import('./Crates').then((m) => m.Crates)),
   salvo: one(() => import('./Salvo').then((m) => m.Salvo)),
 };
+// The halls of fame are the one part that asks the server anything, so they are loaded only at their own address.
+const FameSite = lazy(() => import('./FameSite'));
 const LocalBoard = lazy(() => import('./LocalBoard').then((m) => ({ default: m.LocalBoard })));
 
-/** Which game the address names: /games/mines/ is 'mines'; the list, or anything unknown, is null. */
-const fromPath = (): SiteGameId | null => siteGame(/^\/games\/([a-z]+)\/?$/.exec(location.pathname)?.[1])?.id ?? null;
+/**
+ * What the address names. /games/mines/ is the game 'mines'; /games/fame/ is the halls of fame and
+ * /games/fame/mines/ one game's table; the list, or anything unknown, is neither.
+ */
+interface At { id: SiteGameId | null; fame: SiteGameId | 'all' | null }
+const fromPath = (): At => {
+  const f = /^\/games\/fame(?:\/([a-z]+))?\/?$/.exec(location.pathname);
+  if (f) return { id: null, fame: siteGame(f[1])?.id ?? 'all' };
+  return { id: siteGame(/^\/games\/([a-z]+)\/?$/.exec(location.pathname)?.[1])?.id ?? null, fame: null };
+};
 
 export function GamesSite() {
-  const [id, setId] = useState<SiteGameId | null>(fromPath);
+  const [at, setAt] = useState<At>(fromPath);
+  const { id, fame } = at;
   const [invite, setInvite] = useState(false);
-  const game = siteGame(id);
+  const game = siteGame(id), fameGame = fame && fame !== 'all' ? siteGame(fame) : undefined;
   useEffect(() => {
-    const onPop = () => { setInvite(false); setId(fromPath()); };
+    const onPop = () => { setInvite(false); setAt(fromPath()); };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
-  useEffect(() => { document.title = game ? gameSeoTitle(game) : GAMES_SEO_TITLE; }, [game]);
-  const go = (next: SiteGameId | null) => {
-    const path = next ? gamePath(next) : GAMES_PATH;
+  useEffect(() => { document.title = fame ? (fameGame ? fameSeoTitle(fameGame) : FAME_SEO_TITLE) : game ? gameSeoTitle(game) : GAMES_SEO_TITLE; }, [game, fame, fameGame]);
+  const goPath = (path: string) => {
     if (location.pathname !== path) history.pushState(null, '', path);
-    setInvite(false); setId(next);
+    const now = fromPath();
+    setInvite(false); setAt(now);
   };
+  // Between the list and the halls the page changes whole: start at its top. A game opens over the page as it is.
+  const shownFame = useRef(fame);
+  useEffect(() => { if (shownFame.current !== fame) { shownFame.current = fame; window.scrollTo({ top: 0, behavior: 'instant' }); } }, [fame]);
+  const go = (next: SiteGameId | null) => goPath(next ? gamePath(next) : GAMES_PATH);
+  const plain = (e: MouseEvent) => e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
   // A plain click opens the game here; a click for a new tab or window is left to the browser.
   const open = (g: SiteGame) => (e: MouseEvent) => {
     if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -72,12 +88,14 @@ export function GamesSite() {
         <div className="lwrap">
           <a className="lbrand" href="/"><img src="/icon-192.png" width={32} height={32} alt="" />CapeTown</a>
           <nav>
-            <a href={GAMES_PATH} aria-current="page" onClick={(e) => { if (e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey) { e.preventDefault(); go(null); } }}>Games</a>
+            <a href={GAMES_PATH} aria-current={fame ? undefined : 'page'} onClick={(e) => { if (plain(e)) { e.preventDefault(); go(null); } }}>Games</a>
+            <a href={FAME_PATH} data-nav-fame aria-current={fame ? 'page' : undefined} onClick={(e) => { if (plain(e)) { e.preventDefault(); goPath(FAME_PATH); } }}>Hall of fame</a>
             <a href="/">Messenger</a>
           </nav>
         </div>
       </header>
 
+      {fame ? <Suspense fallback={null}><FameSite game={fameGame?.id ?? null} go={goPath} /></Suspense> : <>
       <section className="lhero ghero">
         <div className="lwrap">
           <p className="leyebrow">CapeTown Games</p>
@@ -103,6 +121,15 @@ export function GamesSite() {
           <div className="lgamegrid">{SITE_GAMES.filter((g) => g.two).map(card)}</div>
         </div>
       </section>
+      <section className="lsec gsec fteaser">
+        <div className="lwrap">
+          <h2>{FAME_HEAD}</h2>
+          <p className="lsub">See who the champion of each game is: the ten best results of the players in the CapeTown messenger.</p>
+          <a className="gbtn" href={FAME_PATH} data-fame-link onClick={(e) => { if (plain(e)) { e.preventDefault(); goPath(FAME_PATH); } }}>Open the halls of fame</a>
+        </div>
+      </section>
+
+      </>}
 
       <section className="lsec lalt lcta">
         <div className="lwrap">
@@ -115,7 +142,7 @@ export function GamesSite() {
       <footer className="lfoot">
         <div className="lwrap">
           <span>{COPYRIGHT}</span>
-          <span className="glinks"><a href="/">CapeTown messenger</a>{OPEN && <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code</a>}</span>
+          <span className="glinks"><a href={FAME_PATH}>Halls of fame</a><a href="/">CapeTown messenger</a>{OPEN && <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code</a>}</span>
           <span className="lnote">{GAMES_PRIVATE}</span>
         </div>
       </footer>

@@ -2,11 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { b64 } from './bytes';
+import { API_URL } from './apiUrl';
 
-/** VITE_API_URL wins; otherwise api.<site host> in production and :8080 locally. */
-export const API_URL: string =
-  import.meta.env.VITE_API_URL ??
-  (/^(localhost|127\.|\[::1\])/.test(location.hostname) ? `http://${location.hostname}:8080` : `https://api.${location.hostname.replace(/^www\./, '')}`);
+export { API_URL } from './apiUrl';
 
 /** The request never got an answer: offline, or the server is restarting. Nothing is wrong with the account. */
 export class NetworkError extends Error {

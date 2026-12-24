@@ -71,3 +71,15 @@ export const CHALLENGE_TEXT = 'A challenge is played in a CapeTown chat: a frien
 
 export const gameSeoTitle = (g: SiteGame) => `${g.name}: ${g.kind}, free in your browser | CapeTown`;
 export const gameSeoDescription = (g: SiteGame) => `Play ${g.name} free in your browser. ${g.lead} No account, nothing to install, no ads.`;
+
+// The public halls of fame: /games/fame/ names the champion of every game, /games/fame/<id>/ is one game's table.
+export const FAME_PATH = `${GAMES_PATH}fame/`;
+export const famePath = (id?: string) => (id ? `${FAME_PATH}${id}/` : FAME_PATH);
+export const fameUrl = (id?: string) => `${SITE_URL}${famePath(id)}`;
+export const FAME_HEAD = 'Halls of fame';
+export const FAME_LEAD = 'Who is the champion of each game: the ten best results among the players of the CapeTown messenger who chose to be listed. Anyone can look, with no account.';
+export const FAME_HOW = 'To get into a table, play in the CapeTown messenger with a free account: a game that ends among the first ten is offered a row. Every player picks the name shown here. Each player\'s own app reports its results; they are not checked.';
+export const FAME_SEO_TITLE = 'Halls of fame: the champions of every game | CapeTown';
+export const FAME_SEO_DESCRIPTION = 'The best results of chess, checkers, Reversi, Sudoku, Solitaire, Mines and the other CapeTown games. See who the champion is, with no account.';
+export const fameSeoTitle = (g: SiteGame) => `${g.name} hall of fame: the ten best results | CapeTown`;
+export const fameSeoDescription = (g: SiteGame) => `The ten best results of ${g.name} among the players of CapeTown. See who the champion is, with no account, and play ${g.name} free in your browser.`;

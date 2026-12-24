@@ -71,16 +71,60 @@ function spec(game: string, opt: string): Spec | undefined {
   return s && s.opts.includes(opt) ? s : undefined;
 }
 
+/**
+ * The public web page of the halls (/games/fame/ on the site) reads this with no account. It is every table at
+ * once: per table the first PUBLIC_TOP rows of the people who agreed to be on the web, each a name and a number
+ * and nothing else. One answer for everybody, built at most once in PUBLIC_MS, so a crowd of readers costs the
+ * database nothing; a person who leaves or hides is off the server's answer at once (it is thrown away then), and off every browser's copy within half a minute.
+ */
+const PUBLIC_TOP = 10, PUBLIC_MS = 30_000;
+let publicAt = 0, publicBody = '', publicBusy: Promise<string> | null = null, publicEdit = 0;
+/** Somebody joined, left, hid or was removed: the kept answer goes, and one being built now is not kept either. */
+const publicChanged = () => { publicEdit++; publicAt = 0; };
+async function publicTables(): Promise<string> {
+  if (publicBody && Date.now() - publicAt < PUBLIC_MS) return publicBody;
+  publicBusy ??= (async () => {
+   for (;;) {
+    const started = Date.now(), edit = publicEdit;
+    const tables: Record<string, { name: string; v: number }[]> = {};
+    for (const [game, sp] of Object.entries(FAME_GAMES)) for (const opt of sp.opts) tables[`${game}/${opt}`] = [];
+    for (const [table, tie] of [['fame_runs', 'f.id'], ['fame_scores', 'f.user_id']] as const) {
+      const games = Object.entries(FAME_GAMES).filter(([, sp]) => !!sp.runs === (table === 'fame_runs'));
+      const { rows } = await pool.query(
+        `SELECT game, opt, name, v FROM (
+           SELECT f.game, f.opt, u.fame_name AS name, f.v, g.time,
+                  row_number() OVER (PARTITION BY f.game, f.opt ORDER BY CASE WHEN g.time THEN f.v ELSE -f.v END, f.at, ${tie}) AS n
+             FROM ${table} f JOIN users u ON u.id = f.user_id
+             JOIN unnest($1::text[], $2::boolean[]) AS g(game, time) ON g.game = f.game
+            WHERE ${SHOWN} AND u.fame_public) t
+          WHERE n <= ${PUBLIC_TOP} ORDER BY game, opt, n`,
+        [games.map(([k]) => k), games.map(([, sp]) => sp.mode === 'time')]);
+      for (const r of rows) tables[`${r.game}/${r.opt}`]?.push({ name: r.name, v: Number(r.v) });
+    }
+    const body = JSON.stringify({ tables });
+    // Changed while it was read: these rows may still hold the person who just left. Read again.
+    if (edit !== publicEdit) continue;
+    publicBody = body; publicAt = started;
+    return body;
+   }
+  })().finally(() => { publicBusy = null; });
+  return publicBusy;
+}
+
 export function fameRoutes(app: FastifyInstance) {
+  // Every hall, for the public web page. No account, no parameters.
+  app.get('/fame/public', async (_req, reply) => reply.header('content-type', 'application/json; charset=utf-8').header('cache-control', `public, max-age=${PUBLIC_MS / 1000}`).send(await publicTables()));
+
   // Am I in the halls, and under which name.
   app.get('/fame/me', { preHandler: requireDevice }, async (req) => {
-    const r = (await pool.query('SELECT fame_name, fame_removed FROM users WHERE id=$1', [req.session!.userId])).rows[0];
-    return { name: r?.fame_name ?? null, removed: !!r?.fame_removed };
+    const r = (await pool.query('SELECT fame_name, fame_removed, fame_public FROM users WHERE id=$1', [req.session!.userId])).rows[0];
+    return { name: r?.fame_name ?? null, removed: !!r?.fame_removed, web: !!r?.fame_name && !!r?.fame_public };
   });
 
-  // Join, or change the name.
+  // Join, or change the name. `web` (an app that told the person that the tables are on the public web page) also
+  // puts the rows there; without it that choice stays as it was, and it is off for a new name.
   app.post('/fame/me', { preHandler: requireDevice }, async (req, reply) => {
-    const { name } = z.object({ name: NAME }).parse(req.body);
+    const { name, web } = z.object({ name: NAME, web: z.boolean().optional() }).parse(req.body);
     const s = req.session!;
     if (!s.official && reservedUsername(name)) return reply.code(400).send({ error: 'This name is reserved. Please choose another.' });
     const me = (await pool.query('SELECT fame_removed FROM users WHERE id=$1', [s.userId])).rows[0];
@@ -90,23 +134,34 @@ export function fameRoutes(app: FastifyInstance) {
     const taken = await pool.query('SELECT 1 FROM users WHERE (lower(fame_name)=lower($1) OR lower(username)=lower($1)) AND id<>$2', [name, s.userId]);
     if (taken.rowCount) return reply.code(409).send({ error: 'Somebody else is in the hall under this name. Please choose another.' });
     try {
-      await pool.query('UPDATE users SET fame_name=$2 WHERE id=$1', [s.userId, name]);
+      await pool.query('UPDATE users SET fame_name=$2, fame_public = COALESCE($3, fame_public) WHERE id=$1', [s.userId, name, web ?? null]);
     } catch (e: any) {
       if (e?.code === '23505') return reply.code(409).send({ error: 'Somebody else is in the hall under this name. Please choose another.' });
       throw e;
     }
-    return { name };
+    publicChanged();
+    return { name, web: !!(await pool.query('SELECT fame_public FROM users WHERE id=$1', [s.userId])).rows[0]?.fame_public };
+  });
+
+  // Show my rows on the public web page, or take them off it.
+  app.post('/fame/web', { preHandler: requireDevice }, async (req, reply) => {
+    const { on } = z.object({ on: z.boolean() }).parse(req.body);
+    const r = await pool.query('UPDATE users SET fame_public=$2 WHERE id=$1 AND fame_name IS NOT NULL AND NOT fame_removed', [req.session!.userId, on]);
+    if (!r.rowCount) return reply.code(409).send({ error: 'not in the hall of fame', code: 'not_joined' });
+    publicChanged();
+    return { web: on };
   });
 
   // Leave: the name and every result go.
   app.delete('/fame/me', { preHandler: requireDevice }, async (req) => {
     const me = req.session!.userId;
     await tx(async (c) => {
-      await c.query('UPDATE users SET fame_name=NULL WHERE id=$1', [me]);
+      await c.query('UPDATE users SET fame_name=NULL, fame_public=false WHERE id=$1', [me]);
       await c.query('DELETE FROM fame_scores WHERE user_id=$1', [me]);
       await c.query('DELETE FROM fame_runs WHERE user_id=$1', [me]);
       await c.query('DELETE FROM fame_wins WHERE user_id=$1', [me]);
     });
+    publicChanged();
     return { name: null };
   });
 
@@ -220,13 +275,14 @@ export function fameRoutes(app: FastifyInstance) {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.body);
     const me = req.session!.userId;
     await tx(async (c) => {
-      const r = await c.query('UPDATE users SET fame_name=NULL, fame_removed=true WHERE id=$1 AND fame_name IS NOT NULL RETURNING id', [id]);
+      const r = await c.query('UPDATE users SET fame_name=NULL, fame_public=false, fame_removed=true WHERE id=$1 AND fame_name IS NOT NULL RETURNING id', [id]);
       if (!r.rowCount) return;
       await c.query('DELETE FROM fame_scores WHERE user_id=$1', [id]);
       await c.query('DELETE FROM fame_runs WHERE user_id=$1', [id]);
       await c.query('DELETE FROM fame_wins WHERE user_id=$1', [id]);
       await logAction(c, me, 'fame-remove', id);
     });
+    publicChanged();
     return { ok: true };
   });
 }

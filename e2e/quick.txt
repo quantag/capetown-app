@@ -22,6 +22,7 @@ doubles
 sudoku
 blocks
 fame
+fame-site
 fives
 sound
 games-site

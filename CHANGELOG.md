@@ -3,6 +3,11 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.85.0 (2026-12-24)
+- The halls of fame are on the web: capetown-app.site/games/fame/ names the champion of every game, and each game's table has an address of its own, for example /games/fame/mines/ (a level can be in the address too: ?level=medium). Anyone can open them, with no account. The games pages link to them ("Hall of fame" at the top, a cup in every game window).
+- What the public page gets from the server is a name and a number per row, nothing else, the same answer for everyone, made anew at most every half minute and limited per address.
+- Because the tables were only for people signed in to CapeTown until now, nobody who joined before is on the public page by itself: the hall of fame in the app tells them about the page and has a button "Show me on the web". Who joins from now on reads that the tables are public, and can hide from the web page later and stay in the app's tables.
+- Needs the server update. Until it is applied the public pages say that the tables cannot be read.
 ## 1.84.1 (2026-12-24)
 - Blocks: the faint outline at the bottom that showed where the falling piece would land is gone. The field shows only the pieces themselves.
 

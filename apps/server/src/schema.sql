@@ -290,6 +290,10 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS fame_name text;
 CREATE UNIQUE INDEX IF NOT EXISTS users_fame_name ON users (lower(fame_name));
 -- Taken out by a moderator: cannot join again.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS fame_removed boolean NOT NULL DEFAULT false;
+-- Whether this person's rows are also on the public web page of the halls (/games/fame/, read with no account).
+-- False for everyone who joined before that page existed: they were told the tables are for people who use
+-- CapeTown, so they are asked first.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS fame_public boolean NOT NULL DEFAULT false;
 -- One row per person, game and variant (board size, level): the best number. For the games for two it is the
 -- number of games won.
 CREATE TABLE IF NOT EXISTS fame_scores (

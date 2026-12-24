@@ -137,6 +137,7 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, onClo
         <span className="gmark" aria-hidden="true"><Icon d={I[game]} size={20} stroke={2} /></span>
         <b>{title}</b>
         <button className="round flat" name="game-sound" aria-label={sound ? 'Sound on' : 'Sound off'} title={sound ? 'Turn the sounds off' : 'Turn the sounds on'} aria-pressed={sound} onClick={() => { setSound(!sound); if (!sound) sfx('score'); }}><Icon d={sound ? I.speaker : G.quiet} /></button>
+        {fame && fm.guest && <a className="round flat gfamelink" href={`/games/fame/${game}/`} aria-label="Hall of fame" title="Hall of fame: who is the champion" data-fame-site-link><Icon d={G.cup} /></a>}
         {fame && fameOn && <button className={`round flat${fm.name === null && !fm.removed ? ' famedot' : ''}`} name="game-fame" aria-label="Hall of fame" title="Hall of fame" onClick={() => { setNote(null); setHall(true); }}><Icon d={G.cup} /></button>}
         {about && <button className="round flat" name="game-about" aria-label="How to play" aria-expanded={open} onClick={() => setOpen(!open)}><Icon d={I.info} /></button>}
         {canFull && <button className="round flat gfullbtn" name="game-full" aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'} aria-pressed={full} onClick={toggleFull}><Icon d={full ? G.small : G.full} /></button>}
@@ -178,7 +179,7 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, onClo
           ) : (
             <form className="grow" onSubmit={(e) => { e.preventDefault(); enter(); }}>
               <b>{fameSpec(game)?.mode === 'wins' ? `This win is place ${note.place} in the hall of fame` : `${fameText(fameSpec(game)!.mode, note.v)} is place ${note.place} in the hall of fame`}</b>
-              <span className="small">Enter a name to be listed. It and your best results are shown to everyone in CapeTown.</span>
+              <span className="small">Enter a name to be listed. It and your results in the tables are public: in CapeTown and on its web page, for anyone.</span>
               <span className="famerow">
                 <input name="fame-invite-name" placeholder="Your name in the table" maxLength={FAME_NAME_MAX} value={nick} onChange={(e) => setNick(e.target.value)} onKeyDown={(e) => e.stopPropagation()} onKeyUp={(e) => e.stopPropagation()} autoCapitalize="words" autoCorrect="off" spellCheck={false} />
                 <button name="fame-invite-join" disabled={busy || nick.trim().length < 2}>Add me</button>

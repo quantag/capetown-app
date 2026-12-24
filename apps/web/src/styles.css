@@ -2029,3 +2029,33 @@ html.light .fvboard .fvcell { background: color-mix(in srgb, var(--text) 7%, tra
 .gamemodal > .gfame > span:not(.gfamebtn), .gamemodal > .gfame > u { opacity: .78; }
 .gfamebtn { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px 0 9px; border-radius: 999px; font-weight: 750; font-size: 12.5px; background: #e2a92c; color: #2a1c00; box-shadow: 0 2px 8px color-mix(in srgb, #e2a92c 35%, transparent); }
 .gamemodal > .gfame .gfamebtn svg { color: inherit; }
+
+/* ---------- The public halls of fame (/games/fame/) ---------- */
+.gsite .fteaser { text-align: center; }
+.gsite .fteaser .gbtn, .gsite .fsec .gbtn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+.gsite .fhero .leyebrow a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.gsite .fsec { padding-top: 8px; }
+.fgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin-bottom: 26px; }
+.fcard { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 18px; background: var(--panel, var(--tint)); border: 1px solid color-mix(in srgb, currentColor 10%, transparent); color: var(--text); text-decoration: none; transition: transform .12s, border-color .12s; }
+.fcard:hover { transform: translateY(-2px); border-color: var(--game, var(--accent)); }
+.fcardhead { display: flex; align-items: center; gap: 10px; }
+.fcardhead h3 { flex: 1; margin: 0; font-size: 17px; }
+.fcardhead > svg { opacity: .5; }
+.fcard .gmark { flex: none; width: 34px; height: 34px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--game, var(--accent)); color: var(--game-ink, #fff); }
+.fchamp { display: flex; align-items: center; gap: 7px; min-height: 26px; font-size: 14.5px; }
+.fchamp .fopt { flex: none; min-width: 4.6em; opacity: .7; font-size: 13px; }
+.fchamp .fcup { flex: none; width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #e2a92c; color: #2a1c00; }
+.fchamp b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fchamp .res { flex: none; font-weight: 700; font-variant-numeric: tabular-nums; }
+.fchamp.none .muted { opacity: .55; font-size: 13.5px; }
+.fone { max-width: 560px; display: flex; flex-direction: column; gap: 14px; }
+.fone .duelrank li { font-size: 16px; padding: 10px 12px; }
+.fone .gameacts { display: flex; flex-wrap: wrap; gap: 10px; }
+.fone .gbtn.secondary { background: var(--tint); color: var(--text); }
+.fhow { max-width: 640px; font-size: 14px; opacity: .75; line-height: 1.5; }
+.fameweb { padding: 9px 11px; border-radius: 12px; background: color-mix(in srgb, currentColor 6%, transparent); line-height: 1.45; }
+.fameweb button:not(.link) { display: block; margin-top: 8px; }
+a.gfamelink { display: inline-flex; align-items: center; justify-content: center; color: #e2a92c; text-decoration: none; }
+.gsite .lhead nav a { white-space: nowrap; }
+/* A phone has no room for three links next to the name; the name itself leads to the messenger. */
+@media (max-width: 520px) { .gsite .lhead nav a[href="/"] { display: none; } }

@@ -79,8 +79,10 @@ export interface FameState {
   removed: boolean;
   /** The public games pages: played with no account, so nothing can reach a hall. */
   guest: boolean;
+  /** My rows are also on the public web page of the halls (/games/fame/). */
+  web: boolean;
 }
-let state: FameState = { on: false, name: undefined, removed: false, guest: false };
+let state: FameState = { on: false, name: undefined, removed: false, guest: false, web: false };
 const listeners = new Set<(s: FameState) => void>();
 const set = (p: Partial<FameState>) => { state = { ...state, ...p }; for (const l of listeners) l(state); };
 export const fameState = () => state;
@@ -97,7 +99,7 @@ const better = (mode: FameSpec['mode'], a: number, b: number | undefined) => b =
 
 /** Called by the signed-in app once the server's abilities are known. `account` tells one account from another. */
 export function fameStart(on: boolean, account: string): void {
-  if (account !== who) { who = account; asked = false; seen.clear(); sent.clear(); wins.clear(); winsSent.clear(); made.clear(); offered.clear(); set({ name: undefined, removed: false }); }
+  if (account !== who) { who = account; asked = false; seen.clear(); sent.clear(); wins.clear(); winsSent.clear(); made.clear(); offered.clear(); set({ name: undefined, removed: false, web: false }); }
   if (state.on !== on) set({ on });
   ask();
 }
@@ -108,7 +110,7 @@ export function fameStart(on: boolean, account: string): void {
 function ask(): void {
   if (!state.on || asked) return;
   asked = true;
-  api<{ name: string | null; removed?: boolean }>('GET', '/fame/me').then((r) => { set({ name: r.name, removed: !!r.removed }); plan(); }).catch(() => { asked = false; });
+  api<{ name: string | null; removed?: boolean; web?: boolean }>('GET', '/fame/me').then((r) => { set({ name: r.name, removed: !!r.removed, web: !!r.web }); plan(); }).catch(() => { asked = false; });
 }
 export const fameAsk = (): void => { if (state.name === undefined) ask(); };
 /**
@@ -212,7 +214,7 @@ async function send(): Promise<void> {
   } catch (e) {
     // Not in the halls after all (left on another device): stop sending. Anything else: the next result tries again.
     const f = failed(e);
-    if (f.code === 'not_joined') set({ name: null });
+    if (f.code === 'not_joined') set({ name: null, web: false });
     else if (f.status === 400) { for (const [k, v] of seen) sent.set(k, v); }
     else if (f.status === 429) wins.clear();
   }
@@ -220,18 +222,27 @@ async function send(): Promise<void> {
 /** Sends what waits, now (before a table is read, so that it shows the newest). */
 export async function fameFlush(): Promise<void> { clearTimeout(timer); await flush(); }
 
-/** Join the halls under this name, or change the name. Everything already seen in this session is sent. */
+/**
+ * Join the halls under this name, or change the name. Everything already seen in this session is sent. A new
+ * name is also shown on the public web page (the words next to the name field say so); a change of name leaves
+ * that choice as it is.
+ */
 export async function fameJoin(name: string): Promise<void> {
-  const r = await api<{ name: string }>('POST', '/fame/me', { name });
+  const r = await api<{ name: string; web?: boolean }>('POST', '/fame/me', state.name ? { name } : { name, web: true });
   sent.clear();
-  set({ name: r.name });
+  set({ name: r.name, web: !!r.web });
   await fameFlush();
 }
 /** Leave: the server erases the name and every result. */
 export async function fameLeave(): Promise<void> {
   await api('DELETE', '/fame/me');
   sent.clear(); winsSent.clear();
-  set({ name: null });
+  set({ name: null, web: false });
+}
+/** Show my rows on the public web page of the halls, or take them off it. */
+export async function fameWeb(on: boolean): Promise<void> {
+  const r = await api<{ web: boolean }>('POST', '/fame/web', { on });
+  set({ web: r.web });
 }
 
 export interface FameRow { name: string; v: number; me: boolean; id?: string }

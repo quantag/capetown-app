@@ -141,7 +141,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
         {card('crates', 'Crates', 'Push every crate onto its spot', () => setCrates(true))}
         {card('salvo', 'Salvo', 'Artillery in turns: two teams, one hill', () => setSalvo(true))}
       </div>
-      <p className="small muted">Chess, Checkers and Reversi you play with one person, inside your chat with them. The other games you play alone, or you challenge a chat: a friend or a whole group plays the same game and the chat ranks the results. Moves and results are end-to-end encrypted like every message; the server sees no board, no move and no score{engine.config.fame ? ', unless you join the halls of fame: then it keeps your best results under the name you chose' : ''}.</p>
+      <p className="small muted">Chess, Checkers and Reversi you play with one person, inside your chat with them. The other games you play alone, or you challenge a chat: a friend or a whole group plays the same game and the chat ranks the results. Moves and results are end-to-end encrypted like every message; the server sees no board, no move and no score{engine.config.fame ? ', unless you join the halls of fame: then it keeps your results under the name you chose, and the tables are public' : ''}.</p>
       {err && <p className="error small">{err}</p>}
       {running.length > 0 && <><h3 className="sect">Your games</h3><div className="group">{running.map(row)}</div></>}
       {duels.length > 0 && <><h3 className="sect">Challenges</h3><div className="group">{duels.map((m) => {

@@ -62,7 +62,7 @@ try {
   await shown(A.p, 'doubles', '4');
   const text = await A.p.textContent('.fame');
   check('the hall opens on the game and board being played, empty', !!(await A.p.$('.fame [data-fame-empty]')));
-  check('it says plainly what joining means', /not listed/.test(text) && /shown to everyone who uses CapeTown/.test(text) && /not encrypted/.test(text) && /Nothing is sent before you join/.test(text));
+  check('it says plainly what joining means', /not listed/.test(text) && /everyone who uses CapeTown sees them/.test(text) && /anyone on the web, with no account/.test(text) && /not encrypted/.test(text) && /Nothing is sent before you join/.test(text));
   check('and that results are not checked', /are not checked/.test(text));
   await A.p.screenshot({ path: `${SHOTS}/join.png` }).catch(() => {});
   await A.p.fill('.fame input[name=fame-name]', `  ${an}  `); await A.p.click('.fame button[name=fame-join]');
@@ -175,7 +175,7 @@ try {
   await D.p.click('.tabbar button:has-text("Apps")');
   await playOut(D.p);
   await D.p.waitForSelector('.fameinvite[data-fame-invite=offer]');
-  check('not listed, a result in the top ten: the end of the game offers the table with the place', /246 is place 1 in the hall of fame/.test(await D.p.textContent('.fameinvite')) && /shown to everyone in CapeTown/.test(await D.p.textContent('.fameinvite')));
+  check('not listed, a result in the top ten: the end of the game offers the table with the place', /246 is place 1 in the hall of fame/.test(await D.p.textContent('.fameinvite')) && /are public: in CapeTown and on its web page/.test(await D.p.textContent('.fameinvite')));
   check('the note fits the phone and nothing was sent', await D.p.evaluate(() => { const r = document.querySelector('.fameinvite').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }) && (await rowsOf(D.id)).length === 0);
   await D.p.waitForTimeout(500);
   await D.p.screenshot({ path: `${SHOTS}/end-of-game.png` }).catch(() => {});
