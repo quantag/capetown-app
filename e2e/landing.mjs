@@ -36,7 +36,14 @@ try {
     if (feats < 6 || secs < 5) throw new Error(`features ${feats}, security ${secs}`);
     // How to install is on the page itself: reached from the header, opens on the visitor's own platform, and
     // every platform has its steps.
-    await p.click('.lhead nav button:has-text("Install")');
+    // The header's Install button opens the window that tells the two Windows ways apart (more in install.mjs).
+    await p.click('.lhead nav button[name=install]');
+    await p.waitForSelector('.instdlg .instway.second a.instget');
+    const dw = await p.evaluate(() => { const m = document.querySelector('.instdlg .modal'); return Math.max(m.scrollWidth - m.clientWidth, m.getBoundingClientRect().right - innerWidth); });
+    if (dw > 1) throw new Error(`${name}: the Install window is ${dw}px too wide`);
+    await p.screenshot({ path: `/tmp/e2e/landing-install-window-${name}.png` });
+    await p.click('.instdlg button[aria-label="Close"]');
+    await p.click('.lfeat button:has-text("How to install")');
     await p.waitForFunction(() => { const r = document.querySelector('.linst').getBoundingClientRect(); return r.top < innerHeight / 2 && r.bottom > 0; });
     // This test browser calls itself Linux, which shares the Windows steps.
     if ((await p.textContent('.ltabs button.on')) !== 'Windows') throw new Error(`install steps opened on ${await p.textContent('.ltabs button.on')}`);

@@ -6,7 +6,8 @@ import { engine } from '../lib/engine';
 import { isOfficial, officialId } from '../lib/official';
 import { openProfile } from './profileBus';
 import { canInstall, install, isInstalled, onInstallChange, platform, type Platform } from '../lib/install';
-import { GUIDES, INSTALL_ALWAYS, INSTALL_INTRO, PLATFORMS } from '../lib/guides';
+import { GUIDES, INSTALL_ALWAYS, INSTALL_INTRO, PLATFORMS, WINDOWS_WAYS } from '../lib/guides';
+import { WINDOWS_APP_BUTTON, WINDOWS_APP_URL } from '../lib/site';
 
 /** The address people type, without the scheme. On a test or private server it is that server's address. */
 const SITE = location.host;
@@ -54,6 +55,12 @@ export function Help() {
         ))}
       </div>
 
+      {tab === 'windows' && (
+        <>
+          <h5 className="grouptitle">{WINDOWS_WAYS.browser.title} · {WINDOWS_WAYS.browser.tag}</h5>
+          <div className="group pad"><p className="small">{WINDOWS_WAYS.browser.text}</p></div>
+        </>
+      )}
       {g.ways.map((w) => (
         <div key={w.browser}>
           <h5 className="grouptitle">{g.title} · {w.browser}</h5>
@@ -62,6 +69,16 @@ export function Help() {
           </div>
         </div>
       ))}
+
+      {tab === 'windows' && WINDOWS_APP_URL !== '' && (
+        <>
+          <h5 className="grouptitle">{WINDOWS_WAYS.program.title} · {WINDOWS_WAYS.program.tag}</h5>
+          <div className="group pad helpwinapp">
+            <p className="small">{WINDOWS_WAYS.program.text}</p>
+            {!isInstalled() && <a className="helpget" href={WINDOWS_APP_URL} target="_blank" rel="noopener noreferrer">{WINDOWS_APP_BUTTON}</a>}
+          </div>
+        </>
+      )}
 
       <h5 className="grouptitle">Good to know</h5>
       <div className="group helpnotes">

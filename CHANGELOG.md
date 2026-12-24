@@ -3,6 +3,15 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.80.0 (2026-12-24)
+- Installing CapeTown is now easy to find. The home page has an "Install app" button in its header and "Install on this computer" under the headline. In the messenger the same button stands above the chat list (it can be hidden with the cross) and as "Install app" in the menu.
+- On Windows the button opens a small window with the two ways side by side. Way 1, from your browser (recommended): Chrome or Edge makes CapeTown an app with its own window and icon, nothing is downloaded, and it keeps the account, chats and keys of that browser. When the browser is ready it is one "Install now" button, otherwise the steps for your browser. Way 2, the Windows program: a separate download with an icon by the clock; it shares nothing with the browser, so you log in there once more, and Windows asks before the first start because it is not signed yet.
+- Firefox cannot install a site as an app; the window says so and names Chrome or Edge instead of showing steps that cannot work.
+- On a phone, a Mac or Linux the button asks the browser at once when it can, and shows the steps for that device when it cannot.
+- No button inside the installed app or the iPhone and Windows programs, and none in a browser the app was installed from.
+- Help and the Install section of the home page name the same two Windows ways; Help now has the Windows download too.
+- No server update needed.
+
 ## 1.79.2 (2026-12-24)
 - Games: every game window now says, all through the game, where your result goes. One line under the game's name: "Hall of fame: you play as (your name in the tables)" when you are listed; "Hall of fame: a top 10 result puts you in the table" when you are not yet; in a challenge, that the result goes to the chat. A tap on the line opens the table.
 - On the public games pages (/games), which need no account, the line says "No account: results stay in this browser", with "Sign in" next to it that leads to the messenger. Those pages still send nothing to the server.

@@ -33,7 +33,7 @@ interface Device { id: string; name: string; approved: boolean; approvedBy?: str
 export type SettingsTab = 'calls' | 'contacts';
 
 /** The Settings tab: profile header, grouped rows, and sub-pages. */
-export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; start?: 'profile' }) {
+export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; start?: 'profile' | 'help' }) {
   const [page, setPage] = useState<'home' | 'profile' | 'devices' | 'notifications' | 'privacy' | 'blocked' | 'whatsnew' | 'stories' | 'delete' | 'storage' | 'passkeys' | 'applock' | 'moderation' | 'help'>(start ?? 'home');
   const [store, setStore] = useState<{ count: number; bytes: number } | null>(null);
   const [, setAnimTick] = useState(0);

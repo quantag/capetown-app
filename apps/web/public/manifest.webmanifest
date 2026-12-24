@@ -3,6 +3,7 @@
   "short_name": "CapeTown",
   "description": "End-to-end encrypted messenger",
   "start_url": "/",
+  "related_applications": [{ "platform": "webapp", "url": "https://capetown-app.site/manifest.webmanifest" }],
   "display": "standalone",
   "background_color": "#0e1621",
   "theme_color": "#17212b",

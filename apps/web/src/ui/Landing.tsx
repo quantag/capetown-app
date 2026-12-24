@@ -7,10 +7,11 @@ import { I, Icon } from './icons';
 import { VERSION } from '../lib/update';
 import { hasInvite } from '../lib/invite';
 import { Help, rich } from './Help';
-import { canInstall, install, isInstalled, onInstallChange, platform, type Platform } from '../lib/install';
-import { GUIDES, INSTALL_ALWAYS, INSTALL_INTRO, INSTALL_TITLE, PLATFORMS } from '../lib/guides';
+import { canInstall, install, isInstalled, onInstallChange, platform, wantInstall, type Platform } from '../lib/install';
+import { InstallButton, installHere, useInstall } from './Install';
+import { GUIDES, INSTALL_ALWAYS, INSTALL_INTRO, INSTALL_TITLE, PLATFORMS, WINDOWS_WAYS } from '../lib/guides';
 import { Modal } from './Modal';
-import { WINDOWS_APP_BUTTON, WINDOWS_APP_NOTE, WINDOWS_APP_URL, GAMES, GAMES_PLAY, GAMES_PLAY_URL, GAMES_SUB, GAMES_TITLE, gamePlayUrl, COPYRIGHT, DISCUSSIONS_URL, FEATURES, FEATURES_SUB, FEATURES_TITLE, HEADLINE, LEAD, LICENSE, MADE_TEXT, MADE_TITLE, MOTTO, OPEN, OPEN_TEXT, OPEN_TITLE, SECURITY, SECURITY_SUB, SECURITY_TITLE, SOURCE_URL, WHY, WHY_TITLE } from '../lib/site';
+import { WINDOWS_APP_BUTTON, WINDOWS_APP_URL, GAMES, GAMES_PLAY, GAMES_PLAY_URL, GAMES_SUB, GAMES_TITLE, gamePlayUrl, COPYRIGHT, DISCUSSIONS_URL, FEATURES, FEATURES_SUB, FEATURES_TITLE, HEADLINE, LEAD, LICENSE, MADE_TEXT, MADE_TITLE, MOTTO, OPEN, OPEN_TEXT, OPEN_TITLE, SECURITY, SECURITY_SUB, SECURITY_TITLE, SOURCE_URL, WHY, WHY_TITLE } from '../lib/site';
 
 export { SOURCE_URL, DISCUSSIONS_URL };
 
@@ -23,6 +24,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
   const installRef = useRef<HTMLElement>(null);
   const go = (el: HTMLElement | null) => el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const open = OPEN;
+  useInstall();
   // Help opens over the page. The address ends in #help while it is open, so the link can be sent to someone.
   const [help, setHelp] = useState(location.hash === '#help');
   useEffect(() => {
@@ -43,7 +45,9 @@ export function Landing({ back }: { back?: () => void } = {}) {
           <nav className={back ? 'lmember' : undefined}>
             <button className="link" onClick={() => go(features.current)}>Features</button>
             <button className="link lwide" onClick={() => go(security.current)}>Security</button>
-            <button className="link" onClick={() => go(installRef.current)}>Install</button>
+            {wantInstall()
+              ? <InstallButton className="linstbtn" onHelp={() => showHelp(true)} />
+              : <button className="link" onClick={() => go(installRef.current)}>Install</button>}
             <a className="lgamesnav" href="/games/">Games</a>
             {back && <button className="lbackbtn" onClick={back}>Open chats</button>}
             {open && <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code</a>}
@@ -63,6 +67,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
               <li><Icon d={I.devices} size={16} />Works on every device</li>
               {open && <li><Icon d={I.file} size={16} />Open source, {LICENSE}</li>}
             </ul>
+            <p className="linsthero"><InstallButton className="lbtn ghost" label={installHere()} onHelp={() => showHelp(true)} /></p>
             {!back && hasInvite() && <p className="linvite">You have an invitation. Continue, and CapeTown opens the profile of the person who invited you.</p>}
           </div>
           {back ? (
@@ -210,6 +215,12 @@ function InstallGuide({ help }: { help: () => void }) {
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
         ))}
       </div>
+      {tab === 'windows' && (
+        <div className="lwayhead">
+          <h3>{WINDOWS_WAYS.browser.title}<i>{WINDOWS_WAYS.browser.tag}</i></h3>
+          <p>{WINDOWS_WAYS.browser.text}</p>
+        </div>
+      )}
       <div className={g.ways.length > 1 ? 'lways many' : 'lways'}>
         {g.ways.map((w) => (
           <div className="lfeat lway" key={w.browser}>
@@ -220,7 +231,8 @@ function InstallGuide({ help }: { help: () => void }) {
       </div>
       {tab === 'windows' && WINDOWS_APP_URL !== '' && (
         <div className="lwinapp">
-          <p>{WINDOWS_APP_NOTE}</p>
+          <h3>{WINDOWS_WAYS.program.title}<i>{WINDOWS_WAYS.program.tag}</i></h3>
+          <p>{WINDOWS_WAYS.program.text}</p>
           <a className="lbtn ghost" href={WINDOWS_APP_URL} target="_blank" rel="noopener noreferrer">{WINDOWS_APP_BUTTON}</a>
         </div>
       )}

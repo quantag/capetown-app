@@ -1,6 +1,9 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { wantInstall } from '../lib/install';
+import { INSTALL_BUTTON } from '../lib/guides';
+import { InstallDialog, installHere, useInstall } from './Install';
 import { goHome, wrapped } from '../lib/place';
 import { clock, dateTime } from '../lib/time';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -93,7 +96,11 @@ export function Main() {
   // Halls of fame of the games: only with a server that has them.
   const fameOk = !!engine.config?.fame, fameWho = engine.me?.id ?? '';
   useEffect(() => { if (fameWho) fameStart(fameOk, fameWho); }, [fameOk, fameWho]);
-  const [settingsStart, setSettingsStart] = useState<'profile' | undefined>();
+  const [settingsStart, setSettingsStart] = useState<'profile' | 'help' | undefined>();
+  // The Install strip above the chat list, and the window it opens. Hidden once, it stays hidden on this device.
+  useInstall();
+  const [installDlg, setInstallDlg] = useState(false);
+  const [installHidden, setInstallHidden] = useState(() => { try { return localStorage.getItem('capetown.install.hide') === '1'; } catch { return false; } });
   const [bgChat, setBgChat] = useState<string | null>(null);
   useEffect(() => onBackground(setBgChat), []);
   const [reporting, setReporting] = useState<{ userId: string; messageId?: string } | null>(null);
@@ -434,6 +441,7 @@ export function Main() {
                     <button onClick={() => setTab('calls')}><Icon d={I.phone} /> Calls</button>
                     <button name="menuapps" onClick={() => setTab('apps')}><Icon d={I.apps} /> Apps</button>
                     <button onClick={() => { setSettingsStart(undefined); setTab('settings'); }}><Icon d={I.settings} /> Settings</button>
+                    {wantInstall() && <button name="menuinstall" onClick={() => setInstallDlg(true)}><Icon d={I.install} /> {INSTALL_BUTTON}</button>}
                     <button className="nightrow" role="switch" aria-checked={getTheme() === 'dark'} name="night" onClick={(e) => { e.stopPropagation(); setTheme(getTheme() === 'dark' ? 'light' : 'dark'); force((x) => x + 1); }}>
                       <Icon d={I.moon} /> <span className="grow">Night Mode</span><span className={`switch ${getTheme() === 'dark' ? 'on' : ''}`} />
                     </button>
@@ -472,6 +480,12 @@ export function Main() {
                 <button name="livestopall" className="link" onClick={() => engine.stopAllLive().catch(() => {})}>Stop</button>
               </div>
             )}
+        {tab === 'chats' && wantInstall() && !installHidden && !call && (
+          <div className="installbar" role="note">
+            <button className="grow" name="installbar" onClick={() => setInstallDlg(true)}><Icon d={I.install} size={18} /> {installHere()}</button>
+            <button aria-label="Hide" name="installhide" title="Hide. The button stays in the menu." onClick={() => { try { localStorage.setItem('capetown.install.hide', '1'); } catch { /* private window */ } setInstallHidden(true); }}><Icon d={I.close} size={16} /></button>
+          </div>
+        )}
         <div className="sidescroll">
           {tab === 'chats' && !search && !inArchive && <StoriesBar onView={setStoryOwner} />}
           {tab === 'chats' && !search && !inArchive && <FolderTabs active={inFolder?.id ?? null} onPick={setFolder} onManage={() => setFolderDlg({})} allUnread={convs.filter((c) => !c.archived).reduce((n, c) => n + c.unread, 0)} />}
@@ -593,6 +607,7 @@ export function Main() {
           <div className="center muted emptypane"><span>Select a chat. Everything here is end-to-end encrypted.</span>{!wrapped() && <button className="link" name="gohome" onClick={goHome}>About CapeTown</button>}</div>
         )}
       </main>
+      {installDlg && <InstallDialog onClose={() => setInstallDlg(false)} onHelp={() => { setSettingsStart('help'); setTab('settings'); }} />}
       {folderDlg && <FolderDialog conv={folderDlg.conv ? engine.conversations.get(folderDlg.conv) : undefined} title={folderDlg.conv && engine.conversations.get(folderDlg.conv) ? convTitle(engine.conversations.get(folderDlg.conv)!) : undefined} onClose={() => setFolderDlg(null)} />}
       {rowMenu && engine.conversations.get(rowMenu.id) && (
         <div className="backdrop clear" onClick={() => setRowMenu(null)} onContextMenu={(e) => { e.preventDefault(); setRowMenu(null); }}>

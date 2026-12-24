@@ -1956,3 +1956,33 @@ html.light .fvboard .fvcell { background: color-mix(in srgb, var(--text) 7%, tra
 .gamemodal > .gfame span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gamemodal > .gfame u { flex: none; color: var(--accent); text-underline-offset: 2px; }
 .gamemodal > button.gfame:hover, .gamemodal > a.gfame:hover { opacity: 1; }
+/* Install: the button on the home page and in the messenger, and the window that says how. */
+.lhead nav .linstbtn { padding: 8px 14px; border-radius: 999px; font-size: 15px; font-weight: 600; white-space: nowrap; background: var(--accent-2); color: #fff; }
+.lpitch p.linsthero { margin: 22px 0 0; }
+.linsthero:empty { display: none; }
+.linsthero .lbtn.ghost { margin-top: 0; font-size: 16px; padding: 11px 22px; cursor: pointer; }
+@media (max-width: 760px) { .lhead nav .linstbtn { padding: 7px 11px; font-size: 14px; } }
+.lwayhead { margin-top: 26px; max-width: 760px; }
+.lwayhead h3, .lwinapp h3, .instway h4 { margin: 0 0 8px; font-size: 18px; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.lwayhead h3 i, .lwinapp h3 i, .instway h4 i { font-style: normal; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--tint); color: var(--muted); }
+.lwayhead h3 i, .instway.first h4 i { background: var(--accent-2); color: #fff; }
+.lwayhead p { margin: 0; line-height: 1.5; font-size: 15px; color: var(--muted); }
+.lwinapp { margin-top: 30px; padding-top: 26px; border-top: 1px solid var(--border); }
+.helpget { align-self: flex-start; font-weight: 600; color: var(--accent-2); }
+.installbar { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 14px; border-bottom: 1px solid var(--border); background: var(--tint); }
+.installbar button { background: none; color: var(--muted); display: inline-flex; gap: 8px; align-items: center; text-align: left; padding: 6px; }
+.installbar .grow { flex: 1; color: var(--accent-2); font-weight: 600; }
+.instdlg .modal { max-width: 520px; }
+.instdlg .modal .body { gap: 14px; }
+.instway { border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px; }
+.instway.first { border-color: var(--accent-2); }
+.instway h4 { margin: 0; font-size: 16px; }
+.instway p { margin: 0; font-size: 14px; line-height: 1.45; color: var(--muted); }
+.instway ol { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.45; display: flex; flex-direction: column; gap: 6px; }
+.inststeps { display: flex; flex-direction: column; gap: 6px; }
+.instnow, .instget { align-self: flex-start; font-weight: 600; padding: 10px 20px; border-radius: 999px; text-decoration: none; font-size: 15px; }
+.instnow { background: var(--accent-2); color: #fff; }
+.instget { border: 1px solid var(--accent-2); color: var(--accent-2); }
+.instway p.instok { color: var(--text); font-weight: 600; }
+.instmore { align-self: center; font-size: 14px; }
+@media (max-width: 520px) { .lhead nav:has(.linstbtn) button.link:first-child { display: none; } }

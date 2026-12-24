@@ -13,6 +13,35 @@ export const INSTALL_TITLE = 'Install CapeTown on your phone or computer';
 export const INSTALL_INTRO = 'CapeTown runs in the browser, so there is nothing to download from a store. You can still put it on your Home Screen or desktop: it then opens in its own window, with its own icon, and can notify you about messages and calls.';
 export const INSTALL_ALWAYS = 'The installed app updates itself. There is nothing to download again.';
 
+/** The Install button, wherever it stands: on the home page, in the messenger's menu and above the chat list. */
+export const INSTALL_BUTTON = 'Install app';
+export const INSTALL_HERE = { computer: 'Install on this computer', handheld: 'Install on this device' };
+export const INSTALL_DIALOG = 'Install CapeTown';
+export const INSTALL_NOW = 'Install now';
+export const INSTALL_DONE = 'Installed. Look for the CapeTown icon on this device.';
+export const INSTALL_OTHER = 'Steps for other devices';
+
+/**
+ * Windows has two ways, and they are not the same thing: the browser's own install keeps what the browser has,
+ * the program from the releases starts empty. Both texts say so, so nobody is surprised by a second log-in.
+ */
+export const WINDOWS_WAYS = {
+  browser: {
+    title: 'Way 1 · From your browser',
+    tag: 'Recommended',
+    text: 'Chrome or Edge turns CapeTown into an app: its own window, an icon in the Start menu and on the taskbar. Nothing is downloaded, and it keeps the account, chats and keys you already have in that browser.',
+  },
+  program: {
+    title: 'Way 2 · Windows program',
+    tag: 'Download',
+    text: 'A separate program: its own window, an icon by the clock, and notifications while the window is closed. It shares nothing with your browser, so you log in there once more and approve it like any new device. Unpack the file and start CapeTown.exe. It is not signed yet, so Windows asks once before the first start: choose More info, then Run anyway.',
+  },
+  /** Shown instead of steps in a browser that cannot install a site as an app. */
+  cannot: 'This browser cannot install a site as an app. Open **{site}** in Chrome or Edge and press Install there, or take the Windows program below.',
+};
+/** The same for a Mac or Linux computer, where there is no program to take instead. */
+export const INSTALL_CANNOT = 'This browser cannot install a site as an app. Open **{site}** in Chrome or Edge and press Install there.';
+
 export const PLATFORMS: { id: Platform; label: string }[] = [
   { id: 'ios', label: 'iPhone' },
   { id: 'android', label: 'Android' },

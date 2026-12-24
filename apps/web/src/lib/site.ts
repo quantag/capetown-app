@@ -24,7 +24,6 @@ export const LICENSE = 'Apache 2.0';
 /** CapeTown for Windows (apps/windows): the file the Windows build keeps in the open repository's releases. Empty hides the button. */
 export const WINDOWS_APP_URL: string = 'https://github.com/quantag/capetown-app/releases/download/windows/CapeTown-Windows.zip';
 export const WINDOWS_APP_BUTTON = 'Download for Windows';
-export const WINDOWS_APP_NOTE = 'Or take CapeTown as a Windows program: its own window, an icon by the clock, and notifications while the window is closed. Unpack the file and start CapeTown.exe. It is not signed yet, so Windows asks once before the first start: choose More info, then Run anyway.';
 
 export const DISCUSSIONS_URL: string = 'https://github.com/quantag/capetown-app/discussions';
 

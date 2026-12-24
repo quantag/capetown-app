@@ -7,6 +7,7 @@
  * offer, there the person follows the written steps.
  */
 import { nativeApp } from './nativeApp';
+import { wrapped } from './place';
 
 export type Platform = 'ios' | 'android' | 'windows' | 'mac';
 
@@ -25,12 +26,26 @@ export function watchInstall() {
     // Without this, Chrome on Android shows its own bar at a moment we don't choose.
     e.preventDefault();
     offer = e as InstallEvent;
+    // The browser offers the install only while the app is not installed, so an older note of ours is stale.
+    setHere(false);
     emit();
   });
   window.addEventListener('appinstalled', () => {
     offer = null;
+    setHere(true);
     emit();
   });
+  // Chrome and Edge can say that the app is already installed from this browser. Not every version answers.
+  const nav = navigator as Navigator & { getInstalledRelatedApps?: () => Promise<unknown[]> };
+  nav.getInstalledRelatedApps?.().then((apps) => { if (apps.length > 0 && !offer) { setHere(true); emit(); } }).catch(() => {});
+}
+
+// "CapeTown is installed from this browser": remembered so a browser tab stops offering the install.
+const HERE = 'capetown.installed';
+let here = (() => { try { return localStorage.getItem(HERE) === '1'; } catch { return false; } })();
+function setHere(on: boolean) {
+  here = on;
+  try { if (on) localStorage.setItem(HERE, '1'); else localStorage.removeItem(HERE); } catch { /* private window */ }
 }
 
 export function onInstallChange(l: () => void): () => void {
@@ -53,8 +68,26 @@ export async function install(): Promise<boolean> {
   return outcome === 'accepted';
 }
 
-/** True inside the installed app (opened from the Home Screen, Dock, Start menu or taskbar). */
-export const isInstalled = () => !!nativeApp() || matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
+/** True inside the installed app (opened from the Home Screen, Dock, Start menu or taskbar) and inside our iPhone and Windows programs. */
+export const isInstalled = () => !!nativeApp() || wrapped();
+
+/** True when an Install button makes sense here: not inside the app, and not in a browser the app was installed from. */
+export const wantInstall = () => !isInstalled() && (!here || offer !== null);
+
+/** The browser, as far as the install steps differ. Edge and Opera also call themselves Chrome. */
+export type Browser = 'chrome' | 'edge' | 'firefox' | 'safari' | 'other';
+export function browser(): Browser {
+  const ua = navigator.userAgent;
+  if (/Edg\//.test(ua)) return 'edge';
+  if (/Firefox\/|FxiOS/.test(ua)) return 'firefox';
+  if (/OPR\/|SamsungBrowser/.test(ua)) return 'other';
+  if (/Chrome\/|CriOS/.test(ua)) return 'chrome';
+  if (/Safari\//.test(ua)) return 'safari';
+  return 'other';
+}
+
+/** A phone or tablet, for the words on the button. */
+export const handheld = () => { const p = platform(); return p === 'ios' || p === 'android'; };
 
 /** The platform whose steps Help opens on. iPadOS reports itself as a Mac, with touch. */
 export function platform(): Platform {
