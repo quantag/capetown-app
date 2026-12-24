@@ -47,6 +47,10 @@ try {
 
   // ---- one account against another's things ----
   check('a stranger cannot post into the chat', (await call('POST', `/conversations/${conv}/messages`, tB, { payload, epoch: 1 })).status === 403);
+  // A message marked for those who run a channel only (views of posts)
+  check('a stranger cannot post one into the chat', (await call('POST', `/conversations/${conv}/messages`, tB, { payload, epoch: 1, staff: true })).status === 403);
+  check('a member cannot send one where there is no channel', (await call('POST', `/conversations/${conv}/messages`, tA, { payload, epoch: 1, staff: true })).status === 400);
+  check('nobody can name admins for a chat that is not their channel', (await call('PUT', `/channels/${conv}/admins`, tB, { admins: [] })).status === 404 && (await call('PUT', `/channels/${conv}/admins`, tA, { admins: [] })).status === 404);
   check('a stranger cannot commit to the chat', [403, 409].includes((await call('POST', `/conversations/${conv}/commit`, tB, { epoch: 1, commit: payload })).status) && (await call('POST', `/conversations/${conv}/commit`, tB, { epoch: 1, commit: payload })).status === 403);
   check('a stranger cannot read the chat’s commit record', (await call('GET', `/conversations/${conv}/commits/0`, tB)).status === 403);
   check('a stranger gets no call pass for the chat', (await call('POST', '/calls/token', tB, { conversationId: conv, callId: 'abcdefgh12' })).status === 403);

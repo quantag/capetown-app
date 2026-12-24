@@ -3,6 +3,16 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.78.0 (2026-12-24)
+- Views of posts now work in every channel: public ones and large ones too. The owner and the admins see an eye with the number of viewers on each post, and the list with names and times behind it.
+- A view now goes to the devices of the owner and admins only. The server hands it to nobody else, so no other subscriber's app ever receives it, changed or not. Before, it travelled to the whole channel, which is why 1.76 allowed it only in small private channels.
+- New in Settings, under Privacy: "Show channel owners what I have viewed". It is on, unless you show nobody when you are online. Switched off, nothing is sent from this device. The channel's page tells every subscriber what is sent and how to stop it.
+- Someone who shows their online status to contacts only is asked first: the first time they open a channel, a line at the bottom says what the owner and admins will see, with "OK" and "Switch off". Nothing is sent from that device before they answer.
+- So there can be more readers than names in the list: people who switched it off and people with an app older than this version are not counted.
+- What the server learns: it cannot read a view, but it can tell that your device opened the channel at that moment. It keeps no list of views; the README says so under "What the server stores". In a private channel the owner's app now tells the server who the admins are, so that their devices get the views.
+- A view never wakes a closed app, is small, and one device can send 60 an hour into one channel.
+- Needs a server update. Until the server is updated everything works as in 1.76: views only in private channels of up to 20 people, from people who show everyone when they are online.
+
 ## 1.77.0 (2026-12-24)
 - Chat list: swiping a chat to the left now also shows Delete, next to Archive. For a group or a channel the button is Leave. The same row is in the menu that opens with a right-click on a computer, or by holding a chat on a phone.
 - Both ask first. Deleting a chat with one person takes it from all your devices; the other person keeps their copy, and to talk again they have to write first. Leaving a group or a channel takes it from all your devices, and someone there can add you again. The owner of a channel is told that the channel stays for its subscribers with no owner.

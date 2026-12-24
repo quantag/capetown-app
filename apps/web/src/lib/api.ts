@@ -63,6 +63,8 @@ export interface ServerConfig {
   quietChats?: boolean;
   /** The server takes `quiet` on a message: delivered as usual, but no push to closed apps. */
   quietSend?: boolean;
+  /** The server can hand a channel message to the devices of its owner and admins only (views of posts). */
+  staffSend?: boolean;
   googleClientId: string;
   /** Google's client for the iPhone app, when the server has one: the app signs in with it (lib/nativeApp.ts). */
   googleIosClientId?: string;

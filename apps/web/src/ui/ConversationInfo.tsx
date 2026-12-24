@@ -90,11 +90,17 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
             ? ' Anyone on CapeTown can find this channel, join it and read what is posted, so do not treat it as private. Posts travel encrypted, but the door is open to everyone.'
             : ' By invitation only. Posts are end-to-end encrypted.'}
           {!iPost && ' Other subscribers are not shown to you. Reactions are counted without names.'}
-          {!iPost && engine.viewsOn(conv) && (engine.sendsViews(conv)
-            ? ' When you open the channel, your app tells the channel that you have viewed its posts. The app shows that to the owner and admins only. To stop it, set "Last seen and online" in Settings to My contacts or Nobody.'
-            : ' Your views of posts are not sent, because you do not show everyone when you are online.')}
-          {iPost && (engine.viewsOn(conv)
-            ? ` The eye on a post shows who has viewed it. Views are counted in private channels of up to ${VIEWS_MAX_PEOPLE} people, from those who show everyone when they are online.`
+          {!iPost && <span className="viewsline">{engine.viewsHow(conv) === 'staff'
+            ? ' When you open the channel, the owner and admins are told that you have viewed its posts. Nobody else in the channel is. To stop it, switch off "Show channel owners what I have viewed" in Settings.'
+            : engine.viewsHow(conv) === 'group'
+              ? ' When you open the channel, your app tells the channel that you have viewed its posts. The app shows that to the owner and admins only. To stop it, switch off "Show channel owners what I have viewed" in Settings.'
+              : engine.viewsNoticeDue(conv) ? ' The owner and admins of a channel can see who has viewed a post. From this device nothing is sent until you have answered the line at the bottom of the channel.'
+              : engine.viewsCounted(conv) && !engine.shareViews ? ' Your views of posts are not sent: you switched that off in Settings.'
+                : engine.viewsOn(conv) ? ' Your views of posts are not sent, because you do not show everyone when you are online.' : ''}</span>}
+          {iPost && (engine.viewsCounted(conv)
+            ? engine.config.staffSend
+              ? ' The eye on a post shows who has viewed it. Only the owner and admins get that; a subscriber can switch it off for themselves.'
+              : ` The eye on a post shows who has viewed it. Views are counted in private channels of up to ${VIEWS_MAX_PEOPLE} people, from those who show everyone when they are online.`
             : ` Views of posts are counted only in private channels of up to ${VIEWS_MAX_PEOPLE} people that were never public.`)}
         </p>
       )}

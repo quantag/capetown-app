@@ -145,6 +145,8 @@ export interface Conversation {
   outside?: boolean;
   lastUpdate?: number;
   sentSinceUpdate?: number;
+  /** Views sent to those who run this channel only, in MLS epoch `e` (see sendRead). */
+  viewsSent?: { e: number; n: number };
   activeCall?: { callId: string; video: boolean; from: string; at: number; mode?: CallMode } | null;
   /** Which presence token (or its withdrawal) this chat's members have received. */
   presenceSent?: string;
@@ -1946,9 +1948,9 @@ export class Engine {
         break;
       }
       case 'read': {
-        // In a channel only the owner's and admins' devices keep who has viewed a post, and only in a small
-        // channel that was never public (viewsOn). A subscriber's app notes nothing about the others.
-        const keeps = !c.isChannel || (this.canPost(c) && this.viewsOn(c));
+        // In a channel only the owner's and admins' devices keep who has viewed a post (and the server hands a
+        // view to nobody else, see sendRead). A subscriber's app notes nothing about the others.
+        const keeps = !c.isChannel || (this.canPost(c) && this.viewsCounted(c));
         const msgs = keeps ? await listMessages<Message>(convId) : [];
         const when = Date.parse(serverAt) || Date.now();
         for (const m of msgs) {
@@ -3328,7 +3330,7 @@ export class Engine {
     return !!c && c.kind === 'direct' && !c.hidden && c.userIds.includes(userId);
   }
 
-  private async sendWire(convId: string, w: Wire, quiet = false) {
+  private async sendWire(convId: string, w: Wire, quiet = false, staff = false) {
     // Nothing my app sends by itself may show a blocked person that I am there: no read mark, no "opened", no
     // "seen your story". Only what I do on purpose (and the withdrawal of my photo and status) goes out.
     if ((w.t === 'read' || w.t === 'opened' || w.t === 'story-seen') && this.withBlocked(this.conversations.get(convId))) return;
@@ -3340,7 +3342,7 @@ export class Engine {
         const epoch = this.mls!.epoch(convId);
         const ct = this.mls!.encrypt(convId, pad(enc.encode(JSON.stringify(w))));
         await this.saveMls();
-        await api('POST', `/conversations/${convId}/messages`, { epoch, payload: b64(ct), ...(quiet ? { quiet: true } : {}) });
+        await api('POST', `/conversations/${convId}/messages`, { epoch, payload: b64(ct), ...(quiet ? { quiet: true } : {}), ...(staff ? { staff: true } : {}) });
       });
     } catch (e) {
       if (e instanceof ApiError && e.status === 403 && e.message === 'not a member') { this.markOutside(convId); throw new Error(Engine.OUTSIDE_TEXT); }
@@ -3643,7 +3645,9 @@ export class Engine {
     return !!c?.isChannel && !c.guarded && !this.isPublic(c) && c.userIds.length <= VIEWS_MAX_PEOPLE;
   }
   /** Whether my own views are sent in this channel (see sendRead). */
-  sendsViews(c: Conversation): boolean { return this.viewsOn(c) && this.presenceAllowed(c); }
+  sendsViews(c: Conversation): boolean { return this.viewsHow(c) !== null; }
+  /** Whether those who run this channel are shown views of its posts. */
+  viewsCounted(c: Conversation | undefined): boolean { return !!c?.isChannel && (!!this.config.staffSend || this.viewsOn(c)); }
 
   /** Owner only: opens the channel to everyone, or makes it private again. `about` is the description for the catalogue. */
   async setChannelPublic(convId: string, on: boolean, about = ''): Promise<void> {
@@ -3709,7 +3713,7 @@ export class Engine {
     if (!this.config.publicChannels) return;
     for (const c of [...this.conversations.values()]) {
       if (this.isPublic(c) && this.isChannelOwner(c) && !c.left) await this.channelListing(c.id).catch(() => {});
-      if (c.guarded && this.isChannelOwner(c) && !c.left) await this.syncAdmins(c).catch(() => {});
+      if (c.isChannel && this.isChannelOwner(c) && !c.left) await this.syncAdmins(c).catch(() => {});
     }
   }
 
@@ -3849,7 +3853,9 @@ export class Engine {
 
   /** The owner tells the server who the admins are, where the server lets only owner and admins change the group. */
   private async syncAdmins(c: Conversation): Promise<void> {
-    if (!c.guarded || !this.isChannelOwner(c) || c.left || !this.config.publicChannels) return;
+    // In a channel that is or was public the admins may change the group; in every channel their devices get the
+    // views of posts. An older server takes the list only for the first kind.
+    if (!this.isChannelOwner(c) || c.left || !(this.config.staffSend || (c.guarded && this.config.publicChannels))) return;
     await requestsOpen();
     await api('PUT', `/channels/${c.id}/admins`, { admins: c.channel!.admins });
   }
@@ -4699,13 +4705,64 @@ export class Engine {
     // In a channel this goes out too: the owner and admins see who has viewed a post, other subscribers do not.
     if (hadUnread && !c.left && !c.request && !(c.kind === 'direct' && c.userIds.some((u) => this.blocked.has(u)))) await this.sendRead(c).catch(() => {});
   }
-  /** Tells the chat how far I have read. In a channel it must not wake the closed apps of all subscribers, so it
-   *  goes out only where the server can pass it on quietly. */
+  /**
+   * Tells the chat how far I have read. In a channel this is a "view", meant for its owner and admins:
+   * - 'staff': the server hands it to their devices only, so no other subscriber's device ever gets it. Works in
+   *   every channel, public ones too.
+   * - 'group' (a server without that): it travels to every device in the channel like a message, so it is sent
+   *   only in a small channel that was never public (viewsOn) and only by someone who shows everyone when they
+   *   are online.
+   * Nothing is sent by someone who switched views off (shareViews).
+   */
+  viewsHow(c: Conversation): 'staff' | 'group' | null {
+    if (!c.isChannel || !this.shareViews) return null;
+    if (this.config.staffSend) return this.viewsUntold ? null : 'staff';
+    return this.config.quietSend && this.viewsOn(c) && this.presenceAllowed(c) ? 'group' : null;
+  }
   private async sendRead(c: Conversation) {
-    // A view travels to every device in the channel, so it is sent only where the people know each other
-    // (viewsOn), and only by someone who lets others see when they are online.
-    if (c.isChannel && !(this.config.quietSend && this.viewsOn(c) && this.presenceAllowed(c))) return;
-    await this.sendWire(c.id, { t: 'read', upTo: Date.now() }, !!c.isChannel);
+    if (!c.isChannel) return this.sendWire(c.id, { t: 'read', upTo: Date.now() });
+    const how = this.viewsHow(c);
+    if (!how) return;
+    if (how === 'staff') {
+      // The other subscribers never get these messages, and each one moves my sending key one step on. Their
+      // devices can skip only so many steps (2000) before they could no longer read a reaction of mine, so within
+      // one epoch of the group I send a limited number.
+      const e = this.mls!.epoch(c.id);
+      const sent = c.viewsSent?.e === e ? c.viewsSent.n : 0;
+      if (sent >= VIEWS_PER_EPOCH) return;
+      c.viewsSent = { e, n: sent + 1 };
+    }
+    await this.sendWire(c.id, { t: 'read', upTo: Date.now() }, true, how === 'staff');
+  }
+  /** "Show channel owners what I have viewed": a choice of this device. Not chosen: on, unless I show nobody when I am online. */
+  get shareViews(): boolean {
+    const v = localStorage.getItem(`${dbName()}.views`);
+    return v ? v === 'on' : this.lastSeenPolicy !== 'nobody';
+  }
+  setShareViews(on: boolean) {
+    localStorage.setItem(`${dbName()}.views`, on ? 'on' : 'off');
+    this.emit();
+  }
+  /**
+   * Someone who does not show everyone when they are online has told no stranger so far when they are in the app.
+   * A view would tell a channel's owner exactly that. So from such a device nothing is sent until its owner has
+   * been told in a channel, once, what the owner of a channel sees, and has let it stand (answerViewsNotice).
+   * Having made the choice in Settings counts as well.
+   */
+  private get viewsUntold(): boolean {
+    return this.lastSeenPolicy !== 'everyone' && !localStorage.getItem(`${dbName()}.views`) && !localStorage.getItem(`${dbName()}.viewsTold`);
+  }
+  /** Whether this channel shows that one-time line now. */
+  viewsNoticeDue(c: Conversation | undefined): boolean {
+    return !!c?.isChannel && !!c.channel && !c.left && !c.request && !this.canPost(c) && !!this.config.staffSend && this.shareViews && this.viewsUntold;
+  }
+  /** The answer to that line: let it stand (views are sent from now on, this channel's first) or switch views off. */
+  async answerViewsNotice(convId: string, on: boolean) {
+    localStorage.setItem(`${dbName()}.viewsTold`, '1');
+    if (!on) return this.setShareViews(false);
+    this.emit();
+    const c = this.conversations.get(convId);
+    if (c && !c.left && !c.request) await this.sendRead(c).catch(() => {});
   }
 
   setOpenConversation(id: string | null) {
@@ -4886,6 +4943,7 @@ function mediaNote(w: { voice?: unknown; round?: unknown }): Pick<Message, 'voic
 
 /** Checks the optional place or contact card of a received text message. */
 export const VIEWS_MAX_PEOPLE = 20;
+const VIEWS_PER_EPOCH = 1000;
 /** What only the owner and admins of a channel may send. Reactions, leaving and "I have viewed up to here" stay open to everyone. */
 const CHANNEL_POST_WIRES = new Set(['recap', 'loc', 'text', 'file', 'call', 'edit', 'delete', 'meta', 'icon', 'timer', 'sched-change', 'sched-rsvp', 'pin', 'story', 'story-del', 'profile', 'presence']);
 function validWhen(x: unknown): x is number {

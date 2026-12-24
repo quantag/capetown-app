@@ -58,6 +58,12 @@ See `docs/DEVELOPMENT.md` for running locally and `deploy/README.md` for product
   the disclosed messages are erased when the report is closed, and after 30 days if it is still open. Who reported
   is erased 30 days after closing, the closed report itself after a year. Database backups made by
   `deploy/db-roles.sh` are a copy of all of the above at that moment: delete old ones in `deploy/backups`.
+- Channels: for each channel the server knows its creator and, once the creator's app has named them, its admins.
+  When a subscriber opens a channel, their app tells the owner and admins "viewed up to here" in an encrypted
+  message marked for those who run the channel, and the server hands it to their devices only. The server cannot
+  read it, but it can tell from the mark that this device opened the channel at that moment. It keeps no list of
+  views: the message waits in the recipients' queues like any other ciphertext and is deleted on delivery, or after
+  30 days. A subscriber can switch this off in Settings ("Show channel owners what I have viewed").
 - Staff actions (suspensions, removals from Browse, role changes) are kept in a chained log.
 
 ## Status and known limits

@@ -439,7 +439,18 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
       ) : engine.isOutside(conv) ? (
         <div className="composer muted" data-outside>This device is not in this chat yet. CapeTown is adding it: keep the app open on another of your devices, or wait until someone in the chat is online.</div>
       ) : conv.isChannel && !engine.canPost(conv) ? (
+        <>
+        {engine.viewsNoticeDue(conv) && (
+          <div className="viewsnotice" role="status">
+            <span>The owner and admins of a channel see that you have viewed its posts, and when. Other subscribers do not. Nothing has been sent yet.</span>
+            <span className="row">
+              <button name="viewsoff" className="link" onClick={() => engine.answerViewsNotice(conv.id, false)}>Switch off</button>
+              <button name="viewsok" onClick={() => engine.answerViewsNotice(conv.id, true)}>OK</button>
+            </span>
+          </div>
+        )}
         <div className="composer muted channelbar">{conv.channel ? `Only the owner and admins post here. You can react to posts.${engine.isPublic(conv) ? ' This channel is public: anyone can join and read it.' : ''}` : 'Waiting for the channel details from its owner…'}</div>
+        </>
       ) : (
         <>
         {engine.liveIn(conv.id) && (
@@ -609,7 +620,11 @@ function Views({ m, viewers, onClose }: { m: Message; viewers: string[]; onClose
           </button>
         ))}
       </div>}
-      <p className="muted small viewsnote">The app shows this list only to the owner and admins. Only people who show everyone when they are online are counted, so there may be more readers than names here. An app older than 1.76 is not counted either.</p>
+      <p className="muted small viewsnote">
+        {engine.config.staffSend
+          ? 'Only the owner and admins get this list. Not counted: people who switched "Show channel owners what I have viewed" off in Settings, and apps older than 1.78. So there may be more readers than names here.'
+          : 'The app shows this list only to the owner and admins. Only people who show everyone when they are online are counted, so there may be more readers than names here. An app older than 1.76 is not counted either.'}
+      </p>
     </Modal>
   );
 }
@@ -628,7 +643,7 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
   const others = conv.userIds.filter((u) => u !== engine.me?.id);
   const readAll = m.mine && others.length > 0 && others.every((u) => m.readBy.includes(u));
   // A channel's owner and admins see on every post how many have viewed it, and who.
-  const viewers = engine.viewsOn(conv) && engine.canPost(conv) && !m.pending && !m.failed ? m.readBy.filter((u) => u !== engine.me?.id) : null;
+  const viewers = engine.viewsCounted(conv) && engine.canPost(conv) && !m.pending && !m.failed ? m.readBy.filter((u) => u !== engine.me?.id) : null;
   const [showViews, setShowViews] = useState(false);
   const big = !m.once && !m.file && !reply && !m.story && !!m.text && (isOnlyEmoji(m.text) || (!!m.sticker && isSticker(m.sticker)));
   // With a mouse: drag the message onto a chat in the list to forward it. A message without text (photo, file,

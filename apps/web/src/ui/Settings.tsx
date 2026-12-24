@@ -442,6 +442,11 @@ function Privacy({ onError }: { onError: (e: string) => void }) {
         </select>
       </label>
       <div className="muted small">{engine.lastSeenPolicy === 'nobody' ? "Nobody sees when you're online. You see only \"last seen recently\" for others." : "Only people you share a chat with can see it, never anyone you blocked."}</div>
+      <label className="checkrow">
+        Show channel owners what I have viewed
+        <input type="checkbox" className="tick" name="shareviews" checked={engine.shareViews} onChange={(e) => engine.setShareViews(e.target.checked)} />
+      </label>
+      <div className="muted small">When you open a channel, its owner and admins see that you have viewed its posts, and when. Other subscribers do not. The server passes this on and so can tell that you opened the channel; it does that only for those who run it. Turned off, nothing is sent. This choice is kept on this device.</div>
       <label>
         Who can call me
         <select name="calls" value={p.calls} onChange={(e) => set({ calls: e.target.value as Who })}>

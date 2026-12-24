@@ -987,6 +987,11 @@ button.primary.small { padding: 6px 14px; border-radius: 16px; }
 
 /* Channels */
 .composer.channelbar { justify-content: center; text-align: center; font-size: 14px; }
+/* Shown once to a subscriber before the first view of a post is sent from this device. */
+.viewsnotice { display: flex; align-items: center; gap: 12px; padding: 10px 14px; font-size: 13px; line-height: 1.35; color: var(--text); background: var(--card); border-top: 1px solid var(--border, rgba(128,128,128,.25)); }
+.viewsnotice > span:first-child { flex: 1; min-width: 0; }
+.viewsnotice .row { display: flex; align-items: center; gap: 10px; flex: none; }
+@media (max-width: 520px) { .viewsnotice { flex-direction: column; align-items: stretch; } .viewsnotice .row { justify-content: flex-end; } }
 .channelnote { margin: 0 0 4px; }
 ul.plain.members { max-height: 260px; overflow-y: auto; }
 ul.plain.members .tag { font-size: 11px; padding: 1px 7px; border-radius: 8px; background: var(--tint); color: var(--muted); }

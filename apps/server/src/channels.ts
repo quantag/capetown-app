@@ -47,8 +47,23 @@ function takeJoin(key: string, max: number, now = Date.now()): boolean {
   asked.set(key, list);
   return true;
 }
+/**
+ * A message for those who run a channel only ("I have viewed the posts", see the messages route): how large it may
+ * be, and how many one device may send into one channel in an hour. In memory, fixed one-hour windows.
+ */
+export const STAFF_MESSAGE_MAX = 1024;
+const STAFF_MESSAGES_PER_HOUR = 60;
+const staffSent = new Map<string, { n: number; reset: number }>();
+export function staffMessageAllowed(key: string, now = Date.now()): boolean {
+  let h = staffSent.get(key);
+  if (!h || h.reset <= now) {
+    if (staffSent.size > 100_000) for (const [k, v] of staffSent) if (v.reset <= now) staffSent.delete(k);
+    staffSent.set(key, (h = { n: 0, reset: now + 3_600_000 }));
+  }
+  return ++h.n <= STAFF_MESSAGES_PER_HOUR;
+}
 /** For the browser tests (see /dev/reset-limits). */
-export function resetJoinLimits() { asked.clear(); }
+export function resetJoinLimits() { asked.clear(); staffSent.clear(); }
 /** A JPEG as our own app makes it: the data really starts like one. */
 const isJpeg = (dataUrl: string) => { const b = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1, dataUrl.indexOf(',') + 9), 'base64'); return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff; };
 /** How long a device has to add a newcomer before the request is offered to another device. */
@@ -141,7 +156,11 @@ export function channelRoutes(app: FastifyInstance) {
     return { public: body.public };
   });
 
-  /** The owner tells the server who the admins are (a channel that is or was public: see mayChangeMembers). */
+  /**
+   * The owner tells the server who the admins are. In a channel that is or was public they may change the group
+   * (see mayChangeMembers). In every channel their devices, with the owner's, are the ones that get a message sent
+   * for those who run the channel only (views of posts).
+   */
   app.put('/channels/:id/admins', { preHandler: requireDevice }, async (req, reply) => {
     const { id } = z.object({ id: UUID }).parse(req.params);
     const { admins } = z.object({ admins: z.array(UUID).max(50) }).parse(req.body);
@@ -149,7 +168,7 @@ export function channelRoutes(app: FastifyInstance) {
     const done = await tx(async (c) => {
       const conv = (await c.query('SELECT channel, created_by, pub_ever FROM conversations WHERE id=$1 FOR UPDATE', [id])).rows[0];
       const member = await c.query('SELECT 1 FROM conversation_devices WHERE conversation_id=$1 AND device_id=$2', [id, s.deviceId]);
-      if (!conv?.channel || conv.created_by !== s.userId || !member.rowCount || !conv.pub_ever) return false;
+      if (!conv?.channel || conv.created_by !== s.userId || !member.rowCount) return false;
       await setAdmins(c, id, admins.filter((a) => a !== s.userId));
       return true;
     });

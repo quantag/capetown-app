@@ -22,7 +22,7 @@ import { sha256 } from './crypto.js';
 import { isPushEndpoint, pushWake, vapidPublicKey } from './push.js';
 import { kickUntilGone } from './calls.js';
 import { cancelReset, pendingReset, resetGate } from './resets.js';
-import { channelRoutes, joinsServed, keptOut, mayChangeMembers, resetJoinLimits } from './channels.js';
+import { STAFF_MESSAGE_MAX, staffMessageAllowed, channelRoutes, joinsServed, keptOut, mayChangeMembers, resetJoinLimits } from './channels.js';
 import { fameRoutes } from './fame.js';
 import { notOfficial, officialMessageAllowed, officialRoutes, reservedUsername } from './official.js';
 
@@ -225,7 +225,7 @@ export async function api(app: FastifyInstance) {
     vapidPublicKey: vapidPublicKey(),
     livekitUrl: config.livekit.url,
     passkeys: true,
-    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, fame: true,
+    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, staffSend: true, fame: true,
     // This server keeps post-quantum key packages apart from classical ones. An app must see this before it
     // uploads any: an older server would hand them out to apps that cannot use them.
     pq: config.pq,
@@ -822,17 +822,29 @@ export async function api(app: FastifyInstance) {
     const { id } = z.object({ id: UUID }).parse(req.params);
     // `quiet`: the sender's app says this message needs no wake-up of a closed app (a follow-up such as the next
     // position of a live location). It can only make the server do less: the message is stored and delivered as usual.
-    const { payload, epoch, quiet } = z.object({ payload: B64, epoch: z.number().int().nonnegative(), quiet: z.boolean().optional() }).parse(req.body);
+    // `staff`: in a channel, the sender's app asks that only the devices of those who run the channel (its creator
+    // and the admins the creator named, see channels.ts) get this message. That is how "I have viewed the posts"
+    // travels: no other subscriber's device is handed it. Like `quiet` it can only make the server do less. Such a
+    // message never wakes a closed app, and it is small.
+    const { payload, epoch, quiet, staff } = z.object({ payload: B64, epoch: z.number().int().nonnegative(), quiet: z.boolean().optional(), staff: z.boolean().optional() }).parse(req.body);
     const s = req.session!;
     const data = unb64(payload);
     const { rows } = await pool.query(
-      'SELECT cd.device_id, u.official FROM conversation_devices cd JOIN users u ON u.id = cd.user_id WHERE cd.conversation_id=$1', [id]);
+      `SELECT cd.device_id, u.official, c.channel,
+              (c.created_by = cd.user_id OR EXISTS (SELECT 1 FROM channel_admins a WHERE a.conversation_id=c.id AND a.user_id=cd.user_id)) AS runs
+         FROM conversation_devices cd JOIN users u ON u.id = cd.user_id JOIN conversations c ON c.id = cd.conversation_id
+        WHERE cd.conversation_id=$1`, [id]);
     if (!rows.some((r) => r.device_id === s.deviceId)) return reply.code(403).send({ error: 'not a member' });
+    if (staff) {
+      if (!rows[0].channel) return reply.code(400).send({ error: 'Only a channel has this.' });
+      if (data.length > STAFF_MESSAGE_MAX) return reply.code(413).send({ error: 'too large' });
+      if (!staffMessageAllowed(`${s.deviceId}:${id}`)) return reply.code(429).header('retry-after', 600).send({ error: 'Too many of these. Please try again later.' });
+    }
     // Anyone can write to the official account without being accepted first, so what one person sends is capped.
     if (!s.official && rows.some((r) => r.official) && !officialMessageAllowed(s.userId)) {
       return reply.code(429).header('retry-after', 600).send({ error: 'You have sent a lot of messages to support. Please wait a while.' });
     }
-    const targets = rows.map((r) => r.device_id as string).filter((d) => d !== s.deviceId);
+    const targets = rows.filter((r) => !staff || r.runs).map((r) => r.device_id as string).filter((d) => d !== s.deviceId);
     if (!takeRelayBudget(s.userId, data.length * targets.length)) return reply.code(429).header('retry-after', 600).send(RELAY_FULL);
     if (targets.length) {
       await pool.query(
@@ -841,7 +853,7 @@ export async function api(app: FastifyInstance) {
         [targets, id, s.deviceId, epoch, data],
       );
     }
-    await wakeDevices(targets, id, quiet === true);
+    await wakeDevices(targets, id, quiet === true || staff === true);
     return { ok: true };
   });
 

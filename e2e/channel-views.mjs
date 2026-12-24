@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Channel views: the owner and the admins see on every post how many subscribers have viewed it, and who.
-// Subscribers see neither the number nor the names, and their apps keep nothing about each other.
-// A view travels to every device in the channel, so it is sent only in a private channel of up to 20 people that
-// was never public, and only by someone who shows everyone when they are online.
+// The server hands a view to the devices of the owner and admins only: no other subscriber's device ever gets it,
+// in a private channel and in a public one. Someone who switched views off in Settings sends nothing.
+// With a server that cannot do that, a view travels to the whole channel, so it is sent only in a private channel
+// of up to 20 people that was never public, and only by someone who shows everyone when they are online.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
@@ -22,12 +23,17 @@ const sees = (p, text, timeout = 15000) => p.waitForSelector(`.msg .bubble:has-t
 const views = (p, text) => p.evaluate((t) => { const m = [...document.querySelectorAll('.msg .bubble')].find((x) => x.textContent.includes(t)); const v = m?.querySelector('.foot .views'); return v ? Number(v.textContent.trim()) : null; }, text);
 const viewsBecome = (p, text, n, timeout = 15000) => p.waitForFunction(([t, n]) => { const m = [...document.querySelectorAll('.msg .bubble')].find((x) => x.textContent.includes(t)); return Number(m?.querySelector('.foot .views')?.textContent.trim()) === n; }, [text, n], { timeout }).then(() => true, () => false);
 const openViews = async (p, text) => { await p.click(`.msg .bubble:has-text("${text}") .foot .views`); await p.waitForSelector('.modal .viewsnote'); return p.textContent('.modal'); };
-// The dev sign-in makes private profiles, which show their online status to contacts only: such a person sends no views.
-const showOnline = (p, who) => p.evaluate(async (who) => { const e = globalThis.capetown; await e.setPrivacy({ ...e.privacy, lastSeen: who }); }, who);
+// Notes every wire this device is handed from others, to prove what the server did not deliver.
+const watchWires = (p) => p.evaluate(() => { const e = globalThis.capetown; const o = e.applyWire.bind(e); globalThis.__wires = []; e.applyWire = async (conv, from, w, at) => { if (from !== e.myIdentity) globalThis.__wires.push(w.t); return o(conv, from, w, at); }; });
+const wires = (p) => p.evaluate(() => globalThis.__wires);
+const API = (p, path, body) => p.evaluate(async ([path, body]) => (await fetch(`http://${location.hostname}:8080${path}`, { method: 'POST', headers: { authorization: `Bearer ${globalThis.capetown.session.token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) })).status, [path, body]);
+// The dev sign-in makes private profiles, which show their online status to contacts only: such a person is asked once.
+const okViews = async (p) => { await p.click('.viewsnotice button[name=viewsok]'); await p.waitForSelector('.viewsnotice', { state: 'detached' }); };
 const closeModal = (p) => p.click('.modal button[aria-label="Close"]');
 try {
-  const [A, B, C, D, E] = await Promise.all(['owner', 'bea', 'cal', 'dan', 'eve'].map(mk));
-  await Promise.all([B, C, D].map((p) => showOnline(p, 'everyone')));
+  const [A, B, C, D, E, F] = await Promise.all(['owner', 'bea', 'cal', 'dan', 'eve', 'fay'].map(mk));
+  await watchWires(C);
+  await E.evaluate(() => globalThis.capetown.setShareViews(false));
   await A.click('button[title="Menu"]'); await A.click('.menu button:has-text("New Channel")');
   await A.fill('.modal input[name=newtitle]', 'Tide Table'); await pick(A, ['bea', 'cal', 'dan', 'eve']);
   await A.click('.modal button[name=creategroup]');
@@ -41,27 +47,35 @@ try {
   // One subscriber opens the channel
   await B.waitForSelector('.convlist li:has-text("Tide Table")', { timeout: 20000 }); await C.waitForSelector('.convlist li:has-text("Tide Table")', { timeout: 20000 }); await D.waitForSelector('.convlist li:has-text("Tide Table")', { timeout: 20000 });
   await openCh(B); await sees(B, 'High water at six');
-  check('the owner sees 1 view after one subscriber opened the channel', await viewsBecome(A, 'High water at six', 1));
+  // Someone who does not show everyone when they are online is asked first, and nothing goes out before the answer
+  await B.waitForSelector('.viewsnotice');
+  check('the line says what the owner sees and that nothing was sent', /see that you have viewed its posts, and when.*Nothing has been sent yet/.test(await B.textContent('.viewsnotice')));
+  await B.waitForTimeout(1500);
+  check('no view is sent before the answer', (await views(A, 'High water at six')) === 0);
+  await B.screenshot({ path: '/mnt/project-files/capetown/redesign/channel-views-notice.png' }).catch(() => {});
+  await okViews(B);
+  check('the owner sees 1 view after one subscriber opened the channel and let it stand', await viewsBecome(A, 'High water at six', 1));
   text = await openViews(A, 'High water at six');
   check('the list names who viewed, and nobody else', text.includes(`bea${s}`) && !text.includes(`cal${s}`) && !text.includes(`dan${s}`) && /Viewed by 1/.test(text));
-  check('the list says it is for the owner and admins only', /shows this list only to the owner and admins/.test(text));
+  check('the list says it is for the owner and admins only', /Only the owner and admins get this list/.test(text));
   await A.screenshot({ path: '/mnt/project-files/capetown/redesign/channel-views-list.png' }).catch(() => {});
   await closeModal(A);
 
   // A second one
-  await openCh(C); await sees(C, 'High water at six');
+  await openCh(C); await sees(C, 'High water at six'); await okViews(C);
+  check('the line is shown once: not again after a reload of the choice', !(await C.$('.viewsnotice')));
   check('2 views after the second subscriber', await viewsBecome(A, 'High water at six', 2));
   check('a subscriber sees no eye and no number', (await views(B, 'High water at six')) === null && (await views(C, 'High water at six')) === null);
   check('a subscriber\'s device kept nothing about who viewed', await C.evaluate(async () => { const e = globalThis.capetown; const c = [...e.conversations.values()].find((x) => x.isChannel); const ms = await e.messages(c.id); return ms.length > 0 && ms.every((m) => !m.readBy.length && !m.readAt); }) === true);
   await C.click('.chathead .title'); await C.waitForSelector('.modal .channelnote');
-  check('a subscriber is told that the owner and admins see who viewed', /your app tells the channel that you have viewed its posts/.test(await C.textContent('.modal .channelnote')));
+  check('a subscriber is told that the owner and admins see who viewed', /the owner and admins are told that you have viewed its posts\. Nobody else in the channel is/.test(await C.textContent('.modal .channelnote')));
   await closeModal(C);
 
-  // Someone who does not show everyone when they are online: nothing is sent, and the channel page says so
+  // Someone who switched views off in Settings: nothing is sent, and the channel page says so
   await E.waitForSelector('.convlist li:has-text("Tide Table")', { timeout: 20000 });
   await openCh(E); await sees(E, 'High water at six');
   await E.click('.chathead .title'); await E.waitForSelector('.modal .channelnote');
-  check('someone who hides their online status is told that views are not sent', /Your views of posts are not sent/.test(await E.textContent('.modal .channelnote')));
+  check('someone who switched views off is told that nothing is sent', /Your views of posts are not sent: you switched that off/.test(await E.textContent('.modal .channelnote')));
   await closeModal(E);
   await E.waitForTimeout(1500);
   check('and is not counted', (await views(A, 'High water at six')) === 2);
@@ -89,12 +103,33 @@ try {
   check('the owner counts the admin and the subscriber', await viewsBecome(A, 'Storm warning', 2));
 
   // The last subscriber opens the channel: every post up to now gets the view
+  // This one shows everyone when they are online: no question, the view goes out at once
+  await D.evaluate(async () => { const e = globalThis.capetown; await e.setPrivacy({ ...e.privacy, lastSeen: 'everyone' }); });
   await openCh(D); await sees(D, 'Storm warning');
+  check('someone who shows everyone when they are online is not asked', !(await D.$('.viewsnotice')));
   check('opening the channel counts as a view of all posts so far', (await viewsBecome(A, 'High water at six', 3)) && (await viewsBecome(A, 'Storm warning', 3)));
 
-  // A channel that is or was public, or grew past 20 people, counts no views: on the owner's side and on the sender's
-  check('no views in a channel that was public', await A.evaluate(() => { const e = globalThis.capetown; const c = [...e.conversations.values()].find((x) => x.isChannel); const was = c.guarded; c.guarded = true; const off = !e.viewsOn(c); c.guarded = was; return off && e.viewsOn(c); }));
-  check('no views in a channel of more than 20 people', await D.evaluate(() => { const e = globalThis.capetown; const c = [...e.conversations.values()].find((x) => x.isChannel); const ids = c.userIds; c.userIds = [...ids, ...Array.from({ length: 20 }, (_, i) => `x${i}`)]; const off = !e.viewsOn(c) && !e.sendsViews(c); c.userIds = ids; return off && e.sendsViews(c); }));
+  // What the other subscriber's device was handed all this time: posts, but not one view
+  const got = await wires(C);
+  check('another subscriber\'s device was handed the posts', got.includes('text'));
+  check('and never a view, from anyone', !got.includes('read'));
+
+  // The server's rules for a message for those who run the channel
+  const chId = await D.evaluate(() => [...globalThis.capetown.conversations.values()].find((x) => x.isChannel).id);
+  check('such a message may not be large', (await API(D, `/conversations/${chId}/messages`, { epoch: 0, staff: true, payload: 'A'.repeat(2000) })) === 413);
+  check('someone who is not in the channel cannot send one', (await API(F, `/conversations/${chId}/messages`, { epoch: 0, staff: true, payload: 'AAAA' })) === 403);
+
+  // With a server that cannot hand a view to owner and admins only, it goes to the whole channel: then only in a
+  // small channel that was never public, and only from someone who shows everyone when they are online
+  check('older server: nothing is sent by someone who shows their online status to contacts only', await C.evaluate(() => { const e = globalThis.capetown; const c = [...e.conversations.values()].find((x) => x.isChannel); const was = e.config.staffSend; e.config.staffSend = false; const how = e.viewsHow(c); e.config.staffSend = was; return how === null && e.viewsHow(c) === 'staff'; }));
+  check('older server: no views in a channel that was public, or of more than 20 people', await A.evaluate(() => { const e = globalThis.capetown; const c = [...e.conversations.values()].find((x) => x.isChannel); const was = e.config.staffSend; e.config.staffSend = false; const small = e.viewsCounted(c); c.guarded = true; const pub = e.viewsCounted(c); c.guarded = false; const ids = c.userIds; c.userIds = [...ids, ...Array.from({ length: 20 }, (_, i) => `x${i}`)]; const big = e.viewsCounted(c); c.userIds = ids; e.config.staffSend = was; return small && !pub && !big; }));
+
+  // A public channel counts views the same way
+  await A.evaluate(async () => { const e = globalThis.capetown; const c = [...e.conversations.values()].find((x) => x.isChannel); await e.setChannelPublic(c.id, true, 'Tides of the bay'); });
+  await post(A, 'Now open to all');
+  await sees(D, 'Now open to all'); await sees(C, 'Now open to all');
+  check('views are counted in a public channel', await viewsBecome(A, 'Now open to all', 3));
+  check('still no view reached the other subscriber\'s device', !(await wires(C)).includes('read'));
 
   // A phone-sized window
   await A.setViewportSize({ width: 390, height: 780 });
