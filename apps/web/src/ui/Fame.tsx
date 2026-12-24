@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useState } from 'react';
-import { FAME_GAMES, FAME_NAME_MAX, WIN_MIN_MOVES, fameFlush, fameJoin, fameLeave, fameRemove, fameSpec, fameState, fameText, fameTop, onFame, type FameGameId, type FameTop } from '../lib/fame';
+import { FAME_GAMES, FAME_NAME_MAX, WIN_MIN_MOVES, fameAsk, fameFlush, fameJoin, fameLeave, fameRemove, fameSpec, fameState, fameText, fameTop, onFame, type FameGameId, type FameTop } from '../lib/fame';
 import { G, GameHead, Lbl } from './GameKit';
 
 /**
@@ -14,7 +14,7 @@ export default function FameTable({ game: first, opt: firstOpt, onClose }: { gam
   const spec = fameSpec(game)!;
   const [opt, setOpt] = useState(() => (spec.opts.some((o) => o.id === firstOpt) ? firstOpt! : spec.opts[0].id));
   const [st, setSt] = useState(fameState);
-  useEffect(() => onFame(setSt), []);
+  useEffect(() => { fameAsk(); return onFame(setSt); }, []);
   // The table that was read, with what it is the table of: an answer for another game or board is never shown.
   const [got, setTop] = useState<{ of: string; top: FameTop } | null>(null);
   const top = got && got.of === `${game}/${opt}` ? got.top : null;

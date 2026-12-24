@@ -87,9 +87,22 @@ const better = (mode: FameSpec['mode'], a: number, b: number | undefined) => b =
 export function fameStart(on: boolean, account: string): void {
   if (account !== who) { who = account; asked = false; seen.clear(); sent.clear(); wins.clear(); winsSent.clear(); set({ name: undefined, removed: false }); }
   if (state.on !== on) set({ on });
-  if (!on || asked) return;
+  ask();
+}
+/**
+ * Asks the server whether this account is in the halls. Until that is known nothing can be sent, so a failed try
+ * (no connection at the start) is made again whenever there is something to send or a table is opened.
+ */
+function ask(): void {
+  if (!state.on || asked) return;
   asked = true;
   api<{ name: string | null; removed?: boolean }>('GET', '/fame/me').then((r) => { set({ name: r.name, removed: !!r.removed }); plan(); }).catch(() => { asked = false; });
+}
+export const fameAsk = (): void => { if (state.name === undefined) ask(); };
+/** There is a result of this game from this session that the halls could take (for the note at the end of a game). */
+export function fameHas(game: FameGameId): boolean {
+  if (fameSpec(game)?.mode === 'wins') return [...wins.values()].includes(game);
+  return [...seen.keys()].some((k) => k.startsWith(`${game}/`));
 }
 
 /** A game tells its best result so far (0 or less: none yet). Cheap: call it as often as the number is at hand. */
@@ -111,6 +124,7 @@ export function fameWin(game: FameGameId, id: string, moves: number): void {
 // A score that is still climbing is sent when it has stood still for a moment, or after a while at the latest.
 const QUIET = 3000, LATEST = 30_000;
 function plan(): void {
+  if (state.on && state.name === undefined) ask();
   if (!state.on || !state.name) return;
   if (![...seen].some(([k, v]) => sent.get(k) !== v) && !wins.size) return;
   const now = Date.now();
@@ -176,4 +190,4 @@ export async function fameRemove(id: string): Promise<void> {
 }
 
 // For the browser tests (e2e/fame.mjs): the running app's own copy of this module.
-if (import.meta.env.DEV) (globalThis as unknown as { __capetownFame?: unknown }).__capetownFame = { fameWin, fameFlush, fameState };
+if (import.meta.env.DEV) (globalThis as unknown as { __capetownFame?: unknown }).__capetownFame = { fameWin, fameFlush, fameState, fameBest };

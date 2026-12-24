@@ -4,8 +4,8 @@
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { I, Icon } from './icons';
-import { onSound, setSound, sfx, soundOn } from '../lib/gameSound';
-import { fameState, onFame } from '../lib/fame';
+import { onSfx, onSound, setSound, sfx, soundOn } from '../lib/gameSound';
+import { fameHas, fameSpec, fameState, onFame } from '../lib/fame';
 
 // The hall of fame is only loaded when somebody opens it (and never on the public games pages).
 const FameTable = lazy(() => import('./Fame'));
@@ -27,6 +27,18 @@ export function GameHead({ game, title, about, fame = true, fameOpt, onClose }: 
   const [fm, setFm] = useState(fameState);
   useEffect(() => onFame(setFm), []);
   const fameOn = fm.on;
+  // The end of a game for someone who is not in the halls: say once that this result could be listed. A game marks
+  // its end with the sounds 'over' and 'win' (also while the sounds are off).
+  const [invite, setInvite] = useState(false);
+  const told = useRef(false);
+  useEffect(() => {
+    if (!fame || !fameOn || fm.name !== null || fm.removed) { setInvite(false); return; }
+    return onSfx((name) => {
+      if ((name !== 'over' && name !== 'win') || told.current) return;
+      // A moment later: the game has handed over its result by then.
+      setTimeout(() => { if (!told.current && (fameHas(game) || (fameSpec(game)?.mode === 'wins' && name === 'win'))) { told.current = true; setInvite(true); } }, 600);
+    });
+  }, [fame, fameOn, fm.name, fm.removed, game]);
   // The sounds are one setting for all the games (lib/gameSound.ts), so every open window follows it.
   const [sound, setSnd] = useState(soundOn);
   useEffect(() => onSound(setSnd), []);
@@ -65,7 +77,7 @@ export function GameHead({ game, title, about, fame = true, fameOpt, onClose }: 
         <span className="gmark" aria-hidden="true"><Icon d={I[game]} size={20} stroke={2} /></span>
         <b>{title}</b>
         <button className="round flat" name="game-sound" aria-label={sound ? 'Sound on' : 'Sound off'} title={sound ? 'Turn the sounds off' : 'Turn the sounds on'} aria-pressed={sound} onClick={() => { setSound(!sound); if (!sound) sfx('score'); }}><Icon d={sound ? I.speaker : G.quiet} /></button>
-        {fame && fameOn && <button className="round flat" name="game-fame" aria-label="Hall of fame" title="Hall of fame" onClick={() => setHall(true)}><Icon d={G.cup} /></button>}
+        {fame && fameOn && <button className={`round flat${fm.name === null && !fm.removed ? ' famedot' : ''}`} name="game-fame" aria-label="Hall of fame" title="Hall of fame" onClick={() => { setInvite(false); setHall(true); }}><Icon d={G.cup} /></button>}
         {about && <button className="round flat" name="game-about" aria-label="How to play" aria-expanded={open} onClick={() => setOpen(!open)}><Icon d={I.info} /></button>}
         {canFull && <button className="round flat gfullbtn" name="game-full" aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'} aria-pressed={full} onClick={toggleFull}><Icon d={full ? G.small : G.full} /></button>}
         <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
@@ -80,6 +92,13 @@ export function GameHead({ game, title, about, fame = true, fameOpt, onClose }: 
           </div>
         </div>
       )}
+      {invite && !hall && createPortal(
+        <div className={`fameinvite g-${game}`} role="status" data-fame-invite={game}>
+          <span className="gbi" aria-hidden="true"><Icon d={G.cup} size={20} stroke={2.2} /></span>
+          <span className="grow"><b>{fameSpec(game)?.mode === 'wins' ? 'This win is not in the hall of fame' : 'Your result is not in the hall of fame'}</b><span className="small">You have not joined yet. Choose a name and your best results are listed.</span></span>
+          <button name="fame-invite-join" onClick={() => { setInvite(false); setHall(true); }}>Join</button>
+          <button className="round flat" name="fame-invite-close" aria-label="Not now" onClick={() => setInvite(false)}><Icon d={I.close} size={18} /></button>
+        </div>, document.body)}
       {hall && createPortal(<Suspense fallback={null}><FameTable game={game} opt={fameOpt === undefined ? undefined : String(fameOpt)} onClose={() => setHall(false)} /></Suspense>, document.body)}
     </>
   );

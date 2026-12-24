@@ -139,7 +139,12 @@ const MAKE: Record<Sfx, (c: AudioContext, t: number, n: number) => void> = {
 };
 
 /** Plays one of the games' sounds, if the sounds are on. Safe to call from anywhere and as often as a game likes. */
+/** Told of every sound a game asks for, also while the sounds are off: 'over' and 'win' mark the end of a game. */
+const heard = new Set<(name: Sfx) => void>();
+export const onSfx = (f: (name: Sfx) => void) => { heard.add(f); return () => { heard.delete(f); }; };
+
 export function sfx(name: Sfx, n = 1) {
+  for (const f of heard) f(name);
   if (!on || typeof AudioContext === 'undefined') return;
   const now = performance.now();
   if (now - (last.get(name) ?? -1e9) < GAP) return;

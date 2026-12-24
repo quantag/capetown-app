@@ -39,7 +39,7 @@ const shown = (p, game, opt = '') => p.waitForFunction(([g, o]) => { const f = d
 try {
   const A = await mk('fma'), B = await mk('fmb'), C = await mk('fmc');
   const an = `Ace ${s % 100000}`, bn = `Bee ${s % 100000}`;
-  await db.query(`DELETE FROM fame_scores WHERE game IN ('doubles','mines','chess')`); // the local database keeps earlier runs
+  await db.query(`DELETE FROM fame_scores WHERE game IN ('doubles','mines','chess','fives')`); // the local database keeps earlier runs
 
   // Before joining: nothing is kept, whatever is sent.
   check('the server says it has halls of fame', (await call(A, 'GET', '/config')).json.fame === true);
@@ -143,6 +143,43 @@ try {
   await A.p.waitForSelector('.fame input[name=fame-name]');
   check('leaving erases the name, the results and the wins', (await rowsOf(A.id)).length === 0 && (await db.query('SELECT fame_name FROM users WHERE id=$1', [A.id])).rows[0].fame_name === null && (await db.query('SELECT 1 FROM fame_wins WHERE user_id=$1', [A.id])).rowCount === 0);
   check('and the table is empty again', !!(await A.p.waitForSelector('.fame [data-fame-empty]')));
+
+  // The end of a game. A Fives board with one free cell: one move fills it, and the game is over with 246.
+  const fullBoard = { best: 100, game: { c: Array.from({ length: 81 }, (_, i) => (i === 1 ? 0 : ((i % 9) + 2 * Math.floor(i / 9)) % 5 + 1)), n: [[1, 3]], score: 246, moves: 60 } };
+  const playOut = async (p) => {
+    await p.evaluate(async (k) => { const st = await import('/src/lib/storage.ts'); await st.secureSet('fives', k); }, fullBoard);
+    await p.click('.apps button[name=app-fives]'); await p.waitForSelector('.fives .fvcell');
+    await p.click('.fives .fvcell[data-p="0"]'); await p.click('.fives .fvcell[data-p="1"]');
+    await p.waitForFunction(() => /board is full/i.test(document.querySelector('.fives')?.textContent ?? ''));
+  };
+  // Someone who has not joined is told at the end, once, and joining from there lists the result just made.
+  const D = await mk('fmd', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+  await D.p.click('.tabbar button:has-text("Apps")');
+  await playOut(D.p);
+  await D.p.waitForSelector('.fameinvite');
+  check('not joined: the end of a game says that the result is not listed', /not in the hall of fame/.test(await D.p.textContent('.fameinvite')) && /not joined/.test(await D.p.textContent('.fameinvite')));
+  check('the note fits the phone and nothing was sent', await D.p.evaluate(() => { const r = document.querySelector('.fameinvite').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }) && (await rowsOf(D.id)).length === 0);
+  await D.p.screenshot({ path: `${SHOTS}/end-of-game.png` }).catch(() => {});
+  await D.p.click('.fameinvite button[name=fame-invite-join]'); await shown(D.p, 'fives', '');
+  await D.p.fill('.fame input[name=fame-name]', `Dee ${s % 100000}`); await D.p.click('.fame button[name=fame-join]');
+  await D.p.waitForSelector('.fame .famelist li.me');
+  check('joining from the note lists the best made before joining', (await table(D.p)).find((r) => r.me)?.res === '246' && JSON.stringify(await rowsOf(D.id)) === JSON.stringify([{ game: 'fives', opt: '', v: 246 }]));
+  // Someone who joined first: a finished game is in the table by itself, with no note.
+  const E = await mk('fme');
+  await apps(E.p); await E.p.click('.apps button[name=app-fame]'); await shown(E.p, 'chess', '');
+  await E.p.fill('.fame input[name=fame-name]', `Eve ${s % 100000}`); await E.p.click('.fame button[name=fame-join]'); await E.p.waitForSelector('.fame [data-fame-name]');
+  await E.p.click('.fame button[aria-label="Close"]');
+  await playOut(E.p);
+  let listed = false; for (let i = 0; i < 40 && !listed; i++) { listed = (await rowsOf(E.id)).some((r) => r.game === 'fives' && r.v === 246); if (!listed) await E.p.waitForTimeout(250); }
+  check('joined: a finished game of Fives reaches the table by itself', listed);
+  check('and there is no note', !(await E.p.$('.fameinvite')));
+  // The first question to the server failed (no connection at the start): it is asked again, not given up.
+  const F = await (await b.newContext({ viewport: { width: 1100, height: 800 } })).newPage(); F.on('pageerror', (e) => errors.push(e.message));
+  let dropped = 0; await F.route('**/fame/me', (r) => (dropped++ < 1 ? r.abort() : r.continue()));
+  await F.goto(URL); await F.fill('input[type=email]', `fmf${s}@x.com`); await F.click('.devlogin button:has-text("Sign in")');
+  await F.waitForSelector('.welcome'); await F.click('.welcome button:has-text("Continue")'); await F.waitForSelector('.sidebar');
+  await apps(F); await F.click('.apps button[name=app-fame]');
+  check('a failed first check of "am I listed" is made again', !!(await F.waitForSelector('.fame input[name=fame-name]', { timeout: 8000 }).catch(() => null)) && dropped >= 2);
 
   // The public games pages (no account) have no hall and ask the server nothing.
   const G = await (await b.newContext()).newPage(); G.on('pageerror', (e) => errors.push(e.message));

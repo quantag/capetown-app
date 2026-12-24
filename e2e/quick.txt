@@ -16,16 +16,8 @@ api-hostile
 limits
 
 # For the fix being released (replace these with the tests for what the next fix touches):
-group-icon
-channel
-group-info-fit
-avatar
-help
-rejoin
-solitaire
-doubles
-bricks
-sudoku
-duel
-games-site
+fame
 fives
+sound
+games-site
+games

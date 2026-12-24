@@ -1921,3 +1921,13 @@ html.light .fvbead::after, html.light .fvsoon::after { background: radial-gradie
 html.light .fvboard .fvcell { background: color-mix(in srgb, var(--text) 7%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent), inset 0 1px 2px rgba(0, 0, 0, .08); }
 .fvboard .fvcell.sel, html.light .fvboard .fvcell.sel { background: color-mix(in srgb, var(--game) 26%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--game) 80%, transparent); }
 .fvboard .fvcell.nope, html.light .fvboard .fvcell.nope { box-shadow: inset 0 0 0 2px #d9534f; }
+
+/* Halls of fame: the note at the end of a game for someone who has not joined, and the dot on the cup. */
+.fameinvite { position: fixed; z-index: 60; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 84px); width: min(420px, 100vw - 24px); display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 14px; border-radius: 16px; color: var(--text); background: color-mix(in srgb, var(--panel) 92%, #e2a92c); box-shadow: 0 0 0 1px color-mix(in srgb, #e2a92c 55%, transparent), 0 10px 28px rgba(0, 0, 0, .4); animation: gdrop .25s ease-out; }
+.fameinvite .gbi { color: #e2a92c; flex: none; display: inline-flex; }
+.fameinvite .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: 14.5px; line-height: 1.3; }
+.fameinvite .small { opacity: .8; }
+.fameinvite button[name=fame-invite-join] { flex: none; min-height: 38px; padding: 0 16px; border-radius: 999px; font-weight: 700; background: #e2a92c; color: #2a1c00; }
+.fameinvite .round { flex: none; }
+.ghead button.famedot { position: relative; }
+.ghead button.famedot::after { content: ''; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: #e2a92c; box-shadow: 0 0 0 2px var(--panel); }

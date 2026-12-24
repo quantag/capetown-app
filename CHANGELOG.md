@@ -3,6 +3,11 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.75.2 (2026-12-24)
+- Halls of fame: at the end of a game, someone who has not joined the halls is now told so in a note with a "Join" button, and the cup in the game's head carries a small dot until they join. Before, a finished game said nothing, and it looked as if the result had been lost. Joining from the note lists the result just made.
+- Halls of fame: if the app could not ask the server at its start whether you are listed (no connection at that moment), it did not ask again until the next start, and sent no results meanwhile. It asks again now, when a result is made or a table is opened.
+- No server update needed.
+
 ## 1.75.1 (2026-12-24)
 - Fives: the grid is easy to see now. In the dark look the cells almost merged with the black background; every cell is a lighter tile with a fine edge, in the light look too.
 - A few ball colours are a shade lighter, so they stay clear on the lighter cells.
