@@ -59,7 +59,7 @@ try {
     // A player that keeps the bar under the lowest ball, a little off the middle so the ball changes its angle.
     const follow = (g, k) => { const low = g.balls.reduce((a, x) => (x.y > a.y ? x : a), g.balls[0]); if (low) m.setBar(g, low.x + ((k % 7) - 3) * 5); };
     const levels = [];
-    for (let l = 1; l <= m.LEVEL_COUNT + 1; l++) { const c = m.levelCells(l); levels.push(c.length === m.COLS * m.ROWS && c.every((v) => Number.isInteger(v) && v >= 0 && v <= 9) && c.some((v) => v >= 1 && v <= 7)); }
+    for (let l = 1; l <= m.LEVEL_COUNT + 1; l++) { const c = m.levelCells(l); levels.push(c.length === m.COLS * m.ROWS && c.every((v) => Number.isInteger(v) && v >= 0 && v <= 10) && c.some((v) => v >= 1 && v <= 7) && c.some((v) => v === m.PRIZE)); }
     // Level 1 played to the end.
     const g = m.newGame(), rnd = seeded(7);
     const start = { phase: g.phase, lives: g.lives, left: g.left, onBar: g.balls.length === 1 && g.balls[0].y === m.PY - m.R };
@@ -90,6 +90,16 @@ try {
     const wide = withDrop('wide'), multi = withDrop('multi'), slow = withDrop('slow'), life = withDrop('life');
     const missed = m.newGame(); m.launch(missed, rnd); missed.drops.push({ x: 300, y: m.PY - 8, kind: 'wide' }); m.setBar(missed, 40); for (let i = 0; i < 200; i++) { m.setBar(missed, 40); m.step(missed, rnd); }
     const plain = m.newGame(); m.launch(plain, rnd);
+    // Prize bricks and the gun. The ball is held still out of the way, so only the shots act.
+    const prizeDrop = (() => { const t = m.newGame(), c = Array(m.COLS * m.ROWS).fill(0); c[5] = m.PRIZE; c[119] = 1; m.startLevel(t, 1, c); m.setBar(t, 5.5 * m.BW); m.launch(t, () => 0.99); for (let i = 0; i < 200 * 30 && t.cells[5]; i++) { t.balls[0].vx = 0; m.step(t, () => 0.99); } return { gone: t.cells[5] === 0, drops: t.drops.map((d) => d.kind).join(), score: t.score }; })();
+    const gunGame = (cells) => { const t = m.newGame(), c = Array(m.COLS * m.ROWS).fill(0); c[119] = 1; for (const [i, v] of cells) c[i] = v; m.startLevel(t, 1, c); m.setBar(t, 160); m.launch(t, rnd); t.drops.push({ x: t.px, y: m.PY - 8, kind: 'gun' }); return t; };
+    const hold = (t) => { t.balls = [{ x: 10, y: 300, vx: 0, vy: -1 }]; t.hits = 0; };
+    // The bar is 60 wide at x 160: its shots fly up at x 136 and 184, columns 4 and 5. In column 4 a plain brick, a block above it and a plain brick behind the block; in column 5 a hard brick.
+    const gun = gunGame([[4, 2], [5, m.HARD], [14, m.SOLID], [24, 3]]);
+    let fired = 0, maxShots = 0, gunFor = 0; const seenAt = {};
+    for (let i = 0; i < 200 * 12; i++) { hold(gun); const o = m.step(gun, rnd); if (o.shot) fired++; if (gun.gun > 0) gunFor++; maxShots = Math.max(maxShots, gun.shots.length); for (const k of [4, 5, 14, 24]) if (!gun.cells[k] && !(k in seenAt)) seenAt[k] = Math.round(i / 200 * 10) / 10; if (i === 200) gun.caughtScore = gun.score; }
+    const lostGun = gunGame([]); for (let i = 0; i < 100; i++) { hold(lostGun); m.step(lostGun, rnd); } const hadGun = lostGun.gun > 0 && lostGun.shots.length > 0; lostGun.balls = [{ x: 10, y: m.H + 20, vx: 0, vy: 1 }]; m.step(lostGun, rnd);
+    const lastShot = gunGame([[4, 2]]); lastShot.cells[119] = 0; lastShot.left = 1; let cleared = false; for (let i = 0; i < 400 && !cleared; i++) { hold(lastShot); cleared = m.step(lastShot, rnd).cleared; }
     // Stored games.
     const good = m.gameFrom({ level: 3, score: 250, lives: 2, cells: m.levelCells(3) });
     const bad = [undefined, {}, { level: 0, score: 1, lives: 3, cells: m.levelCells(1) }, { level: 1, score: -1, lives: 3, cells: m.levelCells(1) }, { level: 1, score: 1, lives: 9, cells: m.levelCells(1) }, { level: 1, score: 1, lives: 3, cells: [1, 2, 3] }, { level: 1, score: 1, lives: 3, cells: Array(120).fill(0) }, { level: 1, score: 1, lives: 3, cells: Array(120).fill(12) }, { level: 1, score: 1, lives: 3, cells: 'x' }, { level: 1.5, score: 1, lives: 3, cells: m.levelCells(1) }].every((x) => m.gameFrom(x) === undefined);
@@ -99,6 +109,9 @@ try {
       wide: m.barWidth(wide) === m.PW_WIDE && wide.score === 50, multi: multi.balls.length === 3, slow: Math.abs(m.ballSpeed(slow) / m.ballSpeed(plain) - 0.7) < 1e-9, life: life.lives === m.LIVES + 1,
       missed: m.barWidth(missed) === m.PW && missed.drops.length === 0 && missed.score === 0,
       faster: m.ballSpeed({ ...plain, level: 5 }) > m.ballSpeed(plain) && m.ballSpeed({ ...plain, level: 500 }) <= 460,
+      prizeDrop, gun: { fired, maxShots, seconds: Math.round(gunFor / 20) / 10, cells: [4, 5, 14, 24].map((k) => gun.cells[k]).join(), seenAt, score: gun.score, left: gun.left, shotsLeft: gun.shots.length, off: gun.gun },
+      lostGun: hadGun && lostGun.gun === 0 && lostGun.shots.length === 0 && lostGun.lives === 2, lastShot: cleared && lastShot.level === 2 && lastShot.shots.length === 0 && lastShot.gun === 0,
+      storedPrize: !!m.gameFrom({ level: 1, score: 5, lives: 3, cells: m.levelCells(1) }) && m.gameFrom({ level: 1, score: 5, lives: 3, cells: Array(120).fill(11) }) === undefined,
       good: !!good && good.level === 3 && good.score === 250 && good.lives === 2 && good.phase === 'ready' && good.left > 0, bad,
     };
   });
@@ -115,6 +128,11 @@ try {
   check('rules: bonuses caught with the bar: wider bar, three balls, slower ball, one more life', rules.wide && rules.multi && rules.slow && rules.life);
   check('rules: a bonus that is missed does nothing', rules.missed);
   check('rules: later levels are faster, up to a limit', rules.faster);
+  check('prize brick: broken by the ball it always drops the gun', rules.prizeDrop.gone && rules.prizeDrop.drops === 'gun' && rules.prizeDrop.score === 10);
+  check(`gun: caught, the bar shoots two shots at a time for ${rules.gun.seconds} s (${rules.gun.fired} times), then stops`, rules.gun.seconds === 8 && rules.gun.fired >= 26 && rules.gun.fired <= 28 && rules.gun.maxShots >= 4 && rules.gun.off === 0 && rules.gun.shotsLeft === 0);
+  check('gun: a shot breaks a plain brick, a hard brick takes two shots, a block stops the shots and shields the brick behind it', rules.gun.cells === '2,0,9,0' && rules.gun.seenAt[24] < 2 && rules.gun.seenAt[5] > rules.gun.seenAt[24] && rules.gun.score === 50 + 10 + 5 + 20 && rules.gun.left === 2);
+  check('gun: gone with a lost life; the last brick shot down ends the level', rules.lostGun && rules.lastShot);
+  check('stored data: a game with prize bricks is taken, an unknown kind of brick is not', rules.storedPrize);
   check('stored data: a real game is taken, anything else is dropped', rules.good && rules.bad);
 
   // On a computer: the row in Apps, Space, the mouse, pause.
@@ -140,6 +158,11 @@ try {
   const played = await chase(A, (g) => g.score >= 40, 1500);
   check(`mouse: the bar follows the pointer and returns the ball; broken bricks count (score ${played.score}, lives ${played.lives})`, played.score >= 40 && played.lives === 3 && (await score(A)) >= 40);
   await shot(A, 'bricks-play');
+  // The gun in the app: caught, the bar shoots and the note says so.
+  const g0 = await A.evaluate(() => { const g = window.__bricks.current; g.drops.push({ x: g.px, y: 395, kind: 'gun' }); return g.score; });
+  await A.waitForFunction(() => window.__bricks.current.shots.length >= 2, null, { timeout: 5000 });
+  check('the gun caught in the app: shots fly, the note names the bonus', (await A.textContent('.bricks [data-brknote]')).includes('shoots') && (await game(A)).score >= g0 + 50);
+  await shot(A, 'bricks-gun');
   await A.click('.bricks button[name=brk-pause]');
   check('Pause stops the game', (await state(A)) === 'paused');
   const p1 = await game(A); await A.waitForTimeout(300); const p2 = await game(A);

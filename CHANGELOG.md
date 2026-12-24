@@ -3,6 +3,12 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.79.0 (2026-12-24)
+- Bricks: prize bricks. Every level now has one or two red bricks with two white arrows on them. Break one and it always drops the gun bonus; catch it with the bar.
+- With the gun the bar shoots by itself for 8 seconds, two shots at a time from its ends. A shot breaks a plain brick, a grey brick takes two shots, a hatched block stops the shots. The guns blink in the last two seconds; a lost life takes the gun away.
+- The bar shoots without a button, so on a phone your finger only has to move the bar.
+- No server update needed.
+
 ## 1.78.0 (2026-12-24)
 - Views of posts now work in every channel: public ones and large ones too. The owner and the admins see an eye with the number of viewers on each post, and the list with names and times behind it.
 - A view now goes to the devices of the owner and admins only. The server hands it to nobody else, so no other subscriber's app ever receives it, changed or not. Before, it travelled to the whole channel, which is why 1.76 allowed it only in small private channels.

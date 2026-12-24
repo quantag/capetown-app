@@ -22,9 +22,16 @@ export const LIVES = 3, MAX_LIVES = 5, MAX_BALLS = 9;
 export const STEP = 1 / 200;
 const DROP_W = 24, DROP_H = 12, DROP_SPEED = 105;
 
-/** A cell: 0 empty, 1 to 6 a plain brick (the number is its colour), 7 a hard brick, 8 a hard brick hit once, 9 a block that never breaks. */
-export const HARD = 7, CRACKED = 8, SOLID = 9;
-export type Bonus = 'wide' | 'multi' | 'slow' | 'life';
+/**
+ * A cell: 0 empty, 1 to 6 a plain brick (the number is its colour), 7 a hard brick, 8 a hard brick hit once,
+ * 9 a block that never breaks, 10 a prize brick (it always drops the "gun" bonus).
+ */
+export const HARD = 7, CRACKED = 8, SOLID = 9, PRIZE = 10;
+export type Bonus = 'wide' | 'multi' | 'slow' | 'life' | 'gun';
+/** With the "gun" bonus the bar shoots by itself: for GUN_TIME seconds, two shots every GUN_EVERY seconds. */
+export const GUN_TIME = 8, GUN_EVERY = 0.3, SHOT_SPEED = 430, SHOT_H = 8;
+/** A shot from the bar; x, y is its tip. */
+export interface Shot { x: number; y: number }
 export interface Ball { x: number; y: number; vx: number; vy: number }
 export interface Drop { x: number; y: number; kind: Bonus }
 /** 'ready': the ball lies on the bar and waits; 'play': it flies; 'over': no life left. */
@@ -34,7 +41,9 @@ export interface Game {
   cells: number[]; left: number;
   px: number; balls: Ball[]; drops: Drop[];
   /** Seconds the bonus still lasts. */
-  wide: number; slow: number;
+  wide: number; slow: number; gun: number;
+  /** The shots in the air, and the seconds until the bar shoots again. */
+  shots: Shot[]; cool: number;
   /** Times the bar returned the ball in this life (the ball gets a little faster with them). */
   hits: number;
   /** Seconds since the ball last broke something or met the bar. */
@@ -42,30 +51,30 @@ export interface Game {
 }
 /** What one step or a run of steps did. */
 /** What a step did. `bar`, `wall` and `knock` (a hit that broke nothing) are only there for the sounds. */
-export interface Happened { broke: number; lost: boolean; cleared: boolean; over: boolean; caught?: Bonus; bar?: boolean; wall?: boolean; knock?: boolean }
+export interface Happened { broke: number; lost: boolean; cleared: boolean; over: boolean; caught?: Bonus; bar?: boolean; wall?: boolean; knock?: boolean; shot?: boolean }
 
-// Our own levels. '.' empty, a to f plain bricks, H hard (two hits), X a block that never breaks.
+// Our own levels. '.' empty, a to f plain bricks, H hard (two hits), X a block that never breaks, P a prize brick.
 const LEVELS: string[][] = [
-  ['', '.aaaaaaaa.', '..bbbbbb..', '...cccc...', '....dd....'],
-  ['a.a.a.a.a.', '.b.b.b.b.b', 'c.c.c.c.c.', '.d.d.d.d.d', 'e.e.e.e.e.', '.f.f.f.f.f'],
-  ['HHHHHHHHHH', 'aaaaaaaaaa', '', 'bbbbbbbbbb', 'cccccccccc'],
-  ['aa..bb..cc', 'aa..bb..cc', 'aa..bb..cc', '..dd..ee..', '..dd..ee..', '..dd..ee..'],
-  ['', 'ffffffffff', 'eeeeeeeeee', '.X..XX..X.', 'dddddddddd', 'cccccccccc'],
-  ['....aa....', '...abba...', '..abccba..', '.abcHHcba.', '..abccba..', '...abba...', '....aa....'],
-  ['HHHHHHHHHH', 'H........H', 'H.eeeeee.H', 'H.edddde.H', 'H.eeeeee.H', 'H........H'],
-  ['a....f....', 'ba...ef...', 'cba..def..', 'dcba.cdef.', 'edcbabcdef', 'XX......XX'],
-  ['cccccccccc', 'cHHHccHHHc', 'cH.HccH.Hc', 'cHHHccHHHc', 'cccccccccc', '.X.X..X.X.'],
-  ['HaHaHaHaHa', 'bbbbbbbbbb', 'XccccccccX', 'dddddddddd', 'eHeHeHeHeH', 'ffffffffff', 'X.X....X.X'],
+  ['', '.aaaaaaaa.', '..bbPbbb..', '...cccc...', '....dd....'],
+  ['a.a.a.a.a.', '.b.b.b.b.b', 'c.c.P.c.c.', '.d.d.d.d.d', 'e.e.e.e.e.', '.f.f.f.f.f'],
+  ['HHHHHHHHHH', 'aaaPaaPaaa', '', 'bbbbbbbbbb', 'cccccccccc'],
+  ['aa..bb..cc', 'aP..bb..Pc', 'aa..bb..cc', '..dd..ee..', '..dd..ee..', '..dd..ee..'],
+  ['', 'ffffPfffff', 'eeeeeeeeee', '.X..XX..X.', 'ddPdddddPd', 'cccccccccc'],
+  ['....aa....', '...abba...', '..abccba..', '.PbcHHcbP.', '..abccba..', '...abba...', '....aa....'],
+  ['HHHHHHHHHH', 'H........H', 'H.eeeeee.H', 'H.ePddPe.H', 'H.eeeeee.H', 'H........H'],
+  ['a....f....', 'ba...ef...', 'cPa..dPf..', 'dcba.cdef.', 'edcbabcdef', 'XX......XX'],
+  ['cccccccccc', 'cHHHccHHHc', 'cHPHccHPHc', 'cHHHccHHHc', 'cccccccccc', '.X.X..X.X.'],
+  ['HaHaHaHaHa', 'bbPbbbbPbb', 'XccccccccX', 'dddddddddd', 'eHeHeHeHeH', 'ffffPfffff', 'X.X....X.X'],
 ];
 export const LEVEL_COUNT = LEVELS.length;
 
 /** The bricks of a level. After the last layout they come round again (the ball is faster then). */
 export function levelCells(level: number): number[] {
   const rows = LEVELS[(level - 1) % LEVELS.length], out = Array<number>(COLS * ROWS).fill(0);
-  rows.forEach((row, r) => { for (let c = 0; c < row.length && c < COLS; c++) { const ch = row[c]; out[r * COLS + c] = ch === 'H' ? HARD : ch === 'X' ? SOLID : ch === '.' ? 0 : ch.charCodeAt(0) - 96; } });
+  rows.forEach((row, r) => { for (let c = 0; c < row.length && c < COLS; c++) { const ch = row[c]; out[r * COLS + c] = ch === 'H' ? HARD : ch === 'X' ? SOLID : ch === 'P' ? PRIZE : ch === '.' ? 0 : ch.charCodeAt(0) - 96; } });
   return out;
 }
-const breakable = (cells: number[]) => cells.reduce((n, v) => n + (v >= 1 && v <= CRACKED ? 1 : 0), 0);
+const breakable = (cells: number[]) => cells.reduce((n, v) => n + ((v >= 1 && v <= CRACKED) || v === PRIZE ? 1 : 0), 0);
 export const barWidth = (g: Game) => (g.wide > 0 ? PW_WIDE : PW);
 /** How fast the ball flies now: faster with every level and, a little, with every few returns of the bar. */
 export function ballSpeed(g: Game): number {
@@ -73,12 +82,12 @@ export function ballSpeed(g: Game): number {
   return g.slow > 0 ? base * 0.7 : base;
 }
 
-function rest(g: Game) { g.balls = [{ x: g.px, y: PY - R, vx: 0, vy: 0 }]; g.drops = []; g.wide = 0; g.slow = 0; g.hits = 0; g.idle = 0; }
+function rest(g: Game) { g.balls = [{ x: g.px, y: PY - R, vx: 0, vy: 0 }]; g.drops = []; g.shots = []; g.wide = 0; g.slow = 0; g.gun = 0; g.cool = 0; g.hits = 0; g.idle = 0; }
 export function startLevel(g: Game, level: number, cells: number[] = levelCells(level)) {
   g.level = level; g.cells = cells; g.left = breakable(cells); g.phase = 'ready'; g.px = W / 2; rest(g);
 }
 export function newGame(): Game {
-  const g: Game = { level: 1, score: 0, lives: LIVES, phase: 'ready', cells: [], left: 0, px: W / 2, balls: [], drops: [], wide: 0, slow: 0, hits: 0, idle: 0 };
+  const g: Game = { level: 1, score: 0, lives: LIVES, phase: 'ready', cells: [], left: 0, px: W / 2, balls: [], drops: [], shots: [], wide: 0, slow: 0, gun: 0, cool: 0, hits: 0, idle: 0 };
   startLevel(g, 1);
   return g;
 }
@@ -107,6 +116,7 @@ function take(g: Game, kind: Bonus) {
   g.score += 50;
   if (kind === 'wide') { g.wide = 15; setBar(g, g.px); }
   else if (kind === 'slow') g.slow = 10;
+  else if (kind === 'gun') { g.gun = GUN_TIME; g.cool = 0; }
   else if (kind === 'life') g.lives = Math.min(MAX_LIVES, g.lives + 1);
   else for (const b of [...g.balls]) for (const turn of [-0.4, 0.4]) {
     if (g.balls.length >= MAX_BALLS) break;
@@ -145,13 +155,23 @@ function hitBricks(g: Game, b: Ball, rnd: () => number, out: Happened) {
     if (toSide < toEdge) { nx = b.vx > 0 ? -1 : 1; } else { ny = b.vy > 0 ? -1 : 1; }
   }
   if (Math.abs(nx) > Math.abs(ny)) { b.vx = Math.abs(b.vx) * (nx > 0 ? 1 : -1); } else { b.vy = Math.abs(b.vy) * (ny > 0 ? 1 : -1); }
+  hurt(g, at, rnd, out);
+}
+
+/**
+ * A brick is hit, by the ball or by a shot: a block only sounds, a hard brick cracks first, anything else breaks.
+ * A prize brick always drops the gun; other bricks drop a bonus now and then.
+ */
+function hurt(g: Game, at: number, rnd: () => number, out: Happened) {
   const v = g.cells[at];
   if (v === SOLID) { out.knock = true; return; }
   g.idle = 0;
   if (v === HARD) { g.cells[at] = CRACKED; g.score += 5; out.knock = true; return; }
   g.cells[at] = 0; g.left--; out.broke++;
   g.score += v === CRACKED ? 20 : 10;
-  if (g.left > 0 && rnd() < 0.14) g.drops.push({ x: (at % COLS) * BW + BW / 2, y: TOP + Math.floor(at / COLS) * BH + BH / 2, kind: pickBonus(g, rnd) });
+  const x = (at % COLS) * BW + BW / 2, y = TOP + Math.floor(at / COLS) * BH + BH / 2;
+  if (v === PRIZE) { if (g.left > 0) g.drops.push({ x, y, kind: 'gun' }); }
+  else if (g.left > 0 && rnd() < 0.14) g.drops.push({ x, y, kind: pickBonus(g, rnd) });
 }
 
 /** One step of STEP seconds. Does nothing unless the ball is flying. */
@@ -180,6 +200,18 @@ export function step(g: Game, rnd: () => number = Math.random, out: Happened = {
       g.hits++; g.idle = 0; out.bar = true;
     }
     if (b.y - R > H) g.balls.splice(i, 1);
+  }
+  // The gun: while it lasts the bar sends two shots up from its ends. A shot stops at the first brick it meets.
+  if (g.gun > 0) {
+    g.gun = Math.max(0, g.gun - dt); g.cool -= dt;
+    if (g.cool <= 0) { g.cool = GUN_EVERY; g.shots.push({ x: g.px - half + 6, y: PY }, { x: g.px + half - 6, y: PY }); out.shot = true; }
+  }
+  for (let i = g.shots.length - 1; i >= 0; i--) {
+    const sh = g.shots[i];
+    sh.y -= SHOT_SPEED * dt;
+    const r = Math.floor((sh.y - TOP) / BH), at = r * COLS + Math.max(0, Math.min(COLS - 1, Math.floor(sh.x / BW)));
+    if (r >= 0 && r < ROWS && sh.y >= TOP && g.cells[at]) { g.shots.splice(i, 1); hurt(g, at, rnd, out); }
+    else if (sh.y < 0) g.shots.splice(i, 1);
   }
   for (let i = g.drops.length - 1; i >= 0; i--) {
     const d = g.drops[i];
@@ -215,7 +247,7 @@ const whole = (x: unknown, min: number, max: number): x is number => typeof x ==
 export function gameFrom(k: { level?: unknown; score?: unknown; lives?: unknown; cells?: unknown } | undefined): Game | undefined {
   if (!k || !whole(k.level, 1, 9999) || !whole(k.lives, 1, MAX_LIVES) || !whole(k.score, 0, Number.MAX_SAFE_INTEGER)) return undefined;
   const c = k.cells;
-  if (!Array.isArray(c) || c.length !== COLS * ROWS || !c.every((v) => whole(v, 0, SOLID)) || !breakable(c)) return undefined;
+  if (!Array.isArray(c) || c.length !== COLS * ROWS || !c.every((v) => whole(v, 0, PRIZE)) || !breakable(c)) return undefined;
   const g = newGame();
   g.score = k.score; g.lives = k.lives;
   startLevel(g, k.level, [...c]);

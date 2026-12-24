@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { fameBest } from '../lib/fame';
-import { BH, BW, COLS, CRACKED, DROP, H, HARD, MAX_LIVES, PH, PY, R, SOLID, TOP, W, barWidth, gameFrom, launch, loadBricks, newGame, run, saveBricks, setBar, type Bonus, type Game, type Happened } from '../lib/games/bricks';
+import { BH, BW, COLS, CRACKED, DROP, H, HARD, MAX_LIVES, PH, PRIZE, PY, R, SHOT_H, SOLID, TOP, W, barWidth, gameFrom, launch, loadBricks, newGame, run, saveBricks, setBar, type Bonus, type Game, type Happened } from '../lib/games/bricks';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
 import { sfx } from '../lib/gameSound';
@@ -17,6 +17,7 @@ const BONUS: Record<Bonus, { sign: string; name: string; colour: string }> = {
   multi: { sign: '×3', name: 'Three balls', colour: '#7d6be0' },
   slow: { sign: '½', name: 'Slower ball', colour: '#2fa89a' },
   life: { sign: '+1', name: 'One more life', colour: '#d15a9a' },
+  gun: { sign: '▲▲', name: 'The bar shoots', colour: '#e5484d' },
 };
 /** How fast the arrow keys move the bar, in field units a second. */
 const KEY_SPEED = 340;
@@ -107,6 +108,11 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
         } else if (v === HARD || v === CRACKED) {
           slab(c, x, y, w, h, 4, '#5b6a7c'); c.beginPath(); c.roundRect(x + 0.75, y + 0.75, w - 1.5, h - 1.5, 3.5); c.strokeStyle = '#c3cedb'; c.lineWidth = 1.5; c.stroke();
           if (v === CRACKED) { c.strokeStyle = alpha(col.bg, 0.9); c.lineWidth = 1.5; c.beginPath(); c.moveTo(x + w * 0.3, y); c.lineTo(x + w * 0.45, y + h * 0.55); c.lineTo(x + w * 0.38, y + h * 0.6); c.lineTo(x + w * 0.6, y + h); c.stroke(); }
+        } else if (v === PRIZE) {
+          // A prize brick: red, with a white rim and two shots drawn on it.
+          halo(c, x + w / 2, y + h / 2, w * 0.8, BONUS.gun.colour, 0.35);
+          slab(c, x, y, w, h, 4, BONUS.gun.colour); c.beginPath(); c.roundRect(x + 0.75, y + 0.75, w - 1.5, h - 1.5, 3.5); c.strokeStyle = '#fff'; c.lineWidth = 1.2; c.stroke();
+          c.fillStyle = '#fff'; for (const dx of [-5, 5]) { c.beginPath(); c.moveTo(x + w / 2 + dx, y + 2.6); c.lineTo(x + w / 2 + dx + 3.2, y + h - 2.6); c.lineTo(x + w / 2 + dx - 3.2, y + h - 2.6); c.closePath(); c.fill(); }
         } else slab(c, x, y, w, h, 4, COLOURS[v - 1]);
       }
       c.font = '800 8.5px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -115,7 +121,10 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
         slab(c, d.x - DROP.w / 2, d.y - DROP.h / 2, DROP.w, DROP.h, DROP.h / 2, BONUS[d.kind].colour);
         c.fillStyle = '#fff'; c.fillText(BONUS[d.kind].sign, d.x, d.y + 0.5);
       }
+      for (const sh of g.shots) { c.beginPath(); c.roundRect(sh.x - 1.4, sh.y, 2.8, SHOT_H, 1.4); c.fillStyle = BONUS.gun.colour; c.fill(); c.beginPath(); c.roundRect(sh.x - 0.6, sh.y + 0.8, 1.2, SHOT_H - 3, 0.6); c.fillStyle = '#fff'; c.fill(); }
       const pw = barWidth(g);
+      // The guns at the two ends of the bar; they blink in the last two seconds.
+      if (g.gun > 0 && (g.gun > 2 || Math.floor(g.gun * 6) % 2 === 0)) for (const side of [-1, 1]) slab(c, g.px + side * (pw / 2 - 6) - 2.5, PY - 5, 5, 8, 1.5, BONUS.gun.colour);
       halo(c, g.px, PY + PH / 2, pw * 0.7, col.game, col.dark ? 0.3 : 0.18);
       c.beginPath(); c.roundRect(g.px - pw / 2 + 0.5, PY + 2.5, pw, PH, PH / 2); c.fillStyle = 'rgba(0,0,0,.3)'; c.fill();
       slab(c, g.px - pw / 2, PY, pw, PH, PH / 2, col.accent);
@@ -142,7 +151,7 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
         if (g.phase === 'play') {
           const what: Happened = { broke: 0, lost: false, cleared: false, over: false };
           carry = run(g, carry + dt, rnd, what);
-          if (what.over) sfx('over'); else if (what.lost) sfx('hurt'); else if (what.cleared) sfx('level'); else if (what.caught) sfx(what.caught === 'life' ? 'life' : 'star'); else if (what.broke) sfx('brick'); else if (what.bar) sfx('bounce'); else if (what.knock || what.wall) sfx('wall');
+          if (what.over) sfx('over'); else if (what.lost) sfx('hurt'); else if (what.cleared) sfx('level'); else if (what.caught) sfx(what.caught === 'life' ? 'life' : 'star'); else if (what.broke) sfx('brick'); else if (what.shot) sfx('shoot'); else if (what.bar) sfx('bounce'); else if (what.knock || what.wall) sfx('wall');
           if (what.caught) note.current = BONUS[what.caught].name;
           if (what.lost) note.current = '';
           if (what.cleared) note.current = `Level ${g.level - 1} done`;
@@ -202,7 +211,7 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal bricks" onClick={(e) => e.stopPropagation()} data-bricks={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="bricks" title={duel ? 'Bricks challenge' : 'Bricks'} about={<>{duel ? 'A challenge: everyone in the chat plays from level 1 with three lives and the same bonuses. You have one try; your score goes into the chat, end-to-end encrypted.' : 'Some bricks drop a bonus: catch it with the bar. The game and your best score stay on this device; nothing is sent, so it works with no connection too. With "Challenge" your friends play the same game and the chat ranks the scores.'}</>} onClose={onClose} />
+        <GameHead game="bricks" title={duel ? 'Bricks challenge' : 'Bricks'} about={<>{duel ? 'A challenge: everyone in the chat plays from level 1 with three lives and the same bonuses. You have one try; your score goes into the chat, end-to-end encrypted.' : 'Some bricks drop a bonus: catch it with the bar. A red prize brick always drops the gun: for a few seconds the bar shoots at the bricks by itself. The game and your best score stay on this device; nothing is sent, so it works with no connection too. With "Challenge" your friends play the same game and the chat ranks the scores.'}</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             <div className="brktop gstats">
