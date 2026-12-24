@@ -59,8 +59,8 @@ const drawn = (p) => p.evaluate(async () => {
   return {
     bg: bg.join(), want: [...tc.getImageData(0, 0, 1, 1).data].slice(0, 3).join(),
     ships: Math.min(...ships.map(ratio)), colours: new Set(ships.map((x) => x.join())).size,
-    canopy: Math.min(...g.drifters.filter((x) => !x.cut).map((x) => ratio(px(x.x, x.y - m.DRIFTER.top - 4)))), pod: Math.min(...g.drifters.map((x) => ratio(px(x.x - m.DRIFTER.r + 1, x.y)))),
-    walker: ratio(px(g.walkers[0].x, m.GROUND - 2)), dart: ratio(px(g.darts[0].x, m.DART.y)), weight: ratio(px(g.weights[0].x, g.weights[0].y)),
+    canopy: Math.min(...g.drifters.filter((x) => !x.cut).map((x) => ratio(px(x.x + 3, x.y - m.DRIFTER.top - 4)))), pod: Math.min(...g.drifters.filter((x) => !x.cut).map((x) => ratio(px(x.x, x.y - 1)))),
+    walker: ratio(px(g.walkers[0].x, m.GROUND - 11)), dart: ratio(px(g.darts[0].x, m.DART.y)), weight: ratio(px(g.weights[0].x, g.weights[0].y)),
     tower: ratio(px(m.TX, m.TY + 14)), barrel: ratio(px((m.TX + t.x) / 2 + (t.x - m.TX) / 4, (m.TY + t.y) / 2 + (t.y - m.TY) / 4)),
   };
 });
@@ -282,7 +282,7 @@ try {
     await scene(A); await A.waitForTimeout(250);
     const d = await drawn(A), name = `${skin} ${light ? 'light' : 'dark'}`;
     check(`${name}: the field follows the skin's background`, near(d.bg, d.want));
-    check(`${name}: airships ${d.ships.toFixed(1)}, canopies ${d.canopy.toFixed(1)}, pods ${d.pod.toFixed(1)}, walker ${d.walker.toFixed(1)}, dart ${d.dart.toFixed(1)}, weight ${d.weight.toFixed(1)}, tower ${d.tower.toFixed(1)}, barrel ${d.barrel.toFixed(1)} all show on the sky`, Math.min(d.ships, d.canopy, d.weight, d.tower) >= 2.4 && Math.min(d.pod, d.walker, d.dart, d.barrel) >= 4.5 && d.colours === 6);
+    check(`${name}: airships ${d.ships.toFixed(1)}, canopies ${d.canopy.toFixed(1)}, people ${d.pod.toFixed(1)}, walker ${d.walker.toFixed(1)}, dart ${d.dart.toFixed(1)}, weight ${d.weight.toFixed(1)}, tower ${d.tower.toFixed(1)}, barrel ${d.barrel.toFixed(1)} all show on the sky`, Math.min(d.ships, d.canopy, d.weight, d.tower) >= 2.4 && Math.min(d.pod, d.walker, d.dart, d.barrel) >= 4.5 && d.colours === 6);
     await shot(A, `skyguard-${skin}-${light ? 'light' : 'dark'}`);
     await A.evaluate(() => { const g = window.__skyguard.current; g.lives = 0; g.phase = 'over'; });
     await close(A);

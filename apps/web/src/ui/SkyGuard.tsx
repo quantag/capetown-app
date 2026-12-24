@@ -4,15 +4,14 @@
 import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest } from '../lib/fame';
-import { CHARGE, DART, DRIFTER, FOOT, GROUND, H, MAX_LIVES, SHIP, SHOT, TX, TY, W, WEIGHT, aimAt, begin, gameFrom, loadSkyGuard, newGame, pulse, run, saveSkyGuard, setAngle, tip, type Game, type Happened } from '../lib/games/skyguard';
+import { CHARGE, H, MAX_LIVES, W, aimAt, begin, gameFrom, loadSkyGuard, newGame, pulse, run, saveSkyGuard, setAngle, type Game, type Happened } from '../lib/games/skyguard';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
-import { alpha, ball, darker, ground, halo, lighter, mix, readPal, type Pal } from './paint';
+import { readPal, type Pal } from './paint';
+import { SkyView, type Before } from './skyguardView';
 
-/** Our own colours for the airships and their drifters. They are mid tones, so they show on a dark and on a light sky. */
-const COLOURS = ['#2fa89a', '#3d8fd9', '#7d6be0', '#d15a9a', '#dc7330', '#bd8e16'];
 /** How fast the arrow keys turn the barrel, in radians a second. */
 const KEY_TURN = 2.3;
 interface Hud { score: number; best: number; wave: number; lives: number; phase: Game['phase']; paused: boolean; note: string; charge: number; ground: number }
@@ -89,82 +88,20 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
     const fit = () => { const dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.round(w * H / W); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } };
     const sized = new ResizeObserver(fit); sized.observe(cv); fit();
 
-    const draw = (g: Game) => {
-      const k = cv.width / W;
-      c.setTransform(k, 0, 0, k, 0, 0);
-      // The sky: stars at night, a few clouds by day; far roofs along the horizon.
-      ground(c, W, H, col);
-      if (col.dark) { c.fillStyle = alpha(col.text, 0.5); for (let i = 0; i < 46; i++) { const sx = (i * 97 + 31) % W, sy = (i * 57 + (i % 7) * 23) % (GROUND - 60), r = i % 5 === 0 ? 1.1 : 0.6; c.globalAlpha = 0.35 + (i % 4) * 0.15; c.fillRect(sx, sy, r, r); } c.globalAlpha = 1; }
-      else { c.fillStyle = 'rgba(255,255,255,.75)'; for (const [cx, cy, cw] of [[60, 70, 34], [220, 120, 44], [130, 210, 30]]) { c.beginPath(); c.ellipse(cx, cy, cw, cw * 0.3, 0, 0, Math.PI * 2); c.ellipse(cx + cw * 0.5, cy - cw * 0.16, cw * 0.55, cw * 0.28, 0, 0, Math.PI * 2); c.fill(); } }
-      c.fillStyle = mix(col.bg, col.game, col.dark ? 0.3 : 0.22); c.beginPath(); c.moveTo(0, GROUND);
-      for (let x = 0, i = 0; x < W; i++) { const bw = 14 + (i * 7) % 16, bh = 8 + (i * 13) % 26; c.lineTo(x, GROUND - bh); c.lineTo(x + bw, GROUND - bh); x += bw; }
-      c.lineTo(W, GROUND); c.closePath(); c.fill();
-      // The ground, with the Pulse meter in it.
-      const gg = c.createLinearGradient(0, GROUND, 0, H); gg.addColorStop(0, mix(col.card, col.game, 0.25)); gg.addColorStop(1, mix(col.card, col.bg, 0.4));
-      c.fillStyle = gg; c.fillRect(0, GROUND, W, H - GROUND);
-      c.fillStyle = alpha(col.text, 0.22); c.fillRect(0, GROUND, W, 1.2);
-      const mw = 120, mx = TX - mw / 2, my = GROUND + 14;
-      c.beginPath(); c.roundRect(mx, my, mw, 6, 3); c.fillStyle = col.border; c.fill();
-      if (g.charge > 0) { c.beginPath(); c.roundRect(mx, my, mw * g.charge / CHARGE, 6, 3); c.fillStyle = g.charge >= CHARGE ? col.accent : col.muted; c.fill(); if (g.charge >= CHARGE) halo(c, TX, my + 3, mw * 0.6, col.accent, 0.35); }
-      if (g.flash > 0) {
-        const f = 1 - g.flash / 0.45;
-        c.strokeStyle = col.accent; c.globalAlpha = 1 - f; c.lineWidth = 3;
-        c.beginPath(); c.ellipse(TX, GROUND, 20 + f * (W / 2), 4 + f * 16, 0, Math.PI, Math.PI * 2); c.stroke();
-        c.globalAlpha = 1;
-      }
-      // Airships: a rounded hull, a fin and a cabin.
-      for (const s of g.ships) {
-        const hull = c.createLinearGradient(0, s.y - SHIP.h, 0, s.y + SHIP.h); hull.addColorStop(0, lighter(COLOURS[s.colour], 0.3)); hull.addColorStop(0.5, COLOURS[s.colour]); hull.addColorStop(1, darker(COLOURS[s.colour], 0.35));
-        c.fillStyle = hull;
-        c.beginPath(); c.ellipse(s.x, s.y, SHIP.w, SHIP.h, 0, 0, Math.PI * 2); c.fill();
-        c.beginPath(); c.moveTo(s.x - s.dir * (SHIP.w - 5), s.y); c.lineTo(s.x - s.dir * (SHIP.w + 4), s.y - 7); c.lineTo(s.x - s.dir * (SHIP.w + 4), s.y + 7); c.closePath(); c.fill();
-        c.beginPath(); c.roundRect(s.x - 6, s.y + SHIP.h - 1.5, 12, 4.5, 2); c.fillStyle = col.muted; c.fill();
-        c.beginPath(); c.ellipse(s.x + s.dir * 4, s.y - 3, SHIP.w * 0.5, 2, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(255,255,255,.28)'; c.fill();
-      }
-      // Darts: a thin arrow.
-      for (const d of g.darts) {
-        c.fillStyle = col.text;
-        c.beginPath(); c.moveTo(d.x + d.dir * DART.w, DART.y); c.lineTo(d.x - d.dir * DART.w, DART.y - DART.h); c.lineTo(d.x - d.dir * (DART.w - 5), DART.y); c.lineTo(d.x - d.dir * DART.w, DART.y + DART.h); c.closePath(); c.fill();
-      }
-      // Drifters: a round pod under a canopy; without the canopy only the pod falls.
-      for (const d of g.drifters) {
-        if (!d.cut) {
-          const cy = d.y - DRIFTER.top;
-          c.strokeStyle = col.muted; c.lineWidth = 0.8;
-          c.beginPath(); c.moveTo(d.x - DRIFTER.canopy + 1, cy); c.lineTo(d.x, d.y); c.lineTo(d.x + DRIFTER.canopy - 1, cy); c.stroke();
-          c.fillStyle = COLOURS[d.colour];
-          c.beginPath(); c.arc(d.x, cy, DRIFTER.canopy, Math.PI, Math.PI * 2); c.closePath(); c.fill();
-        }
-        c.beginPath(); c.arc(d.x, d.y, DRIFTER.r, 0, Math.PI * 2); c.fillStyle = col.text; c.fill();
-        ball(c, d.x, d.y, DRIFTER.r - 2.2, COLOURS[d.colour]);
-      }
-      for (const k2 of g.weights) {
-        ball(c, k2.x, k2.y, WEIGHT.r, '#5b6a7c'); c.beginPath(); c.arc(k2.x, k2.y, WEIGHT.r, 0, Math.PI * 2); c.strokeStyle = '#c3cedb'; c.lineWidth = 1.4; c.stroke();
-      }
-      // Walkers: the pod on the ground, on its way to the tower.
-      for (const wk of g.walkers) {
-        c.beginPath(); c.roundRect(wk.x - 5, GROUND - 10, 10, 10, 4); c.fillStyle = col.text; c.fill();
-        c.beginPath(); c.arc(wk.x + Math.sign(TX - wk.x) * 1.6, GROUND - 6, 1.5, 0, Math.PI * 2); c.fillStyle = col.bg; c.fill();
-      }
-      for (const s of g.shots) { halo(c, s.x, s.y, SHOT.r * 4, col.accent, 0.5); c.beginPath(); c.arc(s.x, s.y, SHOT.r, 0, Math.PI * 2); c.fillStyle = col.text; c.fill(); }
-      // The tower: a foot, a dome and the barrel.
-      const t = tip(g);
-      c.strokeStyle = col.text; c.lineWidth = 5.5; c.lineCap = 'round';
-      c.beginPath(); c.moveTo(TX, TY); c.lineTo(t.x, t.y); c.stroke();
-      c.lineCap = 'butt';
-      const tg = c.createLinearGradient(TX - FOOT, 0, TX + FOOT, 0); tg.addColorStop(0, lighter(col.accent, 0.18)); tg.addColorStop(1, darker(col.accent, 0.3));
-      c.fillStyle = tg;
-      c.beginPath(); c.roundRect(TX - FOOT, TY, FOOT * 2, GROUND - TY, [5, 5, 0, 0]); c.fill();
-      c.beginPath(); c.arc(TX, TY, 10, Math.PI, Math.PI * 2); c.fill();
-      c.beginPath(); c.roundRect(TX - FOOT + 4, TY + 6, FOOT * 2 - 8, 2.5, 1.25); c.fillStyle = 'rgba(255,255,255,.35)'; c.fill();
-    };
+    const view = new SkyView();
+    let seen: Game | null = null, was: Before | null = null;
+    const draw = (g: Game) => { const k = cv.width / W; c.setTransform(k, 0, 0, k, 0, 0); view.draw(c, g, col); };
 
     const frame = (t: number) => {
       raf = requestAnimationFrame(frame);
       const g = game.current; if (!g) { last = t; return; }
       // A long gap (the tab was in the background) must not let the game jump.
       const dt = Math.min(0.05, last ? (t - last) / 1000 : 0); last = t;
+      // The picture compares the game with what it was a frame ago; another game starts with a clean sky.
+      if (g !== seen || !was) { seen = g; view.clear(); was = view.before(g); }
+      let lost = false;
       if (!paused.current) {
+        view.tick(dt);
         const dir = (keys.has('right') ? 1 : 0) - (keys.has('left') ? 1 : 0);
         if (dir && g.phase !== 'over') setAngle(g, g.angle + dir * KEY_TURN * dt);
         if (g.phase === 'play') {
@@ -176,9 +113,11 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
           if (what.cleared) waveN.current = rng.current?.n ?? 0;
           if (what.cleared || what.over) keep();
           if (what.over) end();
+          lost = what.lost;
           if (what.hits || what.lost || what.cleared || ground !== g.walkers.length || charge !== g.charge) show();
         } else carry = 0;
       }
+      view.after(g, was, lost); was = view.before(g);
       draw(g);
     };
     raf = requestAnimationFrame(frame);
@@ -241,7 +180,7 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal skyguard" onClick={(e) => e.stopPropagation()} data-skyguard={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-wave={hud?.wave ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="skyguard" duel={!!duel} title={duel ? 'Sky Guard challenge' : 'Sky Guard'} about={<>{duel ? 'A challenge: everyone in the chat plays from wave 1 against the same sky. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Ten hits fill the Pulse, which clears the ground once. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
+        <GameHead game="skyguard" duel={!!duel} title={duel ? 'Sky Guard challenge' : 'Sky Guard'} about={<>{duel ? 'A challenge: everyone in the chat plays from wave 1 against the same sky. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Airships let jumpers down on parachutes; one who lands walks to your gun and takes a life. Shoot the airship, the jumper or the parachute. Ten hits fill the Pulse, which clears the ground once. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             <div className="brktop gstats">

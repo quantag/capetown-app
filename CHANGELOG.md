@@ -3,6 +3,15 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.81.0 (2026-12-24)
+- Sky Guard has a new picture. Little people now come down under striped parachutes, swing as they fall, and walk to your gun once they land. A jumper whose parachute is shot off falls waving his arms, and the parachute drifts away.
+- The airships have ribs, fins, a lit cabin and a turning propeller. The darts are small planes with a flame behind them, and what they throw is a bomb.
+- The gun stands between sandbags, kicks back with every shot and flashes at its mouth. Shots leave a glowing trail.
+- Hits show: an airship bursts into pieces and smoke, a landing kicks up dust, the Pulse sweeps over the ground, and a lost life shakes the picture and reddens its edges.
+- The sky has a moon and twinkling stars at night, a sun by day, and slow clouds. Behind the gun lie hills and a town with lit windows, and grass grows on the ground.
+- The rules, the speeds and the scores are the same as before. Everything is drawn by the app itself, in the colours of your skin and Night Mode.
+- Home page and games page: a new screenshot of Sky Guard.
+
 ## 1.80.2 (2026-12-24)
 - Maze: the monsters have a face now. Four of our own, each with its own shape and manner: Burr, a spiky ball with one eye that turns as it rolls; Slug, a jelly with eyes on stalks; Imp, a grumpy triangle hopping on two feet; and Flap, a round thing with beating wings and fangs. They look at you, blink and move as they go.
 - A frozen monster turns to ice, stares and shivers, and flickers before it moves again. A monster still waiting at its place sleeps.
