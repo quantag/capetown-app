@@ -155,8 +155,20 @@ try {
   await cell(A, sel0);
   check('a chosen bead is marked, and the game says what to do next', (await A.$(`.fvcell.sel[data-p="${sel0}"]`)) && (await status(A)).includes('free cell'));
   await shot(A, 'fives-play');
+  const anim = (p) => p.evaluate(() => { const el = document.querySelector('.fvcell.sel .fvball'); return el ? getComputedStyle(el).animationName : ''; });
+  check('the chosen ball bounces on the spot, and its shadow follows', (await anim(A)) === 'fvjump' && (await A.evaluate(() => getComputedStyle(document.querySelector('.fvcell.sel .fvbead'), '::after').animationName)) === 'fvshade');
+  const jump = await A.evaluate(async () => { const el = document.querySelector('.fvcell.sel .fvball'), cellBox = el.closest('.fvcell').getBoundingClientRect(); let top = 1e9, low = -1e9; for (let i = 0; i < 40; i++) { const r = el.getBoundingClientRect(); top = Math.min(top, r.top); low = Math.max(low, r.top); await new Promise((f) => setTimeout(f, 20)); } return { rise: low - top, inside: top >= cellBox.top - 1, cell: cellBox.height }; });
+  check(`the bounce is a real jump (${jump.rise.toFixed(1)} px in a ${jump.cell.toFixed(0)} px cell) and stays inside its cell`, jump.rise >= jump.cell * 0.1 && jump.inside);
   await cell(A, sel0);
   check('a second click lets the bead go', !(await A.$('.fvcell.sel')));
+  // Signs: off at first, the button puts a sign on every ball and that choice is kept.
+  check('balls carry no sign at first', (await A.locator('.fvball svg').count()) === 0 && (await A.getAttribute('.fives button[name=fv-signs]', 'aria-pressed')) === 'false');
+  await A.click('.fives button[name=fv-signs]');
+  check('Signs puts a sign on every ball, also in the Next box', (await A.locator('.fvcell[data-c] .fvball svg').count()) === count(await board(A)) && (await A.locator('.fvnextrow .fvball svg').count()) === 3 && (await A.getAttribute('.fives button[name=fv-signs]', 'aria-pressed')) === 'true');
+  await close(A); await A.click('.apps button[name=app-fives]'); await A.waitForSelector('.fives .fvbead');
+  check('the choice of signs is kept', (await A.locator('.fvcell[data-c] .fvball svg').count()) > 0);
+  await A.click('.fives button[name=fv-signs]');
+  check('Signs again takes them away', (await A.locator('.fvball svg').count()) === 0);
   const other = (await board(A)).findIndex((v, i) => v && i !== sel0);
   await cell(A, sel0); await cell(A, other);
   check('a click on another bead chooses that one instead', !!(await A.$(`.fvcell.sel[data-p="${other}"]`)) && (await A.locator('.fvcell.sel').count()) === 1);
@@ -243,20 +255,23 @@ try {
     const ground = over(getComputedStyle(document.querySelector('.fvboard')).backgroundColor, getComputedStyle(document.querySelector('.fvcell:not([data-c]):not(.sel)')).backgroundColor);
     let onBoard = 99, sign = 99; const cols = new Set();
     for (let k = 1; k <= 7; k++) {
-      const el = document.querySelector(`.fvcell[data-c="${k}"] .fvbead`), st = getComputedStyle(el), bead = over(st.backgroundColor);
-      cols.add(bead.join()); onBoard = Math.min(onBoard, ratio(bead, ground)); sign = Math.min(sign, ratio(bead, over(st.color)));
+      // A ball is shaded: its own colour and its dark side. One of the two must stand out from the board; the sign's ink from the colour.
+      const el = document.querySelector(`.fvcell[data-c="${k}"] .fvball`), st = getComputedStyle(el), bead = over(st.getPropertyValue('--fvc')), dark = over(st.getPropertyValue('--fvd'));
+      if (!st.backgroundImage.includes('radial-gradient')) onBoard = 0;
+      cols.add(bead.join()); onBoard = Math.min(onBoard, Math.max(ratio(bead, ground), ratio(dark, ground))); sign = Math.min(sign, ratio(bead, over(st.color)));
     }
     const r = document.querySelector('.fvboard').getBoundingClientRect(), m = document.querySelector('.fives').getBoundingClientRect();
     return { n: cols.size, onBoard, sign, fits: r.width > 250 && r.right <= m.right && Math.abs(r.width - r.height) < 1 };
   });
+  await A.evaluate(() => localStorage.setItem('capetown.fives.signs', '1'));
   for (const light of [false, true]) for (const skin of ['classic', 'meadow', 'modern']) {
     await A.evaluate(([l, k]) => { l ? localStorage.setItem('capetown.theme', 'light') : localStorage.removeItem('capetown.theme'); k === 'classic' ? localStorage.removeItem('capetown.skin') : localStorage.setItem('capetown.skin', k); }, [light, skin]);
     await A.reload(); await A.waitForSelector('.sidebar'); await openGame(A);
     const l = await look();
-    check(`${skin} ${light ? 'light' : 'dark'}: seven bead colours, each clear on the board (lowest ${l.onBoard.toFixed(1)}) and under its sign (lowest ${l.sign.toFixed(1)})`, l.n === 7 && l.onBoard >= 3 && l.sign >= 3 && l.fits);
+    check(`${skin} ${light ? 'light' : 'dark'}: seven glossy ball colours, each clear on the board (lowest ${l.onBoard.toFixed(1)}) and under its sign (lowest ${l.sign.toFixed(1)})`, l.n === 7 && l.onBoard >= 3 && l.sign >= 3 && l.fits);
     await shot(A, `fives-${skin}-${light ? 'light' : 'dark'}`);
   }
-  await A.evaluate(() => { localStorage.removeItem('capetown.theme'); localStorage.removeItem('capetown.skin'); });
+  await A.evaluate(() => { localStorage.removeItem('capetown.theme'); localStorage.removeItem('capetown.skin'); localStorage.removeItem('capetown.fives.signs'); });
 
   // On a phone: taps.
   const ctx = await b.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
@@ -295,7 +310,9 @@ try {
   const R = await mk(`fr${s}@x.com`, { viewport: { width: 1000, height: 760 }, reducedMotion: 'reduce' });
   await R.click('button[title="Menu"]'); await R.click('.menu button[name=menuapps]');
   await start(R, { best: 0, game: { c: put([[0, 1], [1, 1], [2, 1], [3, 1], [76, 1]]).map((v, i) => (i === 40 ? 2 : v)), n: [[80, 2], [79, 3], [78, 4]], score: 0, moves: 0 } });
-  await cell(R, 76); await cell(R, 4);
+  await cell(R, 76);
+  check('with animations switched off the chosen ball does not bounce (its cell is marked)', (await R.evaluate(() => getComputedStyle(document.querySelector('.fvcell.sel .fvball')).animationName)) === 'none');
+  await cell(R, 4);
   const quick = await board(R);
   check('with animations switched off a move and its line are done at once', !quick.slice(0, 5).some(Boolean) && !quick[76] && (await score(R)) === 10);
   console.log(ok ? 'PASS' : 'FAIL (see checks)');

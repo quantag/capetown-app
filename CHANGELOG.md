@@ -3,6 +3,15 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.75.0 (2026-12-24)
+- Fives: new graphics. The pieces are glossy balls now, shaded like real ones, each with a highlight and a shadow on the floor of its cell. The colours are brighter: red, blue, green, yellow, purple, cyan and pink.
+- The ball you chose bounces on the spot until you send it somewhere or let it go. New balls drop in with a small bounce, and a cleared line pops.
+- The small balls that show what comes next, on the board and in the Next box, look the same as the big ones.
+- The signs on the balls are off now. The new Signs button puts a sign on every ball again, for telling the colours apart without seeing them; the choice is kept on this device.
+- With animations switched off in the system settings nothing bounces; the chosen ball's cell is marked as before.
+- Home page: a new picture of Fives.
+- No server update needed.
+
 ## 1.74.1 (2026-12-24)
 - The link to the home page in the empty pane next to the chat list is gone from the installed apps, where it had no use. In a browser tab it is smaller and quieter and reads "About CapeTown". The row "CapeTown home page" in Settings stays everywhere.
 - No server update needed.

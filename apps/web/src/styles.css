@@ -1749,7 +1749,6 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 /* Fives in the shared look: beads that catch the light. */
 .fvboard .fvcell { background: color-mix(in srgb, var(--text) 2%, transparent); box-shadow: inset 0 1px 2px rgba(0, 0, 0, .22); }
 .fvboard .fvcell.sel { background: color-mix(in srgb, var(--game) 30%, var(--card)); box-shadow: inset 0 0 0 2px var(--game); }
-.fvbead { width: 82%; height: 82%; background-image: radial-gradient(circle at 34% 26%, rgba(255, 255, 255, .5), rgba(255, 255, 255, 0) 46%), radial-gradient(circle at 50% 50%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, .28)); box-shadow: 0 2px 4px rgba(0, 0, 0, .4), inset 0 0 0 1.5px rgba(255, 255, 255, .2); }
 .fvnext .fvnextrow { display: flex; gap: 4px; align-items: center; }
 @media (max-width: 600px) { .garea > .fvboard { gap: 2px; padding: 4px; } }
 /* Solitaire in the shared look: a felt table in the game's green, cards with a patterned back. */
@@ -1882,3 +1881,38 @@ a.gbtn:hover, a.lplay:hover { filter: brightness(1.08); }
 .solroom .solboard { height: 100%; grid-template-rows: auto minmax(0, 1fr); }
 .solroom .solpile { height: auto; }
 .solstock i { font-size: 3.200cqw; bottom: 4%; }
+/* Fives: glossy balls. Each ball is a shadow on the floor of its cell (the outer box) and the ball itself above it.
+   --fvc is the ball's colour, --fvl its lit side, --fvd its shaded side, --fvi the ink of its sign. The chosen
+   ball bounces on the spot: up and down, a little flat when it touches the floor, its shadow smaller while it is up. */
+.fv1 { --fvc: #e23a3f; --fvl: #ff8f86; --fvd: #9c1420; --fvi: #fff; } .fv2 { --fvc: #2f7cf0; --fvl: #86bcff; --fvd: #153f9e; --fvi: #fff; }
+.fv3 { --fvc: #2fae48; --fvl: #86e58f; --fvd: #14702a; --fvi: #06300f; } .fv4 { --fvc: #f2c41c; --fvl: #fff08a; --fvd: #a87a04; --fvi: #3a2a00; }
+.fv5 { --fvc: #9a50e2; --fvl: #cfa0ff; --fvd: #5a2496; --fvi: #fff; } .fv6 { --fvc: #1cb7c9; --fvl: #8cecf2; --fvd: #0b7080; --fvi: #062f36; }
+.fv7 { --fvc: #ee4fa9; --fvl: #ffa3d6; --fvd: #9c1f68; --fvi: #fff; }
+.fvbead, .fvsoon { position: relative; display: block; width: 86%; height: 86%; border-radius: 0; background: none; box-shadow: none; }
+.fvsoon { width: 30%; height: 30%; }
+.fvbead::after, .fvsoon::after { content: ''; position: absolute; left: 12%; right: 12%; bottom: -5%; height: 20%; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, .5), rgba(0, 0, 0, 0)); }
+html.light .fvbead::after, html.light .fvsoon::after { background: radial-gradient(closest-side, rgba(0, 0, 0, .3), rgba(0, 0, 0, 0)); }
+.fvball { position: absolute; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center; border-radius: 50%; color: var(--fvi, #fff); transform-origin: 50% 100%;
+  background-color: var(--fvc, #888);
+  background-image: radial-gradient(circle at 31% 25%, rgba(255, 255, 255, .95) 0, rgba(255, 255, 255, .55) 7%, rgba(255, 255, 255, 0) 22%),
+    radial-gradient(circle at 66% 84%, rgba(255, 255, 255, .28), rgba(255, 255, 255, 0) 30%),
+    radial-gradient(circle at 36% 30%, var(--fvl, #bbb) 0, var(--fvc, #888) 46%, var(--fvd, #444) 92%);
+  box-shadow: inset -1px -2px 4px rgba(0, 0, 0, .28), inset 0 0 0 .5px rgba(0, 0, 0, .25); }
+.fvball svg { width: 62%; height: 62%; fill: none; stroke: currentColor; stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round; }
+.fvnextrow .fvbead { width: 20px; height: 20px; }
+.fvnextrow .fvbead.none { border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--border); }
+.fvnextrow .fvbead.none::after, .fvnextrow .fvbead::after { display: none; }
+.fvnextrow .fvbead.none .fvball { display: none; }
+.fvboard .fvcell.sel { background: color-mix(in srgb, var(--game) 16%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--game) 70%, transparent); }
+.fvcell.sel .fvbead { animation: none; transform: translateY(9%); }
+.fvcell.sel .fvball { animation: fvjump .56s infinite; }
+.fvcell.sel .fvbead::after { animation: fvshade .56s infinite; }
+.fvbead.run .fvball { transform: translateY(-8%) scale(1.04); }
+.fvbead.fresh { animation: none; } .fvbead.fresh .fvball { animation: fvland .34s ease-out; }
+.fvbead.gone { animation: none; } .fvbead.gone .fvball { animation: fvpop .3s ease-in forwards; } .fvbead.gone::after { animation: fvfade .3s linear forwards; }
+@keyframes fvjump { 0% { transform: translateY(0) scale(1.06, .92); animation-timing-function: cubic-bezier(.2, .7, .4, 1); } 12% { transform: translateY(-4%) scale(.97, 1.04); animation-timing-function: cubic-bezier(.2, .7, .4, 1); } 50% { transform: translateY(-17%) scale(1); animation-timing-function: cubic-bezier(.6, 0, .8, .3); } 92% { transform: translateY(-2%) scale(.97, 1.04); } 100% { transform: translateY(0) scale(1.06, .92); } }
+@keyframes fvshade { 0%, 100% { transform: scale(1.08); opacity: 1; } 50% { transform: scale(.72); opacity: .55; } }
+@keyframes fvland { 0% { transform: translateY(-30%) scale(.35); } 55% { transform: translateY(0) scale(1.12, .88); } 78% { transform: translateY(-7%) scale(.98, 1.03); } 100% { transform: none; } }
+@keyframes fvpop { 0% { transform: scale(1); opacity: 1; filter: brightness(1); } 35% { transform: scale(1.2); opacity: 1; filter: brightness(1.5); } 100% { transform: scale(1.5); opacity: 0; filter: brightness(1.8); } }
+@keyframes fvfade { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .fvcell.sel .fvball, .fvcell.sel .fvbead::after, .fvbead.fresh .fvball { animation: none; } .fvbead.gone .fvball, .fvbead.gone::after { animation: none; opacity: 0; } }

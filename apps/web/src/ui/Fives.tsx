@@ -9,7 +9,7 @@ import { G, GameHead, Lbl } from './GameKit';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 
-/** Every colour also has its own sign, so the beads can be told apart without seeing colours. */
+/** A sign for every colour, for players who cannot tell the colours apart. Off at the start; the Signs button shows them. */
 const SIGNS: Record<number, ReactNode> = {
   1: <circle cx="12" cy="12" r="3.6" fill="currentColor" stroke="none" />,
   2: <circle cx="12" cy="12" r="4.6" />,
@@ -19,10 +19,12 @@ const SIGNS: Record<number, ReactNode> = {
   6: <path d="M12 6.500v11M6.500 12h11" />,
   7: <path d="M8 8l8 8M16 8l-8 8" />,
 };
-export const COLOUR_NAMES = ['', 'red', 'blue', 'green', 'amber', 'purple', 'teal', 'pink'];
-const Bead = ({ c, cls = '' }: { c: number; cls?: string }) => (
-  <span className={`fvbead fv${c}${cls}`}><svg viewBox="0 0 24 24" aria-hidden="true">{SIGNS[c]}</svg></span>
+export const COLOUR_NAMES = ['', 'red', 'blue', 'green', 'yellow', 'purple', 'cyan', 'pink'];
+/** One ball: a shadow on the floor (drawn by CSS on the outer box) and the ball itself, which may bounce above it. */
+const Bead = ({ c, cls = '', sign = false }: { c: number; cls?: string; sign?: boolean }) => (
+  <span className={`fvbead fv${c}${cls}`}><i className="fvball">{sign && <svg viewBox="0 0 24 24" aria-hidden="true">{SIGNS[c]}</svg>}</i></span>
 );
+const SIGNS_KEY = 'capetown.fives.signs';
 const ARROWS: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -N, ArrowDown: N, a: -1, d: 1, w: -N, s: N };
 /** A bead's whole run to its new cell takes at most this long (ms), however long the way is. */
 const RUN = 240;
@@ -43,6 +45,8 @@ export function Fives({ onClose, duel, onChallenge }: { onClose: () => void; due
   const [fx, setFx] = useState<{ gone: Coming[]; fresh: number[] }>({ gone: [], fresh: [] });
   const [nope, setNope] = useState<number | null>(null);
   const [ask, setAsk] = useState(false);
+  const [signs, setSigns] = useState(() => { try { return localStorage.getItem(SIGNS_KEY) === '1'; } catch { return false; } });
+  const flipSigns = () => setSigns((on) => { try { on ? localStorage.removeItem(SIGNS_KEY) : localStorage.setItem(SIGNS_KEY, '1'); } catch { /* private mode: only for this window */ } return !on; });
   const ref = useRef<FivesState | null>(null);
   const selRef = useRef<number | null>(null);
   const curRef = useRef<number | null>(null);
@@ -147,11 +151,11 @@ export function Fives({ onClose, duel, onChallenge }: { onClose: () => void; due
   const status = !g ? '' : done ? 'Your result is in the chat.' : g.over ? 'The board is full.'
     : nope !== null ? 'No free way to that cell.'
     : sel !== null ? 'Now choose a free cell for it.'
-    : `Choose a bead, then a free cell. ${NEED} of one colour in a line leave the board.`;
+    : `Choose a ball, then a free cell. ${NEED} of one colour in a line leave the board.`;
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal fives" onClick={(e) => e.stopPropagation()} data-fives={g ? (g.over ? 'over' : 'play') : ''} data-busy={fly ? '1' : '0'} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="fives" title={duel ? 'Fives challenge' : 'Fives'} about={<>{duel ? 'A challenge: everyone in the chat gets the same start and, move for move, the same new beads. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}A move that clears a line is free. After any other move three new beads land where the small dots show. For one player; the game and your best score stay on this device, so it works with no connection too.</>} onClose={onClose} />
+        <GameHead game="fives" title={duel ? 'Fives challenge' : 'Fives'} about={<>{duel ? 'A challenge: everyone in the chat gets the same start and, move for move, the same new balls. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}A move that clears a line is free. After any other move three new balls land where the small dots show. For one player; the game and your best score stay on this device, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {st && g && <>
             <div className="dbltop gstats fvtop">
@@ -160,19 +164,19 @@ export function Fives({ onClose, duel, onChallenge }: { onClose: () => void; due
               <span className="grow" />
               <div className="dblnum gstat fvnext" aria-label={`Next: ${g.next.map((b) => COLOUR_NAMES[b.c]).join(', ')}`}>
                 <span className="small muted">Next</span>
-                <span className="fvnextrow">{Array.from({ length: DROP }, (_, i) => (g.next[i] ? <Bead key={i} c={g.next[i].c} /> : <span key={i} className="fvbead none" />))}</span>
+                <span className="fvnextrow">{Array.from({ length: DROP }, (_, i) => (g.next[i] ? <Bead key={i} c={g.next[i].c} sign={signs} /> : <span key={i} className="fvbead none" />))}</span>
               </div>
             </div>
             <div className="fvarea garea">
-              <div className="fvboard" role="group" aria-label={`Board ${N} by ${N}, ${beads} beads.`}>
+              <div className="fvboard" role="group" aria-label={`Board ${N} by ${N}, ${beads} balls.`}>
                 {g.cells.map((v, p) => {
                   const c = fly ? (p === fly.from ? 0 : p === fly.at ? flying : v) : v;
-                  const label = c ? `${COLOUR_NAMES[c]} bead, ${where(p)}${sel === p ? ', chosen' : ''}` : `Free cell, ${where(p)}${soon.has(p) ? `, ${COLOUR_NAMES[soon.get(p)!]} comes next` : ''}`;
+                  const label = c ? `${COLOUR_NAMES[c]} ball, ${where(p)}${sel === p ? ', chosen' : ''}` : `Free cell, ${where(p)}${soon.has(p) ? `, ${COLOUR_NAMES[soon.get(p)!]} comes next` : ''}`;
                   return (
                     <button key={p} type="button" className={`fvcell${sel === p && !fly ? ' sel' : ''}${cur === p ? ' cur' : ''}${nope === p ? ' nope' : ''}`} data-p={p} data-c={c || undefined} data-soon={!c && soon.has(p) ? soon.get(p) : undefined} aria-label={label} aria-pressed={c ? sel === p : undefined} onClick={() => { curRef.current = null; setCur(null); tap(p); }}>
-                      {c ? <Bead c={c} cls={fx.fresh.includes(p) ? ' fresh' : ''} />
-                        : gone.has(p) ? <Bead c={gone.get(p)!} cls=" gone" />
-                        : soon.has(p) ? <span className={`fvsoon fv${soon.get(p)}`} /> : null}
+                      {c ? <Bead c={c} sign={signs} cls={fx.fresh.includes(p) ? ' fresh' : fly && p === fly.at ? ' run' : ''} />
+                        : gone.has(p) ? <Bead c={gone.get(p)!} sign={signs} cls=" gone" />
+                        : soon.has(p) ? <span className={`fvsoon fv${soon.get(p)}`}><i className="fvball" /></span> : null}
                     </button>
                   );
                 })}
@@ -196,6 +200,7 @@ export function Fives({ onClose, duel, onChallenge }: { onClose: () => void; due
               {ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="fv-new-yes" className="danger" onClick={fresh}>Start over</button><button name="fv-new-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
                 : <button name="fv-new" className="secondary" onClick={() => (g.moves > 0 && !g.over ? setAsk(true) : fresh())}><Lbl d={G.again}>New game</Lbl></button>}
+              {!ask && <button name="fv-signs" className="secondary" aria-pressed={signs} title="A sign on every ball, to tell the colours apart" onClick={flipSigns}><Lbl d={<><circle cx="12" cy="12" r="8" /><path d="M12 8.500l3.500 6h-7z" /></>}>Signs</Lbl></button>}
               {!ask && onChallenge && <button name="fv-duel" className="secondary" onClick={onChallenge}><Lbl d={G.cup}>Challenge</Lbl></button>}
             </div>}
           </>}
