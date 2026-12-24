@@ -22,33 +22,45 @@ import { reservedUsername } from './official.js';
  */
 
 /** 'score' and 'wins': the higher number is better. 'time': seconds, the lower the better. */
-interface Spec { mode: 'score' | 'time' | 'wins'; opts: string[]; max: number }
+/**
+ * `runs`: every finished game that stands among the first ten of its table gets a row of its own, so one player
+ * can hold several (table fame_runs). Without it there is one row per player: a number that adds up (games won,
+ * levels solved), kept in fame_scores.
+ */
+interface Spec { mode: 'score' | 'time' | 'wins'; opts: string[]; max: number; runs?: boolean }
 const SCORE = 100_000_000;
 export const FAME_GAMES: Record<string, Spec> = {
   chess: { mode: 'wins', opts: [''], max: 0 },
   checkers: { mode: 'wins', opts: [''], max: 0 },
   reversi: { mode: 'wins', opts: [''], max: 0 },
-  doubles: { mode: 'score', opts: ['4', '5'], max: SCORE },
-  mines: { mode: 'time', opts: ['small', 'medium', 'large'], max: 5999 },
-  bricks: { mode: 'score', opts: [''], max: SCORE },
-  sudoku: { mode: 'time', opts: ['easy', 'medium', 'hard'], max: 359_999 },
-  maze: { mode: 'score', opts: [''], max: SCORE },
-  blocks: { mode: 'score', opts: [''], max: SCORE },
-  claim: { mode: 'score', opts: [''], max: SCORE },
-  skyguard: { mode: 'score', opts: [''], max: SCORE },
-  fives: { mode: 'score', opts: [''], max: SCORE },
-  solitaire: { mode: 'time', opts: ['1', '3'], max: 359_999 },
-  python: { mode: 'score', opts: [''], max: 100_000 },
-  rooftops: { mode: 'score', opts: [''], max: 100_000 },
-  cellars: { mode: 'score', opts: [''], max: 100_000 },
+  doubles: { mode: 'score', opts: ['4', '5'], max: SCORE, runs: true },
+  mines: { mode: 'time', opts: ['small', 'medium', 'large'], max: 5999, runs: true },
+  bricks: { mode: 'score', opts: [''], max: SCORE, runs: true },
+  sudoku: { mode: 'time', opts: ['easy', 'medium', 'hard'], max: 359_999, runs: true },
+  maze: { mode: 'score', opts: [''], max: SCORE, runs: true },
+  blocks: { mode: 'score', opts: [''], max: SCORE, runs: true },
+  claim: { mode: 'score', opts: [''], max: SCORE, runs: true },
+  skyguard: { mode: 'score', opts: [''], max: SCORE, runs: true },
+  fives: { mode: 'score', opts: [''], max: SCORE, runs: true },
+  solitaire: { mode: 'time', opts: ['1', '3'], max: 359_999, runs: true },
+  python: { mode: 'score', opts: [''], max: 100_000, runs: true },
+  rooftops: { mode: 'score', opts: [''], max: 100_000, runs: true },
+  cellars: { mode: 'score', opts: [''], max: 100_000, runs: true },
   // Crates counts the levels solved.
   crates: { mode: 'score', opts: [''], max: 500 },
   // Salvo: the harm done, and more for a win (lib/games/salvo.ts, SCORE_MAX).
-  salvo: { mode: 'score', opts: ['easy', 'medium', 'hard'], max: 1100 },
+  salvo: { mode: 'score', opts: ['easy', 'medium', 'hard'], max: 1100, runs: true },
 };
 const TOP = 50;
+/** A hall of single games shows this many rows, and a game enters only when it stands among them. */
+const RUNS_TOP = 10;
+/** Rows kept beyond the ones shown, so that the table stays full when somebody leaves; and games one account may enter in a day. */
+const RUNS_KEPT = 30, RUNS_PER_DAY = 300;
 /** Wins one account may report in a day (a win is one finished game against another person). */
 const WINS_PER_DAY = 40;
+
+/** Whose rows a table shows. */
+const SHOWN = `u.fame_name IS NOT NULL AND NOT u.fame_removed AND NOT COALESCE(u.suspended_until > now(), false)`;
 
 const NAME = z.string()
   .transform((x) => x.normalize('NFKC').replace(/[\u0000-\u001f\u007f\u200b-\u200f\u2028-\u202f\u2066-\u2069\ufeff]/g, ' ').replace(/\s+/g, ' ').trim())
@@ -92,6 +104,7 @@ export function fameRoutes(app: FastifyInstance) {
     await tx(async (c) => {
       await c.query('UPDATE users SET fame_name=NULL WHERE id=$1', [me]);
       await c.query('DELETE FROM fame_scores WHERE user_id=$1', [me]);
+      await c.query('DELETE FROM fame_runs WHERE user_id=$1', [me]);
       await c.query('DELETE FROM fame_wins WHERE user_id=$1', [me]);
     });
     return { name: null };
@@ -102,6 +115,9 @@ export function fameRoutes(app: FastifyInstance) {
     const { game, opt, v } = Where.extend({ v: z.number().int() }).parse(req.body);
     const sp = spec(game, opt);
     if (!sp || sp.mode === 'wins' || v < 1 || v > sp.max) return reply.code(400).send({ error: 'not a result of this game' });
+    // A hall of single games takes finished games (/fame/run), not a best so far. An app from before that still
+    // sends its best here while a game runs; taking that would fill the table with one game's steps.
+    if (sp.runs) return { ok: true, kept: false };
     const me = req.session!.userId;
     const r = await pool.query(
       `INSERT INTO fame_scores (user_id, game, opt, v)
@@ -111,6 +127,38 @@ export function fameRoutes(app: FastifyInstance) {
       [me, game, opt, v]);
     if (!r.rowCount && !(await pool.query('SELECT 1 FROM users WHERE id=$1 AND fame_name IS NOT NULL AND NOT fame_removed', [me])).rowCount) return reply.code(409).send({ error: 'not in the hall of fame', code: 'not_joined' });
     return { ok: true, kept: !!r.rowCount };
+  });
+
+  // A finished game. It gets a row if it stands among the first RUNS_TOP of its table; the answer says so and
+  // gives the place. `ref` is a random mark of this one game from the app, so that sending it twice counts once.
+  app.post('/fame/run', { preHandler: requireDevice }, async (req, reply) => {
+    const { game, opt, v, ref } = Where.extend({ v: z.number().int(), ref: z.string().regex(/^[0-9a-f]{16,32}$/) }).parse(req.body);
+    const sp = spec(game, opt);
+    if (!sp || !sp.runs || v < 1 || v > sp.max) return reply.code(400).send({ error: 'not a result of this game' });
+    const me = req.session!.userId;
+    const cmp = sp.mode === 'time' ? '<' : '>', order = sp.mode === 'time' ? 'ASC' : 'DESC';
+    return tx(async (c) => {
+      // One table at a time, so that two games ending together are ranked one after the other.
+      await c.query('SELECT pg_advisory_xact_lock(740119, hashtext($1))', [`${game}/${opt}`]);
+      const u = (await c.query('SELECT 1 FROM users WHERE id=$1 AND fame_name IS NOT NULL AND NOT fame_removed', [me])).rowCount;
+      if (!u) { reply.code(409); return { error: 'not in the hall of fame', code: 'not_joined' }; }
+      const had = (await c.query('SELECT id FROM fame_runs WHERE user_id=$1 AND ref=$2', [me, ref])).rows[0];
+      const place = async (id: string) => (await c.query(
+        `SELECT 1 + count(*)::int AS place FROM fame_runs g JOIN users u ON u.id = g.user_id, fame_runs f
+          WHERE f.id=$1 AND g.game=f.game AND g.opt=f.opt AND ${SHOWN} AND (g.v ${cmp} f.v OR (g.v = f.v AND (g.at, g.id) < (f.at, f.id)))`, [id])).rows[0].place as number;
+      if (had) return { ok: true, kept: true, place: await place(had.id) };
+      const today = (await c.query(`SELECT count(*)::int AS n FROM fame_runs WHERE user_id=$1 AND at > now() - interval '1 day'`, [me])).rows[0].n;
+      if (today >= RUNS_PER_DAY) { reply.code(429); return { error: 'Enough games for one day.' }; }
+      // Where would it stand? Equal results stand behind the earlier ones.
+      const ahead = (await c.query(
+        `SELECT count(*)::int AS n FROM fame_runs g JOIN users u ON u.id = g.user_id WHERE g.game=$1 AND g.opt=$2 AND ${SHOWN} AND g.v ${cmp}= $3`, [game, opt, v])).rows[0].n;
+      if (ahead >= RUNS_TOP) return { ok: true, kept: false };
+      const id = (await c.query('INSERT INTO fame_runs (user_id, game, opt, v, ref) VALUES ($1,$2,$3,$4,$5) RETURNING id', [me, game, opt, v, ref])).rows[0].id;
+      // What fell far out of the table goes.
+      await c.query(
+        `DELETE FROM fame_runs WHERE id IN (SELECT id FROM fame_runs WHERE game=$1 AND opt=$2 ORDER BY v ${order}, at, id OFFSET ${RUNS_KEPT})`, [game, opt]);
+      return { ok: true, kept: true, place: ahead + 1 };
+    });
   });
 
   // A game for two that I won. `ref` names the game (a hash made by the app) so that each one counts once,
@@ -141,6 +189,16 @@ export function fameRoutes(app: FastifyInstance) {
     const me = req.session!.userId;
     const staff = (await activeRole(me)) !== 'user';
     const order = sp.mode === 'time' ? 'ASC' : 'DESC';
+    if (sp.runs) {
+      // Single games: the first RUNS_TOP rows; a player can have several. `mine` is my best row, if it is among them.
+      const { rows } = await pool.query(
+        `SELECT u.fame_name AS name, f.v, f.user_id = $3 AS me${staff ? ', f.user_id AS id' : ''}
+           FROM fame_runs f JOIN users u ON u.id = f.user_id
+          WHERE f.game=$1 AND f.opt=$2 AND ${SHOWN}
+          ORDER BY f.v ${order}, f.at, f.id LIMIT ${RUNS_TOP}`, [game, opt, me]);
+      const at = rows.findIndex((r) => r.me);
+      return { rows, mine: at < 0 ? null : { v: rows[at].v, place: at + 1 }, total: rows.length, staff, runs: true };
+    }
     const shown = `u.fame_name IS NOT NULL AND NOT u.fame_removed AND NOT COALESCE(u.suspended_until > now(), false)`;
     const { rows } = await pool.query(
       `SELECT u.fame_name AS name, f.v, f.user_id = $3 AS me${staff ? ', f.user_id AS id' : ''}
@@ -165,6 +223,7 @@ export function fameRoutes(app: FastifyInstance) {
       const r = await c.query('UPDATE users SET fame_name=NULL, fame_removed=true WHERE id=$1 AND fame_name IS NOT NULL RETURNING id', [id]);
       if (!r.rowCount) return;
       await c.query('DELETE FROM fame_scores WHERE user_id=$1', [id]);
+      await c.query('DELETE FROM fame_runs WHERE user_id=$1', [id]);
       await c.query('DELETE FROM fame_wins WHERE user_id=$1', [id]);
       await logAction(c, me, 'fame-remove', id);
     });

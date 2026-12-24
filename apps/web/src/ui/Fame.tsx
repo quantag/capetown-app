@@ -53,7 +53,7 @@ export default function FameTable({ game: first, opt: firstOpt, onClose }: { gam
               {spec.opts.map((o) => <button key={o.id} type="button" role="radio" aria-checked={opt === o.id} name={`fame-opt-${o.id}`} className={opt === o.id ? 'on' : ''} onClick={() => setOpt(o.id)}>{o.name}</button>)}
             </div>
           )}
-          <p className="small muted" data-fame-what>{spec.what}{spec.mode === 'wins' ? ` (a game counts from ${WIN_MIN_MOVES} moves on)` : ''}.{top && top.total > top.rows.length ? ` The best ${top.rows.length} of ${top.total}.` : ''}</p>
+          <p className="small muted" data-fame-what>{spec.what}{spec.mode === 'wins' ? ` (a game counts from ${WIN_MIN_MOVES} moves on)` : ''}.{spec.runs ? ' The first ten.' : top && top.total > top.rows.length ? ` The best ${top.rows.length} of ${top.total}.` : ''}</p>
           {!top && !err && <p className="small muted">Loading…</p>}
           {top && !top.rows.length && <p className="famenone" data-fame-empty>Nobody is here yet. The first place is free.</p>}
           {top && top.rows.length > 0 && (
@@ -94,7 +94,7 @@ export default function FameTable({ game: first, opt: firstOpt, onClose }: { gam
           )}
           {joined && !edit && ask !== 'leave' && (
             <p className="small muted famemine">
-              You are listed as <b data-fame-name>{st.name}</b>.{top && !top.mine ? (spec.mode === 'wins' ? ' Win a game and you are in this table.' : ' Play this game and your best result appears here.') : ''}{' '}
+              You are listed as <b data-fame-name>{st.name}</b>.{top && !top.mine ? (spec.mode === 'wins' ? ' Win a game and you are in this table.' : spec.runs ? ' Finish a game among the first ten and it gets a row here.' : ' Play this game and your best result appears here.') : ''}{' '}
               <button className="link" name="fame-rename" onClick={() => { setName(st.name ?? ''); setEdit(true); }}>Change name</button>{' · '}
               <button className="link danger" name="fame-leave" onClick={() => setAsk('leave')}>Leave</button>
             </p>

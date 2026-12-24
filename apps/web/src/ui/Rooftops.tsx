@@ -3,7 +3,7 @@
 
 import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
-import { fameBest } from '../lib/fame';
+import { fameBest, fameDone } from '../lib/fame';
 import { COIN, DOOR, FLAG, H, HEART, LEVELS, MAX_LIVES, PLANK, PLANK_TIME, ROOF, ROWS, SH, SPIKE, SW, TOP, VIEW, begin, gameFrom, kept, loadRooftops, newGame, nothing, run, saveRooftops, setInput, type Game } from '../lib/games/rooftops';
 import type { DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
@@ -200,6 +200,7 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
       if (!paused.current && g.phase === 'play') {
         const what = nothing(), level = g.level;
         carry = run(g, carry + dt, what);
+        if (what.over && !duel) fameDone('rooftops', '', g.score);
         if (what.over) sfx('over'); else if (what.lost) sfx('hurt'); else if (what.cleared) sfx('level'); else if (what.heart) sfx('life'); else if (what.flag) sfx('flag'); else if (what.stomped) sfx('stomp'); else if (what.coins) sfx('coin'); else if (what.jumped) sfx('jump');
         if (what.heart) note.current = 'One more life';
         if (what.flag) note.current = 'Flag reached';
@@ -302,7 +303,7 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
                 : ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="rf-new-yes" className="danger" onClick={fresh}>Start over</button><button name="rf-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
                 : <><button name="rf-new" className="secondary" onClick={() => { if ((hud.score > 0 || hud.level > 1) && !over) { pause(true); setAsk(true); } else fresh(); }}><Lbl d={G.again}>New game</Lbl></button>
-                  <button name="rf-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button>{onChallenge && <button name="rf-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.cup}>Challenge</Lbl></button>}</>}
+                  <button name="rf-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button>{onChallenge && <button name="rf-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.duel}>Challenge</Lbl></button>}</>}
             </div>
           </>}
         </div>

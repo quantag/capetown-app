@@ -311,7 +311,7 @@ export function Crates({ onClose, duel, onChallenge }: { onClose: () => void; du
                 </>) : <>
                   <button name="cr-undo" className="secondary" disabled={!hud.steps || hud.solved} onClick={() => { back(); focus(); }}><Lbl d={G.undo}>Step back</Lbl></button>
                   <button name="cr-restart" className="secondary" disabled={!hud.steps} onClick={restart}><Lbl d={G.again}>Start again</Lbl></button>
-                  {onChallenge && <button name="cr-duel" className="secondary" onClick={() => { todo.current = []; onChallenge((BANDS.find((b) => hud.level <= b.to) ?? BANDS[BANDS.length - 1]).id); }}><Lbl d={G.cup}>Challenge</Lbl></button>}
+                  {onChallenge && <button name="cr-duel" className="secondary" onClick={() => { todo.current = []; onChallenge((BANDS.find((b) => hud.level <= b.to) ?? BANDS[BANDS.length - 1]).id); }}><Lbl d={G.duel}>Challenge</Lbl></button>}
                 </>}
             </div>
           </>}

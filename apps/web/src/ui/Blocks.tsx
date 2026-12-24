@@ -3,7 +3,7 @@
 
 import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
-import { fameBest } from '../lib/fame';
+import { fameBest, fameDone } from '../lib/fame';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { COLS, ROWS, boxSize, cellsOf, down, drop, gameFrom, levelOf, loadBlocks, move, newGame, nothing, pieceColour, pieceName, resting, saveBlocks, shape, tick, turn, type Game, type Happened } from '../lib/games/blocks';
 import { G, GameHead, Lbl } from './GameKit';
@@ -75,6 +75,7 @@ export function Blocks({ onClose, duel, onChallenge }: { onClose: () => void; du
     const what = nothing(); f(g, what); after(what);
   };
   const after = (what: Happened) => {
+    if (what.over && !duel && game.current) fameDone('blocks', '', game.current.score);
     if (what.over) sfx('over'); else if (what.rows) sfx('line', what.rows); else if (what.landed) sfx('land');
     if (what.rows) { note.current = what.rows === 1 ? '1 row' : `${what.rows} rows`; noteAt.current = performance.now(); }
     if (what.rows || what.over || (duel && what.landed)) keep();
@@ -264,7 +265,7 @@ export function Blocks({ onClose, duel, onChallenge }: { onClose: () => void; du
                 : ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="blk-new-yes" className="danger" onClick={fresh}>Start over</button><button name="blk-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
                 : <><button name="blk-new" className="secondary" onClick={() => { if (hud.score > 0 && !over) { pause(true); setAsk(true); } else fresh(); }}><Lbl d={G.again}>New game</Lbl></button>
-                  <button name="blk-pause" className="secondary" disabled={over} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? (hud.fresh ? 'Start' : 'Go on') : 'Pause'}</Lbl></button>{onChallenge && <button name="blk-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.cup}>Challenge</Lbl></button>}</>}
+                  <button name="blk-pause" className="secondary" disabled={over} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? (hud.fresh ? 'Start' : 'Go on') : 'Pause'}</Lbl></button>{onChallenge && <button name="blk-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.duel}>Challenge</Lbl></button>}</>}
             </div>
           </>}
         </div>

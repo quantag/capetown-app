@@ -5,7 +5,7 @@ import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'rea
 import { createPortal } from 'react-dom';
 import { I, Icon } from './icons';
 import { onSfx, onSound, setSound, sfx, soundOn } from '../lib/gameSound';
-import { FAME_NAME_MAX, FAME_OFFER_TOP, fameFlush, fameJoin, fameMine, fameNoted, famePlace, fameSpec, fameState, fameText, fameTop, onFame } from '../lib/fame';
+import { FAME_NAME_MAX, FAME_OFFER_TOP, fameFlush, fameJoin, fameMine, fameNoted, famePlace, fameRun, fameSpec, fameState, fameText, fameTop, onFame, onFameDone, type FameRun } from '../lib/fame';
 
 // The hall of fame is only loaded when somebody opens it (and never on the public games pages).
 const FameTable = lazy(() => import('./Fame'));
@@ -46,7 +46,8 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, onClo
     const off = onSfx((name) => {
       if (name !== 'over' && name !== 'win') return;
       const spec = fameSpec(game);
-      if (!spec || (spec.mode === 'wins' && name !== 'win')) return;
+      // Halls of single games hear of each finished game themselves (below); this is for the tables that add up.
+      if (!spec || spec.runs || (spec.mode === 'wins' && name !== 'win')) return;
       // A moment later: the game has handed over its result by then.
       setTimeout(async () => {
         const opt = optNow.current, mine = fameMine(game, opt, since.current);
@@ -64,10 +65,39 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, onClo
     });
     return () => { live = false; off(); };
   }, [fame, duel, fameOn, listed, out, game]);
+  // Halls of single games: every finished game is looked at. Listed: it is entered, and when it got a row the note
+  // tells the place. Not listed: the table is read, and a game that would stand among the first ten is offered.
+  const waiting = useRef<FameRun | null>(null);
+  useEffect(() => {
+    if (!fame || duel || !fameOn || listed === undefined || out) return;
+    let live = true;
+    const off = onFameDone(async (run) => {
+      const spec = fameSpec(game);
+      if (run.game !== game || !spec?.runs) return;
+      try {
+        if (listed) {
+          const r = await fameRun(run);
+          if (live && r.kept && r.place && r.place <= FAME_OFFER_TOP) setNote({ kind: 'in', v: run.v, place: r.place, opt: run.opt });
+          return;
+        }
+        const top = await fameTop(game, run.opt);
+        const place = famePlace(spec.mode, top.rows, run.v);
+        if (live && place <= FAME_OFFER_TOP) { waiting.current = run; setErr(null); setNote({ kind: 'offer', v: run.v, place, opt: run.opt }); }
+      } catch { /* no connection: no note this time */ }
+    });
+    return () => { live = false; off(); };
+  }, [fame, duel, fameOn, listed, out, game]);
   const enter = () => {
     if (busy || nick.trim().length < 2) return;
+    const was = note!, run = fameSpec(game)?.runs ? waiting.current : null;
     setBusy(true); setErr(null);
-    fameJoin(nick.trim()).then(() => fameTop(game, note!.opt)).then((top) => setNote(top.mine ? { kind: 'in', v: top.mine.v, place: top.mine.place, opt: note!.opt } : null)).catch((e) => setErr(e.message)).finally(() => setBusy(false));
+    fameJoin(nick.trim())
+      .then(async () => {
+        if (run) { waiting.current = null; const r = await fameRun(run); setNote(r.kept && r.place ? { kind: 'in', v: run.v, place: r.place, opt: run.opt } : null); return; }
+        const top = await fameTop(game, was.opt);
+        setNote(top.mine ? { kind: 'in', v: top.mine.v, place: top.mine.place, opt: was.opt } : null);
+      })
+      .catch((e) => setErr(e.message)).finally(() => setBusy(false));
   };
   // The sounds are one setting for all the games (lib/gameSound.ts), so every open window follows it.
   const [sound, setSnd] = useState(soundOn);
@@ -117,12 +147,13 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, onClo
         // with no account (the public games pages) nowhere; otherwise to the hall of fame, under which name, or
         // by the offer at the end when it stands among the first ten.
         if (fm.guest) return <a className="gfame" data-fame-line="guest" href="/"><Icon d={I.info} size={14} stroke={2.2} /><span>No account: results stay in this browser.</span><u>Sign in</u></a>;
-        if (duel) return <div className="gfame" data-fame-line="duel"><Icon d={G.cup} size={14} stroke={2.2} /><span>Challenge: your result goes to the chat, not to the hall of fame.</span></div>;
+        if (duel) return <div className="gfame" data-fame-line="duel"><Icon d={G.duel} size={14} stroke={2.2} /><span>Challenge: your result goes to the chat, not to the hall of fame.</span></div>;
         if (!fameOn || fm.removed || fm.name === undefined) return null;
+        // A button that says what it opens, and next to it where this player stands.
         return (
-          <button className="gfame" data-fame-line={fm.name ? 'in' : 'out'} onClick={() => { setNote(null); setHall(true); }}>
-            <Icon d={G.cup} size={14} stroke={2.2} />
-            {fm.name ? <span>Hall of fame: you play as <b>{fm.name}</b>.</span> : <span>Hall of fame: a top {FAME_OFFER_TOP} result puts you in the table.</span>}
+          <button className="gfame" name="game-fame-open" data-fame-line={fm.name ? 'in' : 'out'} onClick={() => { setNote(null); setHall(true); }}>
+            <span className="gfamebtn"><Icon d={G.cup} size={14} stroke={2.4} />Hall of fame<Icon d={<path d="M9 5l7 7-7 7" />} size={12} stroke={2.6} /></span>
+            {fm.name ? <span>you play as <b>{fm.name}</b></span> : <span>a top {FAME_OFFER_TOP} result puts you in</span>}
           </button>
         );
       })()}
@@ -131,7 +162,7 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, onClo
           <div className="gabout" role="note" onClick={(e) => e.stopPropagation()}>
             <b>How to play</b>
             <p>{about}</p>
-            {fame && fameOn && fm.name && <p className="small" data-fame-note>One thing is sent: you joined the halls of fame, so your best result of this game goes to its table under the name {fm.name}.</p>}
+            {fame && fameOn && fm.name && <p className="small" data-fame-note>One thing is sent: you joined the halls of fame, so the result of each game you finish goes to the server, and it gets a row in the table under the name {fm.name} when it stands among the best.</p>}
             <button name="game-about-ok" onClick={() => setOpen(false)}>Got it</button>
           </div>
         </div>
@@ -141,7 +172,7 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, onClo
           <span className="gbi" aria-hidden="true"><Icon d={G.cup} size={22} stroke={2.2} /></span>
           {note.kind === 'in' ? (
             <>
-              <span className="grow"><b>Place {note.place} in the hall of fame</b><span className="small">{fameSpec(game)?.mode === 'wins' ? `${note.v} ${note.v === 1 ? 'game' : 'games'} won` : `Your best: ${fameText(fameSpec(game)!.mode, note.v)}`}, as {fm.name}.</span></span>
+              <span className="grow"><b>Place {note.place} in the hall of fame</b><span className="small">{fameSpec(game)?.mode === 'wins' ? `${note.v} ${note.v === 1 ? 'game' : 'games'} won` : `${fameSpec(game)?.runs ? 'This game' : 'Your best'}: ${fameText(fameSpec(game)!.mode, note.v)}`}, as {fm.name}.</span></span>
               <button name="fame-invite-table" onClick={() => { setNote(null); setHall(true); }}>Table</button>
             </>
           ) : (
@@ -168,6 +199,8 @@ export const G = {
   play: <path d="M8 5.5v13l10.500-6.500z" fill="currentColor" />,
   pause: <path d="M8.500 5.500v13M15.500 5.500v13" />,
   undo: <path d="M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3" />,
+  // Challenge a chat: a bolt, so that it cannot be taken for the hall of fame's cup.
+  duel: <path d="M13.500 3 5.500 13.500h5.500L9.500 21l9-11h-5.500z" />,
   cup: <><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3.500 3.500 0 0 0 3.500 3.500M17 6h3v1a3.500 3.500 0 0 1-3.500 3.500" /><path d="M12 14v4M8.500 20h7" /></>,
   quiet: <><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="M16.500 9.500l5 5M21.500 9.500l-5 5" /></>,
   full: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,

@@ -3,7 +3,7 @@
 
 import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { fameBest } from '../lib/fame';
+import { fameBest, fameDone } from '../lib/fame';
 import { seeded, type DuelRun } from '../lib/games/duel';
 import { DRAWS, anyMove, bestTarget, canFinish, cardName, deviceRandom, drawCards, finishStep, gameFrom, gameKept, gameTime, home, loadSolitaire, move, newGame, deal, red, saveSolitaire, taken, withWin, won, type Draw, type Game, type Place, type SolState } from '../lib/games/solitaire';
 import { G, GameHead, Lbl } from './GameKit';
@@ -90,6 +90,7 @@ export function Solitaire({ onClose, duel, onChallenge }: { onClose: () => void;
     const s = ref.current, g = s?.game; if (!s || !g || sent.current) return false;
     const ng = f(g);
     if (ng === g) return false;
+    if (won(ng) && !duel) fameDone('solitaire', ng.draw, Math.max(1, ng.seconds));
     sfx(won(ng) ? 'win' : home(ng) > home(g) ? 'score' : 'card');
     let next: SolState = { ...s, game: ng };
     if (won(ng)) { if (!duel) next = withWin(next, ng); stopFinish(); put(next, null); end(ng); } else put(next, g);
@@ -297,7 +298,7 @@ export function Solitaire({ onClose, duel, onChallenge }: { onClose: () => void;
                   {!done && <button name="sol-undo" className="secondary" disabled={!undoN} onClick={back}><Lbl d={G.undo}>Undo</Lbl></button>}
                   {!done && <button name="sol-again" className="secondary" disabled={!g.moves} onClick={() => setAsk('again')}><Lbl d={G.again}>Start again</Lbl></button>}
                   {duel ? <button name="duel-finish" className="secondary" onClick={() => setAsk('new')}><Lbl d={G.flag}>Give up</Lbl></button> : <button name="sol-new" className={done ? '' : 'secondary'} onClick={() => (running(g) ? setAsk('new') : fresh())}><Lbl d={G.again}>New deal</Lbl></button>}
-                  {!duel && onChallenge && <button name="sol-duel" className="secondary" onClick={() => onChallenge(String(st.draw))}><Lbl d={G.cup}>Challenge</Lbl></button>}
+                  {!duel && onChallenge && <button name="sol-duel" className="secondary" onClick={() => onChallenge(String(st.draw))}><Lbl d={G.duel}>Challenge</Lbl></button>}
                   {st.won[st.draw] > 0 && <span className="small muted" data-won>Solved: {st.won[st.draw]}{best?.m ? `, fewest moves ${best.m}` : ''}</span>}
                 </>}
             </div>

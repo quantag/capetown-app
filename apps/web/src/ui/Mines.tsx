@@ -3,7 +3,7 @@
 
 import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
-import { fameBest } from '../lib/fame';
+import { fameBest, fameDone } from '../lib/fame';
 import { CLOSED, FLAG, LEVELS, MAX_SECS, OPEN, around, fieldFrom, loadMines, minesLeft, newField, open, openAround, saveMines, toggleFlag, type Field, type LevelId, type MinesState } from '../lib/games/mines';
 import { seeded, type DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
@@ -92,6 +92,7 @@ export function Mines({ onClose, duel, onChallenge }: { onClose: () => void; due
     if (!s || !f || f.over || sent.current) return;
     const nf = f.st[i] === OPEN ? openAround(f, i) : what === 'flag' ? toggleFlag(f, i) : open(f, i);
     if (nf === f) return;
+    if (nf.over === 'won' && !duel) fameDone('mines', s.level, Math.max(1, nf.secs));
     sfx(nf.over === 'won' ? 'win' : nf.over === 'lost' ? 'boom' : what === 'flag' && f.st[i] !== OPEN ? 'flag' : 'tap');
     const best = { ...s.best };
     let record = false;
@@ -196,7 +197,7 @@ export function Mines({ onClose, duel, onChallenge }: { onClose: () => void; due
               {ask
                 ? <><span className="small">Start over? This game will be dropped.</span><button name="mf-new-yes" className="danger" onClick={again}>Start over</button><button name="mf-new-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
                 : <button name="mf-new" className={f.over ? '' : 'secondary'} onClick={() => (running ? setAsk(true) : again())}><Lbl d={G.again}>New game</Lbl></button>}
-              {!ask && onChallenge && <button name="mf-duel" className="secondary" onClick={() => onChallenge(st.level)}><Lbl d={G.cup}>Challenge</Lbl></button>}
+              {!ask && onChallenge && <button name="mf-duel" className="secondary" onClick={() => onChallenge(st.level)}><Lbl d={G.duel}>Challenge</Lbl></button>}
             </div>}
           </>}
         </div>

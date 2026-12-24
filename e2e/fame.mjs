@@ -32,18 +32,20 @@ const call = async (u, method, path, body) => {
   let json = {}; try { json = JSON.parse(r.text); } catch { /* not JSON */ }
   return { ...r, json };
 };
-const rowsOf = async (id) => (await db.query('SELECT game, opt, v FROM fame_scores WHERE user_id=$1 ORDER BY game, opt', [id])).rows;
+const rowsOf = async (id) => (await db.query('SELECT game, opt, v FROM fame_scores WHERE user_id=$1 UNION ALL SELECT game, opt, v FROM fame_runs WHERE user_id=$1 ORDER BY game, opt, v', [id])).rows;
+let refN = 0; const ref = () => (Date.now().toString(16) + String(refN++).padStart(4, '0')).padStart(16, '0').slice(-16);
+const run = (u, game, opt, v, r = ref()) => call(u, 'POST', '/fame/run', { game, opt, v, ref: r });
 const apps = async (p) => { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.waitForSelector('.apps button[name=app-doubles]'); };
 const table = (p) => p.$$eval('.fame .famelist li', (ls) => ls.map((l) => ({ place: l.querySelector('.place').textContent, who: l.querySelector('.who').textContent, res: l.querySelector('.res').textContent, me: l.classList.contains('me') })));
 const shown = (p, game, opt = '') => p.waitForFunction(([g, o]) => { const f = document.querySelector('.fame'); return f?.dataset.fame === g && f.dataset.fameOpt === o && (f.querySelector('.famelist') || f.querySelector('[data-fame-empty]')); }, [game, opt]);
 try {
   const A = await mk('fma'), B = await mk('fmb'), C = await mk('fmc');
   const an = `Ace ${s % 100000}`, bn = `Bee ${s % 100000}`;
-  await db.query(`DELETE FROM fame_scores WHERE game IN ('doubles','mines','chess','fives')`); // the local database keeps earlier runs
+  await db.query(`DELETE FROM fame_scores WHERE game IN ('chess','crates')`); await db.query(`DELETE FROM fame_runs`); // the local database keeps earlier runs
 
   // Before joining: nothing is kept, whatever is sent.
   check('the server says it has halls of fame', (await call(A, 'GET', '/config')).json.fame === true);
-  check('a result from someone who is not listed is refused', (await call(A, 'POST', '/fame/score', { game: 'doubles', opt: '4', v: 500 })).json.code === 'not_joined');
+  check('a result from someone who is not listed is refused', (await run(A, 'doubles', '4', 500)).json.code === 'not_joined' && (await call(A, 'POST', '/fame/score', { game: 'crates', opt: '', v: 2 })).json.code === 'not_joined');
   check('and so is a win', (await call(A, 'POST', '/fame/win', { game: 'chess', ref: 'ab'.repeat(16) })).json.code === 'not_joined');
 
   // Play Doubles a little, then open the hall from the cup in the game's head.
@@ -53,7 +55,7 @@ try {
   for (let i = 0; i < 40 && Number(await A.p.textContent('.doubles [data-best]')) < 8; i++) { await A.p.keyboard.press(['ArrowLeft', 'ArrowDown', 'ArrowRight', 'ArrowUp'][i % 4]); await A.p.waitForTimeout(140); }
   const best = Number(await A.p.textContent('.doubles [data-best]'));
   check('a score was made', best >= 8);
-  check('during the game a line says that a top ten result gets into the table', /top 10 result puts you in the table/.test(await A.p.textContent('.doubles [data-fame-line=out]')));
+  check('during the game a line says that a top ten result gets into the table', /Hall of fame.*top 10 result puts you in/.test(await A.p.textContent('.doubles [data-fame-line=out]')));
   await A.p.waitForTimeout(4000);
   check('nothing was sent while not listed', (await rowsOf(A.id)).length === 0);
   await A.p.click('.doubles button[name=game-fame]');
@@ -64,11 +66,12 @@ try {
   check('and that results are not checked', /are not checked/.test(text));
   await A.p.screenshot({ path: `${SHOTS}/join.png` }).catch(() => {});
   await A.p.fill('.fame input[name=fame-name]', `  ${an}  `); await A.p.click('.fame button[name=fame-join]');
-  await A.p.waitForSelector('.fame .famelist li.me');
-  let t = await table(A.p);
-  check('after joining my best is in the table, first, marked as mine', t.length === 1 && t[0].place === '1' && t[0].who === `${an} (you)` && t[0].res.replace(/\D/g, '') === String(best));
-  check('the server keeps the name and that one number', (await db.query('SELECT fame_name FROM users WHERE id=$1', [A.id])).rows[0].fame_name === an && JSON.stringify(await rowsOf(A.id)) === JSON.stringify([{ game: 'doubles', opt: '4', v: best }]));
+  await A.p.waitForSelector('.fame [data-fame-name]');
+  let t;
+  check('joining lists the name; a table of single games takes finished games, not a best so far', (await db.query('SELECT fame_name FROM users WHERE id=$1', [A.id])).rows[0].fame_name === an && (await rowsOf(A.id)).length === 0 && !!(await A.p.$('.fame [data-fame-empty]')));
 
+  check('the Challenge button does not carry the cup of the hall of fame', await A.p.evaluate(() => { const d = (sel) => document.querySelector(sel)?.querySelector('path')?.getAttribute('d'); return !!d('.doubles button[name=dbl-duel]') && d('.doubles button[name=dbl-duel]') !== d('.doubles button[name=game-fame]'); }));
+  check('the hall of fame has a button that says so', /^Hall of fame/.test(await A.p.textContent('.doubles button[name=game-fame-open]')));
   check('once listed, the line in the game says under which name', (await A.p.textContent('.doubles [data-fame-line=in]')).includes(`you play as ${an}`));
   // Names: one person each, nothing that passes for the service.
   check('the same name in other letters is taken', (await call(B, 'POST', '/fame/me', { name: an.toUpperCase() })).status === 409);
@@ -78,40 +81,53 @@ try {
   check('another account\'s @username is refused as a name', (await call(B, 'POST', '/fame/me', { name: `FMC${s}` })).status === 409);
   check('B joins', (await call(B, 'POST', '/fame/me', { name: bn })).json.name === bn);
 
-  // Ranking: higher score first; only a better result replaces.
-  await call(B, 'POST', '/fame/score', { game: 'doubles', opt: '4', v: best + 1000 });
-  check('a worse result does not replace a better one', (await call(B, 'POST', '/fame/score', { game: 'doubles', opt: '4', v: 4 })).json.kept === false);
+  // Every finished game among the first ten has a row of its own; one player can hold several.
+  check('a best so far is not taken for a table of single games', (await call(B, 'POST', '/fame/score', { game: 'doubles', opt: '4', v: 4000 })).json.kept === false && (await rowsOf(B.id)).length === 0);
+  check('a finished game gets a row and is told its place', JSON.stringify((await run(B, 'doubles', '4', 1000)).json) === JSON.stringify({ ok: true, kept: true, place: 1 }));
+  const r500 = ref();
+  check('a second player stands behind', (await run(A, 'doubles', '4', 500, r500)).json.place === 2);
+  check('the same player\'s next game gets its own row', (await run(A, 'doubles', '4', 800)).json.place === 2 && (await rowsOf(A.id)).length === 2);
+  check('a game sent twice counts once', (await run(A, 'doubles', '4', 500, r500)).json.place === 3 && (await rowsOf(A.id)).length === 2);
+  check('an equal result stands behind the earlier one', (await run(B, 'doubles', '4', 800)).json.place === 3);
   await A.p.selectOption('.fame select[name=fame-game]', 'mines'); await shown(A.p, 'mines', 'small');
   await A.p.selectOption('.fame select[name=fame-game]', 'doubles'); await shown(A.p, 'doubles', '4');
-  await A.p.waitForFunction(() => document.querySelectorAll('.fame .famelist li').length === 2);
+  await A.p.waitForFunction(() => document.querySelectorAll('.fame .famelist li').length === 4);
   t = await table(A.p);
-  check('a higher score stands above mine', t[0].who === bn && !t[0].me && t[1].who === `${an} (you)` && t[1].place === '2');
+  check('the table shows every game, mine marked', t.map((r) => `${r.res.replace(/\D/g, '')}${r.me ? '*' : ''}`).join() === '1000,800*,800,500*' && t[1].who === `${an} (you)` && t[0].who === bn);
   await A.p.screenshot({ path: `${SHOTS}/table.png` }).catch(() => {});
   await A.p.click('.fame button[name=fame-opt-5]'); await shown(A.p, 'doubles', '5');
   check('the other board has its own table', !!(await A.p.$('.fame [data-fame-empty]')));
+  // Only the first ten: a game below them gets no row, and one that enters pushes the last one out of the table.
+  for (let i = 0; i < 7; i++) await run(B, 'doubles', '5', 2000 + i);
+  for (let i = 0; i < 3; i++) await run(A, 'doubles', '5', 100 + i);
+  check('a game below the first ten gets no row', JSON.stringify((await run(A, 'doubles', '5', 50)).json) === JSON.stringify({ ok: true, kept: false }) && (await run(A, 'doubles', '5', 100)).json.kept === false);
+  check('a better game enters', (await run(A, 'doubles', '5', 150)).json.place === 8);
+  const five = (await call(C, 'GET', '/fame/top?game=doubles&opt=5')).json;
+  check('the table has ten rows, the last one fell out', five.rows.length === 10 && five.rows[9].v === 101 && five.rows[7].v === 150 && five.runs === true);
 
   // Time: fewer seconds first.
-  await call(B, 'POST', '/fame/score', { game: 'mines', opt: 'small', v: 30 });
-  await call(A, 'POST', '/fame/score', { game: 'mines', opt: 'small', v: 20 });
-  check('a slower time does not replace a faster one', (await call(A, 'POST', '/fame/score', { game: 'mines', opt: 'small', v: 25 })).json.kept === false);
+  await run(B, 'mines', 'small', 30); await run(A, 'mines', 'small', 20); await run(A, 'mines', 'small', 27);
   const mines = (await call(C, 'GET', '/fame/top?game=mines&opt=small')).json;
-  check('the faster time is first, shown to someone who is not listed too', mines.rows.length === 2 && mines.rows[0].name === an && mines.rows[0].v === 20 && mines.rows[1].v === 30 && mines.mine === null);
+  check('the faster time is first and a slower game of the same player has its own row, shown to someone who is not listed too', mines.rows.map((r) => r.v).join() === '20,27,30' && mines.rows[0].name === an && mines.rows[1].name === an && mines.mine === null);
   check('a table carries names and numbers only', mines.rows.every((r) => Object.keys(r).sort().join() === 'me,name,v') && !mines.staff);
   await A.p.selectOption('.fame select[name=fame-game]', 'mines'); await shown(A.p, 'mines', 'small');
-  check('times are shown as minutes and seconds', (await table(A.p))[0].res === '0:20');
+  check('times are shown as minutes and seconds', (await table(A.p)).map((r) => r.res).join() === '0:20,0:27,0:30');
+  // The tables that add up keep one row per player.
+  check('Crates still keeps one best number per player', (await call(A, 'POST', '/fame/score', { game: 'crates', opt: '', v: 3 })).json.kept === true && (await call(A, 'POST', '/fame/score', { game: 'crates', opt: '', v: 2 })).json.kept === false && (await run(A, 'crates', '', 3)).status === 400);
 
   // What cannot be a result.
   const bad = [{ game: 'doubles', opt: '4', v: 0 }, { game: 'doubles', opt: '4', v: 100000001 }, { game: 'doubles', opt: '6', v: 10 }, { game: 'mines', opt: 'small', v: 6000 }, { game: 'chess', opt: '', v: 5 }, { game: 'nogame', opt: '', v: 5 }, { game: 'constructor', opt: '', v: 5 }, { game: 'doubles', opt: '4', v: 1.5 }];
-  let refused = true; for (const x of bad) refused = refused && (await call(A, 'POST', '/fame/score', x)).status === 400;
+  let refused = true; for (const x of bad) refused = refused && (await run(A, x.game, x.opt, x.v)).status === 400;
+  refused = refused && (await call(A, 'POST', '/fame/run', { game: 'doubles', opt: '4', v: 10, ref: 'not hex' })).status === 400;
   check('numbers a game cannot produce are refused', refused);
 
   // Games for two: a win counts once, and only a real game.
   await A.p.click('.fame button[aria-label="Close"]');
   await A.p.evaluate(async () => { const f = globalThis.__capetownFame; f.fameWin('chess', 'game-one', 24); f.fameWin('chess', 'game-one', 24); f.fameWin('chess', 'game-short', 4); f.fameWin('chess', 'game-two', 31); await f.fameFlush(); });
   check('two won games count as two, a game of four moves does not', (await rowsOf(A.id)).find((r) => r.game === 'chess')?.v === 2);
-  const ref = (await db.query(`SELECT encode(ref, 'hex') AS r FROM fame_wins WHERE user_id=$1 LIMIT 1`, [A.id])).rows[0].r;
-  check('the same game reported again does not count again', (await call(A, 'POST', '/fame/win', { game: 'chess', ref })).json.kept === false && (await rowsOf(A.id)).find((r) => r.game === 'chess').v === 2);
-  check('the server gets a hash, not the id of the game', !/game/.test(ref) && ref.length === 32);
+  const wref = (await db.query(`SELECT encode(ref, 'hex') AS r FROM fame_wins WHERE user_id=$1 LIMIT 1`, [A.id])).rows[0].r;
+  check('the same game reported again does not count again', (await call(A, 'POST', '/fame/win', { game: 'chess', ref: wref })).json.kept === false && (await rowsOf(A.id)).find((r) => r.game === 'chess').v === 2);
+  check('the server gets a hash, not the id of the game', !/game/.test(wref) && wref.length === 32);
 
   // The Apps row opens the halls; change of name.
   await A.p.click('.doubles button[aria-label="Close"]');
@@ -194,7 +210,7 @@ try {
   // A result outside the first ten: nothing is offered.
   for (let i = 0; i < 10; i++) {
     const id = (await db.query(`INSERT INTO users (google_sub, email, name, fame_name) VALUES ($1,$2,'x',$3) RETURNING id`, [`fame-fill-${s}-${i}`, `fill${i}-${s}@x.com`, `Fill ${i} ${s % 100000}`])).rows[0].id;
-    await db.query(`INSERT INTO fame_scores (user_id, game, opt, v) VALUES ($1,'fives','',$2)`, [id, 1000 + i]);
+    await db.query(`INSERT INTO fame_runs (user_id, game, opt, v, ref) VALUES ($1,'fives','',$2,'fill')`, [id, 1000 + i]);
   }
   const K = await mk('fmk');
   await apps(K.p); await playOut(K.p);
@@ -217,7 +233,7 @@ try {
   check('the public games page has no cup and asks the server nothing', !(await G.$('button[name=game-fame]')) && asked.length === 0);
   check('it says in the game that there is no account and results stay in the browser, with a way to sign in', /No account: results stay in this browser/.test(await G.textContent('.gamemodal [data-fame-line=guest]')) && (await G.getAttribute('.gamemodal a[data-fame-line=guest]', 'href')) === '/');
   await G.setViewportSize({ width: 390, height: 844 }); await G.waitForTimeout(300);
-  check('the line fits a phone', await G.evaluate(() => { const l = document.querySelector('.gamemodal .gfame').getBoundingClientRect(); return l.left >= 0 && l.right <= innerWidth && l.height < 30; }));
+  check('the line fits a phone', await G.evaluate(() => { const l = document.querySelector('.gamemodal .gfame').getBoundingClientRect(); return l.left >= 0 && l.right <= innerWidth && l.height < 36; }));
   await G.screenshot({ path: `${SHOTS}/line-guest.png` }).catch(() => {});
 } catch (e) { console.log('FAIL', e.message); ok = false; }
 if (errors.length) { console.log('page errors:', errors); ok = false; }

@@ -3,7 +3,7 @@
 
 import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { fameBest } from '../lib/fame';
+import { fameBest, fameDone } from '../lib/fame';
 import { DROP, N, NEED, gameFrom, loadFives, move, newGame, saveFives, toKept, type Coming, type FivesState, type Game } from '../lib/games/fives';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
@@ -108,6 +108,7 @@ export function Fives({ onClose, duel, onChallenge }: { onClose: () => void; due
     const land = () => {
       busy.current = false;
       const gone = [...r.cleared, ...r.cleared2];
+      if (r.game.over && !duel) fameDone('fives', '', r.game.score);
       sfx(r.game.over ? 'over' : gone.length ? 'line' : 'place', gone.length - 3);
       setFly(null); setSt(next);
       setFx({ gone, fresh: r.landed.map((b) => b.p).filter((q) => r.game.cells[q]) });
@@ -202,7 +203,7 @@ export function Fives({ onClose, duel, onChallenge }: { onClose: () => void; due
                 ? <><span className="small">Start over? This game is lost.</span><button name="fv-new-yes" className="danger" onClick={fresh}>Start over</button><button name="fv-new-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
                 : <button name="fv-new" className="secondary" onClick={() => (g.moves > 0 && !g.over ? setAsk(true) : fresh())}><Lbl d={G.again}>New game</Lbl></button>}
               {!ask && <button name="fv-signs" className="secondary" aria-pressed={signs} title="A sign on every ball, to tell the colours apart" onClick={flipSigns}><Lbl d={<><circle cx="12" cy="12" r="8" /><path d="M12 8.500l3.500 6h-7z" /></>}>Signs</Lbl></button>}
-              {!ask && onChallenge && <button name="fv-duel" className="secondary" onClick={onChallenge}><Lbl d={G.cup}>Challenge</Lbl></button>}
+              {!ask && onChallenge && <button name="fv-duel" className="secondary" onClick={onChallenge}><Lbl d={G.duel}>Challenge</Lbl></button>}
             </div>}
           </>}
         </div>

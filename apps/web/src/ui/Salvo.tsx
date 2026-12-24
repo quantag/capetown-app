@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useRef, useState } from 'react';
-import { fameBest } from '../lib/fame';
+import { fameBest, fameDone } from '../lib/fame';
 import { H, MIN_POWER, MODES, R, W, WALK, WATER, WEAPONS, alive, fire, gameFrom, human, isMode, keptOf, loadSalvo, newGame, preview, run, saveSalvo, scoreOf, setAim, setWeapon, teamHp, walk, type Bests, type Game, type Happened, type Mode, type WeaponId } from '../lib/games/salvo';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { keyOf } from '../lib/games/keys';
@@ -241,6 +241,7 @@ export function Salvo({ onClose, duel, onChallenge }: { onClose: () => void; due
         if (out.splash) sfx('pop');
         if (out.died) sfx('hurt');
         if (out.turn) { hold.current = 0; mark.current = rng.current?.n ?? 0; say(g); keep(); if (human(g)) sfx('turn'); }
+        if (out.over && g.mode !== 'two' && !duel) fameDone('salvo', g.mode, scoreOf(g));
         if (out.over) { note.current = ''; sfx(g.mode === 'two' || g.winner === 0 ? 'win' : 'over'); show(); keep(); end(); }
         if (out.fired || out.boom || out.died || out.turn || out.splash) show();
       }

@@ -3,7 +3,7 @@
 
 import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
-import { fameBest } from '../lib/fame';
+import { fameBest, fameDone } from '../lib/fame';
 import { BH, BW, COLS, CRACKED, DROP, H, HARD, MAX_LIVES, PH, PRIZE, PY, R, SHOT_H, SOLID, TOP, W, barWidth, gameFrom, launch, loadBricks, newGame, run, saveBricks, setBar, type Bonus, type Game, type Happened } from '../lib/games/bricks';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
@@ -152,7 +152,8 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
         if (g.phase === 'play') {
           const what: Happened = { broke: 0, lost: false, cleared: false, over: false };
           carry = run(g, carry + dt, rnd, what);
-          if (what.over) sfx('over'); else if (what.lost) sfx('hurt'); else if (what.cleared) sfx('level'); else if (what.caught) sfx(what.caught === 'life' ? 'life' : 'star'); else if (what.broke) sfx('brick'); else if (what.shot) sfx('shoot'); else if (what.bar) sfx('bounce'); else if (what.knock || what.wall) sfx('wall');
+          if (what.over && !duel) fameDone('bricks', '', g.score);
+        if (what.over) sfx('over'); else if (what.lost) sfx('hurt'); else if (what.cleared) sfx('level'); else if (what.caught) sfx(what.caught === 'life' ? 'life' : 'star'); else if (what.broke) sfx('brick'); else if (what.shot) sfx('shoot'); else if (what.bar) sfx('bounce'); else if (what.knock || what.wall) sfx('wall');
           if (what.caught) note.current = BONUS[what.caught].name;
           if (what.lost) note.current = '';
           if (what.cleared) note.current = `Level ${g.level - 1} done`;
@@ -245,7 +246,7 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
                 : ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="brk-new-yes" className="danger" onClick={fresh}>Start over</button><button name="brk-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
                 : <><button name="brk-new" className="secondary" onClick={() => { if (hud.score > 0 && !over) { pause(true); setAsk(true); } else fresh(); }}><Lbl d={G.again}>New game</Lbl></button>
-                  <button name="brk-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button>{onChallenge && <button name="brk-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.cup}>Challenge</Lbl></button>}</>}
+                  <button name="brk-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button>{onChallenge && <button name="brk-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.duel}>Challenge</Lbl></button>}</>}
             </div>
           </>}
         </div>

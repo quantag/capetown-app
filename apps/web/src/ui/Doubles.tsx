@@ -3,7 +3,7 @@
 
 import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
-import { fameBest } from '../lib/fame';
+import { fameBest, fameDone } from '../lib/fame';
 import { GOAL, SIZES, boardFrom, canMove, cells, loadDoubles, newBoard, play, saveDoubles, type Board, type Dir, type DoublesState, type Size } from '../lib/games/doubles';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
@@ -74,6 +74,7 @@ export function Doubles({ onClose, duel, onChallenge }: { onClose: () => void; d
     if (!nb) return;
     // The highest tile made by this move sets the note: bigger tiles sound higher.
     const made = nb.tiles.reduce((m, t) => (t.born === 'join' ? Math.max(m, t.v) : m), 0);
+    if (!canMove(nb) && !duel) fameDone('doubles', s.size, nb.score);
     if (!canMove(nb)) sfx('over'); else if (!b.goal && nb.goal) sfx('win'); else if (made) sfx('join', Math.log2(made) - 2); else sfx('slide');
     put({ ...s, boards: { ...s.boards, [s.size]: nb }, best: { ...s.best, [s.size]: Math.max(s.best[s.size], nb.score) } }, b);
   };
@@ -163,7 +164,7 @@ export function Doubles({ onClose, duel, onChallenge }: { onClose: () => void; d
             ) : <div className="gameacts">
               {ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="dbl-new-yes" className="danger" onClick={fresh}>Start over</button><button name="dbl-new-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
-                : <><button name="dbl-new" className="secondary" onClick={() => (b.score > 0 && !over ? setAsk(true) : fresh())}><Lbl d={G.again}>New game</Lbl></button><button name="dbl-undo" className="secondary" disabled={!undo} onClick={back}><Lbl d={G.undo}>Undo</Lbl></button>{onChallenge && <button name="dbl-duel" className="secondary" onClick={() => onChallenge(String(st.size))}><Lbl d={G.cup}>Challenge</Lbl></button>}</>}
+                : <><button name="dbl-new" className="secondary" onClick={() => (b.score > 0 && !over ? setAsk(true) : fresh())}><Lbl d={G.again}>New game</Lbl></button><button name="dbl-undo" className="secondary" disabled={!undo} onClick={back}><Lbl d={G.undo}>Undo</Lbl></button>{onChallenge && <button name="dbl-duel" className="secondary" onClick={() => onChallenge(String(st.size))}><Lbl d={G.duel}>Challenge</Lbl></button>}</>}
             </div>}
           </>}
         </div>

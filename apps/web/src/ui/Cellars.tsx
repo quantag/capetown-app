@@ -3,7 +3,7 @@
 
 import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
-import { fameBest } from '../lib/fame';
+import { fameBest, fameDone } from '../lib/fame';
 import { LEVELS, MAX_LIVES, begin, gameFrom, kept, loadCellars, newGame, nothing, run, saveCellars, setInput, turnBy, type Game } from '../lib/games/cellars';
 import { cellarsView } from './cellarsView';
 import type { DuelRun } from '../lib/games/duel';
@@ -112,6 +112,7 @@ export function Cellars({ onClose, duel, onChallenge }: { onClose: () => void; d
         // A tap is kept until its spark is out. A frame that comes too early to make a step (a fast
         // screen, an uneven frame) must not swallow it, and a tap during the reload waits for its end.
         if (what.shot || what.lost || what.cleared || g.phase !== 'play') press.current.tap = false;
+        if (what.over && !duel) fameDone('cellars', '', g.score);
         if (what.over) sfx('over'); else if (what.lost) sfx('hurt'); else if (what.cleared) sfx('level'); else if (what.hurt) sfx('hurt'); else if (what.key) sfx('key'); else if (what.door) sfx('door'); else if (what.heart) sfx('life'); else if (what.gems) sfx('coin'); else if (what.popped) sfx('pop'); else if (what.shot) sfx('shoot'); else if (what.locked && !g.key && note.current !== 'Locked. Find the key') sfx('nope');
         if (what.locked && !g.key) note.current = 'Locked. Find the key';
         if (what.gems) note.current = 'A gem';
@@ -260,7 +261,7 @@ export function Cellars({ onClose, duel, onChallenge }: { onClose: () => void; d
                 : ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="cl-new-yes" className="danger" onClick={fresh}>Start over</button><button name="cl-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
                 : <><button name="cl-new" className="secondary" onClick={() => { if ((hud.score > 0 || hud.level > 1) && !over) { pause(true); setAsk(true); } else fresh(); }}><Lbl d={G.again}>New game</Lbl></button>
-                  <button name="cl-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button>{onChallenge && <button name="cl-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.cup}>Challenge</Lbl></button>}</>}
+                  <button name="cl-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button>{onChallenge && <button name="cl-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.duel}>Challenge</Lbl></button>}</>}
             </div>
           </>}
         </div>

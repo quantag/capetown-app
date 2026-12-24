@@ -3,7 +3,7 @@
 
 import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
-import { fameBest } from '../lib/fame';
+import { fameBest, fameDone } from '../lib/fame';
 import { LEVELS, LEVEL_NAMES, conflicts, digitCounts, gameTime, hint, loadSudoku, newPuzzle, puzzleFrom, saveSudoku, setCell, solved, started, toggleNote, withWin, type Level, type Puzzle, type SudokuState } from '../lib/games/sudoku';
 import { seeded, type DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
@@ -83,6 +83,7 @@ export function Sudoku({ onClose, duel, onChallenge }: { onClose: () => void; du
     const s = ref.current; if (!s || sent.current) return;
     const p = s.puzzles[s.level]!, np = f(p);
     if (np === p) return;
+    if (solved(np) && !duel && np.hints === 0) fameDone('sudoku', s.level, Math.max(1, np.seconds));
     sfx(solved(np) ? 'win' : np.cells.some((v, i) => v && v !== p.cells[i]) ? 'place' : 'tap');
     let next: SudokuState = { ...s, puzzles: { ...s.puzzles, [s.level]: np } };
     if (solved(np)) { if (!duel) next = withWin(next, np); put(next, null); end(np); } else put(next, p);
@@ -208,7 +209,7 @@ export function Sudoku({ onClose, duel, onChallenge }: { onClose: () => void; du
               {ask
                 ? <><span className="small">Start over? This puzzle is lost.</span><button name="sdk-new-yes" className="danger" onClick={fresh}>Start over</button><button name="sdk-new-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
                 : <button name="sdk-new" className={done ? '' : 'secondary'} onClick={() => (started(p) && !done ? setAsk(true) : fresh())}><Lbl d={G.again}>New puzzle</Lbl></button>}
-              {!ask && onChallenge && <button name="sdk-duel" className="secondary" onClick={() => onChallenge(st.level)}><Lbl d={G.cup}>Challenge</Lbl></button>}
+              {!ask && onChallenge && <button name="sdk-duel" className="secondary" onClick={() => onChallenge(st.level)}><Lbl d={G.duel}>Challenge</Lbl></button>}
               {!ask && st.won[st.level] > 0 && <span className="small muted" data-won>Solved on {LEVEL_NAMES[st.level]}: {st.won[st.level]}</span>}
             </div>}
           </>}

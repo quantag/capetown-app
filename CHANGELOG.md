@@ -3,6 +3,13 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.83.0 (2026-12-24)
+- Halls of fame: every finished game that stands among the first ten of its table now gets a row of its own, like on an arcade machine. One player can hold several rows; before, each player had one row with their best, so a second good game changed nothing. This is so in Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, Sky Guard, Fives, Solitaire, Python, Rooftops, Cellars and Salvo. Each of these tables shows its first ten.
+- A game counts when it ends: the field is full, the last life is gone, the puzzle is solved. A game put away half way has no result yet. The best results that were in the tables before stay, each as its player's first row.
+- Chess, Checkers and Reversi still count games won, and Crates the levels solved, one row per player: those numbers add up.
+- The hall of fame is easier to find: in every game, under the game's name, a yellow button "Hall of fame" opens the table, with "you play as (name)" next to it. The Challenge button has a sign of its own now (a bolt), so the cup stands for the hall of fame only.
+- Needs the server update. Until it is applied the tables stay as they were and a finished game is not entered.
+
 ## 1.82.0 (2026-12-24)
 - New game in Apps: Salvo, a turn-based artillery battle. Two teams of three dassies (the rock rabbits of Table Mountain) stand on a hill above the water and take turns: walk a little, aim, fire. Every blast bites a hole into the hill, hurts and throws whoever is near, and who falls into the water is out. The team that still has somebody standing wins.
 - Three weapons: the rocket bends with the wind, the bomb bounces and bursts after three seconds, and the crusher is a heavy rocket that each team has twice. The wind changes every turn.

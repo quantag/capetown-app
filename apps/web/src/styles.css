@@ -2001,3 +2001,9 @@ html.light .fvboard .fvcell { background: color-mix(in srgb, var(--text) 7%, tra
 .instway p.instok { color: var(--text); font-weight: 600; }
 .instmore { align-self: center; font-size: 14px; }
 @media (max-width: 520px) { .lhead nav:has(.linstbtn) button.link:first-child { display: none; } }
+
+/* The line's button: a pill that reads "Hall of fame", so that nobody has to guess what the cup is. */
+.gamemodal > .gfame { opacity: 1; padding-bottom: 8px; }
+.gamemodal > .gfame > span:not(.gfamebtn), .gamemodal > .gfame > u { opacity: .78; }
+.gfamebtn { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px 0 9px; border-radius: 999px; font-weight: 750; font-size: 12.5px; background: #e2a92c; color: #2a1c00; box-shadow: 0 2px 8px color-mix(in srgb, #e2a92c 35%, transparent); }
+.gamemodal > .gfame .gfamebtn svg { color: inherit; }

@@ -3,7 +3,7 @@
 
 import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
-import { fameBest } from '../lib/fame';
+import { fameBest, fameDone } from '../lib/fame';
 import { BERRY, COLS, ROWS, cellX, cellY, gameFrom, keptFrom, launch, loadPython, newGame, run, savePython, turn, type Dir, type Game, type Happened } from '../lib/games/python';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
@@ -152,6 +152,7 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
       if (!paused.current && g.phase === 'play') {
         const had = g.berry >= 0;
         const what: Happened = run(g, dt, rnd);
+        if (what.over && !duel) fameDone('python', '', g.score);
         if (what.over) sfx('over'); else if (what.berry) sfx('star'); else if (what.ate) sfx('coin'); else if (what.stone) sfx('wall');
         if (what.berry) note.current = `+${BERRY}`;
         else if (what.stone) note.current = 'A stone';
@@ -251,7 +252,7 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
                 : ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="py-new-yes" className="danger" onClick={fresh}>Start over</button><button name="py-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
                 : <><button name="py-new" className="secondary" onClick={() => { if (hud.score > 0 && !over) { pause(true); setAsk(true); } else fresh(); }}><Lbl d={G.again}>New game</Lbl></button>
-                  <button name="py-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button>{onChallenge && <button name="py-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.cup}>Challenge</Lbl></button>}</>}
+                  <button name="py-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button>{onChallenge && <button name="py-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.duel}>Challenge</Lbl></button>}</>}
             </div>
           </>}
         </div>

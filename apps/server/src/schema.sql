@@ -310,3 +310,26 @@ CREATE TABLE IF NOT EXISTS fame_wins (
   PRIMARY KEY (user_id, game, ref)
 );
 CREATE INDEX IF NOT EXISTS fame_wins_day ON fame_wins (user_id, at);
+
+-- Halls of single games: every finished game that stood among the first ten of its table when it ended has a row,
+-- so one person can have several. `ref` is a random mark of the game from the app (a game sent twice counts once).
+CREATE TABLE IF NOT EXISTS fame_runs (
+  id      bigserial PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game    text NOT NULL,
+  opt     text NOT NULL DEFAULT '',
+  v       integer NOT NULL,
+  ref     text NOT NULL,
+  at      timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (user_id, ref)
+);
+CREATE INDEX IF NOT EXISTS fame_runs_top ON fame_runs (game, opt, v);
+CREATE INDEX IF NOT EXISTS fame_runs_day ON fame_runs (user_id, at);
+-- The best results kept before single games had rows move over, once: each becomes that person's first row.
+-- Only the games named here (the ones with `runs` in fame.ts): a game that keeps one adding-up number per person
+-- must never be in this list, or every start would empty its table.
+WITH moved AS (
+  DELETE FROM fame_scores WHERE game IN ('doubles', 'mines', 'bricks', 'sudoku', 'maze', 'blocks', 'claim', 'skyguard', 'fives', 'solitaire', 'python', 'rooftops', 'cellars', 'salvo') RETURNING user_id, game, opt, v, at
+)
+INSERT INTO fame_runs (user_id, game, opt, v, ref, at)
+SELECT user_id, game, opt, v, 'best-' || game || '-' || opt, at FROM moved ON CONFLICT DO NOTHING;

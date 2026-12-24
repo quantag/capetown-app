@@ -3,7 +3,7 @@
 
 import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
-import { fameBest } from '../lib/fame';
+import { fameBest, fameDone } from '../lib/fame';
 import { CHARGE, H, MAX_LIVES, W, aimAt, begin, gameFrom, loadSkyGuard, newGame, pulse, run, saveSkyGuard, setAngle, type Game, type Happened } from '../lib/games/skyguard';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
@@ -108,7 +108,8 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
           const what: Happened = { hits: 0, lost: false, cleared: false, over: false };
           const ground = g.walkers.length, charge = g.charge, fired = g.fired;
           carry = run(g, carry + dt, rnd, what);
-          if (what.over) sfx('over'); else if (what.lost) sfx('boom'); else if (what.cleared) sfx('level'); else if (what.hits) sfx('pop'); else if (g.fired !== fired) sfx('shoot');
+          if (what.over && !duel) fameDone('skyguard', '', g.score);
+        if (what.over) sfx('over'); else if (what.lost) sfx('boom'); else if (what.cleared) sfx('level'); else if (what.hits) sfx('pop'); else if (g.fired !== fired) sfx('shoot');
           if (what.cleared) note.current = `Wave ${g.wave - 1} done, +${what.bonus}`;
           if (what.cleared) waveN.current = rng.current?.n ?? 0;
           if (what.cleared || what.over) keep();
@@ -212,7 +213,7 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
                 ? <><span className="small">Start over? This game is lost.</span><button name="sg-new-yes" className="danger" onClick={fresh}>Start over</button><button name="sg-new-no" className="secondary" onClick={() => { setAsk(false); canvas.current?.focus(); }}>Keep playing</button></>
                 : <>{duel ? <button name="duel-finish" className="secondary" onClick={() => { pause(true); setAsk(true); }}><Lbl d={G.flag}>Finish now</Lbl></button> : <button name="sg-new" className="secondary" onClick={() => { if ((hud.score > 0 || hud.wave > 1) && !over) { pause(true); setAsk(true); } else fresh(); }}><Lbl d={G.again}>New game</Lbl></button>}
                   <button name="sg-pause" className="secondary" disabled={over || (hud.phase !== 'play' && !hud.paused)} onClick={() => { pause(!hud.paused); canvas.current?.focus(); }}><Lbl d={hud.paused ? G.play : G.pause}>{hud.paused ? 'Go on' : 'Pause'}</Lbl></button>
-                  <button name="sg-pulse" className={full ? '' : 'secondary'} disabled={!full || !hud.ground || hud.paused || hud.phase !== 'play'} onClick={blast}>Pulse {full ? '' : `${hud.charge}/${CHARGE}`}</button>{!duel && onChallenge && <button name="sg-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.cup}>Challenge</Lbl></button>}</>}
+                  <button name="sg-pulse" className={full ? '' : 'secondary'} disabled={!full || !hud.ground || hud.paused || hud.phase !== 'play'} onClick={blast}>Pulse {full ? '' : `${hud.charge}/${CHARGE}`}</button>{!duel && onChallenge && <button name="sg-duel" className="secondary" onClick={() => { pause(true); onChallenge(); }}><Lbl d={G.duel}>Challenge</Lbl></button>}</>}
             </div>
           </>}
         </div>

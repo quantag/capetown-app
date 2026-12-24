@@ -28,6 +28,11 @@ export interface FameSpec {
   opts: { id: string; name: string }[];
   /** What the table ranks, in words. */
   what: string;
+  /**
+   * Every finished game that stands among the first ten gets a row of its own, so a player can hold several
+   * (`fameDone`). Without it the table has one row per player, a number that adds up (`fameBest`, `fameWin`).
+   */
+  runs?: boolean;
 }
 const ONE = [{ id: '', name: '' }];
 const LEVELS = [{ id: 'easy', name: 'Easy' }, { id: 'medium', name: 'Medium' }, { id: 'hard', name: 'Hard' }];
@@ -36,21 +41,21 @@ export const FAME_GAMES: FameSpec[] = [
   { id: 'chess', name: 'Chess', mode: 'wins', opts: ONE, what: WON },
   { id: 'checkers', name: 'Checkers', mode: 'wins', opts: ONE, what: WON },
   { id: 'reversi', name: 'Reversi', mode: 'wins', opts: ONE, what: WON },
-  { id: 'doubles', name: 'Doubles', mode: 'score', opts: [{ id: '4', name: '4×4' }, { id: '5', name: '5×5' }], what: 'Highest score' },
-  { id: 'mines', name: 'Mines', mode: 'time', opts: [{ id: 'small', name: 'Small' }, { id: 'medium', name: 'Medium' }, { id: 'large', name: 'Large' }], what: 'Fastest cleared field' },
-  { id: 'bricks', name: 'Bricks', mode: 'score', opts: ONE, what: 'Highest score' },
-  { id: 'sudoku', name: 'Sudoku', mode: 'time', opts: LEVELS, what: 'Fastest puzzle solved without hints' },
-  { id: 'maze', name: 'Maze', mode: 'score', opts: ONE, what: 'Highest score' },
-  { id: 'blocks', name: 'Blocks', mode: 'score', opts: ONE, what: 'Highest score' },
-  { id: 'claim', name: 'Claim', mode: 'score', opts: ONE, what: 'Highest score' },
-  { id: 'skyguard', name: 'Sky Guard', mode: 'score', opts: ONE, what: 'Highest score' },
-  { id: 'fives', name: 'Fives', mode: 'score', opts: ONE, what: 'Highest score' },
-  { id: 'solitaire', name: 'Solitaire', mode: 'time', opts: [{ id: '1', name: 'Turn 1' }, { id: '3', name: 'Turn 3' }], what: 'Fastest game solved' },
-  { id: 'python', name: 'Python', mode: 'score', opts: ONE, what: 'Highest score' },
-  { id: 'rooftops', name: 'Rooftops', mode: 'score', opts: ONE, what: 'Highest score' },
-  { id: 'cellars', name: 'Cellars', mode: 'score', opts: ONE, what: 'Highest score' },
+  { id: 'doubles', name: 'Doubles', mode: 'score', opts: [{ id: '4', name: '4×4' }, { id: '5', name: '5×5' }], what: 'Highest scores, a row for every game', runs: true },
+  { id: 'mines', name: 'Mines', mode: 'time', opts: [{ id: 'small', name: 'Small' }, { id: 'medium', name: 'Medium' }, { id: 'large', name: 'Large' }], what: 'Fastest cleared fields, a row for every game', runs: true },
+  { id: 'bricks', name: 'Bricks', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'sudoku', name: 'Sudoku', mode: 'time', opts: LEVELS, what: 'Fastest puzzles solved without hints, a row for every game', runs: true },
+  { id: 'maze', name: 'Maze', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'blocks', name: 'Blocks', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'claim', name: 'Claim', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'skyguard', name: 'Sky Guard', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'fives', name: 'Fives', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'solitaire', name: 'Solitaire', mode: 'time', opts: [{ id: '1', name: 'Turn 1' }, { id: '3', name: 'Turn 3' }], what: 'Fastest games solved, a row for every game', runs: true },
+  { id: 'python', name: 'Python', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'rooftops', name: 'Rooftops', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'cellars', name: 'Cellars', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
   { id: 'crates', name: 'Crates', mode: 'score', opts: ONE, what: 'Most levels solved' },
-  { id: 'salvo', name: 'Salvo', mode: 'score', opts: LEVELS, what: 'Highest score against the computer' },
+  { id: 'salvo', name: 'Salvo', mode: 'score', opts: LEVELS, what: 'Highest scores against the computer, a row for every battle', runs: true },
 ];
 export const fameSpec = (id: string): FameSpec | undefined => FAME_GAMES.find((g) => g.id === id);
 /** A game for two counts as won only when it had at least this many moves (a game given up at once is no win). */
@@ -127,11 +132,37 @@ export const FAME_OFFER_TOP = 10;
 export function fameBest(game: FameGameId, opt: string | number, v: number): void {
   if (!state.on || !(v > 0) || !Number.isInteger(v)) return;
   const spec = fameSpec(game), key = `${game}/${opt}`;
-  if (!spec || spec.mode === 'wins' || !better(spec.mode, v, seen.get(key))) return;
+  // A hall of single games takes finished games (fameDone), not a best.
+  if (!spec || spec.runs || spec.mode === 'wins' || !better(spec.mode, v, seen.get(key))) return;
   seen.set(key, v);
   const m = made.get(key);
   made.set(key, { n: (m?.n ?? 0) + 1, at: Date.now() });
   plan();
+}
+
+/** A finished game of a hall of single games. `ref` marks this one game, so that sending it twice counts once. */
+export interface FameRun { game: FameGameId; opt: string; v: number; ref: string }
+const doneHeard = new Set<(r: FameRun) => void>();
+/** Told of every finished game (the game window listens, to offer the table or tell the place). */
+export const onFameDone = (f: (r: FameRun) => void) => { doneHeard.add(f); return () => { doneHeard.delete(f); }; };
+/**
+ * A game has ended with this result (points, or seconds of a solved game). Not called for a game that was lost
+ * or given up where the table ranks times, and never from a challenge. Nothing is sent here: the game window
+ * decides, since someone who is not listed is asked first.
+ */
+export function fameDone(game: FameGameId, opt: string | number, v: number): void {
+  if (!state.on || !(v > 0) || !Number.isInteger(v) || !fameSpec(game)?.runs) return;
+  const run: FameRun = { game, opt: String(opt), v, ref: [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('') };
+  for (const f of doneHeard) f(run);
+}
+/** Enter a finished game. The answer says whether it got a row (it stands among the first ten) and its place. */
+export async function fameRun(r: FameRun): Promise<{ kept: boolean; place?: number }> {
+  try {
+    return await api<{ kept: boolean; place?: number }>('POST', '/fame/run', r);
+  } catch (e) {
+    if (failed(e).code === 'not_joined') set({ name: null });
+    throw e;
+  }
 }
 
 /** A game for two is over and I won it. `id` is the game's message; only a hash of it leaves the device. */
@@ -204,7 +235,7 @@ export async function fameLeave(): Promise<void> {
 }
 
 export interface FameRow { name: string; v: number; me: boolean; id?: string }
-export interface FameTop { rows: FameRow[]; mine: { v: number; place: number } | null; total: number; staff: boolean }
+export interface FameTop { rows: FameRow[]; mine: { v: number; place: number } | null; total: number; staff: boolean; runs?: boolean }
 export const fameTop = (game: FameGameId, opt: string) => api<FameTop>('GET', `/fame/top?game=${encodeURIComponent(game)}&opt=${encodeURIComponent(opt)}`);
 /** Staff only. Like every staff call it needs the passkey, used in the last few minutes: asked for when the server says so. */
 export async function fameRemove(id: string): Promise<void> {
@@ -216,4 +247,4 @@ export async function fameRemove(id: string): Promise<void> {
 }
 
 // For the browser tests (e2e/fame.mjs): the running app's own copy of this module.
-if (import.meta.env.DEV) (globalThis as unknown as { __capetownFame?: unknown }).__capetownFame = { fameWin, fameFlush, fameState, fameBest };
+if (import.meta.env.DEV) (globalThis as unknown as { __capetownFame?: unknown }).__capetownFame = { fameWin, fameFlush, fameState, fameBest, fameDone };
