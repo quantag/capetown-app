@@ -116,6 +116,8 @@ export function Main() {
   const dragsMessage = (e: React.DragEvent) => [...e.dataTransfer.types].includes(FORWARD_DRAG);
   const [rowMenu, setRowMenu] = useState<{ id: string; x: number; y: number } | null>(null);
   const [blockAsk, setBlockAsk] = useState<string | null>(null);
+  /** The chat the person asked to delete or leave, until they confirm. */
+  const [goneAsk, setGoneAsk] = useState<string | null>(null);
   const [jumpTo, setJumpTo] = useState<{ id: string; n: number } | null>(null);
   // Message search runs on this device over the local history; the query is never sent anywhere.
   useEffect(() => {
@@ -234,6 +236,9 @@ export function Main() {
     const other = otherOf(c);
     return [
       ...(other && !engine.blocked.has(other) ? [{ label: 'Block', icon: I.block, cls: 'block', run: () => setBlockAsk(other) }] : []),
+      // A chat with one person is deleted, a group or a channel is left. Saved Messages and a request that waits for an
+      // answer have no such button (a request has Accept and Decline in the chat).
+      ...(!c.saved && !c.request && !c.left ? [{ label: c.kind === 'group' ? 'Leave' : 'Delete', icon: c.kind === 'group' ? I.logout : I.trash, cls: 'delete', run: () => setGoneAsk(c.id) }] : []),
       { label: c.archived ? 'Unarchive' : 'Archive', icon: I.archive, cls: 'archive', run: () => { engine.setArchived(c.id, !c.archived); } },
     ];
   };
@@ -591,11 +596,11 @@ export function Main() {
       {folderDlg && <FolderDialog conv={folderDlg.conv ? engine.conversations.get(folderDlg.conv) : undefined} title={folderDlg.conv && engine.conversations.get(folderDlg.conv) ? convTitle(engine.conversations.get(folderDlg.conv)!) : undefined} onClose={() => setFolderDlg(null)} />}
       {rowMenu && engine.conversations.get(rowMenu.id) && (
         <div className="backdrop clear" onClick={() => setRowMenu(null)} onContextMenu={(e) => { e.preventDefault(); setRowMenu(null); }}>
-          <div className="menu rowmenu" style={{ left: Math.min(rowMenu.x, innerWidth - 220), top: Math.min(rowMenu.y, innerHeight - 215) }}>
+          <div className="menu rowmenu" style={{ left: Math.min(rowMenu.x, innerWidth - 220), top: Math.min(rowMenu.y, innerHeight - 262) }}>
             <button onClick={() => setBgChat(rowMenu.id)}><Icon d={I.photo} size={20} /> Background</button>
             <button name="addtofolder" onClick={() => setFolderDlg({ conv: rowMenu.id })}><Icon d={I.folder} size={20} /> Add to Folder</button>
             {rowActions(engine.conversations.get(rowMenu.id)!).reverse().map((a) => (
-              <button key={a.label} className={a.cls === 'block' ? 'dangertext' : ''} onClick={a.run}><Icon d={a.icon} size={20} /> {a.label}</button>
+              <button key={a.label} name={`row-${a.cls}`} className={a.cls === 'block' || a.cls === 'delete' ? 'dangertext' : ''} onClick={a.run}><Icon d={a.icon} size={20} /> {a.label}</button>
             ))}
           </div>
         </div>
@@ -641,6 +646,24 @@ export function Main() {
           </div>
         </div>
       )}
+      {goneAsk && (() => {
+        const c = engine.conversations.get(goneAsk);
+        if (!c || c.left) return null;
+        const group = c.kind === 'group', what = c.isChannel ? 'channel' : 'group', name = convTitle(c);
+        const go = () => { setGoneAsk(null); engine.leave(c.id).then(() => setOpen((o) => (o === c.id ? null : o))).catch(console.error); };
+        return (
+          <div className="backdrop" onClick={() => setGoneAsk(null)}>
+            <div className="modal confirm goneask" onClick={(e) => e.stopPropagation()}>
+              <b>{group ? `Leave ${name}?` : `Delete the chat with ${name}?`}</b>
+              <p className="muted small">{!group ? `It goes from all your devices. ${name} keeps their copy. To talk again later, ${name} has to write to you first.`
+                : engine.isChannelOwner(c) ? 'You are the owner of this channel. It stays for its subscribers, but with no owner to run it. It goes from all your devices.'
+                : `You will get no more ${c.isChannel ? 'posts' : 'messages'} from this ${what}, and it goes from all your devices. Someone in the ${what} can add you again.`}</p>
+              <button className="dangerbtn" name="goneyes" onClick={go}>{group ? `Leave ${what}` : 'Delete chat'}</button>
+              <button className="link" onClick={() => setGoneAsk(null)}>Cancel</button>
+            </div>
+          </div>
+        );
+      })()}
       {storyOwner && <StoryViewer owner={storyOwner} onClose={() => setStoryOwner(null)} onOpenChat={(id) => { setTab('chats'); setOpen(id); }} />}
       {forwarding && (
         <div className="backdrop" onClick={() => setForwarding(null)}>

@@ -64,7 +64,7 @@ try {
   await swipe(P, '.convlist li.swiperow');
   await P.waitForSelector('.swiperow.swiped .swipeacts button.archive');
   await P.waitForTimeout(400); await P.screenshot({ path: '/tmp/e2e/archive-swipe.png' });
-  check('swipe shows Block and Archive', (await P.$$('.swiperow.swiped .swipeacts button')).length === 2);
+  check('swipe shows Block, Delete and Archive', (await P.$$eval('.swiperow.swiped .swipeacts button', (b) => b.map((x) => x.textContent).join())) === 'Block,Delete,Archive');
   await P.click('.swiperow.swiped .swipeacts button.archive');
   await P.waitForSelector('.convlist li.archrow');
   check('archived by swipe', (await P.$$('.convlist li.swiperow')).length === 0);

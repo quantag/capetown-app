@@ -3,6 +3,13 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.77.0 (2026-12-24)
+- Chat list: swiping a chat to the left now also shows Delete, next to Archive. For a group or a channel the button is Leave. The same row is in the menu that opens with a right-click on a computer, or by holding a chat on a phone.
+- Both ask first. Deleting a chat with one person takes it from all your devices; the other person keeps their copy, and to talk again they have to write first. Leaving a group or a channel takes it from all your devices, and someone there can add you again. The owner of a channel is told that the channel stays for its subscribers with no owner.
+- Saved Messages and a message request that waits for an answer have no such button.
+- In the swipe, Block is grey now, so that it cannot be taken for the red Delete beside it.
+- No server update needed.
+
 ## 1.76.0 (2026-12-24)
 - Channels: the owner and the admins see who has viewed a post. Every post carries an eye with the number of viewers; a click on it opens the list with names and the time of the view. A click on a name opens the profile.
 - A view is counted when a subscriber opens the channel with new posts in it, or reads a post with the channel open, the same way as "read" in a chat.

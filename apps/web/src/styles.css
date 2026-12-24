@@ -753,7 +753,7 @@ input:focus:not(:focus-visible) { outline: none; }
 .swipeacts { position: absolute; top: 0; right: 0; bottom: 0; display: flex; visibility: hidden; }
 .swiperow.swiped .swipeacts { visibility: visible; }
 .swipeacts button { flex: 1; border-radius: 0; display: flex; flex-direction: column; gap: 4px; align-items: center; justify-content: center; font-size: 12px; padding: 0; color: #fff; }
-.swipeacts .archive { background: #3d8a5f; } .swipeacts .block { background: var(--danger); }
+.swipeacts .archive { background: #3d8a5f; } .swipeacts .block { background: #6b7785; } .swipeacts .delete { background: var(--danger); }
 .archicon { width: 54px; height: 54px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--hover); color: var(--muted); flex: none; }
 .convlist li.archback .meta { display: flex; flex-direction: column; }
 .backdrop.clear { background: none; display: block; padding: 0; z-index: 30; }
