@@ -3,6 +3,7 @@
 
 import { chessApply, chessEnd, chessLegal, chessParse, chessStart, type Chess } from './chess';
 import { checkersApply, checkersEnd, checkersLegal, checkersParse, checkersStart, type Checkers } from './checkers';
+import { netLegal, netNow, netSeed } from './salvoNet';
 import { reversiApply, reversiCount, reversiEnd, reversiLegal, reversiParse, reversiStart, type Reversi } from './reversi';
 
 /**
@@ -11,15 +12,20 @@ import { reversiApply, reversiCount, reversiEnd, reversiLegal, reversiParse, rev
  * and takes a move only when the rules allow it, it is that player's turn and it is the next move in order, so
  * neither side (nor the server, which sees none of it) can cheat a position onto the other's screen.
  */
-export type GameKind = 'chess' | 'checkers' | 'reversi';
-export const isGameKind = (k: unknown): k is GameKind => k === 'chess' || k === 'checkers' || k === 'reversi';
+export type GameKind = 'chess' | 'checkers' | 'reversi' | 'salvo';
+export const isGameKind = (k: unknown): k is GameKind => k === 'chess' || k === 'checkers' || k === 'reversi' || k === 'salvo';
+/**
+ * Salvo is the one game here that is not a board: a turn of it is a shot, and a move carries what the shot did
+ * (lib/games/salvoNet.ts). It has its own window (ui/SalvoNet.tsx) and is started from the Salvo game, so it is
+ * not in the list of board games below; `replay` and the other board functions are never asked about it.
+ */
 export const GAME_KINDS: { id: GameKind; name: string; hint: string }[] = [
   { id: 'chess', name: 'Chess', hint: 'The classic game, all rules' },
   { id: 'checkers', name: 'Checkers', hint: 'Captures are mandatory, kings move any distance' },
   { id: 'reversi', name: 'Reversi', hint: 'Catch discs between yours to turn them to your colour' },
 ];
-export const gameName = (k: GameKind) => GAME_KINDS.find((g) => g.id === k)?.name ?? 'Game';
-export interface GameOver { why: 'double' | 'left' | 'count' | 'mate' | 'stalemate' | 'material' | 'fifty' | 'repeat' | 'stuck' | 'quiet' | 'resign' | 'agreed' | 'limit'; winner?: string }
+export const gameName = (k: GameKind) => (k === 'salvo' ? 'Salvo' : GAME_KINDS.find((g) => g.id === k)?.name ?? 'Game');
+export interface GameOver { why: 'out' | 'double' | 'left' | 'count' | 'mate' | 'stalemate' | 'material' | 'fifty' | 'repeat' | 'stuck' | 'quiet' | 'resign' | 'agreed' | 'limit'; winner?: string }
 export interface Game {
   kind: GameKind;
   /**
@@ -39,6 +45,13 @@ export interface Game {
    */
   prev?: string;
   t?: number;
+  /**
+   * How long each move was thought over, in milliseconds, one number per move, and the time of the last move
+   * (`last`). In a chat a move's time is the clock of the device that made it, sent with the move; at one device
+   * only the time the board was open counts. A game that began before 1.96 has zeros for its earlier moves.
+   */
+  spent?: number[];
+  last?: number;
   /** When this device last saw a step in the game (its own clock; kept on the device only). */
   touched?: number;
 }
@@ -53,6 +66,7 @@ export const firstColour = (k: GameKind): 'w' | 'b' => (k === 'reversi' ? 'b' : 
 
 export type Position = { kind: 'chess'; s: Chess } | { kind: 'checkers'; s: Checkers } | { kind: 'reversi'; s: Reversi };
 export function replay(kind: GameKind, moves: string[]): Position {
+  if (kind === 'salvo') throw new Error('Salvo keeps no board');
   if (kind === 'chess') { let s = chessStart(); for (const t of moves) s = chessApply(s, chessParse(t)!); return { kind, s }; }
   if (kind === 'reversi') { let s = reversiStart(); for (const t of moves) s = reversiApply(s, reversiParse(t)!); return { kind, s }; }
   let s = checkersStart(); for (const t of moves) s = checkersApply(s, checkersParse(t)!); return { kind, s };
@@ -84,6 +98,7 @@ export function takenBy(kind: GameKind, moves: string[]): { w: string[]; b: stri
 }
 /** Is `text` a legal next move in this game? */
 export function legalNext(g: Game, text: string): boolean {
+  if (g.kind === 'salvo') return netLegal(netSeed(g), g.moves, text);
   const p = replay(g.kind, g.moves);
   if (p.kind === 'chess') { const m = chessParse(text); return !!m && chessLegal(p.s, m); }
   if (p.kind === 'reversi') { const m = reversiParse(text); return m !== null && reversiLegal(p.s, m); }
@@ -91,6 +106,10 @@ export function legalNext(g: Game, text: string): boolean {
 }
 /** After a move: has the game ended by the rules? `black` is the other player's user id. */
 export function endAfter(g: Game, black: string): GameOver | undefined {
+  if (g.kind === 'salvo') {
+    const w = netNow(netSeed(g), g.moves).winner;
+    return w === undefined ? (g.moves.length >= MAX_MOVES ? { why: 'limit' } : undefined) : w === -1 ? { why: 'out' } : { why: 'out', winner: w === 0 ? g.white : black };
+  }
   const p = replay(g.kind, g.moves);
   if (p.kind === 'reversi') {
     if (!reversiEnd(p.s)) return undefined;
@@ -112,8 +131,25 @@ export function toMove(g: Game, black: string): string {
 /** User id of who made the last move, if there is one. */
 export const lastMover = (g: Game, black: string): string | undefined => (g.moves.length ? toMove({ ...g, moves: g.moves.slice(0, -1) }, black) : undefined);
 export const END_TEXT: Record<GameOver['why'], string> = {
-  double: 'two games started at once', left: 'called off',
+  out: 'knockout', double: 'two games started at once', left: 'called off',
   count: 'more discs',
   mate: 'checkmate', stalemate: 'stalemate, a draw', material: 'not enough pieces to win, a draw', fifty: 'fifty moves without progress, a draw',
   repeat: 'the same position three times, a draw', stuck: 'no moves left', quiet: 'kings only and no capture for 15 moves, a draw', resign: 'resignation', agreed: 'a draw by agreement', limit: 'the limit of 300 moves each, a draw',
 };
+
+/**
+ * How long white and black have thought so far, in milliseconds, in a game where the two take turns (Chess,
+ * Checkers). Nothing if the game keeps no times.
+ */
+export function thought(g: Game): { w: number; b: number } | null {
+  if (!g.spent || g.spent.length !== g.moves.length) return null;
+  const out = { w: 0, b: 0 };
+  g.spent.forEach((ms, i) => { out[i % 2 ? 'b' : 'w'] += ms; });
+  return out;
+}
+/** A stretch of time for a clock: 0:07, 12:40, 1:05:09, and from a day on "2d 3h". */
+export function clockText(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000)), two = (n: number) => String(n).padStart(2, '0');
+  if (s >= 86_400) return `${Math.floor(s / 86_400)}d ${Math.floor((s % 86_400) / 3600)}h`;
+  return s >= 3600 ? `${Math.floor(s / 3600)}:${two(Math.floor((s % 3600) / 60))}:${two(s % 60)}` : `${Math.floor(s / 60)}:${two(s % 60)}`;
+}

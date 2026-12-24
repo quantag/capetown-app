@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { engine } from '../lib/engine';
 import { INVITE_GAMES, gameInviteText, inviteLink, inviteText, type InviteGame } from '../lib/invite';
 import { Modal } from './Modal';
@@ -14,7 +14,11 @@ import { I, Icon } from './icons';
 export function Invite({ onClose, game }: { onClose: () => void; game?: InviteGame }) {
   const [copied, setCopied] = useState(false);
   const me = engine.me!;
-  const link = inviteLink(me.id, game);
+  // A game invitation carries a one-time code, so the chat it starts needs no message request (engine.newGameCode).
+  // Without one (the code could not be kept) the link still works, the plain way.
+  const [code, setCode] = useState<string | null | undefined>(game ? undefined : null);
+  useEffect(() => { if (game) engine.newGameCode().then(setCode).catch(() => setCode(null)); }, [game]);
+  const link = inviteLink(me.id, game, code ?? undefined);
   const text = game ? gameInviteText(me.name, game) : inviteText(me.name);
   const both = `${text} ${link}`;
   const enc = encodeURIComponent;
@@ -22,15 +26,15 @@ export function Invite({ onClose, game }: { onClose: () => void; game?: InviteGa
     { name: 'Telegram', color: '#2aabee', href: `https://t.me/share/url?url=${enc(link)}&text=${enc(text)}` },
     { name: 'WhatsApp', color: '#25d366', href: `https://wa.me/?text=${enc(both)}` },
     { name: 'Viber', color: '#7360f2', href: `viber://forward?text=${enc(both)}` },
-    { name: 'Email', color: '#e5484d', href: `mailto:?subject=${enc(game ? `A game of ${INVITE_GAMES[game]}?` : 'Join me on CapeTown')}&body=${enc(both)}` },
+    { name: 'Email', color: '#e5484d', href: `mailto:?subject=${enc(game ? (game === 'buggies' ? 'A toy car race?' : `A game of ${INVITE_GAMES[game]}?`) : 'Join me on CapeTown')}&body=${enc(both)}` },
   ];
   const canShare = typeof navigator.share === 'function';
   return (
-    <Modal title={game ? `Invite to a game of ${INVITE_GAMES[game]}` : 'Invite to CapeTown'} onClose={onClose}>
+    <Modal title={game ? (game === 'buggies' ? 'Invite to a race' : `Invite to a game of ${INVITE_GAMES[game]}`) : 'Invite to CapeTown'} onClose={onClose}>
       {game
-        ? <p className="muted small" style={{ margin: 0 }} data-gameinvitelink={game}>Send this link to the person you want to play with. They need no account yet: they see your invitation, sign in with Google, and the game starts in a chat with you. Who moves first is drawn when they join. The link doesn't contain your email.</p>
+        ? <p className="muted small" style={{ margin: 0 }} data-gameinvitelink={game}>Send this link to the person you want to play with. They need no account yet: they see your invitation, sign in with Google, and {game === 'buggies' ? 'a race card appears in a chat with you: press Join on it and you race each other.' : 'the game starts in a chat with you. Who moves first is drawn when they join.'} The link doesn't contain your email.<br /><b>Whoever opens this link first can start the game and a chat with you without a message request, once, within 7 days.</b> Send it only to the person you mean.</p>
         : <p className="muted small" style={{ margin: 0 }}>Send your personal link. It opens your profile in CapeTown so you can start a chat. It doesn't contain your email, and it works for a private profile too.</p>}
-      <div className="invitelink">
+      {code !== undefined && <><div className="invitelink">
         <span>{link}</span>
         <button onClick={() => navigator.clipboard?.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })}>
           {copied ? 'Copied' : 'Copy link'}
@@ -49,7 +53,7 @@ export function Invite({ onClose, game }: { onClose: () => void; game?: InviteGa
             More…
           </button>
         )}
-      </div>
+      </div></>}
     </Modal>
   );
 }

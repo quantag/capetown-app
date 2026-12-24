@@ -10,6 +10,7 @@ import { G, GameHead, Lbl } from './GameKit';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 import { alpha, ball, darker, ground, halo, lighter, readPal, type Pal } from './paint';
+import { INK, blink, eye, face, toonBall, toonBox } from './cast';
 
 /** Our own colours for what moves on the field. Mid tones, so they show on a dark and on a light field. */
 const BALL = '#dc7330', CRAWLER = '#d15a9a';
@@ -109,19 +110,19 @@ export function Claim({ onClose, duel, onChallenge }: { onClose: () => void; due
       // The line the player is drawing.
       c.fillStyle = col.text;
       for (let i = 0; i < g.cells.length; i++) if (g.cells[i] === LINE) { c.beginPath(); c.roundRect((i % COLS) + 0.2, Math.floor(i / COLS) + 0.2, 0.6, 0.6, 0.2); c.fill(); }
-      for (const b of g.balls) { halo(c, b.x, b.y, (R + 0.18) * 2.6, BALL, 0.4); c.beginPath(); c.arc(b.x, b.y, R + 0.26, 0, Math.PI * 2); c.fillStyle = alpha(col.bg, 0.85); c.fill(); ball(c, b.x, b.y, R + 0.18, col.dark ? BALL : darker(BALL, 0.22)); }
+      for (const b of g.balls) { halo(c, b.x, b.y, (R + 0.18) * 2.6, BALL, 0.4); toonBall(c, b.x, b.y, R + 0.22, col.dark ? BALL : darker(BALL, 0.22), INK(col), 0.07); { const sp = Math.hypot(b.vx, b.vy) || 1; eye(c, b.x - 0.17, b.y - 0.1, 0.13, b.vx / sp, b.vy / sp); eye(c, b.x + 0.17, b.y - 0.1, 0.13, b.vx / sp, b.vy / sp); c.strokeStyle = INK(col); c.lineWidth = 0.05; c.beginPath(); c.moveTo(b.x - 0.32, b.y - 0.3); c.lineTo(b.x - 0.06, b.y - 0.2); c.moveTo(b.x + 0.32, b.y - 0.3); c.lineTo(b.x + 0.06, b.y - 0.2); c.stroke(); } }
       for (const m of g.crawlers) {
         const r = R + 0.25;
         c.beginPath(); c.moveTo(m.x, m.y - r); c.lineTo(m.x + r, m.y); c.lineTo(m.x, m.y + r); c.lineTo(m.x - r, m.y); c.closePath();
         const cg = c.createLinearGradient(m.x, m.y - r, m.x, m.y + r); cg.addColorStop(0, lighter(CRAWLER, 0.3)); cg.addColorStop(1, darker(CRAWLER, 0.25));
-        c.fillStyle = cg; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 0.1; c.lineJoin = 'round'; c.stroke();
+        c.fillStyle = cg; c.fill(); c.strokeStyle = INK(col); c.lineWidth = 0.08; c.lineJoin = 'round'; c.stroke(); eye(c, m.x, m.y, 0.2, 0, 0, blink(performance.now() / 1000, m.x));
       }
       // The player, between the cell it left and the cell it is going to.
       const t = Math.min(1, g.part), px = g.fromX + (g.x - g.fromX) * t, py = g.fromY + (g.y - g.fromY) * t;
       halo(c, px + 0.5, py + 0.5, 1.8, col.text, col.dark ? 0.3 : 0.15);
-      c.beginPath(); c.roundRect(px - 0.17, py - 0.17, 1.34, 1.34, 0.4); c.fillStyle = col.bg; c.fill();
-      c.beginPath(); c.roundRect(px - 0.1, py - 0.1, 1.2, 1.2, 0.35); c.fillStyle = col.text; c.fill();
-      c.beginPath(); c.roundRect(px + 0.28, py + 0.28, 0.44, 0.44, 0.12); c.fillStyle = col.accent; c.fill();
+      // The player: a square fellow who looks where he goes, and worries while his line is open.
+      toonBox(c, px - 0.14, py - 0.14, 1.28, 1.28, 0.38, col.text, INK(col), 0.09);
+      face(c, px + 0.5, py + 0.5, 0.56, { lx: Math.sign(g.x - g.fromX), ly: Math.sign(g.y - g.fromY), shut: blink(performance.now() / 1000, 7), mood: g.cells[g.y * COLS + g.x] === LINE ? 'oh' : 'smile' });
     };
 
     const frame = (t: number) => {

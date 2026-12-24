@@ -52,6 +52,10 @@ try {
   // A subscriber cannot change it: not on the screen, and not past it
   await C.click('.chathead .title'); await C.waitForSelector('.modal .channelnote');
   check('a subscriber sees the picture in the window, with nothing to change it', !!(await C.$('.modal .groupicon img.avatar')) && !(await C.$('.modal input[name=groupicon]')) && !(await C.$('.modal button[name=removeicon]')));
+  await C.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await C.evaluate(async () => { const c = document.createElement('canvas'); c.width = c.height = 64; const blob = await new Promise((r) => c.toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); });
+  await C.click('.modal header b'); await C.keyboard.press('Control+V'); await C.waitForTimeout(500);
+  check('a subscriber pasting a picture changes nothing and is told nothing can be pasted', (await conv(C, CH)).icon === first && !(await C.$('.modal [data-pastehint]')) && !(await C.$('.modal [data-iconerror]')));
   await C.click('.modal button[aria-label="Close"]');
   check('the app refuses a subscriber', await C.evaluate(async (t) => { const e = globalThis.capetown; const c = [...e.conversations.values()].find((x) => x.title === t); return e.setIcon(c.id, null).then(() => false, () => true); }, CH));
   await raw(C, CH, { t: 'icon', icon: first.replace('/9j/', '/9j/AAAA'), v: Date.now() + 1000 });
@@ -96,6 +100,11 @@ try {
 
   // A group: any member can, like the name
   await A.click('button[title="Menu"]'); await A.click('.menu button:has-text("New Group")');
+  await A.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  await A.evaluate(async () => { const c = document.createElement('canvas'); c.width = c.height = 300; const g = c.getContext('2d'); g.fillStyle = '#bb2266'; g.fillRect(0, 0, 300, 300); const blob = await new Promise((r) => c.toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); });
+  await A.click('.modal header b'); await A.keyboard.press('Control+V');
+  check('a picture pasted into the New group form shows on its round button', await A.waitForSelector('.modal .newicon img.avatar', { timeout: 5000 }).then(() => true, () => false));
+  await A.click('.modal button[aria-label="Close"]'); await A.click('button[title="Menu"]'); await A.click('.menu button:has-text("New Group")');
   await A.fill('.modal input[name=newtitle]', GR); await pick(A, ['cal']); await A.click('.modal button[name=creategroup]');
   await A.waitForFunction((t) => document.querySelector('.chathead .title')?.textContent.includes(t), GR, { timeout: 20000 });
   await C.waitForSelector(`.convlist li:has-text("${GR}")`, { timeout: 20000 }); await open(C, GR);
@@ -129,6 +138,31 @@ try {
   await C.waitForFunction(() => globalThis.capetown.status === 'online', null, { timeout: 30000 });
   await C.setInputFiles('.modal input[name=groupicon]', await drawn(C, '#8250df'));
   check('after that a new picture goes through and the message is gone', (await hasIcon(C, GR, large)) && (await hasIcon(A, GR, large)) && !(await C.$('.modal [data-iconerror]')));
+  // Ctrl+V: a copied picture becomes the picture; copied text in the name field stays text
+  await C.context().grantPermissions(['clipboard-read', 'clipboard-write']);
+  const copyPicture = (p, color) => p.evaluate(async (color) => { const c = document.createElement('canvas'); c.width = 640; c.height = 480; const g = c.getContext('2d'); g.fillStyle = color; g.fillRect(0, 0, 640, 480); const blob = await new Promise((r) => c.toBlob(r, 'image/png')); await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); }, color);
+  const colourOf = (p, src) => p.evaluate(async (src) => { const i = new Image(); i.src = src; await i.decode(); const c = document.createElement('canvas'); c.width = c.height = 192; const g = c.getContext('2d'); g.drawImage(i, 0, 0); return [...g.getImageData(96, 96, 1, 1).data].slice(0, 3); }, src);
+  check('the window says a picture can be pasted', /paste a copied picture \(Ctrl\+V\)/.test(await C.textContent('.modal .groupicon')));
+  let was = (await conv(C, GR)).icon;
+  await copyPicture(C, '#00aa55');
+  await C.click('.modal header b'); await C.keyboard.press('Control+V');
+  check('a copied picture pasted in the window becomes the group picture, for the other member too', (await hasIcon(C, GR, was)) && (await hasIcon(A, GR, was)));
+  let rgb = await colourOf(C, (await conv(C, GR)).icon);
+  check(`and it is the copied one (${rgb})`, rgb[0] < 40 && rgb[1] > 140 && rgb[2] > 50 && rgb[2] < 120);
+  was = (await conv(C, GR)).icon;
+  await copyPicture(C, '#3355ee');
+  await C.click('.modal input[name=grouptitle]'); await C.keyboard.press('Control+V');
+  check('also with the cursor in the name field, and the name stays as it was', (await hasIcon(C, GR, was)) && (await C.inputValue('.modal input[name=grouptitle]')) === GR);
+  was = (await conv(C, GR)).icon;
+  await C.evaluate(() => navigator.clipboard.writeText(' Two'));
+  await C.click('.modal input[name=grouptitle]'); await C.keyboard.press('End'); await C.keyboard.press('Control+V');
+  await C.waitForTimeout(500);
+  check('copied text is pasted into the name as text and the picture stays', (await C.inputValue('.modal input[name=grouptitle]')) === `${GR} Two` && (await conv(C, GR)).icon === was);
+  // Text that comes with a picture of itself (an office program): in a text field it is text
+  const both = await C.evaluate(async () => { const c = document.createElement('canvas'); c.width = c.height = 32; const blob = await new Promise((r) => c.toBlob(r, 'image/png')); const dt = new DataTransfer(); dt.setData('text/plain', 'words'); dt.items.add(new File([blob], 'words.png', { type: 'image/png' })); const ev = new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }); document.querySelector('.modal input[name=grouptitle]').dispatchEvent(ev); return ev.defaultPrevented; });
+  await C.waitForTimeout(300);
+  check('text copied together with its own picture is left to the name field', !both && (await conv(C, GR)).icon === was);
+  await C.fill('.modal input[name=grouptitle]', GR);
   await C.click('.modal button[aria-label="Close"]');
   // Two people change it at the same moment: both end with the same one
   const pics = await Promise.all([A, C].map((p, i) => p.evaluate(async (col) => { const c = document.createElement('canvas'); c.width = c.height = 192; const g = c.getContext('2d'); g.fillStyle = col; g.fillRect(0, 0, 192, 192); return c.toDataURL('image/jpeg', 0.8); }, i ? '#cf222e' : '#0969da')));

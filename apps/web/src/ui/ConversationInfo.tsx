@@ -1,12 +1,13 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { DeleteChatAsk } from './DeleteChat';
 import QRCode from 'qrcode';
 import { unb64 } from '../lib/bytes';
 import { CHANNEL_ABOUT_MAX, VIEWS_MAX_PEOPLE, engine, type Conversation } from '../lib/engine';
 import { safetyNumber } from '../lib/identity';
-import { squarePhoto } from '../lib/photo';
+import { pastedPicture, pasteKeys, squarePhoto } from '../lib/photo';
 import { useEngine } from './App';
 import { Avatar } from './Avatar';
 import { Modal } from './Modal';
@@ -23,6 +24,7 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
   const [verify, setVerify] = useState<string | null>(null);
   const [title, setTitle] = useState(conv.title ?? '');
   const [adding, setAdding] = useState<string[]>([]);
+  const [askLeave, setAskLeave] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const others = conv.userIds.filter((u) => u !== engine.me?.id);
 
@@ -41,6 +43,23 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
     setIconError(null); setIconBusy(true);
     try { await engine.setIcon(conv.id, await squarePhoto(f)); } catch (e: any) { setIconError(e?.message || 'The picture could not be set.'); } finally { setIconBusy(false); }
   };
+
+  // A copied picture pasted anywhere in this window (Ctrl+V) becomes the picture, for those who may change it.
+  const mayIcon = conv.kind === 'group' && !conv.saved && !conv.left && engine.canPost(conv);
+  const pasteRef = useRef({ busy: iconBusy, pick: pickIcon });
+  pasteRef.current = { busy: iconBusy, pick: pickIcon };
+  useEffect(() => {
+    if (!mayIcon || verify) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const f = pastedPicture(e);
+      if (!f) return;
+      e.preventDefault();
+      if (!pasteRef.current.busy) pasteRef.current.pick(f);
+    };
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  }, [mayIcon, !!verify]);
+  const keys = pasteKeys();
 
   // Private or public: the owner's choice, at any time.
   const pub = engine.isPublic(conv);
@@ -131,7 +150,7 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
               </label>
               {icon && !iconBusy && <button className="link danger" name="removeicon" onClick={() => { setIconError(null); engine.setIcon(conv.id, null).catch((er) => setIconError(er.message)); }}>Remove picture</button>}
               {iconError && <span className="error small" data-iconerror role="alert">{iconError}</span>}
-              <span className="muted small">{pub ? 'Shown to everyone in Public Channels.' : `${ch ? 'Subscribers see it. ' : 'Everyone in the group sees it. '}End-to-end encrypted.`}</span>
+              <span className="muted small">{pub ? 'Shown to everyone in Public Channels.' : `${ch ? 'Subscribers see it. ' : 'Everyone in the group sees it. '}End-to-end encrypted.`}{keys && <span data-pastehint> You can also paste a copied picture ({keys}).</span>}</span>
             </div>
           )}
         </div>
@@ -191,7 +210,8 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
       {!conv.left && !conv.saved && (!ch || iPost) && <TimerSetting conv={conv} />}
       <button className="secondary" name="chatbg" onClick={() => { onClose(); openBackground(conv.id); }}>Chat Background</button>
       {pub && !iPost && engine.config.reports && <button className="secondary" name="reportchannel" onClick={() => setReporting(true)}>Report channel</button>}
-      {!conv.left && <button className="danger" onClick={() => run(async () => { await engine.leave(conv.id); onClose(); })}>{ch ? 'Leave channel' : conv.kind === 'group' ? 'Leave group' : 'Delete chat'}</button>}
+      {askLeave && !conv.left && <DeleteChatAsk conv={conv} onClose={() => setAskLeave(false)} onDone={onClose} />}
+      {!conv.left && <button className="danger" name="leavechat" onClick={() => setAskLeave(true)}>{ch ? 'Leave channel' : conv.kind === 'group' ? 'Leave group' : 'Delete chat'}</button>}
       {error && <p className="error">{error}</p>}
     </Modal>
   );

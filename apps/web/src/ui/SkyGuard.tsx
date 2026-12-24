@@ -181,7 +181,7 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal skyguard" onClick={(e) => e.stopPropagation()} data-skyguard={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-wave={hud?.wave ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="skyguard" duel={!!duel} title={duel ? 'Sky Guard challenge' : 'Sky Guard'} about={<>{duel ? 'A challenge: everyone in the chat plays from wave 1 against the same sky. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Airships let jumpers down on parachutes; one who lands walks to your gun and takes a life. Shoot the airship, the jumper or the parachute. Ten hits fill the Pulse, which clears the ground once. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
+        <GameHead game="skyguard" duel={!!duel} title={duel ? 'Sky Guard challenge' : 'Sky Guard'} about={<>{duel ? 'A challenge: everyone in the chat plays from wave 1 against the same sky. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Planes let jumpers down on parachutes; one who lands walks to your gun and takes a life. Shoot the plane, the jumper or the parachute. Ten hits fill the Pulse, which clears the ground once. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             <div className="brktop gstats">

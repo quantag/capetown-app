@@ -4,6 +4,7 @@
 import { PublicMark } from './Channels';
 import { clock, dateTime } from '../lib/time';
 import { DuelCard } from './Duel';
+import { RaceCard } from './Race';
 import { GameCard } from './GameBoard';
 import { LaterForm, LaterList, SchedCard, ScheduleForm } from './Schedule';
 import { ChatBgLayer } from './ChatBackground';
@@ -581,10 +582,10 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
         <div className="backdrop" onClick={() => setDeleting(null)}>
           <div className="modal confirm" onClick={(e) => e.stopPropagation()}>
             <b>Delete this message?</b>
-            {deleting.mine && <button className="dangerbtn" onClick={() => { const m = deleting; setDeleting(null); engine.deleteMessageFor(m.id, true).catch((e) => setError(e.message)); }}>Delete for everyone</button>}
-            <button className="secondary" onClick={() => { const m = deleting; setDeleting(null); engine.deleteMessageFor(m.id, false).catch((e) => setError(e.message)); }}>Delete for me</button>
+            {deleting.mine && <button className="dangerbtn" name="delall" onClick={() => { const m = deleting; setDeleting(null); engine.deleteMessageFor(m.id, true).catch((e) => setError(e.message)); }}>{otherContact && !conv.saved ? `Delete for me and ${otherContact.name}` : 'Delete for everyone'}</button>}
+            <button className="secondary" name="delme" onClick={() => { const m = deleting; setDeleting(null); engine.deleteMessageFor(m.id, false).catch((e) => setError(e.message)); }}>Delete for me</button>
             <button className="link" onClick={() => setDeleting(null)}>Cancel</button>
-            <p className="muted small">{deleting.mine ? '"For everyone" removes it from all devices in this chat that are online or come back online.' : 'It stays for the other people in this chat.'}</p>
+            <p className="muted small">{!deleting.mine ? (otherContact && !conv.saved ? `It stays for ${otherContact.name}. Only your own messages can be deleted for both of you.` : 'It stays for the other people in this chat.') : otherContact && !conv.saved ? `"For me and ${otherContact.name}" removes it from their devices too, once they are online.` : '"For everyone" removes it from all devices in this chat that are online or come back online.'}</p>
           </div>
         </div>
       )}
@@ -707,7 +708,7 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
         {m.once ? <OnceBubble m={m} others={others} onOpen={onOpenOnce} /> : (
           <>
             {m.file && (m.voice ? <VoiceNote m={m} /> : m.round ? <RoundNote m={m} /> : <FileView m={m} />)}
-            {m.sched ? <SchedCard m={m} conv={conv} onJoin={(v) => onJoinSched?.(v)} /> : m.game ? <GameCard m={m} /> : m.duel ? <DuelCard m={m} /> : m.loc ? <PlaceCard loc={m.loc} id={m.id} mine={m.mine} /> : m.card ? <ContactCard card={m.card} /> : m.sticker && isSticker(m.sticker) ? <Sticker name={m.sticker} /> : m.text && <div className="text">{big ? splitEmoji(m.text).map((e, i) => <AnimatedEmoji key={i} emoji={e} />) : linkify(m.text)}</div>}
+            {m.sched ? <SchedCard m={m} conv={conv} onJoin={(v) => onJoinSched?.(v)} /> : m.game ? <GameCard m={m} /> : m.duel ? <DuelCard m={m} /> : m.race ? <RaceCard m={m} /> : m.loc ? <PlaceCard loc={m.loc} id={m.id} mine={m.mine} /> : m.card ? <ContactCard card={m.card} /> : m.sticker && isSticker(m.sticker) ? <Sticker name={m.sticker} /> : m.text && <div className="text">{big ? splitEmoji(m.text).map((e, i) => <AnimatedEmoji key={i} emoji={e} />) : linkify(m.text)}</div>}
           </>
         )}
         <div className="foot">
@@ -735,7 +736,7 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
             <div className="menuactions">
               <button onClick={onReply}><Icon d={I.reply} size={18} /> Reply</button>
               {!m.mine && !conv.saved && engine.config.reports && <button name="report" onClick={() => { onCloseMenu(); openReport(m.from, m.type === 'text' ? m.id : undefined); }}><Icon d={I.flag} size={18} /> Report</button>}
-              {m.mine && !m.once && !m.voice && !m.round && !m.loc && !m.card && !m.sched && !m.game && !m.duel && <button onClick={onEdit}><Icon d={I.edit} size={18} /> Edit</button>}
+              {m.mine && !m.once && !m.voice && !m.round && !m.loc && !m.card && !m.sched && !m.game && !m.duel && !m.race && <button onClick={onEdit}><Icon d={I.edit} size={18} /> Edit</button>}
               {!m.once && (!m.expires || conv.pins?.some((x) => x.id === m.id)) && !conv.left && engine.canPost(conv) && <button name="pin" onClick={() => { engine.pinMessage(conv.id, m.id, !conv.pins?.some((x) => x.id === m.id)).catch(console.error); onCloseMenu(); }}><Icon d={I.pushpin} size={18} /> {conv.pins?.some((x) => x.id === m.id) ? 'Unpin' : 'Pin'}</button>}
               {engine.canForward(m) && <button name="forward" onClick={() => { onCloseMenu(); openForward(m.id); }}><Icon d={I.forward} size={18} /> Forward</button>}
               {!m.once && !m.expires && !conv.saved && <button onClick={onSave}><Icon d={I.bookmark} size={18} /> Save</button>}

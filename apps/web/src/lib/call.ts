@@ -100,7 +100,29 @@ export function callsSupported(): boolean {
   return isE2EESupported();
 }
 
-export async function joinCall(convId: string, callId: string, video: boolean, onChange: () => void, opts: { listenOnly?: boolean } = {}): Promise<CallState> {
+/**
+ * A game's voice (lib/gameRoom.ts) is a call beside the ordinary ones: it gives way when an ordinary call is
+ * joined, and it does not start while one is running.
+ */
+export const beforeCall = new Set<() => void>();
+let running = 0;
+export const callsRunning = (): number => running;
+
+export async function joinCall(convId: string, callId: string, video: boolean, onChange: () => void, opts: { listenOnly?: boolean; side?: boolean } = {}): Promise<CallState> {
+  if (opts.side) return join(convId, callId, video, onChange, opts);
+  // An ordinary call counts from its first moment, while it is still connecting, so that a game's voice cannot
+  // slip in beside it; the count is taken back when the call ends or never came to be.
+  for (const f of [...beforeCall]) f();
+  running++;
+  let counted = true;
+  const back = () => { if (counted) { counted = false; running--; } };
+  try {
+    const st = await join(convId, callId, video, onChange, opts);
+    if (st.room.state === 'disconnected') back(); else st.room.once(RoomEvent.Disconnected, back);
+    return st;
+  } catch (e) { back(); throw e; }
+}
+async function join(convId: string, callId: string, video: boolean, onChange: () => void, opts: { listenOnly?: boolean; side?: boolean }): Promise<CallState> {
   if (!isE2EESupported()) throw new Error('This browser cannot join end-to-end encrypted calls. Please update it.');
   const keyProvider = new MlsKeyProvider();
   const prefs = getPrefs();
@@ -159,7 +181,8 @@ export async function joinCall(convId: string, callId: string, video: boolean, o
   await room.connect(url, token);
   // Taking a call over from another device of mine: listening only, until that device has let go.
   if (!opts.listenOnly) {
-    await room.localParticipant.setMicrophoneEnabled(true);
+    // A game's voice with no microphone is no use: it leaves the room again and says why.
+    try { await room.localParticipant.setMicrophoneEnabled(true); } catch (e) { if (!opts.side) throw e; (state as any).cleanup?.(); await room.disconnect().catch(() => {}); throw e; }
     if (video) await cameraOn(room);
   }
   people();

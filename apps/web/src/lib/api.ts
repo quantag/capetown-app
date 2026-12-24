@@ -61,6 +61,8 @@ export interface ServerConfig {
   quietChats?: boolean;
   /** The server takes `quiet` on a message: delivered as usual, but no push to closed apps. */
   quietSend?: boolean;
+  /** The server takes `soft` (wake a person only if none of their devices is connected) and `own` on a message, and never wakes the sender's own devices otherwise. */
+  softSend?: boolean;
   /** The server can hand a channel message to the devices of its owner and admins only (views of posts). */
   staffSend?: boolean;
   googleClientId: string;

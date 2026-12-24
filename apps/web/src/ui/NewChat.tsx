@@ -1,9 +1,9 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { CHANNEL_ABOUT_MAX, engine } from '../lib/engine';
-import { squarePhoto } from '../lib/photo';
+import { pastedPicture, pasteKeys, squarePhoto } from '../lib/photo';
 import { Avatar } from './Avatar';
 import { Modal } from './Modal';
 import { PeoplePicker } from './PeoplePicker';
@@ -33,6 +33,21 @@ export function NewChat({ group: startGroup, channel = false, onClose, onOpen }:
       setBusy(false);
     }
   };
+  // A copied picture pasted into this window (Ctrl+V) becomes the picture of the new group or channel.
+  useEffect(() => {
+    if (!group) return;
+    const onPaste = (e: ClipboardEvent) => {
+      const f = pastedPicture(e);
+      if (!f) return;
+      e.preventDefault();
+      setIconError(null);
+      squarePhoto(f).then(setIcon, (er) => setIconError(er.message));
+    };
+    document.addEventListener('paste', onPaste);
+    return () => document.removeEventListener('paste', onPaste);
+  }, [group]);
+  const keys = pasteKeys();
+
   const create = async () => {
     setBusy(true);
     setError(null);
@@ -68,7 +83,7 @@ export function NewChat({ group: startGroup, channel = false, onClose, onOpen }:
       )}
       {group && (
         <div className="row newicon">
-          <label className="iconpick" role="button" title={icon ? 'Change picture' : 'Set picture'}>
+          <label className="iconpick" role="button" title={`${icon ? 'Change picture' : 'Set picture'}${keys ? `, or paste one (${keys})` : ''}`}>
             {icon ? <Avatar name={title} src={icon} size={48} group /> : <span className="avatar empty" style={{ width: 48, height: 48 }}><Icon d={I.photo} size={22} /></span>}
             <input type="file" name="newicon" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setIconError(null); squarePhoto(f).then(setIcon, (er) => setIconError(er.message)); } }} />
           </label>

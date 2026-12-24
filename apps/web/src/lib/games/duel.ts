@@ -42,7 +42,7 @@ export const DUEL_GAMES: DuelSpec[] = [
   { id: 'python', name: 'Python', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
   { id: 'rooftops', name: 'Rooftops', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
   { id: 'cellars', name: 'Cellars', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
-  { id: 'crates', name: 'Crates', mode: 'time', opts: [{ id: 'easy', name: 'Easy' }, { id: 'medium', name: 'Medium' }, { id: 'hard', name: 'Hard' }], max: 5999, unit: 'crate' },
+  { id: 'crates', name: 'Crates', mode: 'time', opts: [{ id: 'easy', name: 'Easy' }, { id: 'medium', name: 'Medium' }, { id: 'hard', name: 'Hard' }], max: 5999, unit: 'chest' },
   { id: 'salvo', name: 'Salvo', mode: 'score', opts: [{ id: 'medium', name: 'Medium' }, { id: 'easy', name: 'Easy' }, { id: 'hard', name: 'Hard' }], max: 1100 },
 ];
 export const duelSpec = (id: unknown): DuelSpec | undefined => DUEL_GAMES.find((g) => g.id === id);

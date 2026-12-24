@@ -75,12 +75,12 @@ try {
 
   // Delete for me: stays for the other side.
   await menuOf(A, 'filler line 24'); await A.click('.msgmenu button:has-text("Delete")');
-  await A.click('.modal.confirm button:has-text("Delete for me")');
+  await A.click('.modal.confirm button[name=delme]');
   await gone(A, 'filler line 24');
   check('"for me" keeps it for the other person', (await B.$('.bubble:has-text("filler line 24")')) !== null);
   // Someone else's message: only "for me".
   await menuOf(A, 'marker after forgery'); await A.click('.msgmenu button:has-text("Delete")');
-  check('no "for everyone" on someone else\'s message', (await A.$('.modal.confirm button:has-text("Delete for everyone")')) === null);
+  check('no "for everyone" on someone else\'s message', (await A.$('.modal.confirm button[name=delall]')) === null);
   await A.click('.modal.confirm button:has-text("Cancel")');
   // Delete for everyone, with a file: the encrypted file leaves the server too.
   const before = files();
@@ -94,7 +94,7 @@ try {
   await B.waitForSelector('.bubble:has-text("tide table for friday")', { timeout: 15000 });
   check('caption edited', true);
   await menuOf(A, 'tide table for friday'); await A.click('.msgmenu button:has-text("Delete")');
-  await A.click('.modal.confirm button:has-text("Delete for everyone")');
+  await A.click('.modal.confirm button[name=delall]');
   await gone(A, 'tide table for friday'); await gone(B, 'tide table for friday');
   await A.waitForTimeout(800);
   check('deleted for everyone, file removed from the server', files() === before);

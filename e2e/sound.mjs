@@ -7,7 +7,7 @@
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
-const ALL = ['doubles', 'mines', 'bricks', 'sudoku', 'maze', 'blocks', 'claim', 'skyguard', 'fives', 'solitaire', 'python', 'rooftops', 'cellars', 'crates', 'salvo', 'buggies', 'chess', 'checkers', 'reversi'];
+const ALL = ['doubles', 'mines', 'bricks', 'sudoku', 'maze', 'blocks', 'claim', 'skyguard', 'fives', 'solitaire', 'python', 'rooftops', 'cellars', 'crates', 'salvo', 'buggies', 'rotors', 'chess', 'checkers', 'reversi'];
 const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const errors = [];
 let ok = true;
@@ -56,7 +56,7 @@ try {
   n = (await heard()).length;
   await move('e2', 'e4'); await move('d7', 'd5'); await move('e4', 'd5');
   got = await since(n);
-  check('Chess: a move and a capture sound different', got.join(' ') === 'place place take');
+  check('Chess: every move scrapes over the board; a move and a capture land with different sounds', got.join(' ') === 'chalk place chalk place chalk take');
   await p.click('button[name=lb-undo]'); await p.waitForTimeout(80);
   check('Chess: a move taken back is heard', (await since(n)).at(-1) === 'undo');
   await p.click('button[name=lb-new]'); await p.waitForSelector('[data-gameboard=chess][data-moves="0"]');

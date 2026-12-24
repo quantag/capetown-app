@@ -12,22 +12,15 @@ official
 moderation
 contact-photo
 ws-hostile
+wake
 api-hostile
 limits
 
 # For the fix being released (replace these with the tests for what the next fix touches):
-maze
-python
-doubles
-sudoku
-blocks
-fame
-fame-site
-fives
-sound
-games-site
-games
-mines
-duel
-bricks
+row-delete
+edit-delete-search
+archive
 install
+group-icon
+channel
+group-info-fit

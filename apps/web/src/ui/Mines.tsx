@@ -14,7 +14,8 @@ import { I, Icon } from './icons';
 const HOLD = 380, SLACK = 10;
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const Flag = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21V3.500" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /><path d="M8 4.500h10.500l-2.800 4 2.800 4H8z" fill="currentColor" /></svg>;
-const Mine = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.500v19M2.500 12h19M5.300 5.300l13.400 13.400M18.700 5.300L5.300 18.700" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /><circle cx="12" cy="12" r="6.200" fill="currentColor" /></svg>;
+// A mine is a spiky grump with a burning fuse; our own drawing, like every figure in the games.
+const Mine = () => <svg viewBox="0 0 24 24" aria-hidden="true" className="toonmine"><path d="M12 3.500v17M3.500 12.500h17M6 6.500l12 12M18 6.500l-12 12" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round" /><circle cx="12" cy="12.500" r="6.600" fill="currentColor" /><path d="M14.500 6.500c.6-2 2-2.800 3.600-2.600" fill="none" stroke="#c98a2b" strokeWidth="1.300" strokeLinecap="round" /><circle cx="18.600" cy="3.800" r="1.500" fill="#ffb02e" /><circle cx="9.500" cy="12" r="2.300" fill="#fff" /><circle cx="14.500" cy="12" r="2.300" fill="#fff" /><circle cx="10" cy="12.300" r="1.100" fill="#1b1410" /><circle cx="14" cy="12.300" r="1.100" fill="#1b1410" /><path d="M7 9l3.600 1.300M17 9l-3.600 1.300" fill="none" stroke="#fff" strokeWidth="1.100" strokeLinecap="round" /><path d="M10 16.300q2-1.400 4 0" fill="none" stroke="#fff" strokeWidth="1.100" strokeLinecap="round" /></svg>;
 
 /**
  * Mines, the mine-clearing game for one player (rules and storage in lib/games/mines.ts). A tap or click opens a

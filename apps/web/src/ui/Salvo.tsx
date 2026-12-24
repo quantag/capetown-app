@@ -1,9 +1,10 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { fameBest, fameDone } from '../lib/fame';
-import { H, MIN_POWER, MODES, R, W, WALK, WATER, WEAPONS, alive, fire, gameFrom, human, isMode, keptOf, loadSalvo, newGame, preview, run, saveSalvo, scoreOf, setAim, setWeapon, teamHp, walk, type Bests, type Game, type Happened, type Mode, type WeaponId } from '../lib/games/salvo';
+import { battleOf, netApply, netMoveOf, netNow, netParse, netRnd, netStates, netText, type NetState } from '../lib/games/salvoNet';
+import { H, MIN_POWER, MODES, R, W, WALK, WATER, WEAPONS, alive, cloneGame, settle, fire, gameFrom, human, isMode, keptOf, loadSalvo, newGame, preview, run, saveSalvo, scoreOf, setAim, setWeapon, teamHp, walk, type Bests, type Game, type Happened, type Mode, type WeaponId } from '../lib/games/salvo';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { keyOf } from '../lib/games/keys';
 import { G, GameHead, Lbl } from './GameKit';
@@ -16,6 +17,10 @@ const TEAMS = ['#3d8fd9', '#e2673a'];
 const LAYER = 2;
 /** With the keys: how fast the barrel turns (radians a second) and how fast holding Space fills the power. */
 const KEY_TURN = 1.3, KEY_CHARGE = 0.62;
+/** Space held longer than this (ms) fills the power; a shorter tap fires the shot as it is aimed. */
+const SPACE_HOLD = 220;
+/** The fighters: each team has three oddballs of its own colours, blue-ish against orange-ish. */
+const BODY = [['#3d8fd9', '#2fb3c2', '#7377e6'], ['#e2673a', '#e39a22', '#de4f72']];
 interface Hud { mode: Mode; phase: Game['phase']; team: 0 | 1; mine: boolean; hp0: number; hp1: number; n0: number; n1: number; wind: number; turn: number; weapon: WeaponId; ammo: number; score: number; best: number; winner?: 0 | 1 | -1; note: string }
 
 /**
@@ -23,7 +28,14 @@ interface Hud { mode: Mode; phase: Game['phase']; team: 0 | 1; mine: boolean; hp
  * back anywhere on the field like a slingshot and let go to fire; the arrows under the field walk. On a keyboard
  * the arrows walk and turn the barrel and Space, held, fills the power. Nothing leaves the device.
  */
-export function Salvo({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void }) {
+/**
+ * A battle with somebody over the network, as this window sees it (ui/SalvoNet.tsx feeds it from the chat): the
+ * number the hill comes from, the moves so far, which team is played here, the other person's name, how it ended
+ * if it has, and how a move and giving up go out.
+ */
+export interface SalvoNetPlay { seed: number; moves: string[]; seat: 0 | 1; them: string; over?: { winner?: 'me' | 'them'; text: string }; send: (mv: string) => Promise<void>; resign: () => void }
+
+export function Salvo({ onClose, duel, onChallenge, onFriend, net, talk }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void; onFriend?: () => void; net?: SalvoNetPlay; talk?: ReactNode }) {
   const [hud, setHud] = useState<Hud | null>(null);
   const [ask, setAsk] = useState<Mode | 'end' | null>(null);
   const game = useRef<Game | null>(null);
@@ -39,11 +51,18 @@ export function Salvo({ onClose, duel, onChallenge }: { onClose: () => void; due
   // chat fights the same battle. A game put away goes on from the start of its turn (or with the shot that was
   // already fired), with the random numbers as they stood there.
   const rng = useRef<Seeded | null>(null);
-  const rnd = () => (rng.current ? rng.current.rnd() : Math.random());
+  // With somebody over the network: the only chance in the rules is the wind, and it comes from the card, so both
+  // devices get the same. `shown` is how many moves this window has taken in; `pending` is the position that the
+  // shot now flying ends in (what the firing device worked out), taken over when the shot has been shown.
+  const netNow_ = useRef(net); netNow_.current = net;
+  const shown = useRef(-1);
+  const pending = useRef<NetState | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const rnd = () => (net ? netRnd(net.seed, () => game.current)() : rng.current ? rng.current.rnd() : Math.random());
   const mark = useRef(0);
   const sent = useRef(false);
   const [done, setDone] = useState(false);
-  const names = (g: Game): [string, string] => (g.mode === 'two' ? ['Blue', 'Orange'] : ['You', 'Computer']);
+  const names = (g: Game): [string, string] => (net ? (net.seat === 0 ? ['You', net.them] : [net.them, 'You']) : g.mode === 'two' ? ['Blue', 'Orange'] : ['You', 'Computer']);
 
   const show = () => {
     const g = game.current; if (!g) return;
@@ -54,20 +73,54 @@ export function Salvo({ onClose, duel, onChallenge }: { onClose: () => void; due
     setHud((h) => (h && (Object.keys(n) as (keyof Hud)[]).every((k) => h[k] === n[k]) ? h : n));
   };
   const keep = () => {
-    const g = game.current; if (!g) return;
+    const g = game.current; if (!g || net) return;
     const k = keptOf(g);
     if (duel) { if (k && !sent.current) duel.save({ k, n: mark.current }); return; }
     saving.current = saving.current.then(() => saveSalvo(best.current, mode.current, k)).catch(() => {});
   };
   const end = () => { const g = game.current; if (!duel || !g || sent.current) return; sent.current = true; setDone(true); setAsk(null); duel.finish({ v: g.phase === 'over' ? scoreOf(g) : g.dealt }); if (g.phase !== 'over') { g.phase = 'over'; g.winner = 1; } show(); };
-  const say = (g: Game) => { const [a, b] = names(g); note.current = g.mode === 'two' ? `${g.team ? b : a}'s turn` : g.team ? 'The computer\u2019s turn' : 'Your turn'; noteAt.current = performance.now(); };
+  const say = (g: Game) => { const [a, b] = names(g); note.current = net ? (g.team === net.seat ? 'Your turn' : `${net.them}\u2019s turn`) : g.mode === 'two' ? `${g.team ? b : a}'s turn` : g.team ? 'The computer\u2019s turn' : 'Your turn'; noteAt.current = performance.now(); };
   const put = (g: Game) => { game.current = g; if (import.meta.env.DEV) (window as unknown as { __salvo?: unknown }).__salvo = game; say(g); show(); };
   const fresh = (m: Mode = mode.current) => { mode.current = m; hold.current = 0; setAsk(null); put(newGame(m, rnd)); keep(); sfx('start'); canvas.current?.focus(); };
   const pick = (w: WeaponId) => { const g = game.current; if (g && human(g) && setWeapon(g, w)) { sfx('tap'); show(); } canvas.current?.focus(); };
-  const shoot = () => { const g = game.current; if (!g || !human(g)) return; const out: Happened = {}; if (fire(g, out)) { mark.current = rng.current?.n ?? 0; sfx('shoot'); keep(); show(); } canvas.current?.focus(); };
+  // My shot in a battle over the network: worked out to its end at once and sent, so that leaving cannot take it
+  // back; the window then shows the same shot at its own pace.
+  const sendShot = (g: Game): boolean => {
+    const n = netNow_.current!, st = netNow(n.seed, n.moves), c = cloneGame(g), at = { x: c.units[c.who].x, y: c.units[c.who].y }, had = c.craters.length;
+    if (!fire(c)) return false;
+    const fired = c.fired!;
+    settle(c, netRnd(n.seed, () => c));
+    const text = netText(netMoveOf(c, at, fired, had)), mv = netParse(text), next = mv && netApply(st, mv);
+    if (!next) { setErr('That shot could not be sent.'); return false; }
+    pending.current = next; shown.current = st.n + 1; setErr(null);
+    n.send(text).catch((e: Error) => { setErr(e.message); pending.current = null; shown.current = st.n; const back = battleOf(n.seed, st, n.seat); if (back) put(back); });
+    return true;
+  };
+  const shoot = () => { const g = game.current; if (!g || !human(g) || (net && (net.over || g.units[g.who].air || !sendShot(g)))) return; const out: Happened = {}; if (fire(g, out)) { mark.current = rng.current?.n ?? 0; sfx('shoot'); keep(); show(); } canvas.current?.focus(); };
+
+  // Over the network: every new move of the other person is shown as the shot it was, then its outcome is taken
+  // over. On opening, their last shot is shown again, so that I see what happened while I was away.
+  useEffect(() => {
+    if (!net) return;
+    const all = netStates(net.seed, net.moves), n = all.length - 1, g0 = game.current;
+    if (shown.current === n) { if (net.over && g0 && g0.phase !== 'over' && !pending.current) { g0.phase = 'over'; note.current = ''; show(); } return; }
+    const theirs = n > 0 && all[n - 1].team !== net.seat && (shown.current < 0 || n === shown.current + 1);
+    const mv = theirs ? netParse(net.moves[n - 1]) : null, g = battleOf(net.seed, all[mv ? n - 1 : n], net.seat);
+    shown.current = n; pending.current = null;
+    if (!g) return;
+    if (mv) {
+      const u = g.units[g.who];
+      u.x = mv.x; u.y = mv.y; g.weapon[g.team] = mv.w; g.angle[g.team] = mv.a; g.power[g.team] = mv.p;
+      if (fire(g)) { pending.current = all[n]; sfx('shoot'); }
+    }
+    if (net.over && !pending.current) g.phase = 'over';
+    put(g);
+    if (pending.current || g.phase === 'over') { note.current = ''; show(); }
+  }, [net?.moves.length, !!net?.over]);
 
   useEffect(() => {
     let live = true;
+    if (net) return;
     if (duel) {
       const sv = duel.saved as { k?: unknown; n?: unknown } | undefined;
       const old = gameFrom(sv?.k), n = old && Number.isInteger(sv?.n) && Number(sv?.n) >= 0 ? Number(sv?.n) : 0;
@@ -132,19 +185,40 @@ export function Salvo({ onClose, duel, onChallenge }: { onClose: () => void; due
       c.lineWidth = 2.6; c.strokeStyle = col.dark ? 'rgba(0,0,0,.7)' : 'rgba(255,255,255,.85)'; c.lineJoin = 'round'; c.strokeText(s, x, y);
       c.fillStyle = fill; c.fillText(s, x, y);
     };
-    // A dassie: a round furry body, small ears, a helmet in the team's colour.
-    const dassie = (x: number, y: number, team: 0 | 1, face: number, active: boolean) => {
-      const fur = col.dark ? '#b58d63' : '#a57b50';
-      c.fillStyle = darker(fur, 0.45); c.beginPath(); c.ellipse(x - 3.2, y + R - 0.8, 2.6, 1.5, 0, 0, Math.PI * 2); c.ellipse(x + 3.2, y + R - 0.8, 2.6, 1.5, 0, 0, Math.PI * 2); c.fill();
-      c.fillStyle = darker(fur, 0.15); c.beginPath(); c.arc(x - 4.6, y - 5.4, 2.1, 0, Math.PI * 2); c.arc(x + 4.6, y - 5.4, 2.1, 0, Math.PI * 2); c.fill();
-      const body = c.createRadialGradient(x - 2, y - 3, 1, x, y, R + 1); body.addColorStop(0, lighter(fur, 0.25)); body.addColorStop(1, darker(fur, 0.12));
-      c.fillStyle = body; c.beginPath(); c.ellipse(x, y + 0.6, R - 0.6, R - 1, 0, 0, Math.PI * 2); c.fill();
-      c.fillStyle = lighter(fur, 0.45); c.beginPath(); c.ellipse(x + face * 1.5, y + 3.4, 4, 3, 0, 0, Math.PI * 2); c.fill();
-      c.fillStyle = TEAMS[team]; c.beginPath(); c.arc(x, y - 2.6, 6.4, Math.PI, Math.PI * 2); c.closePath(); c.fill();
-      c.fillStyle = darker(TEAMS[team], 0.3); c.fillRect(x - 7.2, y - 3.2, 14.4, 1.5);
-      c.fillStyle = '#1b1410'; c.beginPath(); c.arc(x + face * 3, y - 0.2, 1.3, 0, Math.PI * 2); c.arc(x + face * 6.6, y + 2, 0.9, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#fff'; c.fillRect(x + face * 3 + 0.2, y - 0.9, 0.7, 0.7);
-      if (active) { c.strokeStyle = alpha(TEAMS[team], 0.9); c.lineWidth = 1.2; c.beginPath(); c.ellipse(x, y + R + 0.5, R + 3, 2.4, 0, 0, Math.PI * 2); c.stroke(); }
+    // An oddball: a soft blob in one of its team's colours with eyes that follow what is going on. Three kinds:
+    // eyes on stalks, one big eye under a tuft, and a wide one with horns and a grin. They breathe, blink, look at
+    // the flying shot, and open their mouths when they are thrown.
+    const eye = (x: number, y: number, r: number, lx: number, ly: number, shut: boolean) => {
+      if (shut) { c.strokeStyle = '#1b1410'; c.lineWidth = 1; c.beginPath(); c.moveTo(x - r, y); c.lineTo(x + r, y); c.stroke(); return; }
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = '#1b1410'; c.lineWidth = 0.9; c.stroke();
+      c.fillStyle = '#1b1410'; c.beginPath(); c.arc(x + lx * r * 0.42, y + ly * r * 0.42, r * 0.5, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#fff'; c.beginPath(); c.arc(x + lx * r * 0.42 - r * 0.15, y + ly * r * 0.42 - r * 0.18, r * 0.16, 0, Math.PI * 2); c.fill();
+    };
+    const oddball = (u: Game['units'][number], i: number, lx: number, ly: number, active: boolean) => {
+      const kind = (i >> 1) % 3, tone = BODY[u.team][kind], x = u.x, foot = u.y + R;
+      const breath = u.air ? 1.12 : 1 + 0.05 * Math.sin(clock * 4 + i * 1.7);
+      const rx = [9, 7.6, 10.6][kind] / breath, ry = [8.6, 10.6, 7.4][kind] * breath, cy = foot - ry, top = cy - ry;
+      const shut = !u.air && (clock + i * 1.3) % 3.7 < 0.13, low = u.hp < 35;
+      const ink = darker(tone, 0.5);
+      // Feet, and arms in the air when it flies.
+      c.fillStyle = ink; c.beginPath(); c.ellipse(x - rx * 0.45, foot - 0.6, 3, 1.7, 0, 0, Math.PI * 2); c.ellipse(x + rx * 0.45, foot - 0.6, 3, 1.7, 0, 0, Math.PI * 2); c.fill();
+      if (u.air) { c.strokeStyle = ink; c.lineWidth = 1.8; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - rx + 1, cy); c.lineTo(x - rx - 4, cy - 6); c.moveTo(x + rx - 1, cy); c.lineTo(x + rx + 4, cy - 6); c.stroke(); c.lineCap = 'butt'; }
+      if (kind === 0) { c.strokeStyle = ink; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x - 3, top + 2); c.lineTo(x - 4.4, top - 3.5); c.moveTo(x + 3, top + 2); c.lineTo(x + 4.4, top - 3.5); c.stroke(); }
+      if (kind === 1) { c.strokeStyle = ink; c.lineWidth = 1.2; c.lineCap = 'round'; c.beginPath(); for (const d of [-1, 0, 1]) { c.moveTo(x + d * 1.5, top + 1.5); c.quadraticCurveTo(x + d * 3, top - 3, x + d * 4.5 + Math.sin(clock * 3 + i) * 0.8, top - 4.5); } c.stroke(); c.lineCap = 'butt'; }
+      if (kind === 2) { c.fillStyle = lighter(tone, 0.55); for (const d of [-1, 1]) { c.beginPath(); c.moveTo(x + d * rx * 0.75, top + 3.4); c.lineTo(x + d * rx * 0.62, top - 3); c.lineTo(x + d * rx * 0.3, top + 1.4); c.closePath(); c.fill(); } }
+      const body = c.createRadialGradient(x - rx * 0.3, cy - ry * 0.4, 1, x, cy, Math.max(rx, ry) + 1); body.addColorStop(0, lighter(tone, 0.32)); body.addColorStop(1, darker(tone, 0.14));
+      c.fillStyle = body; c.beginPath(); c.ellipse(x, cy, rx, ry, 0, 0, Math.PI * 2); c.fill();
+      c.strokeStyle = ink; c.lineWidth = 1.3; c.stroke();
+      // The mouth: a grin, a worried one when hurt badly, a round one in the air.
+      const my = cy + ry * 0.48, mx = x + lx * 1.4;
+      if (u.air) { c.fillStyle = '#2a1414'; c.beginPath(); c.ellipse(mx, my, 2, 2.6, 0, 0, Math.PI * 2); c.fill(); }
+      else if (kind === 2 && !low) { c.fillStyle = '#2a1414'; c.beginPath(); c.moveTo(mx - 5, my - 1.6); c.quadraticCurveTo(mx, my + 4.4, mx + 5, my - 1.6); c.closePath(); c.fill(); c.fillStyle = '#fff'; c.fillRect(mx - 2.4, my - 1.4, 1.9, 1.9); c.fillRect(mx + 0.5, my - 1.4, 1.9, 1.9); }
+      else { c.strokeStyle = '#2a1414'; c.lineWidth = 1.1; c.lineCap = 'round'; c.beginPath(); if (low) { c.moveTo(mx - 2.8, my + 1.2); c.quadraticCurveTo(mx, my - 1.6, mx + 2.8, my + 1.2); } else { c.moveTo(mx - 2.8, my - 0.6); c.quadraticCurveTo(mx, my + 2.4, mx + 2.8, my - 0.6); } c.stroke(); c.lineCap = 'butt'; }
+      if (kind === 0) { eye(x - 4.4, top - 4.2, 3.3, lx, ly, shut); eye(x + 4.4, top - 4.2, 3.3, lx, ly, shut); }
+      else if (kind === 1) eye(x + lx * 0.8, cy - ry * 0.28, 4.7, lx, ly, shut);
+      else { eye(x - 3.6 + lx, cy - ry * 0.3, 3.5, lx, ly, shut); eye(x + 3.8 + lx, cy - ry * 0.36, 2.5, lx, ly, shut); }
+      if (active) { c.strokeStyle = alpha(TEAMS[u.team], 0.9); c.lineWidth = 1.2; c.beginPath(); c.ellipse(x, foot + 0.5, 12, 2.4, 0, 0, Math.PI * 2); c.stroke(); }
     };
     const draw = (g: Game) => {
       const k = cv.width / W;
@@ -169,12 +243,15 @@ export function Salvo({ onClose, duel, onChallenge }: { onClose: () => void; due
       const t = g.team, me = g.units[g.who], aiming = g.phase === 'aim' && !me.dead, a = g.angle[t], p = g.power[t];
       for (let i = 0; i < g.units.length; i++) {
         const u = g.units[i]; if (u.dead) continue;
-        const act = aiming && i === g.who, face = act ? (Math.cos(a) >= 0 ? 1 : -1) : u.x < W / 2 ? 1 : -1;
-        if (act) { c.strokeStyle = col.dark ? '#d9dee6' : '#3a4049'; c.lineWidth = 3.4; c.lineCap = 'round'; c.beginPath(); c.moveTo(u.x, u.y - 2); c.lineTo(u.x + Math.cos(a) * (R + 5), u.y - 2 - Math.sin(a) * (R + 5)); c.stroke(); c.lineCap = 'butt'; }
-        dassie(u.x, u.y, u.team, face, act);
-        text(String(u.hp), u.x, u.y - R - 6, TEAMS[u.team], label);
+        const act = aiming && i === g.who;
+        // Where it looks: along its own aim, or at the shot in the air, or at whoever has the turn.
+        const at = act ? { x: u.x + Math.cos(a) * 50, y: u.y - Math.sin(a) * 50 } : g.shot ?? (aiming ? me : { x: W / 2, y: u.y });
+        const ld = Math.hypot(at.x - u.x, at.y - u.y) || 1, lx = at === u ? 0 : (at.x - u.x) / ld, ly = at === u ? 0 : (at.y - u.y) / ld;
+        oddball(u, i, lx, ly, act);
+        if (act) { c.strokeStyle = col.dark ? '#d9dee6' : '#3a4049'; c.lineWidth = 3.6; c.lineCap = 'round'; c.beginPath(); c.moveTo(u.x + Math.cos(a) * 3, u.y - 2 - Math.sin(a) * 3); c.lineTo(u.x + Math.cos(a) * (R + 5), u.y - 2 - Math.sin(a) * (R + 5)); c.stroke(); c.lineCap = 'butt'; }
+        text(String(u.hp), u.x, u.y - R - 13, TEAMS[u.team], label);
         if (act) {
-          const by = u.y - R - 9.5 - label + Math.sin(clock * 5) * 2;
+          const by = u.y - R - 16.5 - label + Math.sin(clock * 5) * 2;
           c.fillStyle = TEAMS[u.team]; c.beginPath(); c.moveTo(u.x, by + 5); c.lineTo(u.x - 4.5, by - 1); c.lineTo(u.x + 4.5, by - 1); c.closePath(); c.fill();
           // How far it can still walk.
           if (g.walk < WALK) { c.fillStyle = alpha(col.text, 0.25); c.fillRect(u.x - 10, u.y + R + 5, 20, 2); c.fillStyle = TEAMS[u.team]; c.fillRect(u.x - 10, u.y + R + 5, 20 * g.walk / WALK, 2); }
@@ -223,7 +300,7 @@ export function Salvo({ onClose, duel, onChallenge }: { onClose: () => void; due
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
-      const g = game.current; if (!g) { last = now; return; }
+      let g = game.current; if (!g) { last = now; return; }
       // A long gap (the tab was in the background) must not let the game jump.
       const dt = Math.min(0.05, last ? (now - last) / 1000 : 0); last = now; clock += dt;
       if (human(g) && !sent.current) {
@@ -231,18 +308,34 @@ export function Salvo({ onClose, duel, onChallenge }: { onClose: () => void; due
         if (dir) walk(g, dir, dt);
         const up = (keys.has('up') ? 1 : 0) - (keys.has('down') ? 1 : 0), t = g.team;
         if (up) setAim(g, g.angle[t] + up * KEY_TURN * dt * (Math.cos(g.angle[t]) >= 0 ? 1 : -1), g.power[t]);
-        if (charging) { const p = Math.min(1, g.power[t] + KEY_CHARGE * dt); setAim(g, g.angle[t], p); if (p >= 1) { charging = false; shoot(); } }
+        if (space && !charging && now - space > SPACE_HOLD) { charging = true; setAim(g, g.angle[t], MIN_POWER); }
+        if (charging) { const p = Math.min(1, g.power[t] + KEY_CHARGE * dt); setAim(g, g.angle[t], p); if (p >= 1) { charging = false; space = 0; shoot(); } }
       }
       if (!sent.current) {
         const out: Happened = {};
         carry = run(g, carry + dt, rnd, out);
+        // Over the network: the shot has been shown, now the position that the firing device worked out counts.
+        const nt = netNow_.current;
+        // My fighter walked off the land before it fired: the turn is over all the same, and the other side is told.
+        if (nt && !pending.current && (out.turn || out.over) && !nt.over) {
+          const st = netNow(nt.seed, nt.moves);
+          if (st.team === nt.seat && shown.current === st.n && st.winner === undefined) {
+            const u = g.units[st.who], x0 = st.units[st.who][1];
+            const text = netText(netMoveOf(g, { x: Math.max(x0 - WALK, Math.min(x0 + WALK, u.x)), y: Math.min(H, u.y) }, [g.angle[st.team], g.power[st.team], 0], g.craters.length)), mv = netParse(text), next = mv && netApply(st, mv);
+            if (next) { pending.current = next; shown.current = st.n + 1; nt.send(text).catch((e: Error) => setErr(e.message)); }
+          }
+        }
+        if (nt && pending.current && (out.turn || out.over)) {
+          const ng = battleOf(nt.seed, pending.current, nt.seat); pending.current = null;
+          if (ng) { if (nt.over) ng.phase = 'over'; game.current = g = ng; out.over = ng.phase === 'over'; out.turn = !out.over; }
+        }
         if (out.fired) { mark.current = rng.current?.n ?? 0; sfx('shoot'); keep(); }
         if (out.boom) sfx('boom'); else if (out.bounce) sfx('bounce');
         if (out.splash) sfx('pop');
         if (out.died) sfx('hurt');
         if (out.turn) { hold.current = 0; mark.current = rng.current?.n ?? 0; say(g); keep(); if (human(g)) sfx('turn'); }
         if (out.over && g.mode !== 'two' && !duel) fameDone('salvo', g.mode, scoreOf(g));
-        if (out.over) { note.current = ''; sfx(g.mode === 'two' || g.winner === 0 ? 'win' : 'over'); show(); keep(); end(); }
+        if (out.over) { note.current = ''; sfx(nt ? (g.winner === nt.seat ? 'win' : 'over') : g.mode === 'two' || g.winner === 0 ? 'win' : 'over'); show(); keep(); end(); }
         if (out.fired || out.boom || out.died || out.turn || out.splash) show();
       }
       if (note.current && now - noteAt.current > 1800) { note.current = ''; show(); }
@@ -250,9 +343,10 @@ export function Salvo({ onClose, duel, onChallenge }: { onClose: () => void; due
     };
     raf = requestAnimationFrame(frame);
 
-    // Keys on a computer: left and right walk, up and down turn the barrel, Space held fills the power and fires
-    // when let go, 1 2 3 choose the weapon.
-    let charging = false;
+    // Keys on a computer: left and right walk, up and down turn the barrel, 1 2 3 choose the weapon. Space fires:
+    // a tap sends the shot as it is aimed; held longer than a moment it fills the power from the bottom and
+    // fires when let go. Space is the game's own key in this window, also when a button of the game has the focus.
+    let charging = false, space = 0;
     const name = (e: KeyboardEvent) => ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', a: 'left', d: 'right', w: 'up', s: 'down' } as Record<string, string>)[keyOf(e)];
     const onDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
@@ -260,14 +354,15 @@ export function Salvo({ onClose, duel, onChallenge }: { onClose: () => void; due
       if (tg && /^(INPUT|TEXTAREA|SELECT)$/.test(tg.tagName)) return;
       const k = name(e);
       if (k) { keys.add(k); e.preventDefault(); return; }
-      if (tg?.tagName === 'BUTTON') return;
+      const fireKey = e.key === ' ' && (!tg || tg.tagName !== 'BUTTON' || !!tg.closest('.salvo .body'));
+      if (tg?.tagName === 'BUTTON' && !fireKey) return;
       const g = game.current; if (!g || !human(g)) return;
-      if (e.key === ' ') { e.preventDefault(); if (!e.repeat && !g.units[g.who].air) { charging = true; setAim(g, g.angle[g.team], MIN_POWER); } }
+      if (fireKey) { e.preventDefault(); if (tg?.tagName === 'BUTTON') cv.focus(); if (!e.repeat && !g.units[g.who].air) space = performance.now(); }
       else if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); shoot(); }
       else if (e.key >= '1' && e.key <= '3') pick((Number(e.key) - 1) as WeaponId);
     };
-    const onUp = (e: KeyboardEvent) => { const k = name(e); if (k) keys.delete(k); if (e.key === ' ' && charging) { charging = false; shoot(); } };
-    const away = () => { keys.clear(); charging = false; drag = null; pull = null; hold.current = 0; };
+    const onUp = (e: KeyboardEvent) => { const k = name(e); if (k) keys.delete(k); if (e.key === ' ' && (charging || space)) { e.preventDefault(); charging = false; space = 0; shoot(); } };
+    const away = () => { keys.clear(); charging = false; space = 0; drag = null; pull = null; hold.current = 0; };
     const hidden = () => { if (document.hidden) { away(); keep(); } };
     window.addEventListener('keydown', onDown); window.addEventListener('keyup', onUp);
     window.addEventListener('blur', away); document.addEventListener('visibilitychange', hidden);
@@ -309,11 +404,11 @@ export function Salvo({ onClose, duel, onChallenge }: { onClose: () => void; due
     };
   }, [!hud]);
 
-  const over = hud?.phase === 'over';
+  const over = hud?.phase === 'over' || (!!net?.over && !pending.current);
   const two = hud?.mode === 'two';
-  const [nameA, nameB] = two ? ['Blue', 'Orange'] : ['You', 'Computer'];
-  const status = !hud ? '' : over ? '' : hud.mine ? 'Drag back on the field like a slingshot and let go to fire. The arrows walk.' : hud.phase === 'aim' ? 'The computer is aiming.' : '';
-  const won = !hud || !over ? '' : hud.winner === -1 ? 'Nobody is left' : two ? `${hud.winner ? nameB : nameA} wins` : hud.winner === 0 ? 'You win!' : duel && done && hud.n0 > 0 ? 'Finished' : 'The computer wins';
+  const [nameA, nameB] = net ? (net.seat === 0 ? ['You', net.them] : [net.them, 'You']) : two ? ['Blue', 'Orange'] : ['You', 'Computer'];
+  const status = !hud ? '' : over ? '' : hud.mine ? 'Drag back on the field like a slingshot and let go to fire, or press Space. The arrows walk.' : net ? (hud.phase === 'aim' ? `Waiting for ${net.them}. You can close this window; the battle stays in your chat.` : '') : hud.phase === 'aim' ? 'The computer is aiming.' : '';
+  const won = !hud || !over ? '' : net ? (net.over?.winner === 'me' || (!net.over && hud.winner === net.seat) ? 'You win!' : net.over?.winner === 'them' || (!net.over && hud.winner !== -1) ? `${net.them} wins` : 'No winner') : hud.winner === -1 ? 'Nobody is left' : two ? `${hud.winner ? nameB : nameA} wins` : hud.winner === 0 ? 'You win!' : duel && done && hud.n0 > 0 ? 'Finished' : 'The computer wins';
   const walkBtn = (dir: -1 | 1) => (
     <button name={dir < 0 ? 'sv-left' : 'sv-right'} className="secondary svwalk" aria-label={dir < 0 ? 'Walk left' : 'Walk right'} disabled={!hud?.mine}
       onPointerDown={(e) => { hold.current = dir; try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* gone */ } }} onPointerUp={() => { hold.current = 0; }} onPointerCancel={() => { hold.current = 0; }} onContextMenu={(e) => e.preventDefault()}>
@@ -322,11 +417,11 @@ export function Salvo({ onClose, duel, onChallenge }: { onClose: () => void; due
   );
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal salvo" onClick={(e) => e.stopPropagation()} data-salvo={hud?.phase ?? ''} data-mode={hud?.mode ?? ''} data-team={hud?.team ?? ''} data-turn={hud?.turn ?? ''} data-mine={hud ? String(hud.mine) : ''} data-winner={hud?.winner ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="salvo" duel={!!duel} fameOpt={!hud || two ? 'medium' : hud.mode} title={duel ? 'Salvo challenge' : 'Salvo'} about={<>{duel ? 'A challenge: everyone in the chat fights the computer on the same hill, with the same wind. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Two teams of three dassies take turns. On your turn you may walk a little, then aim and fire: drag back anywhere on the field like a slingshot, the further the stronger, and let go. On a keyboard the arrows walk and turn the barrel, and Space, held, fills the power. The rocket bends with the wind, the bomb bounces and bursts after three seconds, and each team has two crushers. A blast bites into the hill and throws whoever is near; who falls into the water is out. The game and your best scores stay on this device; nothing is sent.</>} onClose={onClose} />
+      <div className="modal gamemodal salvo" onClick={(e) => e.stopPropagation()} data-salvo={hud?.phase ?? ''} data-mode={hud?.mode ?? ''} data-team={hud?.team ?? ''} data-turn={hud?.turn ?? ''} data-mine={hud ? String(hud.mine) : ''} data-winner={hud?.winner ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined} data-net={net ? net.seat : undefined} data-moves={net ? net.moves.length : undefined}>
+        <GameHead game="salvo" duel={!!duel} fame={!net} fameOpt={!hud || two ? 'medium' : hud.mode} title={net ? `Salvo with ${net.them}` : duel ? 'Salvo challenge' : 'Salvo'} about={<>{net ? `A battle with ${net.them}, each at their own device: you take turns, and a turn can wait as long as it likes. Every shot travels through your chat, end-to-end encrypted. ` : ''}{duel ? 'A challenge: everyone in the chat fights the computer on the same hill, with the same wind. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Two teams of three oddballs take turns. On your turn you may walk a little, then aim and fire: drag back anywhere on the field like a slingshot, the further the stronger, and let go. On a keyboard the arrows walk and turn the barrel, and Space fires: a tap sends the shot as it is aimed, held it fills the power from the bottom. The rocket bends with the wind, the bomb bounces and bursts after three seconds, and each team has two crushers. A blast bites into the hill and throws whoever is near; who falls into the water is out. The game and your best scores stay on this device; nothing is sent.</>} onClose={onClose} />
         <div className="body">
           {hud && <>
-            {!duel && <div className="seg svmodes" role="radiogroup" aria-label="Who you play against">
+            {!duel && !net && <div className="seg svmodes" role="radiogroup" aria-label="Who you play against">
               {MODES.map((m) => <button key={m.id} type="button" role="radio" aria-checked={hud.mode === m.id} name={`sv-mode-${m.id}`} className={hud.mode === m.id ? 'on' : ''} onClick={() => { if (m.id === hud.mode) return; if (hud.turn > 1 && !over) setAsk(m.id); else fresh(m.id); }}>{m.name}</button>)}
             </div>}
             <div className="gstats svstats">
@@ -344,7 +439,8 @@ export function Salvo({ onClose, duel, onChallenge }: { onClose: () => void; due
                   <div className="gover">
                     <b>{won}</b>
                     {!two && <span>Score {hud.score}</span>}
-                    {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button> : <button name="sv-again" onClick={() => fresh()}><Lbl d={G.again}>New game</Lbl></button>}
+                    {net?.over && <span data-svhow>{net.over.text}</span>}
+                    {duel || net ? <button name="duel-close" onClick={onClose}>{net ? 'Close' : 'Back to the chat'}</button> : <button name="sv-again" onClick={() => fresh()}><Lbl d={G.again}>New game</Lbl></button>}
                   </div>
                 )}
               </div>
@@ -356,15 +452,20 @@ export function Salvo({ onClose, duel, onChallenge }: { onClose: () => void; due
               </div>
               <button name="sv-fire" disabled={!hud.mine} onClick={shoot}>Fire</button>
             </div>
-            <div className="gstatus" data-svstatus aria-live="polite">{status}</div>
+            <div className="gstatus" data-svstatus aria-live="polite">{err ? <span className="error">{err}</span> : status}</div>
             <div className="gameacts">
-              {duel && done ? null : ask === 'end'
+              {net ? (over ? null : ask === 'end'
+                ? <><span className="small">Give up this battle? {net.them} wins.</span><button name="sv-resign-yes" className="danger" onClick={() => { setAsk(null); net.resign(); }}>Give up</button><button name="sv-resign-no" className="secondary" onClick={() => setAsk(null)}>Keep playing</button></>
+                : <button name="sv-resign" className="secondary" onClick={() => setAsk('end')}><Lbl d={G.flag}>Give up</Lbl></button>)
+              : duel && done ? null : ask === 'end'
                 ? <><span className="small">Finish with {hud.score}? You have one try.</span><button name="duel-finish-yes" onClick={end}>Finish</button><button name="duel-finish-no" className="secondary" onClick={() => setAsk(null)}>Keep playing</button></>
                 : ask
                 ? <><span className="small">Start over? This game is lost.</span><button name="sv-new-yes" className="danger" onClick={() => fresh(ask)}>Start over</button><button name="sv-new-no" className="secondary" onClick={() => setAsk(null)}>Keep playing</button></>
                 : <>{duel ? <button name="duel-finish" className="secondary" onClick={() => setAsk('end')}><Lbl d={G.flag}>Finish now</Lbl></button> : <button name="sv-new" className="secondary" onClick={() => { if (hud.turn > 1 && !over) setAsk(hud.mode); else fresh(); }}><Lbl d={G.again}>New game</Lbl></button>}
-                  {!duel && !two && onChallenge && <button name="sv-duel" className="secondary" onClick={() => onChallenge(hud.mode)}><Lbl d={G.cup}>Challenge</Lbl></button>}</>}
+                  {!duel && !two && onChallenge && <button name="sv-duel" className="secondary" onClick={() => onChallenge(hud.mode)}><Lbl d={G.cup}>Challenge</Lbl></button>}
+                  {!duel && onFriend && <button name="sv-friend" className="secondary" onClick={onFriend}><Lbl d={G.play}>Play a friend</Lbl></button>}</>}
             </div>
+            {talk}
           </>}
         </div>
       </div>

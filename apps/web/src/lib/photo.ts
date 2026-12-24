@@ -78,3 +78,25 @@ export async function photoThumb(file: Blob): Promise<string | undefined> {
   for (const q of [0.7, 0.5, 0.3]) { const t = canvas.toDataURL('image/jpeg', q); if (validThumb(t)) return t; }
   return undefined;
 }
+
+/**
+ * The picture in a paste (Ctrl+V), if the paste is meant as a picture. A paste into a text field that also carries
+ * text stays a text paste: an office program puts a picture of the copied words next to the words themselves.
+ */
+export function pastedPicture(e: ClipboardEvent): File | null {
+  const data = e.clipboardData;
+  if (!data) return null;
+  const el = e.target instanceof HTMLElement ? e.target : null;
+  const inField = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+  if (inField && data.getData('text/plain')) return null;
+  for (const it of data.items) {
+    if (it.kind === 'file' && it.type.startsWith('image/')) { const f = it.getAsFile(); if (f) return f; }
+  }
+  return null;
+}
+
+/** What to call the paste keys on this device, or nothing where there is no keyboard to speak of (a phone). */
+export function pasteKeys(): string | null {
+  if (typeof matchMedia !== 'function' || !matchMedia('(pointer: fine)').matches) return null;
+  return /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘V' : 'Ctrl+V';
+}

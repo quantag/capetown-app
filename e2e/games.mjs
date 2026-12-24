@@ -88,7 +88,13 @@ try {
   check('the other person sees the piece slide to its square', await B.waitForFunction(() => window.__moved > 0, null, { timeout: 5000 }).then(() => true, () => false));
   check('both lines of taken pieces are there, empty', (await A.$$eval('.gamemodal .taken', (e) => e.map((x) => x.dataset.taken).join('|'))) === '|');
   await B.waitForSelector('.gamemodal[data-turn=mine]');
+  await B.waitForTimeout(2100);
   await move(B, sq('e7'), sq('e5')); await waitMoves(A, 2);
+  const clocks = (p) => p.$$eval('.gamemodal .taken .tkclock', (e) => e.map((x) => `${x.dataset.clock}${x.classList.contains('on') ? '+' : ''}`));
+  await A.waitForSelector('.gamemodal[data-turn=mine]');
+  const [kA, kB] = [await clocks(A), await clocks(B)];
+  // A sees black's line on top, B sees it at the bottom: black thought two seconds, and white's clock runs now.
+  check('chess: both see how long black thought, and whose clock runs', kA.length === 2 && parseInt(kA[0]) >= 2 && !/\+$/.test(kA[0]) && /\+$/.test(kA[1]) && parseInt(kB[1]) === parseInt(kA[0]) && /\+$/.test(kB[0]));
   // One game at a time between two people: a second one cannot be started, and picking the person opens the running game.
   check('a second game with the same person is refused', await A.evaluate((c) => window.capetown.startGame(c, 'checkers', 'me').then(() => false, (e) => /One game at a time/.test(e.message)), cA));
   check('nor by the other person', await B.evaluate((c) => window.capetown.startGame(c, 'reversi', 'me').then(() => false, () => true), cB));
@@ -105,6 +111,15 @@ try {
   await A.waitForSelector('.gamemodal[data-turn=over]');
   check('checkmate ends the game for both', /won by checkmate/.test(await A.textContent('.gamemodal [data-gamestatus]')) && /You won by checkmate/.test(await B.textContent('.gamemodal [data-gamestatus]')));
   await shot(B, 'game-chess-mate');
+  const [dl] = await Promise.all([A.waitForEvent('download'), A.click('.gamemodal button[name=gamesheet]')]);
+  const sheet = await (await import('node:fs/promises')).readFile(await dl.path(), 'utf8');
+  check('the moves of the finished game can be downloaded, with both names and the result', sheet.includes(`White: ta${s}`) && sheet.includes(`Black: tb${s}`) && new RegExp(`Result: tb${s} won by checkmate \\(0-1\\)`).test(sheet) && sheet.includes('\n1. f3  e5\n2. g4  Qh4#\n'));
+  const rules2 = await A.evaluate(async () => {
+    const ch = await import('/src/lib/games/chess.ts'), sh = await import('/src/lib/games/sheet.ts');
+    const san = (fen, mv) => sh.chessSan(ch.chessFromFen(fen), ch.chessParse(mv));
+    return [san('r3k2r/8/8/8/8/8/8/R3K2R w KQkq -', 'e1g1'), san('r3k2r/8/8/8/8/8/8/R3K2R w KQkq -', 'e1c1'), san('4k3/8/8/8/8/8/8/RN2K1N1 w - -', 'b1d2'), san('4k3/8/8/8/8/8/3N4/4K1N1 w - -', 'g1f3'), san('4k3/8/8/8/8/8/4N3/1N2K3 w - -', 'b1c3'), san('k7/8/8/3pP3/8/8/8/4K3 w - d6', 'e5d6'), san('3r3k/4P3/8/8/8/8/8/4K3 w - -', 'e7d8q'), san('4k3/8/8/N7/8/8/8/N3K3 w - -', 'a1b3')].join(' ');
+  });
+  check('chess moves are written the usual way (castling, which of two pieces, en passant, promotion with check)', rules2 === 'O-O O-O-O Nd2 Ngf3 Nbc3 exd6 exd8=Q+ N1b3');
   await A.evaluate(([c, g]) => window.capetown.sendWire(c, { t: 'move', target: g, n: 4, mv: 'e1f2' }), [cA, gid]); await A.waitForTimeout(800);
   check('no move after the end', (await moves(B)) === 4);
   await A.click('.gamemodal button[aria-label="Close"]'); await B.click('.gamemodal button[aria-label="Close"]');

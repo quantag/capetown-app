@@ -9,10 +9,10 @@ import { seeded, type DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
 import { sfx } from '../lib/gameSound';
 import { Icon } from './icons';
-import { alpha, ball, darker, ground, halo, lighter, mix, readPal, slab, type Pal } from './paint';
+import { alpha, darker, ground, halo, lighter, mix, readPal, slab, type Pal } from './paint';
 
-/** Our own colours for what stands in the room. Mid tones, so they show on a dark and on a light floor. */
-const WOOD = '#c98f4b', HOME = '#4a9d62', STUCK = '#c9554b', WORKER = '#3f7fd6';
+/** Our own colours for the deck and what stands on it: the pirate, the chests, the gold. Mid tones, so they show in a dark and in a light skin. */
+const WOOD = '#9a5f2e', HOME = '#3f9a5a', STUCK = '#b8463e', GOLD = '#f2bd2c', DECK = '#a9713d', CROSS = '#d8443a', SHIRT = '#d6453d', SKIN = '#f2bf94';
 /** One step takes this long (ms); a row of steps (a tap far away, a held key) runs at this pace. */
 const PACE = 85;
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -21,8 +21,9 @@ interface Hud { level: number; steps: number; pushes: number; home: number; coun
 interface Ask { text: string; yes: string; go: () => void }
 
 /**
- * Crates, the crate-pushing puzzle for one player (rules, levels and storage in lib/games/crates.ts). The worker
- * walks with swipes or the arrow keys and pushes the crate in front of him; a tap sends him to a place. Nothing
+ * Crates, the pushing puzzle for one player (rules, levels and storage in lib/games/crates.ts). It is drawn as a
+ * cartoon pirate who pushes chests of gold onto the crosses of his map; in the rules they are the worker, the
+ * crates and the spots. He walks with swipes or the arrow keys and pushes the chest in front of him; a tap sends him to a place. Nothing
  * leaves the device.
  *
  * As a challenge (`duel`): the challenge's seed picks the level, the same for everyone. The result is the time
@@ -142,10 +143,18 @@ export function Crates({ onClose, duel, onChallenge }: { onClose: () => void; du
       c.setTransform(k, 0, 0, k, 0, 0);
       ground(c, r.w, r.h, col);
       const isFloor = (x: number, y: number) => x >= 0 && y >= 0 && x < r.w && y < r.h && !r.wall[y * r.w + x];
-      // The floor: tiles a shade off the ground.
-      const tile = mix(col.bg, col.text, col.dark ? 0.1 : 0.06);
-      for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) if (isFloor(x, y)) { c.fillStyle = tile; c.beginPath(); c.roundRect(x + 0.03, y + 0.03, 0.94, 0.94, 0.12); c.fill(); }
-      // The walls: only those that touch the floor, as blocks.
+      // The floor: the planks of a ship's deck, in a warm wood that follows the skin.
+      const plank = mix(col.bg, DECK, col.dark ? 0.34 : 0.42), seam = alpha(darker(plank, 0.55), col.dark ? 0.55 : 0.3);
+      for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) if (isFloor(x, y)) {
+        c.fillStyle = (x + y) % 2 ? plank : lighter(plank, col.dark ? 0.05 : 0.1); c.fillRect(x, y, 1, 1);
+        c.strokeStyle = seam; c.lineWidth = 0.025; c.lineCap = 'butt';
+        c.beginPath(); c.moveTo(x, y + 0.5); c.lineTo(x + 1, y + 0.5); c.moveTo(x, y + 1); c.lineTo(x + 1, y + 1);
+        // The planks' ends, set off from row to row, with a nail at each.
+        const cut = (x * 7 + y * 3) % 2 ? 0.3 : 0.7;
+        c.moveTo(x + cut, y); c.lineTo(x + cut, y + 0.5); c.moveTo(x + 1 - cut, y + 0.5); c.lineTo(x + 1 - cut, y + 1); c.stroke();
+        c.fillStyle = seam; c.fillRect(x + cut + 0.05, y + 0.22, 0.04, 0.04); c.fillRect(x + 1 - cut + 0.05, y + 0.72, 0.04, 0.04);
+      }
+      // The walls: only those that touch the floor, as blocks of stone.
       const brick = mix(mix(col.bg, col.muted, col.dark ? 0.42 : 0.5), col.game, 0.16);
       for (let y = 0; y < r.h; y++) for (let x = 0; x < r.w; x++) {
         if (isFloor(x, y)) continue;
@@ -153,39 +162,119 @@ export function Crates({ onClose, duel, onChallenge }: { onClose: () => void; du
         for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) if (isFloor(x + dx, y + dy)) { near = true; break; }
         if (near) slab(c, x + 0.02, y + 0.02, 0.96, 0.96, 0.1, brick);
       }
-      // The spots: a ring in the game's colour that breathes a little.
-      const ring = col.dark ? lighter(col.game, 0.25) : darker(col.game, 0.1);
+      // The spots: a red cross, as on a treasure map, in a ring of dashes that turns slowly.
       for (let cell = 0; cell < r.spot.length; cell++) if (r.spot[cell]) {
-        const x = X(cell) + 0.5, y = Y(cell) + 0.5, s = 0.2 + 0.015 * Math.sin(now / 420);
-        halo(c, x, y, 0.5, ring, col.dark ? 0.3 : 0.2);
-        c.beginPath(); c.moveTo(x, y - s); c.lineTo(x + s, y); c.lineTo(x, y + s); c.lineTo(x - s, y); c.closePath();
-        c.fillStyle = alpha(ring, 0.35); c.fill(); c.strokeStyle = ring; c.lineWidth = 0.06; c.lineJoin = 'round'; c.stroke();
+        const x = X(cell) + 0.5, y = Y(cell) + 0.5, s = 0.17 + 0.012 * Math.sin(now / 420);
+        halo(c, x, y, 0.5, CROSS, col.dark ? 0.26 : 0.16);
+        c.lineCap = 'round';
+        c.strokeStyle = alpha('#000000', 0.25); c.lineWidth = 0.14;
+        c.beginPath(); c.moveTo(x - s, y - s + 0.03); c.lineTo(x + s, y + s + 0.03); c.moveTo(x + s, y - s + 0.03); c.lineTo(x - s, y + s + 0.03); c.stroke();
+        c.strokeStyle = CROSS; c.lineWidth = 0.11;
+        c.beginPath(); c.moveTo(x - s, y - s); c.lineTo(x + s, y + s); c.moveTo(x + s, y - s); c.lineTo(x - s, y + s); c.stroke();
+        c.save(); c.translate(x, y); c.rotate(now / 2600); c.setLineDash([0.1, 0.12]); c.lineWidth = 0.035; c.strokeStyle = alpha(CROSS, 0.8);
+        c.beginPath(); c.arc(0, 0, 0.36, 0, Math.PI * 2); c.stroke(); c.restore();
       }
-      // The crates: wooden ones; one that stands on a spot turns green and gets a tick, one stuck in a corner turns red.
+      // The chests: open, heaped with gold. One on its spot shines and gets a green tick; one stuck in a corner turns red.
       const stuck = cornered(g);
+      const coin = (x: number, y: number, rr: number) => {
+        c.beginPath(); c.ellipse(x, y, rr, rr * 0.78, 0, 0, Math.PI * 2); c.fillStyle = darker(GOLD, 0.3); c.fill();
+        c.beginPath(); c.ellipse(x, y - rr * 0.16, rr * 0.92, rr * 0.7, 0, 0, Math.PI * 2); c.fillStyle = GOLD; c.fill();
+        c.beginPath(); c.ellipse(x - rr * 0.2, y - rr * 0.3, rr * 0.4, rr * 0.22, -0.4, 0, Math.PI * 2); c.fillStyle = lighter(GOLD, 0.6); c.fill();
+      };
+      const star = (x: number, y: number, rr: number) => {
+        if (rr <= 0.01) return;
+        c.beginPath();
+        for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, q = i % 2 ? rr * 0.3 : rr; c.lineTo(x + Math.sin(a) * q, y - Math.cos(a) * q); }
+        c.closePath(); c.fillStyle = '#fff8d8'; c.fill();
+      };
       g.crates.forEach((cell, i) => {
         const x = cx[i], y = cy[i], on = r.spot[cell] && Math.abs(x - X(cell)) + Math.abs(y - Y(cell)) < 0.3;
-        const wood = on ? HOME : i === stuck ? STUCK : WOOD, dark = darker(wood, 0.42);
-        c.beginPath(); c.ellipse(x + 0.5, y + 0.93, 0.4, 0.07, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(0,0,0,.28)'; c.fill();
-        slab(c, x + 0.09, y + 0.07, 0.82, 0.82, 0.12, wood);
-        c.strokeStyle = dark; c.lineWidth = 0.055; c.lineCap = 'round'; c.lineJoin = 'round';
-        c.beginPath(); c.roundRect(x + 0.09, y + 0.07, 0.82, 0.82, 0.12); c.stroke();
-        c.beginPath(); c.roundRect(x + 0.22, y + 0.2, 0.56, 0.56, 0.05); c.stroke();
-        if (on) { c.beginPath(); c.moveTo(x + 0.35, y + 0.49); c.lineTo(x + 0.46, y + 0.6); c.lineTo(x + 0.66, y + 0.37); c.strokeStyle = '#fff'; c.lineWidth = 0.09; c.stroke(); }
-        else { c.beginPath(); c.moveTo(x + 0.22, y + 0.2); c.lineTo(x + 0.78, y + 0.76); c.moveTo(x + 0.78, y + 0.2); c.lineTo(x + 0.22, y + 0.76); c.stroke(); }
+        const wood = i === stuck ? STUCK : WOOD, dark = darker(wood, 0.55), band = i === stuck ? lighter(STUCK, 0.35) : GOLD;
+        if (on) halo(c, x + 0.5, y + 0.45, 0.85, GOLD, 0.4 + 0.1 * Math.sin(now / 300 + i));
+        c.beginPath(); c.ellipse(x + 0.5, y + 0.92, 0.42, 0.07, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(0,0,0,.32)'; c.fill();
+        c.lineJoin = 'round'; c.lineCap = 'round';
+        // The lid, thrown open behind the box.
+        c.beginPath(); c.roundRect(x + 0.13, y + 0.1, 0.74, 0.36, [0.2, 0.2, 0.02, 0.02]); c.fillStyle = darker(wood, 0.3); c.fill(); c.strokeStyle = dark; c.lineWidth = 0.045; c.stroke();
+        c.beginPath(); c.roundRect(x + 0.2, y + 0.17, 0.6, 0.3, [0.14, 0.14, 0, 0]); c.fillStyle = darker(wood, 0.62); c.fill();
+        c.fillStyle = band; c.fillRect(x + 0.24, y + 0.115, 0.07, 0.07); c.fillRect(x + 0.69, y + 0.115, 0.07, 0.07);
+        // The gold: a heap of coins that stands out over the rim.
+        for (const [ox, oy, rr] of [[0.3, 0.42, 0.1], [0.5, 0.4, 0.11], [0.7, 0.42, 0.1], [0.4, 0.33, 0.1], [0.6, 0.33, 0.1], [0.5, 0.27, 0.095]]) coin(x + ox, y + oy, rr);
+        // The box, with its bands and its lock.
+        const gb = c.createLinearGradient(0, y + 0.46, 0, y + 0.9);
+        gb.addColorStop(0, lighter(wood, 0.18)); gb.addColorStop(1, darker(wood, 0.25));
+        c.beginPath(); c.roundRect(x + 0.1, y + 0.46, 0.8, 0.43, [0.03, 0.03, 0.09, 0.09]); c.fillStyle = gb; c.fill();
+        c.strokeStyle = alpha(dark, 0.5); c.lineWidth = 0.02;
+        c.beginPath(); c.moveTo(x + 0.12, y + 0.68); c.lineTo(x + 0.88, y + 0.68); c.moveTo(x + 0.12, y + 0.79); c.lineTo(x + 0.88, y + 0.79); c.stroke();
+        c.fillStyle = band; c.fillRect(x + 0.1, y + 0.46, 0.8, 0.075); c.fillRect(x + 0.2, y + 0.46, 0.085, 0.43); c.fillRect(x + 0.715, y + 0.46, 0.085, 0.43);
+        c.fillStyle = 'rgba(255,255,255,.35)'; c.fillRect(x + 0.12, y + 0.47, 0.76, 0.02);
+        c.beginPath(); c.roundRect(x + 0.1, y + 0.46, 0.8, 0.43, [0.03, 0.03, 0.09, 0.09]); c.strokeStyle = dark; c.lineWidth = 0.045; c.stroke();
+        c.beginPath(); c.roundRect(x + 0.43, y + 0.49, 0.14, 0.17, 0.04); c.fillStyle = band; c.fill(); c.lineWidth = 0.03; c.stroke();
+        c.beginPath(); c.arc(x + 0.5, y + 0.565, 0.025, 0, Math.PI * 2); c.fillStyle = dark; c.fill(); c.fillRect(x + 0.49, y + 0.57, 0.02, 0.055);
+        // The gold twinkles.
+        if (i !== stuck) { const tw = (now / 700 + i * 0.37) % 1; star(x + 0.36 + 0.3 * ((i * 5 + Math.floor(now / 700)) % 3) / 2, y + 0.28, 0.1 * Math.sin(tw * Math.PI)); }
+        if (on) {
+          c.beginPath(); c.arc(x + 0.82, y + 0.2, 0.15, 0, Math.PI * 2); c.fillStyle = HOME; c.fill(); c.strokeStyle = '#fff'; c.lineWidth = 0.035; c.stroke();
+          c.beginPath(); c.moveTo(x + 0.75, y + 0.2); c.lineTo(x + 0.805, y + 0.255); c.lineTo(x + 0.89, y + 0.15); c.lineWidth = 0.055; c.stroke();
+        }
       });
-      // The worker: a round fellow with a cap, who looks where he goes.
-      const wx = mx + 0.5, wy = my + 0.5, dx = DX[g.dir], dy = DY[g.dir];
-      c.beginPath(); c.ellipse(wx, wy + 0.4, 0.3, 0.08, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(0,0,0,.3)'; c.fill();
-      ball(c, wx, wy + 0.02, 0.36, WORKER);
-      c.save(); c.beginPath(); c.arc(wx, wy + 0.02, 0.36, 0, Math.PI * 2); c.clip();
-      c.fillStyle = darker(WORKER, 0.45); c.fillRect(wx - 0.4, wy - 0.4, 0.8, 0.24 - dy * 0.05);
+      // The pirate: a cartoon fellow in a striped shirt, with a three-cornered hat, an eye patch and a big grin.
+      // He looks where he goes, and bobs while he walks.
+      const dx = DX[g.dir], dy = DY[g.dir];
+      const moving = Math.abs(mx - X(g.me)) + Math.abs(my - Y(g.me)) > 0.01;
+      const bob = moving ? Math.sin(now / 55) * 0.025 : Math.sin(now / 600) * 0.008;
+      const wx = mx + 0.5, wy = my + 0.5 + bob, ink = '#1d1a22';
+      c.lineJoin = 'round'; c.lineCap = 'round';
+      c.beginPath(); c.ellipse(mx + 0.5, my + 0.93, 0.27, 0.06, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(0,0,0,.32)'; c.fill();
+      // Boots, stepping in turn.
+      const stepA = moving ? Math.sin(now / 55) * 0.035 : 0;
+      c.fillStyle = ink;
+      c.beginPath(); c.ellipse(mx + 0.39 + dx * 0.03, my + 0.9 + stepA, 0.1, 0.055, 0, 0, Math.PI * 2); c.fill();
+      c.beginPath(); c.ellipse(mx + 0.61 + dx * 0.03, my + 0.9 - stepA, 0.1, 0.055, 0, 0, Math.PI * 2); c.fill();
+      // The shirt: white with red stripes, a belt with a gold buckle, hands that reach forward when he looks sideways.
+      c.save();
+      c.beginPath(); c.roundRect(wx - 0.21, wy + 0.1, 0.42, 0.31, [0.13, 0.13, 0.07, 0.07]); c.fillStyle = '#f4f1ea'; c.fill(); c.clip();
+      c.fillStyle = SHIRT; for (let i = 0; i < 3; i++) c.fillRect(wx - 0.25, wy + 0.15 + i * 0.085, 0.5, 0.04);
+      c.fillStyle = '#4a3324'; c.fillRect(wx - 0.25, wy + 0.345, 0.5, 0.065);
       c.restore();
-      if (dy >= 0) for (const side of [-1, 1]) {
-        const ex = wx + dx * 0.15 + (dx ? 0 : 0.14 * side), ey = wy + 0.03 + dy * 0.07;
-        if (dx && side < 0) continue;
-        c.beginPath(); c.arc(ex, ey, 0.085, 0, Math.PI * 2); c.fillStyle = '#fff'; c.fill();
-        c.beginPath(); c.arc(ex + dx * 0.03, ey + dy * 0.03, 0.045, 0, Math.PI * 2); c.fillStyle = '#16181c'; c.fill();
+      c.beginPath(); c.roundRect(wx - 0.21, wy + 0.1, 0.42, 0.31, [0.13, 0.13, 0.07, 0.07]); c.strokeStyle = ink; c.lineWidth = 0.035; c.stroke();
+      if (dy >= 0) { c.fillStyle = GOLD; c.fillRect(wx - 0.04 + dx * 0.1, wy + 0.345, 0.08, 0.065); }
+      for (const side of [-1, 1]) {
+        const hx = wx + side * 0.24 + dx * 0.07, hy = wy + 0.26 + (dy > 0 ? 0.03 : dy < 0 ? -0.05 : 0);
+        c.beginPath(); c.arc(hx, hy, 0.065, 0, Math.PI * 2); c.fillStyle = SKIN; c.fill(); c.strokeStyle = ink; c.lineWidth = 0.03; c.stroke();
+      }
+      // The head.
+      const hy0 = wy - 0.1;
+      c.beginPath(); c.arc(wx, hy0, 0.25, 0, Math.PI * 2); c.fillStyle = SKIN; c.fill(); c.strokeStyle = ink; c.lineWidth = 0.035; c.stroke();
+      c.save(); c.beginPath(); c.arc(wx, hy0, 0.235, 0, Math.PI * 2); c.clip();
+      // The red scarf under the hat.
+      c.fillStyle = SHIRT; c.fillRect(wx - 0.3, hy0 - 0.3, 0.6, dy < 0 ? 0.42 : 0.2);
+      if (dy >= 0) {
+        const fx = wx + dx * 0.1;
+        // Cheeks, the eye, the patch with its strap, the grin with one gold tooth.
+        c.fillStyle = alpha('#e8604a', 0.45);
+        c.beginPath(); c.arc(fx - 0.15, hy0 + 0.08, 0.05, 0, Math.PI * 2); c.arc(fx + 0.15, hy0 + 0.08, 0.05, 0, Math.PI * 2); c.fill();
+        c.strokeStyle = ink; c.lineWidth = 0.028; c.beginPath(); c.moveTo(wx - 0.26, hy0 - 0.12); c.lineTo(wx + 0.26, hy0 + 0.0); c.stroke();
+        c.beginPath(); c.ellipse(fx + 0.09, hy0 - 0.02, 0.07, 0.065, 0, 0, Math.PI * 2); c.fillStyle = ink; c.fill();
+        c.beginPath(); c.arc(fx - 0.09, hy0 - 0.02, 0.065, 0, Math.PI * 2); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 0.02; c.stroke();
+        c.beginPath(); c.arc(fx - 0.09 + dx * 0.02, hy0 - 0.01 + dy * 0.015, 0.032, 0, Math.PI * 2); c.fillStyle = ink; c.fill();
+        c.beginPath(); c.moveTo(fx - 0.11, hy0 + 0.09); c.quadraticCurveTo(fx, hy0 + 0.22, fx + 0.11, hy0 + 0.09); c.closePath(); c.fillStyle = '#fff'; c.fill(); c.lineWidth = 0.025; c.strokeStyle = ink; c.stroke();
+        c.fillStyle = GOLD; c.fillRect(fx + 0.01, hy0 + 0.095, 0.04, 0.04);
+      } else {
+        // From behind: the knot of the scarf.
+        c.fillStyle = darker(SHIRT, 0.25); c.beginPath(); c.arc(wx, hy0 + 0.12, 0.05, 0, Math.PI * 2); c.fill();
+      }
+      c.restore();
+      if (dy < 0) { c.fillStyle = SHIRT; c.strokeStyle = ink; c.lineWidth = 0.025; for (const side of [-1, 1]) { c.beginPath(); c.moveTo(wx, hy0 + 0.12); c.lineTo(wx + side * 0.1, hy0 + 0.27); c.lineTo(wx + side * 0.02, hy0 + 0.24); c.closePath(); c.fill(); c.stroke(); } }
+      // The hat: black, three-cornered, with a gold edge and a small skull.
+      c.beginPath(); c.moveTo(wx - 0.36, hy0 - 0.13); c.quadraticCurveTo(wx - 0.2, hy0 - 0.2, wx - 0.17, hy0 - 0.36); c.quadraticCurveTo(wx, hy0 - 0.5, wx + 0.17, hy0 - 0.36);
+      c.quadraticCurveTo(wx + 0.2, hy0 - 0.2, wx + 0.36, hy0 - 0.13); c.quadraticCurveTo(wx, hy0 - 0.02, wx - 0.36, hy0 - 0.13); c.closePath();
+      c.fillStyle = ink; c.fill(); c.strokeStyle = '#000'; c.lineWidth = 0.02; c.stroke();
+      c.beginPath(); c.moveTo(wx - 0.33, hy0 - 0.13); c.quadraticCurveTo(wx, hy0 - 0.035, wx + 0.33, hy0 - 0.13); c.strokeStyle = GOLD; c.lineWidth = 0.03; c.stroke();
+      if (dy >= 0) {
+        const sx = wx + dx * 0.06, sy = hy0 - 0.27;
+        c.strokeStyle = '#f4f1ea'; c.lineWidth = 0.028; c.beginPath(); c.moveTo(sx - 0.075, sy - 0.035); c.lineTo(sx + 0.075, sy + 0.065); c.moveTo(sx + 0.075, sy - 0.035); c.lineTo(sx - 0.075, sy + 0.065); c.stroke();
+        c.beginPath(); c.arc(sx, sy, 0.055, 0, Math.PI * 2); c.fillStyle = '#f4f1ea'; c.fill();
+        c.fillStyle = ink; c.fillRect(sx - 0.03, sy - 0.015, 0.02, 0.02); c.fillRect(sx + 0.01, sy - 0.015, 0.02, 0.02);
       }
     };
 
@@ -264,15 +353,15 @@ export function Crates({ onClose, duel, onChallenge }: { onClose: () => void; du
 
   const r = hud ? room(hud.level) : null;
   const next = hud?.solved && !duel ? nextOpen() : -1;
-  const status = !hud ? '' : done ? (hud.solved ? `Every crate is home, in ${mmss(hud.secs)}. Your result is in the chat.` : 'You stopped here. Your result is in the chat.')
+  const status = !hud ? '' : done ? (hud.solved ? `Every chest is home, in ${mmss(hud.secs)}. Your result is in the chat.` : 'You stopped here. Your result is in the chat.')
     : hud.solved ? `Level ${hud.level + 1} done in ${hud.steps} steps.${hud.record ? ' Your best!' : ''}`
-    : hud.stuck ? 'A crate is stuck in a corner. Take steps back, or start the level again.'
-    : hud.steps ? `${hud.home} of ${hud.count} crates on their spots.` : 'Swipe or use the arrow keys to walk and push. Tap a place to walk there.';
+    : hud.stuck ? 'A chest is stuck in a corner. Take steps back, or start the level again.'
+    : hud.steps ? `${hud.home} of ${hud.count} chests on their crosses.` : 'Swipe or use the arrow keys to walk and push. Tap a place to walk there.';
   const focus = () => canvas.current?.focus();
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal crates" onClick={(e) => e.stopPropagation()} data-crates={hud ? (hud.solved ? 'solved' : 'play') : ''} data-level={hud ? hud.level + 1 : ''} data-steps={hud?.steps ?? ''} data-home={hud?.home ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="crates" duel={!!duel} title={duel ? 'Crates challenge' : 'Crates'} about={<>{duel ? 'A challenge: everyone in the chat gets the same level, and the clock runs from your first step. You have one try; your time goes into the chat, end-to-end encrypted. ' : ''}Push every crate onto a marked spot. A crate can only be pushed, never pulled, and only one at a time, so mind the corners. Every step can be taken back. {duel ? '' : `There are ${LEVELS.length} levels, each a little harder; you may open up to three levels past the first one you have not done. The levels and your best results stay on this device; nothing is sent, so it works with no connection too.`}</>} onClose={onClose} />
+        <GameHead game="crates" duel={!!duel} title={duel ? 'Crates challenge' : 'Crates'} about={<>{duel ? 'A challenge: everyone in the chat gets the same level, and the clock runs from your first step. You have one try; your time goes into the chat, end-to-end encrypted. ' : ''}The pirate pushes every chest of gold onto a red cross. A chest can only be pushed, never pulled, and only one at a time, so mind the corners. Every step can be taken back. {duel ? '' : `There are ${LEVELS.length} levels, each a little harder; you may open up to three levels past the first one you have not done. The levels and your best results stay on this device; nothing is sent, so it works with no connection too.`}</>} onClose={onClose} />
         <div className="body">
           {hud && r && <>
             <div className="crtop gstats">
@@ -284,15 +373,15 @@ export function Crates({ onClose, duel, onChallenge }: { onClose: () => void; du
                   <button type="button" name="cr-next-level" aria-label="The level after" disabled={hud.level >= hud.top} onClick={() => pick(hud.level + 1)}><Icon d={<path d="M9.500 6l6 6-6 6" />} size={18} stroke={2.4} /></button>
                 </span></div>}
               <div className="gstat"><span className="small muted">Steps</span><b data-steps>{hud.steps}</b></div>
-              <div className="gstat"><span className="small muted">Crates</span><b data-home>{hud.home}<i>/{hud.count}</i></b></div>
+              <div className="gstat"><span className="small muted">Chests</span><b data-home>{hud.home}<i>/{hud.count}</i></b></div>
               {!duel && <div className="gstat"><span className="small muted">Best</span><b data-best>{hud.best || '–'}</b></div>}
             </div>
             <div className="crarea garea" ref={area} style={{ '--ratio': `${r.w} / ${r.h}` } as React.CSSProperties}>
               <div className="crfield gfield">
-                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Crates, level ${hud.level + 1}. ${hud.home} of ${hud.count} crates on their spots.`} />
+                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Crates, level ${hud.level + 1}. ${hud.home} of ${hud.count} chests of gold on their crosses.`} />
                 {hud.solved && (
                   <div className="crover gover">
-                    <b>{duel ? 'Every crate is home!' : hud.allDone && next < 0 ? 'Every level is done!' : 'Level done!'}</b>
+                    <b>{duel ? 'Every chest is home!' : hud.allDone && next < 0 ? 'Every level is done!' : 'Level done!'}</b>
                     <span>{duel ? `${mmss(hud.secs)}, ${hud.steps} steps` : `${hud.steps} steps, ${hud.pushes} pushes${hud.record ? '. Your best!' : ''}`}</span>
                     {duel ? <button name="duel-close" onClick={onClose}>Back to the chat</button>
                       : next >= 0 ? <button name="cr-next" onClick={() => open(next)}><Lbl d={G.play}>{next === hud.level + 1 ? 'Next level' : `Level ${next + 1}`}</Lbl></button>

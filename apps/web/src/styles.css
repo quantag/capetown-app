@@ -1496,6 +1496,19 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
 .blkpad { display: none; gap: 6px; justify-content: center; }
 .blkpad button { flex: 1 1 0; max-width: 76px; min-height: 46px; padding: 0; display: flex; align-items: center; justify-content: center; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 /* Claim, the land capture game for one player. The field is drawn on a canvas; its colours come from the skin. */
+/* Rotors, the helicopter game. The island is drawn on a canvas; under it, for fingers, a stick to fly and four buttons: up, down, rocket, gun. */
+.rotors .rtarea { touch-action: none; overscroll-behavior: contain; }
+.rotors .gfield canvas { cursor: crosshair; }
+.rotors .rtlow { color: #e5534b; }
+.rotors .rtpad { display: none; gap: 10px; width: 100%; align-items: center; touch-action: none; }
+.rotors .rtbtns { display: grid; grid-template-columns: 70px 78px; gap: 8px; }
+.rotors .rtbtn { min-height: 52px; padding: 0; border: 0; border-radius: 16px; display: inline-flex; flex-direction: column; gap: 1px; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 700; touch-action: none; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; color: var(--text); background: color-mix(in srgb, var(--text) 10%, var(--card)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent); }
+.rotors .rtbtn:active:not(:disabled) { transform: scale(.95); background: color-mix(in srgb, var(--game) 30%, var(--card)); }
+.rotors .rtbtn.rtgun { background: var(--game); color: var(--game-ink, #fff); }
+.rotors .rtbtn.rtrocket { background: color-mix(in srgb, var(--game) 34%, var(--card)); }
+@media (hover: none), (pointer: coarse) { .rotors .rtpad { display: flex; } }
+.rotors .gnote { top: auto; bottom: 10px; }
+@media (max-width: 480px) { .rotors .rtstats { gap: 5px; } .rotors .rtstats .rtbest { display: none; } }
 /* Buggies, the toy car race. The track and the cars are drawn on a canvas; under it, for fingers, two buttons to steer and two for gas and brake. */
 .buggies .bgarea { touch-action: none; overscroll-behavior: contain; }
 .buggies .bgtracks button { padding: 7px 4px; font-size: 13.5px; }
@@ -1508,8 +1521,15 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
 .buggies .bgrows li.me { background: color-mix(in srgb, var(--game) 22%, transparent); font-weight: 700; }
 .buggies .bgrows li i { width: 12px; height: 12px; border-radius: 50%; flex: none; }
 .buggies .bgrows li span:nth-child(2) { flex: 1; text-align: left; }
+.buggies .bglobby .small { max-width: 300px; }
+.racerows { list-style: none; margin: 4px 0 2px; padding: 0; display: flex; flex-direction: column; gap: 2px; width: 100%; min-width: 210px; font-size: 14px; }
+.racerows li { display: flex; gap: 8px; align-items: center; padding: 3px 8px; border-radius: 8px; }
+.racerows li.me { background: var(--tint); font-weight: 600; }
+.racerows li i { width: 11px; height: 11px; border-radius: 50%; flex: none; }
+.racerows li span:nth-child(2) { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.racerows li span:last-child { font-variant-numeric: tabular-nums; }
 @media (pointer: coarse), (max-width: 760px) { .buggies .bgpads { display: flex; } .buggies .bgkeys { display: none; } }
-/* Salvo, the artillery battle. The hill, the dassies and the shots are drawn on a canvas; under it the row to walk, choose the weapon and fire. */
+/* Salvo, the artillery battle. The hill, the fighters and the shots are drawn on a canvas; under it the row to walk, choose the weapon and fire. */
 .salvo .svarea { touch-action: none; }
 .salvo[data-mine="true"] .gfield canvas { cursor: crosshair; }
 .salvo .svmodes button { padding: 7px 4px; font-size: 13.5px; white-space: nowrap; }
@@ -1621,7 +1641,7 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 @media (hover: none), (pointer: coarse) { .rfpad { display: flex; } }
 
 /* Cellars, the small first-person game for one player. The numbers and notes are laid out like Maze (the same .mz* parts); the picture is drawn on a canvas, far walls fade into the skin's background. */
-.gamemodal.cellars { width: min(760px, 100vw - 16px); max-width: 760px; }
+.gamemodal.cellars, .gamemodal.rotors { width: min(760px, 100vw - 16px); max-width: 760px; }
 .cellars .mzlives { margin-left: auto; }
 .clfield canvas { display: block; width: 100%; height: 100%; outline: none; cursor: crosshair; }
 /* A stick for one thumb and a button for the other, for touch screens only. */
@@ -1644,7 +1664,7 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 .gamemodal.sudoku, .g-sudoku { --game: #3f9a5c; } .gamemodal.maze, .g-maze { --game: #d9a520; --game-ink: #201600; } .gamemodal.blocks, .g-blocks { --game: #4f7fd0; }
 .gamemodal.claim, .g-claim { --game: #2f86c9; } .gamemodal.skyguard, .g-skyguard { --game: #56708f; } .gamemodal.fives, .g-fives { --game: #d0604e; }
 .gamemodal.solitaire, .g-solitaire { --game: #2e8b62; } .gamemodal.python, .g-python { --game: #86ad2b; --game-ink: #121a05; } .gamemodal.rooftops, .g-rooftops { --game: #b5653a; }
-.gamemodal.cellars, .g-cellars { --game: #5f6f8a; } .gamemodal.crates, .g-crates { --game: #b07c3c; } .gamemodal.salvo, .g-salvo { --game: #b8434f; } .gamemodal.buggies, .g-buggies { --game: #e0632b; }
+.gamemodal.cellars, .g-cellars { --game: #5f6f8a; } .gamemodal.crates, .g-crates { --game: #b07c3c; } .gamemodal.salvo, .g-salvo { --game: #b8434f; } .gamemodal.buggies, .g-buggies { --game: #e0632b; } .gamemodal.rotors, .g-rotors { --game: #2f8f83; }
 .gamemodal { --game-ink: #fff; --game-soft: color-mix(in srgb, var(--game) 14%, var(--card)); --game-text: color-mix(in srgb, var(--game) 58%, var(--text));
   position: relative; width: min(600px, 100vw - 24px); max-width: none; max-height: min(960px, 100vh - 24px); max-height: min(960px, 100dvh - 24px); overflow: hidden; border-radius: 22px;
   border-color: color-mix(in srgb, var(--game) 28%, var(--border)); box-shadow: 0 24px 70px rgba(0, 0, 0, .5);
@@ -1686,9 +1706,9 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 .gfield { position: relative; overflow: hidden; border-radius: 18px; background: var(--bg); box-shadow: 0 0 0 1px color-mix(in srgb, var(--game) 34%, var(--border)), 0 12px 30px rgba(0, 0, 0, .3); }
 .gfield canvas { display: block; width: 100%; height: 100%; outline: none; }
 .brkarea { --ratio: 320 / 460; } .mzarea { --ratio: 15 / 17; } .clmarea { --ratio: 40 / 52; } .pyarea { --ratio: 18 / 24; } .blkarea { --ratio: 9 / 16; }
-.rooftops .garea { --ratio: 14 / 10; } .buggies .garea { --ratio: 4 / 3; } .salvo .garea { --ratio: 600 / 440; } .cellars .garea { --ratio: 16 / 10; }
+.rooftops .garea { --ratio: 14 / 10; } .buggies .garea { --ratio: 4 / 3; } .rotors .garea { --ratio: 16 / 10; } .salvo .garea { --ratio: 600 / 440; } .cellars .garea { --ratio: 16 / 10; }
 @media (max-width: 600px) { .cellars .garea { --ratio: 4 / 3; } }
-@media (max-width: 760px) { .salvo .garea { --ratio: 600 / 640; } .buggies .garea { --ratio: 3 / 4; } }
+@media (max-width: 760px) { .salvo .garea { --ratio: 600 / 640; } .buggies .garea { --ratio: 3 / 4; } .rotors .garea { --ratio: 4 / 5; } }
 /* Words over the field: a short note on top, "tap to start" in the middle, the end of a game over everything. */
 .gnote, .ghint { position: absolute; left: 50%; max-width: 88%; text-align: center; pointer-events: none; color: var(--text); background: color-mix(in srgb, var(--panel) 74%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 10%, transparent), 0 6px 18px rgba(0, 0, 0, .25); }
 .gnote { top: 10px; transform: translateX(-50%); padding: 5px 13px; border-radius: 999px; font-size: 13px; font-weight: 650; animation: gdrop .22s ease-out; }
@@ -1715,7 +1735,7 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 /* Four buttons in a row leave no room for the signs on a phone. */
 @media (max-width: 480px) { .gamemodal .gameacts:has(> button:nth-child(4)) > button { font-size: 13.5px; gap: 0; } .gamemodal .gameacts:has(> button:nth-child(4)) .gbi { display: none; } }
 .gamemodal .body > .garea { flex-shrink: 1; }
-.gamemodal .body > .rfarea, .gamemodal .body > .clarea { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.gamemodal .body > .rfarea, .gamemodal .body > .clarea, .gamemodal .body > .rtarea { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .gamemodal .body > .blkrow { flex: 1 1 640px; min-height: 220px; }
 .blkrow > .garea { flex: 1 1 0; width: auto; min-width: 0; align-self: stretch; aspect-ratio: auto; }
 /* Buttons for thumbs on a touch screen. */
@@ -1834,7 +1854,9 @@ svg.pc.w { fill: #fdfcf7; stroke: #2a2d3b; } svg.pc.b { fill: #2c2f3d; stroke: #
 .taken .disc { width: 18px; height: 18px; flex: none; border-radius: 50%; box-sizing: border-box; box-shadow: 0 1px 2px rgba(0, 0, 0, .4); }
 .taken .disc.king::after { border-width: 2px; }
 .taken .disc.b { border-color: #8a8f9a; }
-.taken .tkplus { font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums; }
+.taken .tkclock { margin-left: auto; padding: 3px 9px; border-radius: 999px; background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--muted); font-size: 13.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.taken .tkclock.on { background: var(--game); color: var(--game-ink, #fff); }
+.taken .tkplus { font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .board .disc { box-shadow: 0 2px 4px rgba(0, 0, 0, .5), inset 0 2px 1px rgba(255, 255, 255, .25), inset 0 -3px 2px rgba(0, 0, 0, .2); }
 .board.reversi { border-radius: 16px; }
 .gamemodal .gameacts > button.link.danger { flex: 0 1 auto; margin: 0 auto; padding: 0 22px; min-height: 42px; background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
@@ -2081,3 +2103,72 @@ a.gfamelink { display: inline-flex; align-items: center; justify-content: center
 .gamedialog .body.gameinvite > p.small { font-size: 14px; }
 .gamedialog .body.gameinvite .gameacts { justify-content: center; margin-top: 4px; }
 .gamedialog .body.gameinvite .gameacts button { min-width: 120px; min-height: 44px; }
+
+/* ---------- The cartoon world: one cast for all the games ----------
+   The canvas games draw the oddballs and their faces with ui/cast.ts. The games made of page elements get the same
+   faces from here: round eyes with a dark line, a mouth that says how the thing feels. Our own drawings. */
+.gamemodal, .gamecard, .duelcard {
+  --face: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='13' cy='17' r='5.4' fill='%23fff' stroke='%231b1410' stroke-width='1.4'/%3E%3Ccircle cx='13' cy='18' r='2.8' fill='%231b1410'/%3E%3Ccircle cx='12.1' cy='17' r='.9' fill='%23fff'/%3E%3Ccircle cx='27' cy='17' r='5.4' fill='%23fff' stroke='%231b1410' stroke-width='1.4'/%3E%3Ccircle cx='27' cy='18' r='2.8' fill='%231b1410'/%3E%3Ccircle cx='26.1' cy='17' r='.9' fill='%23fff'/%3E%3Cpath d='M15 27q5 4.500 10 0' fill='none' stroke='%232a1414' stroke-width='1.800' stroke-linecap='round'/%3E%3C/svg%3E");
+  --face-oh: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='13' cy='17' r='5.4' fill='%23fff' stroke='%231b1410' stroke-width='1.4'/%3E%3Ccircle cx='13' cy='15.8' r='2.8' fill='%231b1410'/%3E%3Ccircle cx='12.1' cy='14.8' r='.9' fill='%23fff'/%3E%3Ccircle cx='27' cy='17' r='5.4' fill='%23fff' stroke='%231b1410' stroke-width='1.4'/%3E%3Ccircle cx='27' cy='15.8' r='2.8' fill='%231b1410'/%3E%3Ccircle cx='26.1' cy='14.8' r='.9' fill='%23fff'/%3E%3Cellipse cx='20' cy='28.500' rx='2.600' ry='3.300' fill='%232a1414'/%3E%3C/svg%3E");
+  --face-grin: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='13' cy='17' r='5.4' fill='%23fff' stroke='%231b1410' stroke-width='1.4'/%3E%3Ccircle cx='13' cy='17' r='2.8' fill='%231b1410'/%3E%3Ccircle cx='12.1' cy='16' r='.9' fill='%23fff'/%3E%3Ccircle cx='27' cy='17' r='5.4' fill='%23fff' stroke='%231b1410' stroke-width='1.4'/%3E%3Ccircle cx='27' cy='17' r='2.8' fill='%231b1410'/%3E%3Ccircle cx='26.1' cy='16' r='.9' fill='%23fff'/%3E%3Cpath d='M13.500 25.500q6.500 8 13 0z' fill='%232a1414'/%3E%3Cellipse cx='20' cy='29' rx='2.600' ry='1.200' fill='%23ef6a7a'/%3E%3C/svg%3E");
+  --face-sleep: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M8.500 17q4.500 3 9 0M22.500 17q4.500 3 9 0' fill='none' stroke='%231b1410' stroke-width='1.700' stroke-linecap='round'/%3E%3Cpath d='M15 27q5 4.500 10 0' fill='none' stroke='%232a1414' stroke-width='1.800' stroke-linecap='round'/%3E%3C/svg%3E");
+  --eyes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='13' cy='20' r='5.4' fill='%23fff' stroke='%231b1410' stroke-width='1.4'/%3E%3Ccircle cx='13' cy='21.4' r='2.8' fill='%231b1410'/%3E%3Ccircle cx='12.1' cy='20.4' r='.9' fill='%23fff'/%3E%3Ccircle cx='27' cy='20' r='5.4' fill='%23fff' stroke='%231b1410' stroke-width='1.4'/%3E%3Ccircle cx='27' cy='21.4' r='2.8' fill='%231b1410'/%3E%3Ccircle cx='26.1' cy='20.4' r='.9' fill='%23fff'/%3E%3C/svg%3E");
+  --toon-ink: #141a24;
+}
+/* Fives: every bead is a little round fellow. It sleeps while it waits in "Next", wakes on the board, and gasps when
+   it is picked up. With signs switched on, the sign takes the face's place. */
+.fvball { box-shadow: inset -1px -3px 0 rgba(0, 0, 0, .2), 0 0 0 1.5px var(--toon-ink); }
+.fvball:empty::before { content: ''; position: absolute; inset: 6% 8% 10%; background: var(--face) center / contain no-repeat; }
+.fvnextrow .fvball:empty::before, .fvsoon .fvball:empty::before { background-image: var(--face-sleep); }
+.fvcell.sel .fvball:empty::before, .fvbead.run .fvball:empty::before { background-image: var(--face-oh); }
+.fvbead.gone .fvball:empty::before { background-image: var(--face-grin); }
+/* Doubles: a tile has eyes above its number and a dark line around it; the big ones grin. */
+.dbltile i { position: relative; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, .18), 0 0 0 2px var(--toon-ink), 0 3px 7px rgba(0, 0, 0, .32); padding-top: 22%; box-sizing: border-box; font-size: calc(34cqw / var(--n)); }
+.dbltile i::before { content: ''; position: absolute; left: 27%; top: 3%; width: 46%; height: 46%; background: var(--eyes) center / contain no-repeat; }
+/* Mines: closed cells and flags get the dark line; the mine is a spiky grump (drawn in Mines.tsx). */
+.mfc.shut { box-shadow: inset 0 -2px 0 rgba(0, 0, 0, .22), inset 0 0 0 1.5px var(--toon-ink); }
+.mfc .toonmine { width: 86%; height: 86%; color: #2b3140; }
+html:not(.light) .mfc .toonmine { color: #454d63; }
+.mfc.hit .toonmine { animation: toonshake .4s linear 2; }
+@keyframes toonshake { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-12deg); } 75% { transform: rotate(12deg); } }
+@media (prefers-reduced-motion: reduce) { .mfc.hit .toonmine { animation: none; } }
+
+/* ---------- The room of a game: chat and voice for the people in it (ui/GameTalk.tsx) ---------- */
+.gamemodal .body > .gtalk { flex-shrink: 0; display: flex; flex-direction: column; gap: 6px; padding: 8px; border-radius: 16px; background: color-mix(in srgb, var(--text) 6%, transparent); }
+.gtalk .gtbar { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gtalk .gtwho { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gtalk .gtbtn { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 38px; padding: 0 12px; border: 0; border-radius: 12px; font-size: 14px; font-weight: 650; white-space: nowrap; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); position: relative; touch-action: manipulation; }
+.gtalk .gtbtn:hover:not(:disabled) { background: color-mix(in srgb, var(--text) 16%, transparent); }
+.gtalk .gtbtn:disabled { opacity: .45; cursor: default; }
+.gtalk .gtbtn.round { width: 38px; padding: 0; border-radius: 50%; }
+.gtalk .gtbtn.call { background: var(--game, var(--accent)); color: var(--game-ink, #fff); }
+.gtalk .gtbtn.call.ringing { animation: gtring 1.2s ease-in-out infinite; }
+.gtalk .gtbtn.end { background: var(--danger); color: #fff; }
+.gtalk .gtbtn.off { background: var(--danger); color: #fff; }
+.gtalk .gtbadge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--danger); color: #fff; font-size: 11.5px; line-height: 18px; text-align: center; }
+.gtalk .gtvoice { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 0 4px; }
+.gtalk .gtvoice span { padding: 1px 0; }
+.gtalk .gtvoice .speaks { font-weight: 700; color: var(--game, var(--accent)); }
+.gtalk .gtflash { border: 0; background: var(--panel); color: var(--text); text-align: left; padding: 6px 10px; border-radius: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gtalk .gtlist { max-height: 132px; min-height: 44px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; padding: 6px 8px; border-radius: 12px; background: var(--panel); overscroll-behavior: contain; }
+.gtalk .gtlist p { margin: 0; font-size: 14px; line-height: 1.35; overflow-wrap: anywhere; }
+.gtalk .gtlist p b { font-weight: 650; margin-right: 4px; }
+.gtalk .gtlist p.mine b { color: var(--muted); }
+.gtalk .gtform { display: flex; gap: 6px; align-items: center; }
+.gtalk .gtform input { flex: 1 1 0; min-width: 0; min-height: 38px; border-radius: 12px; font-size: 16px; }
+.gtalk.gtask { flex-direction: row; align-items: center; gap: 10px; }
+.gtalk.gtask > span { flex: 1 1 0; min-width: 0; }
+.gtalk p.error { margin: 0; padding: 0 4px; }
+@keyframes gtring { 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--game, var(--accent)) 35%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .gtalk .gtbtn.call.ringing { animation: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--game, var(--accent)) 35%, transparent); } }
+/* The games list: each game's oddball stands in the corner of its card and hops when the card is touched. */
+.gamecard .gmascot { position: absolute; right: 8px; top: 8px; pointer-events: none; transform-origin: 50% 100%; transition: transform .18s ease-out; filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .3)); }
+.gamecard:hover .gmascot, .gamecard:active .gmascot { transform: translateY(-4px) rotate(-5deg) scale(1.06); }
+@media (prefers-reduced-motion: reduce) { .gamecard .gmascot { transition: none; } .gamecard:hover .gmascot, .gamecard:active .gmascot { transform: none; } }
+/* Boards for two: the discs of Checkers and Reversi are round fellows too (a light mouth on the dark ones); a king
+   keeps its golden ring around the face. Chess pieces get their eyes in boardParts.tsx. */
+.board .disc, .taken .disc { position: relative; }
+.board .disc::before, .taken .disc::before { content: ''; position: absolute; inset: 12% 14% 16%; background: var(--face) center / contain no-repeat; }
+.board .disc.b::before, .taken .disc.b::before { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Ccircle cx='13' cy='17' r='5.4' fill='%23fff' stroke='%231b1410' stroke-width='1.4'/%3E%3Ccircle cx='13' cy='18' r='2.8' fill='%231b1410'/%3E%3Ccircle cx='12.1' cy='17' r='.9' fill='%23fff'/%3E%3Ccircle cx='27' cy='17' r='5.4' fill='%23fff' stroke='%231b1410' stroke-width='1.4'/%3E%3Ccircle cx='27' cy='18' r='2.8' fill='%231b1410'/%3E%3Ccircle cx='26.1' cy='17' r='.9' fill='%23fff'/%3E%3Cpath d='M15 27q5 4.500 10 0' fill='none' stroke='%23f3efe4' stroke-width='1.800' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.board .disc.king::after { inset: 3%; }
+.board.reversi .disc.turned::before { background-image: var(--face-oh); }

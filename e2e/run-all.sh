@@ -59,6 +59,16 @@ wait_for http://localhost:5173/ || { echo "FAIL  the web app did not start:"; ta
 # a big release (x.y or x.y.0) runs everything; a small fix (x.y.z) runs the short list in e2e/quick.txt, which
 # holds the basics (sign-in, messages, a call) and the tests for what the fix touched. E2E_FULL=1 runs everything.
 version=$(grep -m1 -oE '^## [0-9]+\.[0-9]+(\.[0-9]+)?' CHANGELOG.md | cut -c4-)
+# A small fix on top of a big release that is not on the site yet (several versions pushed between two builds)
+# still needs the full run for that big release: the short list is taken only when the site already shows the
+# same x.y. If the site cannot be asked, everything runs.
+if [ $# -eq 0 ] && [ "${E2E_FULL:-}" != 1 ] && [[ "$version" =~ ^[0-9]+\.[0-9]+\.[1-9][0-9]*$ ]]; then
+  live=$(curl -fsS -m 10 "${E2E_LIVE_URL:-https://capetown-app.site/version.json}" 2>/dev/null | grep -oE '"version":"[0-9]+\.[0-9]+' | cut -d'"' -f4)
+  if [ "$live" != "${version%.*}" ]; then
+    echo "v$version is a small fix, but the site shows v${live:-unknown}, not v${version%.*}: running everything."
+    E2E_FULL=1
+  fi
+fi
 if [ $# -gt 0 ]; then tests=("$@");
 elif [ "${E2E_FULL:-}" != 1 ] && [[ "$version" =~ ^[0-9]+\.[0-9]+\.[1-9][0-9]*$ ]] && [ -f e2e/quick.txt ]; then
   tests=()

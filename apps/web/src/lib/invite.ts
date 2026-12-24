@@ -17,16 +17,19 @@ const GAME_KEY = 'capetown.invite.game';
 /** When the link was opened. An invitation nobody signed in for is forgotten after a week. */
 const AT_KEY = 'capetown.invite.at';
 const KEEP_MS = 7 * 86_400_000;
-const forget = () => { localStorage.removeItem(KEY); localStorage.removeItem(GAME_KEY); localStorage.removeItem(AT_KEY); };
+/** The one-time code of a game invitation. It comes in the link's fragment (after #), which no server is sent. */
+const CODE_KEY = 'capetown.invite.code';
+const CODE = /^[A-Za-z0-9_-]{22,64}$/;
+const forget = () => { localStorage.removeItem(KEY); localStorage.removeItem(GAME_KEY); localStorage.removeItem(AT_KEY); localStorage.removeItem(CODE_KEY); };
 const fresh = () => { const at = Number(localStorage.getItem(AT_KEY)); return !at || (Date.now() - at < KEEP_MS && at <= Date.now() + 60_000); };
 const stored = () => { const i = localStorage.getItem(KEY); if (i && !fresh()) { forget(); return null; } return i; };
 /** The games a link can invite to, with their names. A link with any other id is a plain invitation. */
-export const INVITE_GAMES = { chess: 'Chess', checkers: 'Checkers', reversi: 'Reversi' } as const;
+export const INVITE_GAMES = { chess: 'Chess', checkers: 'Checkers', reversi: 'Reversi', buggies: 'Buggies' } as const;
 export type InviteGame = keyof typeof INVITE_GAMES;
 const isGame = (g: string | null): g is InviteGame => !!g && Object.prototype.hasOwnProperty.call(INVITE_GAMES, g);
 
-export const inviteLink = (userId: string, game?: InviteGame) => `${location.origin}/?i=${userId}${game ? `&g=${game}` : ''}`;
-export const gameInviteText = (name: string, game: InviteGame) => `${name} invites you to a game of ${INVITE_GAMES[game]} on CapeTown. Open the link, sign in, and the board opens.`;
+export const inviteLink = (userId: string, game?: InviteGame, code?: string) => `${location.origin}/?i=${userId}${game ? `&g=${game}` : ''}${game && code ? `#k=${code}` : ''}`;
+export const gameInviteText = (name: string, game: InviteGame) => (game === 'buggies' ? `${name} invites you to a toy car race (Buggies) on CapeTown. Open the link, sign in, and you are at the starting line.` : `${name} invites you to a game of ${INVITE_GAMES[game]} on CapeTown. Open the link, sign in, and the board opens.`);
 export const inviteText = (name: string) => `${name} invites you to CapeTown, an end-to-end encrypted messenger for chats and calls.`;
 
 /** Called at start-up: remembers an invite from the address bar (it must survive sign-in) and cleans the URL. */
@@ -39,16 +42,18 @@ export function captureInvite() {
     localStorage.setItem(KEY, i.toLowerCase());
     localStorage.setItem(AT_KEY, String(Date.now()));
     if (isGame(g)) localStorage.setItem(GAME_KEY, g); else localStorage.removeItem(GAME_KEY);
+    const k = /^#k=(.+)$/.exec(location.hash)?.[1];
+    if (isGame(g) && k && CODE.test(k)) localStorage.setItem(CODE_KEY, k); else localStorage.removeItem(CODE_KEY);
   }
   p.delete('i'); p.delete('g');
-  history.replaceState(null, '', location.pathname + (p.size ? `?${p}` : '') + location.hash);
+  history.replaceState(history.state, '', location.pathname + (p.size ? `?${p}` : '') + (location.hash.startsWith('#k=') ? '' : location.hash));
 }
 
 /** The invitation, once: after sign-in the app opens the inviter's profile, or asks about the game they offer. */
-export function takeInvite(): { from: string; game?: InviteGame } | null {
-  const i = stored(), g = localStorage.getItem(GAME_KEY);
+export function takeInvite(): { from: string; game?: InviteGame; code?: string } | null {
+  const i = stored(), g = localStorage.getItem(GAME_KEY), k = localStorage.getItem(CODE_KEY);
   forget();
-  return i ? { from: i, game: isGame(g) ? g : undefined } : null;
+  return i ? { from: i, game: isGame(g) ? g : undefined, code: isGame(g) && k && CODE.test(k) ? k : undefined } : null;
 }
 
 /** True while an invite waits for sign-in (the home page says so). */

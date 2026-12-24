@@ -52,6 +52,8 @@ export const FAME_GAMES: Record<string, Spec> = {
   salvo: { mode: 'score', opts: ['easy', 'medium', 'hard'], max: 1100, runs: true },
   // Buggies: points for the race time and the place (lib/games/buggies.ts, SCORE_MAX).
   buggies: { mode: 'score', opts: ['meadow', 'orchard', 'pond'], max: 2400, runs: true },
+  // Rotors: targets, guards, and what is left of time and armour (lib/games/rotors.ts, SCORE_MAX).
+  rotors: { mode: 'score', opts: [''], max: 100_000, runs: true },
 };
 const TOP = 50;
 /** A hall of single games shows this many rows, and a game enters only when it stands among them. */

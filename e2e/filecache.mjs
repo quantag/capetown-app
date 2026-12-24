@@ -47,7 +47,7 @@ try {
   await A.waitForSelector('.sendfiles'); await A.fill('.sendfiles input', 'second photo'); await A.click('.sendfiles button:has-text("Send")');
   await B.waitForSelector('.msg:has-text("second photo") img', { timeout: 20000 }); await B.waitForTimeout(500);
   check('copy kept again', (await stats(B)) === 1);
-  await A.click('.msg .bubble:has-text("second photo")', { button: 'right' }); await A.click('.msgmenu button:has-text("Delete")'); await A.click('.modal.confirm button:has-text("Delete for everyone")');
+  await A.click('.msg .bubble:has-text("second photo")', { button: 'right' }); await A.click('.msgmenu button:has-text("Delete")'); await A.click('.modal.confirm button[name=delall]');
   await B.waitForFunction(() => ![...document.querySelectorAll('.bubble')].some((e) => e.textContent.includes('second photo')), null, { timeout: 15000 });
   await B.waitForTimeout(300);
   check('copy removed with the deleted message', (await stats(B)) === 0);

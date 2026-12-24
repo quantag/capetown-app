@@ -4,12 +4,13 @@
 import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest, fameDone } from '../lib/fame';
-import { BERRY, COLS, ROWS, cellX, cellY, gameFrom, keptFrom, launch, loadPython, newGame, run, savePython, turn, type Dir, type Game, type Happened } from '../lib/games/python';
+import { BERRY, COLS, ROWS, cellX, cellY, stepDir, gameFrom, keptFrom, launch, loadPython, newGame, run, savePython, turn, type Dir, type Game, type Happened } from '../lib/games/python';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 import { alpha, ball, darker, ground, halo, lighter, mix, readPal, slab, type Pal } from './paint';
+import { INK, blink, eye, face, mouth, toonBall, toonBox } from './cast';
 
 /** Our own colours for what lies on the field. Mid tones, so they show on a dark and on a light field. */
 const APPLE_RED = '#d9534a', LEAF = '#4f9a52', GOLD = '#e0a526';
@@ -93,18 +94,23 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
       // A faint chequer, so that the cells can be counted.
       c.fillStyle = alpha(col.text, col.dark ? 0.035 : 0.045);
       for (let y = 0; y < ROWS; y++) for (let x = y % 2; x < COLS; x += 2) c.fillRect(x, y, 1, 1);
+      const ink = INK(col), clock = now / 1000, [headX, headY] = mid(g.snake[0]);
       for (const s of g.stones) {
         const [x, y] = mid(s);
         c.beginPath(); c.ellipse(x, y + 0.36, 0.4, 0.12, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(0,0,0,.3)'; c.fill();
-        slab(c, x - 0.42, y - 0.42, 0.84, 0.8, 0.26, mix(col.muted, col.dark ? '#ffffff' : '#000000', 0.08));
+        // A stone: a grey grump, fast asleep.
+        toonBox(c, x - 0.42, y - 0.42, 0.84, 0.8, 0.28, mix(col.muted, col.dark ? '#ffffff' : '#000000', 0.08), ink, 0.07);
+        face(c, x, y - 0.02, 0.4, { shut: true, mood: 'flat' });
       }
       if (g.food >= 0) {
         const [x, y] = mid(g.food);
         halo(c, x, y, 1.1, APPLE_RED, col.dark ? 0.3 : 0.16);
         c.beginPath(); c.ellipse(x, y + 0.4, 0.3, 0.09, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(0,0,0,.3)'; c.fill();
-        ball(c, x, y + 0.05, 0.37, APPLE_RED);
+        toonBall(c, x, y + 0.05, 0.38, APPLE_RED, ink, 0.07);
         c.beginPath(); c.moveTo(x, y - 0.26); c.lineTo(x + 0.04, y - 0.44); c.strokeStyle = '#6b4a2b'; c.lineWidth = 0.07; c.lineCap = 'round'; c.stroke();
-        c.beginPath(); c.ellipse(x + 0.17, y - 0.36, 0.17, 0.08, -0.6, 0, Math.PI * 2); c.fillStyle = LEAF; c.fill();
+        c.beginPath(); c.ellipse(x + 0.17, y - 0.36, 0.17, 0.08, -0.6, 0, Math.PI * 2); c.fillStyle = LEAF; c.fill(); c.strokeStyle = ink; c.lineWidth = 0.045; c.stroke();
+        // The apple watches the python come, and is not glad when it is close.
+        { const dx = headX - x, dy = headY - y, d = Math.hypot(dx, dy) || 1; face(c, x, y + 0.06, 0.34, { lx: dx / d, ly: dy / d, shut: blink(clock, 2), mood: d < 4 ? 'oh' : 'smile' }); }
       }
       // The golden berry breathes, and blinks when it is about to go.
       if (g.berry >= 0 && (g.berryLeft > 12 || Math.floor(now / 160) % 2 === 0)) {
@@ -112,36 +118,51 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
         halo(c, x, y, 1.4, GOLD, 0.45);
         c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath();
         const gg = c.createLinearGradient(x - r, y - r, x + r, y + r); gg.addColorStop(0, lighter(GOLD, 0.5)); gg.addColorStop(0.5, GOLD); gg.addColorStop(1, darker(GOLD, 0.25));
-        c.fillStyle = gg; c.fill(); c.strokeStyle = alpha(col.bg, 0.8); c.lineWidth = 0.06; c.stroke();
+        c.fillStyle = gg; c.fill(); c.strokeStyle = ink; c.lineWidth = 0.07; c.lineJoin = 'round'; c.stroke();
+        face(c, x, y, 0.3, { shut: blink(clock, 4), mood: 'grin' });
       }
       // The python, as one line through its cells; head and tail end are between two cells while it moves.
       const n = g.snake.length, t = Math.min(1, Math.max(0, g.part));
-      const [hx1, hy1] = mid(g.snake[0]), [hx0, hy0] = mid(g.snake[1]);
-      const hx = hx0 + (hx1 - hx0) * t, hy = hy0 + (hy1 - hy0) * t;
-      const [tx1, ty1] = mid(g.snake[n - 1]), [tx0, ty0] = mid(g.tailFrom);
+      // A python that went over the edge is in two places. So its line is laid out as if the field went on
+      // for ever (each cell one step from the one before), and then drawn once for every copy of the field
+      // it reaches: what sticks out on one side shows on the opposite side.
+      const SX = [0, 0, 1, 0, -1], SY = [0, -1, 0, 1, 0];
+      const pts: [number, number][] = [mid(g.snake[0])];
+      for (let i = 1; i < n; i++) { const d = stepDir(g.snake[i - 1], g.snake[i]), [px, py] = pts[i - 1]; pts.push([px + SX[d], py + SY[d]]); }
+      const hx = pts[1][0] + (pts[0][0] - pts[1][0]) * t, hy = pts[1][1] + (pts[0][1] - pts[1][1]) * t;
+      const td = stepDir(g.snake[n - 1], g.tailFrom), [lx, ly] = pts[n - 1];
+      const tx = lx + SX[td] * (1 - t), ty = ly + SY[td] * (1 - t);
       const path = () => {
         c.beginPath(); c.moveTo(hx, hy);
-        for (let i = 1; i < n; i++) { const [x, y] = mid(g.snake[i]); c.lineTo(x, y); }
-        c.lineTo(tx0 + (tx1 - tx0) * t, ty0 + (ty1 - ty0) * t);
+        for (let i = 1; i < n; i++) c.lineTo(pts[i][0], pts[i][1]);
+        c.lineTo(tx, ty);
       };
+      let x0 = Math.min(hx, tx), x1 = Math.max(hx, tx), y0 = Math.min(hy, ty), y1 = Math.max(hy, ty);
+      for (const [px, py] of pts) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); }
+      const copies: [number, number][] = [];
+      for (let ox = -Math.floor((x1 + 1) / COLS); ox <= -Math.floor((x0 - 1) / COLS); ox++) for (let oy = -Math.floor((y1 + 1) / ROWS); oy <= -Math.floor((y0 - 1) / ROWS); oy++) copies.push([ox * COLS, oy * ROWS]);
+      /** Draws on every copy of the field the python reaches. */
+      const everywhere = (paint: () => void) => { for (const [ox, oy] of copies) { c.save(); c.translate(ox, oy); paint(); c.restore(); } };
       c.lineCap = 'round'; c.lineJoin = 'round';
       const skin = col.dark ? col.game : darker(col.game, 0.34), edge = darker(skin, 0.5);
-      c.save(); c.translate(0.06, 0.12); path(); c.strokeStyle = 'rgba(0,0,0,.28)'; c.lineWidth = 0.86; c.stroke(); c.restore();
-      path(); c.strokeStyle = edge; c.lineWidth = 0.9; c.stroke();
-      path(); c.strokeStyle = skin; c.lineWidth = 0.72; c.stroke();
-      path(); c.strokeStyle = alpha(lighter(skin, 0.6), 0.45); c.lineWidth = 0.26; c.stroke();
+      everywhere(() => { c.save(); c.translate(0.06, 0.12); path(); c.strokeStyle = 'rgba(0,0,0,.28)'; c.lineWidth = 0.86; c.stroke(); c.restore(); });
+      everywhere(() => { path(); c.strokeStyle = ink; c.lineWidth = 0.9; c.stroke(); });
+      everywhere(() => { path(); c.strokeStyle = skin; c.lineWidth = 0.74; c.stroke(); });
+      everywhere(() => { path(); c.strokeStyle = lighter(skin, 0.3); c.lineWidth = 0.3; c.stroke(); });
       // Its pattern: marks along the back, which travel with the body.
-      path(); c.setLineDash([0.02, 0.98]); c.lineDashOffset = -0.75; c.strokeStyle = edge; c.globalAlpha = 0.7; c.lineWidth = 0.3; c.stroke();
+      everywhere(() => { path(); c.setLineDash([0.02, 0.98]); c.lineDashOffset = -0.75; c.strokeStyle = edge; c.globalAlpha = 0.7; c.lineWidth = 0.3; c.stroke(); });
       c.setLineDash([]); c.lineDashOffset = 0; c.globalAlpha = 1;
       // The head, with eyes that look where it goes.
       const dx = [0, 0, 1, 0, -1][g.dir], dy = [0, -1, 0, 1, 0][g.dir];
-      c.beginPath(); c.arc(hx, hy, 0.5, 0, Math.PI * 2); c.fillStyle = edge; c.fill();
-      ball(c, hx, hy, 0.44, skin);
-      for (const side of [-1, 1]) {
-        const ex = hx + dx * 0.16 - dy * 0.2 * side, ey = hy + dy * 0.16 + dx * 0.2 * side;
-        c.beginPath(); c.arc(ex, ey, 0.13, 0, Math.PI * 2); c.fillStyle = '#fff'; c.fill();
-        c.beginPath(); c.arc(ex + dx * 0.05, ey + dy * 0.05, 0.065, 0, Math.PI * 2); c.fillStyle = '#16181c'; c.fill();
-      }
+      everywhere(() => {
+        // A forked tongue, in and out.
+        if (clock % 1.6 < 0.35) { const tl = 0.78; c.strokeStyle = '#e8475c'; c.lineWidth = 0.08; c.beginPath(); c.moveTo(hx + dx * 0.4, hy + dy * 0.4); c.lineTo(hx + dx * tl, hy + dy * tl); c.lineTo(hx + dx * (tl + 0.14) - dy * 0.12, hy + dy * (tl + 0.14) + dx * 0.12); c.moveTo(hx + dx * tl, hy + dy * tl); c.lineTo(hx + dx * (tl + 0.14) + dy * 0.12, hy + dy * (tl + 0.14) - dx * 0.12); c.stroke(); }
+        toonBall(c, hx, hy, 0.5, skin, ink, 0.09);
+        // Big round eyes on top of the head, and a smile on the side it goes to.
+        const shut = blink(clock, 1);
+        for (const side of [-1, 1]) eye(c, hx - dx * 0.08 - dy * 0.27 * side, hy - dy * 0.08 + dx * 0.27 * side, 0.22, dx, dy, shut);
+        if (dy === 0) mouth(c, hx + dx * 0.24, hy + 0.3, 0.26, 'smile');
+      });
     };
 
     const frame = (t: number) => {
@@ -217,11 +238,11 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
   }, [!hud]);
 
   const over = hud?.phase === 'over';
-  const status = !hud ? '' : over ? (hud.full ? 'The field is full.' : 'The python ran into something.') : hud.paused ? 'Paused.' : hud.phase === 'ready' ? 'Swipe or press an arrow key to start.' : hud.berry ? `A golden berry: ${BERRY} points, but it does not lie there for long.` : 'Swipe or use the arrow keys to turn. Keep away from the wall, the stones and your own tail.';
+  const status = !hud ? '' : over ? (hud.full ? 'The field is full.' : 'The python ran into something.') : hud.paused ? 'Paused.' : hud.phase === 'ready' ? 'Swipe or press an arrow key to start.' : hud.berry ? `A golden berry: ${BERRY} points, but it does not lie there for long.` : 'Swipe or use the arrow keys to turn. Out on one side, back in on the other. Keep away from the stones and your own tail.';
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal python" onClick={(e) => e.stopPropagation()} data-python={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-len={hud?.len ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="python" duel={!!duel} title={duel ? 'Python challenge' : 'Python'} about={<>{duel ? 'A challenge: everyone in the chat starts with the same python, and apples, berries and stones come from the same row of numbers. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}An apple is 10 points and makes the python longer and faster; a golden berry is {BERRY}. Every eighth apple brings a stone. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
+        <GameHead game="python" duel={!!duel} title={duel ? 'Python challenge' : 'Python'} about={<>{duel ? 'A challenge: everyone in the chat starts with the same python, and apples, berries and stones come from the same row of numbers. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}An apple is 10 points and makes the python longer and faster; a golden berry is {BERRY}. Every eighth apple brings a stone. The field has no wall: a python that leaves it on one side comes back in on the opposite side. The game ends at a stone or at its own body. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             <div className="pytop gstats">

@@ -5,15 +5,18 @@ import { CHARGE, DART, DRIFTER, FOOT, GROUND, H, SHIP, SHOT, TX, TY, W, WEIGHT, 
 import { alpha, ball, darker, ground, halo, lighter, mix, type Pal } from './paint';
 
 /**
- * The picture of Sky Guard: the sky, the airships, the little people under their parachutes, the gun, and
+ * The picture of Sky Guard: the sky, the planes, the little oddballs under their parachutes, the gun, and
  * everything that only the eye needs (bursts, smoke, a canopy drifting off, the gun's kick). The rules know
  * nothing of this file; it looks at the game before and after each run of steps and shows what changed.
  * All drawing is our own.
  */
 
-/** Our own colours for the airships and the parachutes they let down. Mid tones: they show on a dark and on a light sky. */
+/** Our own colours for the planes and the parachutes they let down. Mid tones: they show on a dark and on a light sky. */
 export const COLOURS = ['#2fa89a', '#3d8fd9', '#7d6be0', '#d15a9a', '#dc7330', '#bd8e16'];
-const SKIN = '#f1c7a0';
+/** Faces of the six kinds of jumper: nobody says they have to be the colour of people. */
+const SKINS = ['#ffd9b0', '#ffe27a', '#b9f0c8', '#ffc9de', '#cfd9ff', '#ffcf9e'];
+/** The outline that makes it a cartoon. */
+const INK = (p: Pal) => (p.dark ? '#0b0f16' : '#1b2230');
 
 type FxKind = 'boom' | 'puff' | 'dust' | 'chute' | 'sparks' | 'zap';
 interface Fx { kind: FxKind; x: number; y: number; t: number; life: number; colour: string; size: number; seed: number }
@@ -25,6 +28,7 @@ const chance = (n: number) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.54
 
 export class SkyView {
   private fx: Fx[] = [];
+  private who = new WeakMap<Walker, number>();
   /** Seconds the picture has been running (it stands still while the game is paused). */
   time = 0;
   /** 1 right after a shot, falling to 0: the barrel's kick and the flash at its mouth. */
@@ -78,16 +82,21 @@ export class SkyView {
     if (this.hurt > 0.55) c.translate(Math.sin(t * 90) * 2.2 * this.hurt, Math.cos(t * 70) * 1.4 * this.hurt);
     this.sky(c, p, t);
     this.land(c, g, p);
-    for (const s of g.ships) airship(c, s, p, t);
+    for (const s of g.ships) plane(c, s, p, t);
     for (const d of g.darts) jet(c, d, p, t);
     for (const f of this.fx) if (f.kind === 'chute') looseCanopy(c, f, p);
     for (const d of g.drifters) {
       const sway = Math.sin(t * 2.1 + d.x * 0.37);
-      if (d.cut) person(c, d.x, d.y, p, { arms: 'flail', legs: Math.sin(t * 17 + d.x), lean: Math.sin(t * 9 + d.x) * 0.5, helmet: COLOURS[d.colour] });
-      else { canopy(c, d.x, d.y - DRIFTER.top, COLOURS[d.colour], p, sway); person(c, d.x, d.y, p, { arms: 'up', legs: sway * 0.35, lean: sway * 0.06, helmet: COLOURS[d.colour] }); }
+      if (d.cut) person(c, d.x, d.y, p, { arms: 'flail', legs: Math.sin(t * 17 + d.x), lean: Math.sin(t * 9 + d.x) * 0.5, kind: d.colour, t });
+      else { canopy(c, d.x, d.y - DRIFTER.top, COLOURS[d.colour], p, sway); person(c, d.x, d.y, p, { arms: 'up', legs: sway * 0.35, lean: sway * 0.06, kind: d.colour, t }); }
     }
     for (const k of g.weights) bomb(c, k);
-    for (const k of g.walkers) { const dir = Math.sign(TX - k.x) || 1; person(c, k.x, GROUND - 10.2 - Math.abs(Math.sin(t * 11 + k.x)) * 0.8, p, { arms: 'walk', legs: Math.sin(t * 11 + k.x), lean: dir * 0.1, helmet: mix(p.muted, p.text, 0.2), dir }); }
+    for (const k of g.walkers) {
+      // The rules do not say who a walker is, so the picture remembers it from where it landed.
+      let kind = this.who.get(k); if (kind === undefined) { kind = Math.abs(Math.floor(k.x * 3)) % 6; this.who.set(k, kind); }
+      const dir = Math.sign(TX - k.x) || 1, hop = Math.abs(Math.sin(t * 11 + k.x));
+      person(c, k.x, GROUND - 12 - hop * 1.2, p, { arms: 'walk', legs: Math.sin(t * 11 + k.x), lean: dir * 0.12, kind, dir, t });
+    }
     for (const s of g.shots) {
       const len = Math.hypot(s.vx, s.vy) || 1, bx = s.x - s.vx / len * 9, by = s.y - s.vy / len * 9;
       const tr = c.createLinearGradient(bx, by, s.x, s.y); tr.addColorStop(0, 'rgba(255,176,64,0)'); tr.addColorStop(1, p.dark ? 'rgba(255,214,130,.95)' : 'rgba(214,96,20,.95)');
@@ -211,28 +220,45 @@ export class SkyView {
   }
 }
 
-/** An airship: a lit hull with ribs, fins, a cabin with windows and a propeller at the back. */
-function airship(c: CanvasRenderingContext2D, s: Ship, p: Pal, t: number): void {
-  const col = COLOURS[s.colour], d = s.dir, bob = Math.sin(t * 1.7 + s.y) * 0.8, y = s.y + bob;
-  // The fins and the propeller sit behind the hull.
-  c.fillStyle = darker(col, 0.25);
-  c.beginPath(); c.moveTo(s.x - d * (SHIP.w - 8), y - 3); c.lineTo(s.x - d * (SHIP.w + 5), y - 10); c.lineTo(s.x - d * (SHIP.w + 3), y); c.lineTo(s.x - d * (SHIP.w + 5), y + 10); c.lineTo(s.x - d * (SHIP.w - 8), y + 3); c.closePath(); c.fill();
-  c.strokeStyle = alpha(p.text, 0.7); c.lineWidth = 1.2;
-  const pr = Math.abs(Math.sin(t * 40 + s.y)) * 6 + 1;
-  c.beginPath(); c.moveTo(s.x - d * (SHIP.w + 5.5), y - pr); c.lineTo(s.x - d * (SHIP.w + 5.5), y + pr); c.stroke();
-  // The cabin hangs under the hull.
-  c.fillStyle = p.dark ? '#3a4658' : '#56637a';
-  c.beginPath(); c.roundRect(s.x - 8, y + SHIP.h - 2, 16, 6, [1, 1, 3, 3]); c.fill();
-  c.fillStyle = '#ffe39a';
-  for (const wx of [-5, -1, 3]) c.fillRect(s.x + wx, y + SHIP.h, 2.2, 2);
-  const hull = c.createLinearGradient(0, y - SHIP.h, 0, y + SHIP.h); hull.addColorStop(0, lighter(col, 0.38)); hull.addColorStop(0.45, col); hull.addColorStop(1, darker(col, 0.42));
-  c.fillStyle = hull; c.beginPath(); c.ellipse(s.x, y, SHIP.w, SHIP.h, 0, 0, Math.PI * 2); c.fill();
-  c.save(); c.beginPath(); c.ellipse(s.x, y, SHIP.w, SHIP.h, 0, 0, Math.PI * 2); c.clip();
-  c.strokeStyle = 'rgba(0,0,0,.14)'; c.lineWidth = 0.8;
-  for (const rx of [-12, -4, 12]) { c.beginPath(); c.ellipse(s.x + rx, y, 3, SHIP.h + 1, 0, 0, Math.PI * 2); c.stroke(); }
-  c.fillStyle = 'rgba(255,255,255,.22)'; c.fillRect(s.x - SHIP.w, y - 2.2, SHIP.w * 2, 1.6);
+/** A plane out of a cartoon: a fat body, a spinning propeller, a wing, wheels, and a pilot who looks out. */
+function plane(c: CanvasRenderingContext2D, s: Ship, p: Pal, t: number): void {
+  // By day the planes are a shade deeper, so that they stand out against a light sky.
+  const col = p.dark ? COLOURS[s.colour] : darker(COLOURS[s.colour], 0.14), bob = Math.sin(t * 2.3 + s.y) * 1, ink = INK(p);
+  c.save(); c.translate(s.x, s.y + bob); c.scale(s.dir, 1); c.rotate(Math.sin(t * 1.9 + s.y) * 0.05);
+  c.lineJoin = 'round'; c.strokeStyle = ink; c.lineWidth = 0.9;
+  // The tail: a fin up and a small wing behind.
+  c.fillStyle = darker(col, 0.18);
+  c.beginPath(); c.moveTo(-13, -3); c.quadraticCurveTo(-19, -14, -22, -11); c.lineTo(-19, -1); c.closePath(); c.fill(); c.stroke();
+  c.beginPath(); c.ellipse(-18, 0.5, 5, 1.8, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+  // The wheels.
+  c.lineWidth = 1.1; c.beginPath(); c.moveTo(3, 6); c.lineTo(5, 10.5); c.stroke();
+  c.fillStyle = ink; c.beginPath(); c.arc(5.4, 11, 2.3, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#c9d1dc'; c.beginPath(); c.arc(5.4, 11, 0.9, 0, Math.PI * 2); c.fill();
+  // The body: round at the nose, thin at the tail, a light belly.
+  c.lineWidth = 0.9;
+  const body = new Path2D(); body.moveTo(19, 0); body.bezierCurveTo(19, -9, 6, -9, -4, -6.5); body.quadraticCurveTo(-16, -4, -21, -2); body.lineTo(-21, 1.5); body.quadraticCurveTo(-10, 8, 4, 8); body.bezierCurveTo(14, 8, 19, 6, 19, 0); body.closePath();
+  const hull = c.createLinearGradient(0, -9, 0, 8); hull.addColorStop(0, lighter(col, 0.3)); hull.addColorStop(0.5, col); hull.addColorStop(1, darker(col, 0.25));
+  c.fillStyle = hull; c.fill(body);
+  c.save(); c.clip(body);
+  c.fillStyle = 'rgba(255,255,255,.4)'; c.beginPath(); c.ellipse(4, 9.5, 17, 4.5, 0, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#fff'; c.beginPath(); c.moveTo(13.5, -9); c.lineTo(16, -9); c.lineTo(16, 9); c.lineTo(13.5, 9); c.closePath(); c.fill();
   c.restore();
-  c.beginPath(); c.ellipse(s.x + d * 4, y - 4.6, SHIP.w * 0.5, 1.5, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(255,255,255,.3)'; c.fill();
+  c.stroke(body);
+  // The pilot under a glass hood.
+  c.fillStyle = p.dark ? 'rgba(190,225,255,.5)' : 'rgba(255,255,255,.7)'; c.beginPath(); c.arc(2, -6.6, 5.2, Math.PI, Math.PI * 2); c.closePath(); c.fill(); c.stroke();
+  c.fillStyle = SKINS[(s.colour + 3) % 6]; c.beginPath(); c.arc(2.4, -7.6, 2.5, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#6b4a2e'; c.beginPath(); c.arc(2.4, -8.1, 2.7, Math.PI, Math.PI * 2); c.closePath(); c.fill();
+  c.fillStyle = '#fff'; c.beginPath(); c.arc(3.6, -7.6, 1.1, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#10151d'; c.beginPath(); c.arc(4, -7.5, 0.5, 0, Math.PI * 2); c.fill();
+  // The wing on this side, and a door for the jumpers.
+  c.fillStyle = p.dark ? lighter(col, 0.14) : darker(col, 0.3); c.beginPath(); c.ellipse(-1, 2.6, 9.5, 2.7, -0.08, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.fillStyle = 'rgba(255,255,255,.3)'; c.beginPath(); c.ellipse(-1, 1.6, 6.5, 0.8, -0.08, 0, Math.PI * 2); c.fill();
+  // The propeller: a nose cap and a blur of blades.
+  const blade = Math.abs(Math.sin(t * 45 + s.y));
+  c.fillStyle = alpha(p.text, 0.16); c.beginPath(); c.ellipse(21, 0, 1.6, 10, 0, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = alpha(p.text, 0.8); c.lineWidth = 1.5; c.lineCap = 'round'; c.beginPath(); c.moveTo(21, -10 * blade); c.lineTo(21, 10 * blade); c.stroke(); c.lineCap = 'butt';
+  c.strokeStyle = ink; c.lineWidth = 0.9; c.fillStyle = '#e2483d'; c.beginPath(); c.ellipse(20, 0, 2.6, 2.4, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.restore();
 }
 
 /** A dart: a small fast plane with swept wings and a flame behind it. */
@@ -246,7 +272,13 @@ function jet(c: CanvasRenderingContext2D, k: Dart, p: Pal, t: number): void {
   c.fillStyle = body;
   c.beginPath(); c.moveTo(k.x + d * (DART.w + 2), y); c.quadraticCurveTo(k.x + d * 4, y - 3.4, k.x - d * DART.w, y - 2.2); c.lineTo(k.x - d * DART.w, y + 2.2); c.quadraticCurveTo(k.x + d * 4, y + 3.4, k.x + d * (DART.w + 2), y); c.fill();
   c.beginPath(); c.moveTo(k.x - d * (DART.w - 4), y - 1.5); c.lineTo(k.x - d * (DART.w + 1), y - DART.h - 1.5); c.lineTo(k.x - d * (DART.w - 1), y - 1.5); c.closePath(); c.fill();
-  c.fillStyle = '#58b7ff'; c.beginPath(); c.ellipse(k.x + d * 6, y - 0.9, 2.6, 1.1, 0, 0, Math.PI * 2); c.fill();
+  // A cross eye and a row of teeth: the dart means it.
+  c.fillStyle = '#fff'; c.beginPath(); c.arc(k.x + d * 6, y - 1, 1.5, 0, Math.PI * 2); c.fill();
+  c.fillStyle = '#e2483d'; c.beginPath(); c.arc(k.x + d * 6.5, y - 0.8, 0.7, 0, Math.PI * 2); c.fill();
+  c.strokeStyle = body; c.lineWidth = 0.8; c.beginPath(); c.moveTo(k.x + d * 3.8, y - 2.6); c.lineTo(k.x + d * 7.8, y - 1.4); c.stroke();
+  c.fillStyle = '#fff'; c.beginPath(); c.moveTo(k.x + d * 12, y + 0.6);
+  for (let i = 0; i < 4; i++) { c.lineTo(k.x + d * (11 - i * 1.4), y + 2.2); c.lineTo(k.x + d * (10.3 - i * 1.4), y + 0.9); }
+  c.closePath(); c.fill();
   c.fillStyle = '#e2483d'; c.fillRect(k.x - d * 4 - 1, y + 1, 2, 1.1);
 }
 
@@ -254,7 +286,7 @@ function jet(c: CanvasRenderingContext2D, k: Dart, p: Pal, t: number): void {
 function canopy(c: CanvasRenderingContext2D, x: number, cy: number, col: string, p: Pal, sway: number): void {
   const R = DRIFTER.canopy + 2.5, px = x + sway * 1.2, edge = cy + 1.5;
   c.strokeStyle = alpha(p.text, p.dark ? 0.55 : 0.5); c.lineWidth = 0.55; c.beginPath();
-  for (const e of [-1, -0.5, 0, 0.5, 1]) { c.moveTo(px + e * R, edge); c.lineTo(x + Math.sign(e) * 3.4, cy + DRIFTER.top - 7); }
+  for (const e of [-1, -0.5, 0, 0.5, 1]) { c.moveTo(px + e * R, edge); c.lineTo(x + Math.sign(e) * 4.6, cy + DRIFTER.top - 1.8); }
   c.stroke();
   c.save();
   c.beginPath(); c.moveTo(px - R, edge);
@@ -268,34 +300,73 @@ function canopy(c: CanvasRenderingContext2D, x: number, cy: number, col: string,
   for (const i of [0, 2]) { const a = px - R + i * R / 2 + R / 2, b = a + R / 2; c.beginPath(); c.moveTo(a, edge); c.quadraticCurveTo(px + (a - px) * 0.55, cy - R * 0.9, px, cy - R); c.quadraticCurveTo(px + (b - px) * 0.55, cy - R * 0.9, b, edge); c.closePath(); c.fill(); }
   c.fillStyle = 'rgba(0,0,0,.13)'; c.fillRect(px + R * 0.45, cy - R, R, R + 6);
   c.restore();
+  c.strokeStyle = p.dark ? darker(col, 0.55) : INK(p); c.lineWidth = 0.8; c.lineJoin = 'round';
+  c.beginPath(); c.moveTo(px - R, edge);
+  c.bezierCurveTo(px - R, cy - R * 1.15, px + R, cy - R * 1.15, px + R, edge);
+  for (let i = 3; i >= 0; i--) c.quadraticCurveTo(px - R + (i + 0.5) * R / 2, edge - 3.2, px - R + i * R / 2, edge);
+  c.closePath(); c.stroke();
 }
 
-interface Pose { arms: 'up' | 'walk' | 'flail'; legs: number; lean: number; helmet: string; dir?: number }
-/** A little person, about 19 units tall, with the middle of the body at (x, y). */
+interface Pose { arms: 'up' | 'walk' | 'flail'; legs: number; lean: number; kind: number; dir?: number; t: number }
+/**
+ * A little oddball out of a cartoon, about 21 units tall, with the middle of the body near (x, y): a big head with
+ * round eyes, a small body in the colour of the parachute, short legs in red boots. Each of the six kinds wears
+ * something of its own on the head.
+ */
 function person(c: CanvasRenderingContext2D, x: number, y: number, p: Pal, pose: Pose): void {
-  const suit = p.dark ? '#e3e9f1' : '#2f3b4c', dark = p.dark ? '#aab4c2' : '#1d2633', boot = p.dark ? '#6c7686' : '#11161d';
-  c.save(); c.translate(x, y); c.rotate(pose.lean); c.scale(1.2, 1.2);
-  c.lineCap = 'round';
-  // Legs.
-  c.strokeStyle = dark; c.lineWidth = 1.9;
-  const sw = pose.legs * 2.6;
-  c.beginPath(); c.moveTo(-1.2, 3); c.lineTo(-1.2 + sw, 7.6); c.moveTo(1.2, 3); c.lineTo(1.2 - sw, 7.6); c.stroke();
-  c.strokeStyle = boot; c.lineWidth = 2.1;
-  const f = pose.dir ?? 0;
-  c.beginPath(); c.moveTo(-1.2 + sw, 7.8); c.lineTo(-1.2 + sw + f * 1.2, 8.2); c.moveTo(1.2 - sw, 7.8); c.lineTo(1.2 - sw + f * 1.2, 8.2); c.stroke();
-  // Arms.
-  c.strokeStyle = suit; c.lineWidth = 1.6; c.beginPath();
-  if (pose.arms === 'up') { c.moveTo(-2.4, -2.2); c.lineTo(-3.4, -6.4); c.moveTo(2.4, -2.2); c.lineTo(3.4, -6.4); }
-  else if (pose.arms === 'walk') { c.moveTo(-2.2, -2); c.lineTo(-2.6 - pose.legs * 1.8, 2.6); c.moveTo(2.2, -2); c.lineTo(2.6 + pose.legs * 1.8, 2.6); }
-  else { const a = pose.legs * 1.1; c.moveTo(-2.4, -2.2); c.lineTo(-6, -4.5 + a * 3); c.moveTo(2.4, -2.2); c.lineTo(6, -4.5 - a * 3); }
-  c.stroke();
-  c.lineCap = 'butt';
-  // Body with a pack on the back, then the head with a helmet.
-  c.fillStyle = suit; c.beginPath(); c.roundRect(-2.7, -3.2, 5.4, 6.8, 1.9); c.fill();
-  c.fillStyle = pose.helmet; c.fillRect(-2.7, 1.2, 5.4, 1.2);
-  c.fillStyle = SKIN; c.beginPath(); c.arc(0, -5.4, 2.3, 0, Math.PI * 2); c.fill();
-  c.fillStyle = pose.helmet; c.beginPath(); c.arc(0, -5.7, 2.6, Math.PI, Math.PI * 2); c.closePath(); c.fill();
-  c.fillStyle = '#1d2633'; const look = (pose.dir ?? 0) * 0.8; c.fillRect(-1.1 + look, -5.3, 0.7, 0.8); c.fillRect(0.5 + look, -5.3, 0.7, 0.8);
+  const k = ((pose.kind % 6) + 6) % 6, ink = INK(p), suit = p.dark ? COLOURS[k] : darker(COLOURS[k], 0.32), skin = SKINS[k], limb = p.dark ? '#dfe6ee' : ink;
+  const dir = pose.dir ?? 0, fall = pose.arms === 'flail';
+  c.save(); c.translate(x, y + 2.5); c.rotate(pose.lean); c.scale(1.35, 1.35);
+  c.lineCap = 'round'; c.lineJoin = 'round';
+  // Short legs and red boots.
+  const sw = pose.legs * 2.2;
+  c.strokeStyle = limb; c.lineWidth = 1.5; c.beginPath(); c.moveTo(-1.3, 3.6); c.lineTo(-1.3 + sw, 6.4); c.moveTo(1.3, 3.6); c.lineTo(1.3 - sw, 6.4); c.stroke();
+  c.fillStyle = '#e2483d';
+  for (const fx of [-1.3 + sw, 1.3 - sw]) { c.beginPath(); c.ellipse(fx + dir * 0.7, 6.9, 1.7, 1.1, 0, 0, Math.PI * 2); c.fill(); }
+  // Arms with round hands.
+  const hands: [number, number][] = pose.arms === 'up' ? [[-3.6, -3.2], [3.6, -3.2]] : fall ? [[-5.4, -1.5 + pose.legs * 3], [5.4, -1.5 - pose.legs * 3]] : [[-3.2 - pose.legs * 1.5, 3.4], [3.2 + pose.legs * 1.5, 3.4]];
+  c.strokeStyle = limb; c.lineWidth = 1.3; c.beginPath(); c.moveTo(-2.3, 0.6); c.lineTo(hands[0][0], hands[0][1]); c.moveTo(2.3, 0.6); c.lineTo(hands[1][0], hands[1][1]); c.stroke();
+  c.fillStyle = skin; for (const [hx, hy] of hands) { c.beginPath(); c.arc(hx, hy, 1, 0, Math.PI * 2); c.fill(); }
+  // The body.
+  c.strokeStyle = ink; c.lineWidth = 0.6;
+  c.fillStyle = suit; c.beginPath(); c.ellipse(0, 2, 2.9, 3.1, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.arc(0, 2.4, 0.7, 0, Math.PI * 2); c.fill(); c.beginPath(); c.arc(0, 0.6, 0.5, 0, Math.PI * 2); c.fill();
+  // The head, far too big for the body.
+  c.fillStyle = skin; c.beginPath(); c.arc(0, -3.9, 4, 0, Math.PI * 2); c.fill(); c.stroke();
+  const er = fall ? 1.75 : 1.45, lx = dir * 0.5, ly = fall ? 0 : pose.arms === 'up' ? 0.45 : 0;
+  c.fillStyle = '#fff';
+  c.beginPath(); c.arc(-1.6, -4.5, er, 0, Math.PI * 2); c.fill(); c.stroke();
+  c.beginPath(); c.arc(1.6, -4.5, er * (k % 2 ? 1 : 0.8), 0, Math.PI * 2); c.fill(); c.stroke();
+  c.fillStyle = '#10151d'; const pr = fall ? 0.4 : 0.7;
+  c.beginPath(); c.arc(-1.6 + lx, -4.5 + ly, pr, 0, Math.PI * 2); c.fill(); c.beginPath(); c.arc(1.6 + lx, -4.5 + ly, pr, 0, Math.PI * 2); c.fill();
+  if (fall) { c.fillStyle = '#10151d'; c.beginPath(); c.ellipse(0, -1.6, 1.3, 1.6, 0, 0, Math.PI * 2); c.fill(); c.fillStyle = '#e2483d'; c.beginPath(); c.ellipse(0, -0.9, 0.8, 0.7, 0, 0, Math.PI * 2); c.fill(); }
+  else if (pose.arms === 'walk') { c.fillStyle = '#fff'; c.beginPath(); c.roundRect(-1.7 + lx, -2.5, 3.4, 1.4, 0.6); c.fill(); c.stroke(); c.beginPath(); c.moveTo(lx, -2.5); c.lineTo(lx, -1.1); c.stroke(); }
+  else { c.lineWidth = 0.7; c.beginPath(); c.arc(0, -2.9, 1.7, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke(); c.lineWidth = 0.6; }
+  // What it wears on its head.
+  if (k === 0) {
+    c.fillStyle = '#e2483d'; c.beginPath(); c.arc(0, -6.3, 3.3, Math.PI, Math.PI * 2); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(0, -9.6); c.lineTo(0, -10.8); c.stroke();
+    const w = Math.cos(pose.t * 30) * 2.6; c.strokeStyle = '#ffd24a'; c.lineWidth = 1.1; c.beginPath(); c.moveTo(-w, -10.9); c.lineTo(w, -10.9); c.stroke();
+  } else if (k === 1) {
+    c.fillStyle = '#7a5433'; c.beginPath(); c.arc(0, -5.2, 4.2, Math.PI * 1.05, Math.PI * 1.95); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.ellipse(-3.9, -3.2, 1, 1.9, 0, 0, Math.PI * 2); c.fill(); c.stroke(); c.beginPath(); c.ellipse(3.9, -3.2, 1, 1.9, 0, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#9ad8ff'; c.beginPath(); c.roundRect(-2.6, -8.2, 5.2, 1.7, 0.8); c.fill(); c.stroke();
+  } else if (k === 2) {
+    c.fillStyle = '#ff5fa8'; c.beginPath(); c.moveTo(-2.6, -7); for (let i = 0; i < 4; i++) { c.lineTo(-1.9 + i * 1.5, -10.6 + (i % 2)); c.lineTo(-1.1 + i * 1.5, -7.4); } c.closePath(); c.fill(); c.stroke();
+  } else if (k === 3) {
+    c.fillStyle = '#ffd24a'; c.beginPath(); c.moveTo(0, -7.9); c.lineTo(-3.4, -10); c.lineTo(-3.4, -6.4); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.moveTo(0, -7.9); c.lineTo(3.4, -10); c.lineTo(3.4, -6.4); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.arc(0, -7.9, 0.9, 0, Math.PI * 2); c.fill(); c.stroke();
+  } else if (k === 4) {
+    const wob = Math.sin(pose.t * 7 + x) * 0.6;
+    c.beginPath(); c.moveTo(-1.6, -7.5); c.lineTo(-2.6 + wob, -10.4); c.moveTo(1.6, -7.5); c.lineTo(2.6 + wob, -10.4); c.stroke();
+    c.fillStyle = '#7dffb0'; c.beginPath(); c.arc(-2.6 + wob, -10.6, 1, 0, Math.PI * 2); c.fill(); c.stroke(); c.beginPath(); c.arc(2.6 + wob, -10.6, 1, 0, Math.PI * 2); c.fill(); c.stroke();
+  } else {
+    c.fillStyle = '#b4bdc9'; c.beginPath(); c.arc(0, -6.2, 3.6, Math.PI, Math.PI * 2); c.closePath(); c.fill(); c.stroke();
+    c.beginPath(); c.roundRect(-4.6, -6.6, 9.2, 1.1, 0.5); c.fill(); c.stroke();
+    c.beginPath(); c.arc(0, -10, 0.8, 0, Math.PI * 2); c.fill(); c.stroke();
+    c.fillStyle = '#5a3a22'; c.beginPath(); c.ellipse(-1.3, -2.9, 1.5, 0.7, -0.3, 0, Math.PI * 2); c.fill(); c.beginPath(); c.ellipse(1.3, -2.9, 1.5, 0.7, 0.3, 0, Math.PI * 2); c.fill();
+  }
   c.restore();
 }
 

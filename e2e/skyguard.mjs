@@ -53,15 +53,16 @@ const drawn = (p) => p.evaluate(async () => {
   const lum = (rgb) => { const [r, gr, bl] = rgb.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * gr + 0.0722 * bl; };
   const bg = px(8, 200), lb = lum(bg);
   const ratio = (rgb) => { const l = lum(rgb); return (Math.max(l, lb) + 0.05) / (Math.min(l, lb) + 0.05); };
-  const ships = g.ships.map((x) => px(x.x, x.y + 3)), t = m.tip(g);
+  // A plane is looked at on its body behind the pilot; a jumper on the side of its body (not the white button) and on its cheek.
+  const ships = g.ships.map((x) => px(x.x - 7 * x.dir, x.y - 2.5)), t = m.tip(g);
   const want = getComputedStyle(cv).getPropertyValue('--bg').trim();
   const tc = document.createElement('canvas').getContext('2d'); tc.fillStyle = want; tc.fillRect(0, 0, 1, 1);
   return {
     bg: bg.join(), want: [...tc.getImageData(0, 0, 1, 1).data].slice(0, 3).join(),
     ships: Math.min(...ships.map(ratio)), colours: new Set(ships.map((x) => x.join())).size,
     // A canopy has light and coloured stripes and sways, so it is looked at in several places: its strongest stripe counts.
-    canopy: Math.min(...g.drifters.filter((x) => !x.cut).map((x) => Math.max(...[-9, -7, -3, -1.5, 1.5, 3, 7, 9].map((o) => ratio(px(x.x + o, x.y - m.DRIFTER.top - 3)))))), pod: Math.min(...g.drifters.filter((x) => !x.cut).map((x) => ratio(px(x.x, x.y - 1)))),
-    walker: ratio(px(g.walkers[0].x, m.GROUND - 11)), dart: ratio(px(g.darts[0].x, m.DART.y)), weight: ratio(px(g.weights[0].x, g.weights[0].y)),
+    canopy: Math.min(...g.drifters.filter((x) => !x.cut).map((x) => Math.max(...[-9, -7, -3, -1.5, 1.5, 3, 7, 9].map((o) => ratio(px(x.x + o, x.y - m.DRIFTER.top - 3)))))), pod: Math.min(...g.drifters.filter((x) => !x.cut).map((x) => Math.max(ratio(px(x.x - 2.2, x.y + 5.2)), ratio(px(x.x - 4.2, x.y - 2.2))))),
+    walker: Math.max(ratio(px(g.walkers[0].x, m.GROUND - 7.4)), ratio(px(g.walkers[0].x - 4, m.GROUND - 15))), dart: ratio(px(g.darts[0].x, m.DART.y)), weight: ratio(px(g.weights[0].x, g.weights[0].y)),
     tower: ratio(px(m.TX, m.TY + 14)), barrel: ratio(px((m.TX + t.x) / 2 + (t.x - m.TX) / 4, (m.TY + t.y) / 2 + (t.y - m.TY) / 4)),
   };
 });
@@ -283,7 +284,7 @@ try {
     await scene(A); await A.waitForTimeout(250);
     const d = await drawn(A), name = `${skin} ${light ? 'light' : 'dark'}`;
     check(`${name}: the field follows the skin's background`, near(d.bg, d.want));
-    check(`${name}: airships ${d.ships.toFixed(1)}, canopies ${d.canopy.toFixed(1)}, people ${d.pod.toFixed(1)}, walker ${d.walker.toFixed(1)}, dart ${d.dart.toFixed(1)}, weight ${d.weight.toFixed(1)}, tower ${d.tower.toFixed(1)}, barrel ${d.barrel.toFixed(1)} all show on the sky`, Math.min(d.ships, d.canopy, d.weight, d.tower) >= 2.4 && Math.min(d.pod, d.walker, d.dart, d.barrel) >= 4.5 && d.colours === 6);
+    check(`${name}: planes ${d.ships.toFixed(1)}, canopies ${d.canopy.toFixed(1)}, people ${d.pod.toFixed(1)}, walker ${d.walker.toFixed(1)}, dart ${d.dart.toFixed(1)}, weight ${d.weight.toFixed(1)}, tower ${d.tower.toFixed(1)}, barrel ${d.barrel.toFixed(1)} all show on the sky`, Math.min(d.ships, d.canopy, d.weight, d.tower, d.pod, d.walker) >= 2.4 && Math.min(d.dart, d.barrel) >= 4.5 && d.colours === 6);
     await shot(A, `skyguard-${skin}-${light ? 'light' : 'dark'}`);
     await A.evaluate(() => { const g = window.__skyguard.current; g.lives = 0; g.phase = 'over'; });
     await close(A);

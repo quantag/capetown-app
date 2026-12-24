@@ -239,7 +239,7 @@ try {
     const lum = (rgb) => { const [r, gr, bl] = rgb.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * gr + 0.0722 * bl; };
     const bg = px(1, 1.5), lb = lum(bg), ratio = (rgb) => { const l = lum(rgb); return (Math.max(l, lb) + 0.05) / (Math.min(l, lb) + 0.05); };
     const t = document.createElement('canvas').getContext('2d'); t.fillStyle = getComputedStyle(cv).getPropertyValue('--bg').trim(); t.fillRect(0, 0, 1, 1);
-    return { bg: bg.join(), want: [...t.getImageData(0, 0, 1, 1).data].slice(0, 3).join(), me: ratio(px(g.x, g.y - 0.5)), edge: ratio(px(g.x + 1.5, g.y + 0.08)), wall: ratio(px(0.1, g.y + 0.6)) };
+    return { bg: bg.join(), want: [...t.getImageData(0, 0, 1, 1).data].slice(0, 3).join(), me: Math.max(ratio(px(g.x, g.y - 0.62)), ratio(px(g.x, g.y - 0.09))), edge: ratio(px(g.x + 1.5, g.y + 0.08)), wall: ratio(px(0.1, g.y + 0.6)) };
   });
   for (const light of [false, true]) for (const skin of ['classic', 'meadow', 'modern']) {
     await A.evaluate(([l, k]) => { l ? localStorage.setItem('capetown.theme', 'light') : localStorage.removeItem('capetown.theme'); k === 'classic' ? localStorage.removeItem('capetown.skin') : localStorage.setItem('capetown.skin', k); }, [light, skin]);

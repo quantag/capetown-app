@@ -4,7 +4,7 @@
 import { secureGet, secureSet } from '../storage';
 
 /**
- * Salvo, a turn-based artillery battle. Two teams of three dassies (the rock rabbits of Table Mountain) stand
+ * Salvo, a turn-based artillery battle. Two teams of three oddballs (goofy little creatures of our own) stand
  * on a hill above the water and take turns: walk a little, aim, choose the power, fire. Every blast takes a
  * bite out of the hill and throws whoever is near; who falls into the water is out. The team that still has
  * somebody standing wins. One player against the computer (three strengths), or two players at one device.
@@ -32,6 +32,8 @@ export interface Shot { x: number; y: number; vx: number; vy: number; w: WeaponI
 export type Phase = 'aim' | 'fly' | 'settle' | 'over';
 export interface Game {
   mode: Mode;
+  /** Played with somebody over the network (mode 'two'): the one team that is played at this device. The other team's shots come in from outside. */
+  seat?: 0 | 1;
   /** The number the land was made from, and every hole blown into it since (x, y, radius, one after the other). */
   land: number; craters: number[];
   /** Which cells are ground (1), W by H; made from `land` and `craters`. `top` is the first outline, for drawing. */
@@ -66,7 +68,7 @@ export interface Happened { fired?: boolean; boom?: boolean; bounce?: boolean; h
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 /** A small generator of our own for the land, so that one number always gives one hill. */
-function numbers(seed: number) {
+export function numbers(seed: number) {
   let a = seed >>> 0;
   return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
@@ -110,7 +112,7 @@ export function newGame(mode: Mode, rnd: () => number = Math.random): Game {
 export const alive = (g: Game, team: 0 | 1) => g.units.filter((u) => u.team === team && !u.dead);
 export const teamHp = (g: Game, team: 0 | 1) => alive(g, team).reduce((s, u) => s + u.hp, 0);
 /** Whether a person plays the turn that is on now. */
-export const human = (g: Game) => g.phase === 'aim' && (g.mode === 'two' || g.team === 0);
+export const human = (g: Game) => g.phase === 'aim' && (g.mode === 'two' ? g.seat === undefined || g.seat === g.team : g.team === 0);
 /** The result against the computer: the harm done, and for a win 300 more, what is left of the team, and something for a short game. */
 export function scoreOf(g: Game): number {
   const won = g.phase === 'over' && g.winner === 0;
@@ -310,7 +312,7 @@ export function step(g: Game, rnd: () => number = Math.random, out: Happened = {
   moveUnits(g, out);
   if (g.phase === 'aim') {
     if (g.units[g.who].dead) { g.phase = 'settle'; g.wait = 0.6; }
-    else if (!human(g)) think(g, rnd, out);
+    else if (g.mode !== 'two' && !human(g)) think(g, rnd, out);
   } else if (g.phase === 'fly' && g.shot) {
     const s = g.shot;
     for (let i = 0; i < 2 && g.phase === 'fly'; i++) {
@@ -330,6 +332,14 @@ export function run(g: Game, seconds: number, rnd: () => number = Math.random, o
   let left = seconds;
   while (left >= DT) { step(g, rnd, out); left -= DT; }
   return left;
+}
+/** A copy of a game that shares nothing with it, to try something out on. */
+export function cloneGame(g: Game): Game {
+  return { ...g, craters: [...g.craters], mask: g.mask.slice(), units: g.units.map((u) => ({ ...u })), last: [...g.last], angle: [...g.angle], power: [...g.power], weapon: [...g.weapon], ammo: [...g.ammo], shot: g.shot && { ...g.shot }, ai: { ...g.ai }, fx: [], pops: [], kept: undefined };
+}
+/** Plays a fired shot to its end at once: until the next turn begins or the game is over. */
+export function settle(g: Game, rnd: () => number): void {
+  for (let i = 0; i < 60 / DT && (g.phase === 'fly' || g.phase === 'settle'); i++) step(g, rnd);
 }
 /** The first stretch of the way the aimed shot will take, for the dots in front of the barrel. */
 export function preview(g: Game, n = 9, every = 0.055): { x: number; y: number }[] {
@@ -352,7 +362,7 @@ function snap(g: Game): Kept {
 const num = (v: unknown, lo: number, hi: number): v is number => typeof v === 'number' && Number.isFinite(v) && v >= lo && v <= hi;
 const pair = (v: unknown, lo: number, hi: number, whole = false): v is [number, number] => Array.isArray(v) && v.length === 2 && v.every((x) => num(x, lo, hi) && (!whole || Number.isInteger(x)));
 /** Reads a game that was put away; anything that is not a game of ours gives undefined. */
-export function gameFrom(k: unknown): Game | undefined {
+export function gameFrom(k: unknown, ended = false): Game | undefined {
   const s = k as Partial<Kept> | undefined;
   if (!s || typeof s !== 'object' || !isMode(s.mode) || !num(s.land, 0, 0x7fffffff) || !Number.isInteger(s.land)) return undefined;
   if (!Array.isArray(s.craters) || s.craters.length % 3 || s.craters.length > 3 * 400 || !s.craters.every((v, i) => num(v, i % 3 === 2 ? 1 : -100, i % 3 === 2 ? 60 : W + 100))) return undefined;
@@ -363,9 +373,9 @@ export function gameFrom(k: unknown): Game | undefined {
     units.push({ team: u[0], x: u[1], y: u[2], vx: 0, vy: 0, hp: u[3], air: false, dead: u[3] === 0 });
   }
   if (units.filter((u) => u.team === 0).length !== TEAM) return undefined;
-  if (!num(s.turn, 1, 10_000) || (s.team !== 0 && s.team !== 1) || !num(s.who, 0, units.length - 1) || !Number.isInteger(s.who) || units[s.who].team !== s.team || units[s.who].dead) return undefined;
+  if (!num(s.turn, 1, 10_000) || (s.team !== 0 && s.team !== 1) || !num(s.who, 0, units.length - 1) || !Number.isInteger(s.who) || units[s.who].team !== s.team || (units[s.who].dead && !ended)) return undefined;
   if (!pair(s.last, -1, units.length - 1, true) || !num(s.wind, -1, 1) || !num(s.walk, 0, WALK) || !pair(s.angle, MIN_ANGLE, MAX_ANGLE) || !pair(s.power, MIN_POWER, 1) || !pair(s.weapon, 0, 2, true) || !pair(s.ammo, 0, WEAPONS[2].ammo, true) || !num(s.dealt, 0, TEAM * HP)) return undefined;
-  if (!units.some((u) => u.team === 0 && !u.dead) || !units.some((u) => u.team === 1 && !u.dead)) return undefined;
+  if (!ended && (!units.some((u) => u.team === 0 && !u.dead) || !units.some((u) => u.team === 1 && !u.dead))) return undefined;
   const g: Game = { mode: s.mode, land: s.land, craters: [...s.craters], ...build(s.land, s.craters), units, turn: Math.round(s.turn), team: s.team, who: s.who, last: [s.last[0], s.last[1]], wind: s.wind, phase: 'aim', angle: [s.angle[0], s.angle[1]], power: [s.power[0], s.power[1]], weapon: [s.weapon[0] as WeaponId, s.weapon[1] as WeaponId], ammo: [s.ammo[0], s.ammo[1]], walk: s.walk, wait: 0, dealt: Math.round(s.dealt), ai: fresh(), fx: [], pops: [] };
   const f = s.fired;
   if (f !== undefined) {

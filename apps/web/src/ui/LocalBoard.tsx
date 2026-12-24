@@ -3,10 +3,11 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { secureGet, secureSet } from '../lib/storage';
-import { END_TEXT, endAfter, firstColour, gameName, legalNext, replay, type Game, type GameKind } from '../lib/games';
+import { END_TEXT, endAfter, firstColour, gameName, legalNext, replay, thought, type Game, type GameKind } from '../lib/games';
 import { chessMoves, chessParse, chessText, inCheck, type ChessMove } from '../lib/games/chess';
 import { checkersMoves, checkersParse, checkersText } from '../lib/games/checkers';
 import { reversiCount, reversiMoves, reversiParse, reversiText, type Reversi } from '../lib/games/reversi';
+import { moveSheet, saveText } from '../lib/games/sheet';
 import { OnBoard, PIECE_NAME, PromoPick, Taken, between, colourName, useBoardSound, useMoveAnim, useTaken } from './boardParts';
 import { G, GameHead, Lbl } from './GameKit';
 
@@ -20,14 +21,17 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 
 /** A stored game, taken only if every move in it is legal in order; anything else starts a new game. */
 function gameFrom(kind: GameKind, v: unknown): Game {
-  const fresh: Game = { kind, white: FIRST, moves: [] };
-  const o = v as { moves?: unknown; gaveUp?: unknown } | undefined;
+  const fresh: Game = { kind, white: FIRST, moves: [], spent: [] };
+  const o = v as { moves?: unknown; gaveUp?: unknown; spent?: unknown } | undefined;
   if (!o || !Array.isArray(o.moves) || o.moves.length > 700) return fresh;
   const g: Game = { ...fresh };
   for (const t of o.moves) {
     if (typeof t !== 'string' || endAfter(g, SECOND) || !legalNext(g, t)) return fresh;
     g.moves = [...g.moves, t];
   }
+  // Thinking times, one per move; a game kept before they were counted has zeros.
+  const sp = Array.isArray(o.spent) && o.spent.length === g.moves.length && o.spent.every((x) => typeof x === 'number' && Number.isFinite(x) && x >= 0) ? (o.spent as number[]) : null;
+  g.spent = sp ?? g.moves.map(() => 0);
   g.over = endAfter(g, SECOND);
   if (!g.over && (o.gaveUp === FIRST || o.gaveUp === SECOND)) g.over = { why: 'resign', winner: o.gaveUp === FIRST ? SECOND : FIRST };
   return g;
@@ -39,15 +43,17 @@ export function LocalBoard({ kind, onClose }: { kind: GameKind; onClose: () => v
   const [promo, setPromo] = useState<ChessMove[] | null>(null);
   const [ask, setAsk] = useState(false);
   const loaded = useRef(false);
+  // When the move that is being thought over began, as far as this visit saw it: only time with the board open counts.
+  const [mark, setMark] = useState(() => Date.now());
   const key = `local-${kind}`;
   useEffect(() => {
     let live = true;
-    secureGet<unknown>(key).catch(() => undefined).then((v) => { if (live) { loaded.current = true; setG(gameFrom(kind, v)); } });
+    secureGet<unknown>(key).catch(() => undefined).then((v) => { if (live) { loaded.current = true; setMark(Date.now()); setG(gameFrom(kind, v)); } });
     return () => { live = false; };
   }, [kind]);
   const keep = (n: Game) => {
-    setSel([]); setPromo(null); setAsk(false); setG(n);
-    secureSet(key, { moves: n.moves, gaveUp: n.over?.why === 'resign' ? (n.over.winner === FIRST ? SECOND : FIRST) : undefined }).catch(() => {});
+    setSel([]); setPromo(null); setAsk(false); setG(n); setMark(Date.now());
+    secureSet(key, { moves: n.moves, spent: n.spent, gaveUp: n.over?.why === 'resign' ? (n.over.winner === FIRST ? SECOND : FIRST) : undefined }).catch(() => {});
   };
   const pos = useMemo(() => (g ? replay(g.kind, g.moves) : null), [g?.moves.length, g?.kind]);
   useBoardSound(g);
@@ -62,7 +68,7 @@ export function LocalBoard({ kind, onClose }: { kind: GameKind; onClose: () => v
   const open = !g.over;
   const send = (text: string) => {
     if (!open || !legalNext(g, text)) return;
-    const n: Game = { ...g, moves: [...g.moves, text] };
+    const n: Game = { ...g, moves: [...g.moves, text], spent: [...(g.spent ?? g.moves.map(() => 0)), Math.max(0, Date.now() - mark)] };
     n.over = endAfter(n, SECOND);
     keep(n);
   };
@@ -122,7 +128,9 @@ export function LocalBoard({ kind, onClose }: { kind: GameKind; onClose: () => v
     else if (!w) status = `Draw: ${END_TEXT[g.over.why].replace(/, a draw$/, '').replace(/^a draw /, '')}`;
     else status = `${name(w)} won by ${END_TEXT[g.over.why]}`;
   } else status = `${name(side)} to move`;
-  const takeBack = () => keep({ kind, white: FIRST, moves: g.moves.slice(0, -1) });
+  const takeBack = () => keep({ kind, white: FIRST, moves: g.moves.slice(0, -1), spent: g.spent?.slice(0, -1) });
+  const th = pos.kind === 'chess' ? thought(g) : null;
+  const clockOf = (col: 'w' | 'b') => (th ? { ms: th[col], since: open && turn === col ? mark : undefined } : undefined);
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className={`modal gamemodal ${kind}`} onClick={(e) => e.stopPropagation()} data-gameboard={kind} data-turn={g.over ? 'over' : turn} data-moves={g.moves.length}>
@@ -140,7 +148,7 @@ export function LocalBoard({ kind, onClose }: { kind: GameKind; onClose: () => v
               {(['b', 'w'] as const).map((col) => <span key={col}><span className={`pcdot ${col}`} /> {cap(colourName(kind, col))} <b>{count[col === 'b' ? 0 : 1]}</b></span>)}
             </div>
           )}
-          {pos.kind !== 'reversi' && <Taken kind={kind} by="b" who="Black took" pieces={taken.b} plus={-taken.lead} />}
+          {pos.kind !== 'reversi' && <Taken kind={kind} by="b" who="Black took" pieces={taken.b} plus={-taken.lead} clock={clockOf('b')} />}
           <div className="garea">
             <div ref={boardRef} className={`board ${kind}`} role="grid" aria-label={`${gameName(kind)} board`}>
             {Array.from({ length: 64 }, (_, sq) => {
@@ -161,14 +169,18 @@ export function LocalBoard({ kind, onClose }: { kind: GameKind; onClose: () => v
           </div>
             {promo && <PromoPick moves={promo} white={turn === 'w'} onPick={(x) => send(chessText(x))} onCancel={() => { setPromo(null); setSel([]); }} />}
           </div>
-          {pos.kind !== 'reversi' && <Taken kind={kind} by="w" who="White took" pieces={taken.w} plus={taken.lead} />}
+          {pos.kind !== 'reversi' && <Taken kind={kind} by="w" who="White took" pieces={taken.w} plus={taken.lead} clock={clockOf('w')} />}
           <div className="gameacts">
             {ask ? (
               <><button name="resignyes" className="danger" onClick={() => keep({ ...g, over: { why: 'resign', winner: side === FIRST ? SECOND : FIRST } })}>Yes, {colourName(kind, turn)} gives up</button><button className="secondary" onClick={() => setAsk(false)}>No</button></>
             ) : (
               <>
-                <button name="lb-new" className={g.over ? undefined : 'secondary'} disabled={!g.moves.length && !g.over} onClick={() => keep({ kind, white: FIRST, moves: [] })}><Lbl d={G.again}>New game</Lbl></button>
+                <button name="lb-new" className={g.over ? undefined : 'secondary'} disabled={!g.moves.length && !g.over} onClick={() => keep({ kind, white: FIRST, moves: [], spent: [] })}><Lbl d={G.again}>New game</Lbl></button>
                 <button name="lb-undo" className="secondary" disabled={!g.moves.length} onClick={takeBack}><Lbl d={G.undo}>Take back</Lbl></button>
+                {g.over && pos.kind !== 'reversi' && g.moves.length > 0 && <button name="gamesheet" className="secondary" onClick={() => {
+                  const day = new Date(), code = kind !== 'chess' ? '' : g.over!.winner ? (g.over!.winner === FIRST ? ' (1-0)' : ' (0-1)') : ' (1/2-1/2)';
+                  saveText(`${kind}-${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}.txt`, moveSheet(g, { title: gameName(kind), white: 'White', black: 'Black', result: status + code, date: day }));
+                }}><Lbl d={G.save}>Moves</Lbl></button>}
                 {open && g.moves.length > 1 && <button name="resign" className="secondary" onClick={() => setAsk(true)}><Lbl d={G.flag}>Give up</Lbl></button>}
               </>
             )}

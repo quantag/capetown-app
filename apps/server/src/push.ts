@@ -22,8 +22,12 @@ export function isPushEndpoint(endpoint: string): boolean {
   return PUSH_HOSTS.some((d) => h === d || h.endsWith('.' + d));
 }
 
+/** For the browser tests only (the DEV_LOGIN route in api.ts): which devices the server decided to wake. */
+export const woken: { device: string; kind: string }[] = [];
+
 /** Content-free wake-up push. The service worker pulls and decrypts itself. */
 export async function pushWake(deviceId: string, kind: 'activity' | 'reminder' | 'test' = 'activity'): Promise<'sent' | 'off' | 'no-subscription' | 'gone' | 'failed'> {
+  if (config.devLogin) { woken.push({ device: deviceId, kind }); if (woken.length > 1000) woken.shift(); }
   if (!enabled) return 'off';
   // Nothing is pushed to a suspended account; its subscription stays for when the suspension ends.
   const { rows } = await pool.query(

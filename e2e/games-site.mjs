@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
 const SHOTS = '/mnt/project-files/capetown/games-web';
-const ONE = ['doubles', 'mines', 'bricks', 'sudoku', 'maze', 'blocks', 'claim', 'skyguard', 'fives', 'solitaire', 'python', 'rooftops', 'cellars', 'crates', 'salvo', 'buggies'];
+const ONE = ['doubles', 'mines', 'bricks', 'sudoku', 'maze', 'blocks', 'claim', 'skyguard', 'fives', 'solitaire', 'python', 'rooftops', 'cellars', 'crates', 'salvo', 'buggies', 'rotors'];
 const TWO = ['chess', 'checkers', 'reversi'];
 const b = await chromium.launch();
 const errors = [];
@@ -20,7 +20,7 @@ try {
   const ctx0 = await b.newContext({ javaScriptEnabled: false });
   const raw = await ctx0.newPage();
   await raw.goto(`${URL}/games/`);
-  check('list page without scripts', /^Free browser games/.test(await raw.title()) && (await raw.locator('a.gplay').count()) === 19 && (await raw.getAttribute('link[rel=canonical]', 'href')).endsWith('/games/'));
+  check('list page without scripts', /^Free browser games/.test(await raw.title()) && (await raw.locator('a.gplay').count()) === 20 && (await raw.getAttribute('link[rel=canonical]', 'href')).endsWith('/games/'));
   const titles = new Set();
   for (const id of [...ONE, ...TWO]) {
     await raw.goto(`${URL}/games/${id}/`);
@@ -28,7 +28,7 @@ try {
     titles.add(t);
     if (!t.startsWith(h1) || !canon.endsWith(`/games/${id}/`) || ld['@type'] !== 'VideoGame' || !(await raw.textContent('.gseo')).includes('How to play')) check(`page of ${id} without scripts`, false);
   }
-  check('nineteen game pages with their own titles', titles.size === 19);
+  check('twenty game pages with their own titles', titles.size === 20);
   await raw.goto(`${URL}/games/mines`);
   check('address without the last slash', (await raw.title()).startsWith('Mines'));
   const map = await (await ctx0.request.get(`${URL}/sitemap.xml`)).text();
@@ -45,7 +45,7 @@ try {
     p.on('request', (r) => asked.push(r.url()));
     await p.goto(`${URL}/games/`);
     await p.waitForSelector('a.gplay[data-game]');
-    check(`${name}: the page replaced the written words`, !(await p.$('.gseo')) && (await p.locator('a.gplay').count()) === 19);
+    check(`${name}: the page replaced the written words`, !(await p.$('.gseo')) && (await p.locator('a.gplay').count()) === 20);
     check(`${name}: nothing sideways`, await p.evaluate(() => document.querySelector('.gsite').scrollWidth <= innerWidth));
     await p.screenshot({ path: `${SHOTS}/list-${name}.png` }).catch(() => {});
     // Every game for one opens from the list under its own address, shows its window, and closes back to the list.
@@ -99,6 +99,10 @@ try {
     await p.waitForSelector('[data-gameboard=chess][data-turn=over]');
     check(`${name}: chess, mate is seen`, /Black won by checkmate/.test(await p.textContent('[data-gamestatus]')));
     await p.screenshot({ path: `${SHOTS}/chess-${name}.png` }).catch(() => {});
+    // The finished game can be taken along: every move, written the way players write them.
+    const [dl] = await Promise.all([p.waitForEvent('download'), p.click('button[name=gamesheet]')]);
+    const sheet = await (await import('node:fs/promises')).readFile(await dl.path(), 'utf8');
+    check(`${name}: chess, the moves of a finished game can be downloaded`, /^chess-\d{4}-\d\d-\d\d\.txt$/.test(dl.suggestedFilename()) && /^Chess\nWhite: White\nBlack: Black\nDate: \d{4}-\d\d-\d\d\nResult: Black won by checkmate \(0-1\)\n/.test(sheet) && sheet.includes('\n1. f3  e5\n2. g4  Qh4#\n') && /Thinking time: White \d+:\d\d, Black \d+:\d\d/.test(sheet));
     await p.click('button[name=lb-undo]');
     check(`${name}: chess, a move is taken back`, (await p.getAttribute('[data-gameboard=chess]', 'data-moves')) === '3' && (await p.getAttribute('[data-gameboard=chess]', 'data-turn')) === 'b');
     await p.click('button[name=resign]'); await p.click('button[name=resignyes]');
@@ -118,7 +122,20 @@ try {
     await move('b7', 'a8'); await p.click('button[name=promo-n]');
     await p.waitForSelector('[data-gameboard=chess][data-moves="9"]');
     check(`${name}: chess, the pawn became the picked piece`, (await p.getAttribute(`.board .sq[data-sq="${sq('a8')}"]`, 'data-p')) === 'N');
-    check(`${name}: chess, taken pieces are shown for both sides`, (await p.getAttribute('.taken[data-by=w]', 'data-taken')) === 'rbpp' && (await p.getAttribute('.taken[data-by=b]', 'data-taken')) === '' && (await p.$$('.taken[data-by=w] svg.pc.b')).length === 4 && /\+12/.test(await p.textContent('.taken[data-by=w]')));
+    check(`${name}: chess, taken pieces are shown for both sides`, (await p.getAttribute('.taken[data-by=w]', 'data-taken')) === 'rbpp' && (await p.getAttribute('.taken[data-by=b]', 'data-taken')) === '' && (await p.$$('.taken[data-by=w] svg.pc.b')).length === 4 && /ahead by 12 points/.test(await p.textContent('.taken[data-by=w]')));
+    // Thinking time: a clock per side, the one of the side to move runs, and a move taken back takes its time back.
+    const clocks = () => p.$$eval('.taken .tkclock', (e) => e.map((x) => `${x.dataset.clock}${x.classList.contains('on') ? '+' : ''}`));
+    const c1 = await clocks();
+    await p.waitForTimeout(2200);
+    const c2 = await clocks();
+    check(`${name}: chess, each side has a clock and black's runs while black thinks`, c1.length === 2 && /\+$/.test(c2[0]) && !/\+$/.test(c2[1]) && parseInt(c2[0]) >= parseInt(c1[0]) + 2 && c2[1] === c1[1] && /^\d+:\d\d$/.test(await p.textContent('.taken[data-by=w] .tkclock')));
+    await move('h6', 'h5');
+    const c3 = await clocks();
+    check(`${name}: chess, the thought time stays with black after the move, and white's clock runs`, parseInt(c3[0]) >= 2 && !/\+$/.test(c3[0]) && /\+$/.test(c3[1]));
+    await p.waitForTimeout(400); await p.reload(); await p.waitForSelector('[data-gameboard=chess][data-moves="10"]');
+    check(`${name}: chess, the times are kept over a reload`, parseInt((await clocks())[0]) >= 2);
+    await p.click('button[name=lb-undo]');
+    check(`${name}: chess, a move taken back takes its time back`, parseInt((await clocks())[0]) < 2);
     await p.waitForTimeout(600);
     await p.screenshot({ path: `${SHOTS}/chess-taken-${name}.png` }).catch(() => {});
     await p.click('button[name=lb-new]');

@@ -4,10 +4,11 @@
 import { secureGet, secureSet } from '../storage';
 
 /**
- * Python: CapeTown's own snake game for one player. A python crawls over a field with a wall around it and
- * never stands still; the player only turns it. Every apple makes it one cell longer and a little faster. Now
+ * Python: CapeTown's own snake game for one player. A python crawls over a field and never stands still; the
+ * player only turns it. The field has no wall: a python that leaves it on one side comes back in on the
+ * opposite side. Every apple makes it one cell longer and a little faster. Now
  * and then a golden berry lies on the field for a short while and is worth more. After every few apples a
- * stone appears and stays. The game ends when the python runs into the wall, a stone or itself. The rules, the
+ * stone appears and stays. The game ends when the python runs into a stone or itself. The rules, the
  * numbers and the look are our own. Everything runs and stays on this device: the running game and the best
  * score are kept in the encrypted local store, nothing is sent anywhere.
  *
@@ -55,6 +56,10 @@ const nothing = (): Happened => ({ ate: 0, berry: false, stone: false, over: fal
 
 export const speed = (eaten: number) => Math.min(SPEED_MAX, SPEED + SPEED_UP * eaten);
 export const cellX = (c: number) => c % COLS, cellY = (c: number) => Math.floor(c / COLS);
+/** The cell one step from `c` in direction `d`; a step over the edge lands on the opposite side. */
+export const next = (c: number, d: Dir) => ((cellY(c) + DY[d] + ROWS) % ROWS) * COLS + (cellX(c) + DX[d] + COLS) % COLS;
+/** Which step (1 to 4) leads from cell `a` to cell `b`, also over the edge; 0 when they are not one step apart. */
+export const stepDir = (a: number, b: number): Dir | 0 => ([1, 2, 3, 4] as Dir[]).find((d) => next(a, d) === b) ?? 0;
 
 function free(g: Game): number[] {
   const taken = new Uint8Array(COLS * ROWS);
@@ -68,8 +73,8 @@ function free(g: Game): number[] {
 }
 const pick = (cells: number[], rnd: () => number) => (cells.length ? cells[Math.floor(rnd() * cells.length)] : -1);
 /**
- * Where a stone may lie: not at the wall and not next to another stone (not even corner to corner), so stones can
- * never close a cell in or leave a dead end; and not near the head.
+ * Where a stone may lie: not in the outermost ring of cells and not next to another stone (not even corner to
+ * corner), so stones can never close a cell in or leave a dead end, also not across the edge; and not near the head.
  */
 export function stoneOk(g: Game, c: number): boolean {
   const x = cellX(c), y = cellY(c), h = g.snake[0];
@@ -99,10 +104,11 @@ export function turn(g: Game, d: Dir): void {
 /** The python moves on by one cell. */
 function move(g: Game, rnd: () => number, out: Happened): void {
   if (g.turns.length) g.dir = g.turns.shift()!;
-  const head = g.snake[0], x = cellX(head) + DX[g.dir], y = cellY(head) + DY[g.dir], to = y * COLS + x;
+  // Over the edge of the field it comes back in on the opposite side.
+  const head = g.snake[0], to = next(head, g.dir);
   const grows = to === g.food, tail = g.snake[g.snake.length - 1];
   // The cell the tail is leaving in this same move is free to enter.
-  const hit = x < 0 || y < 0 || x >= COLS || y >= ROWS || g.stones.includes(to) || g.snake.some((c, i) => c === to && (grows || i < g.snake.length - 1));
+  const hit = g.stones.includes(to) || g.snake.some((c, i) => c === to && (grows || i < g.snake.length - 1));
   if (hit) { g.phase = 'over'; g.part = 1; out.over = true; return; }
   g.snake.unshift(to);
   g.tailFrom = tail;
@@ -153,8 +159,9 @@ export function gameFrom(k: Partial<Record<keyof KeptGame, unknown>> | undefined
   if (!cellList(k.stones, Math.min(MAX_STONES, Math.floor(k.eaten / STONE_EVERY)))) return undefined;
   const snake = k.snake, stones = k.stones, dir = k.dir as Dir;
   // The python is one unbroken line, and it came into the head's cell the way it is heading.
-  for (let i = 1; i < snake.length; i++) if (Math.abs(cellX(snake[i]) - cellX(snake[i - 1])) + Math.abs(cellY(snake[i]) - cellY(snake[i - 1])) !== 1) return undefined;
-  if (cellX(snake[0]) - cellX(snake[1]) !== DX[dir] || cellY(snake[0]) - cellY(snake[1]) !== DY[dir]) return undefined;
+  // (Two cells on opposite edges are one step apart too.)
+  for (let i = 1; i < snake.length; i++) if (!stepDir(snake[i], snake[i - 1])) return undefined;
+  if (next(snake[1], dir) !== snake[0]) return undefined;
   if (!whole(k.food, 0, COLS * ROWS - 1) || snake.includes(k.food) || stones.includes(k.food) || stones.some((s) => snake.includes(s))) return undefined;
   const g: Game = { phase: 'ready', score: k.score, eaten: k.eaten, snake: [...snake], dir, turns: [], part: 1, tailFrom: snake[snake.length - 1], food: k.food, berry: -1, berryLeft: 0, stones: [], full: false };
   // Stones only where the rules could have put them (the head has moved since, so its distance is not asked).

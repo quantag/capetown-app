@@ -19,7 +19,7 @@ const failed = (e: unknown): { status?: number; code?: string } => { const x = e
  * This module knows nothing of the engine, so the public games pages (no account) can load the game windows:
  * there `fameStart` is never called and nothing here does anything.
  */
-export type FameGameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies';
+export type FameGameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors';
 export interface FameSpec {
   id: FameGameId; name: string;
   /** 'score': the higher number wins. 'time': seconds, fewer is better. 'wins': games won against another person. */
@@ -57,6 +57,7 @@ export const FAME_GAMES: FameSpec[] = [
   { id: 'crates', name: 'Crates', mode: 'score', opts: ONE, what: 'Most levels solved' },
   { id: 'salvo', name: 'Salvo', mode: 'score', opts: LEVELS, what: 'Highest scores against the computer, a row for every battle', runs: true },
   { id: 'buggies', name: 'Buggies', mode: 'score', opts: [{ id: 'meadow', name: 'Meadow' }, { id: 'orchard', name: 'Orchard' }, { id: 'pond', name: 'Pond' }], what: 'Highest scores of a race: the faster and the further in front, the more. A row for every race', runs: true },
+  { id: 'rotors', name: 'Rotors', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
 ];
 export const fameSpec = (id: string): FameSpec | undefined => FAME_GAMES.find((g) => g.id === id);
 /** A game for two counts as won only when it had at least this many moves (a game given up at once is no win). */

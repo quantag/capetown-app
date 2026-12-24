@@ -6,18 +6,21 @@ import { fameWin } from '../lib/fame';
 import { createPortal } from 'react-dom';
 import { engine, type Message } from '../lib/engine';
 import { getMessage } from '../lib/storage';
-import { END_TEXT, firstColour, gameName, lastMover, replay, toMove, type Game, type GameKind } from '../lib/games';
+import { END_TEXT, firstColour, gameName, lastMover, replay, thought, toMove, type Game, type GameKind } from '../lib/games';
 import { chessMoves, chessParse, chessText, inCheck, type ChessMove } from '../lib/games/chess';
 import { checkersMoves, checkersParse, checkersText } from '../lib/games/checkers';
 import { reversiCount, reversiMoves, reversiParse, reversiText, type Reversi } from '../lib/games/reversi';
+import { moveSheet, saveText } from '../lib/games/sheet';
 import { useEngine } from './App';
+import { SalvoNet } from './SalvoNet';
 import { OnBoard, PIECE_NAME, PromoPick, Taken, between, colourName, useBoardSound, useMoveAnim, useTaken } from './boardParts';
-import { GameHead } from './GameKit';
+import { G, GameHead, Lbl } from './GameKit';
+import { BoardTalk } from './BoardTalk';
 import { I, Icon } from './icons';
 
 export { colourName };
 
-export const GAME_ICON: Record<GameKind, keyof typeof I> = { chess: 'chess', checkers: 'checkers', reversi: 'reversi' };
+export const GAME_ICON: Record<GameKind, keyof typeof I> = { chess: 'chess', checkers: 'checkers', reversi: 'reversi', salvo: 'salvo' };
 
 /** What the game is waiting for, in words, for the person looking at it. */
 export function gameStatus(g: Game, convUserIds: string[]): string {
@@ -56,14 +59,21 @@ export function GameCard({ m }: { m: Message }) {
       <div>
         <b>{gameName(g.kind)}</b>
         <div className="muted small" data-gamestatus>{c ? gameStatus(g, c.userIds) : ''}</div>
-        <button name="gameopen" className="link" onClick={() => setOpen(true)}>{g.over ? 'Show the board' : 'Open the board'}</button>
+        <button name="gameopen" className="link" onClick={() => setOpen(true)}>{g.kind === 'salvo' ? (g.over ? 'Show the battle' : 'Open the battle') : g.over ? 'Show the board' : 'Open the board'}</button>
       </div>
       {open && createPortal(<GameBoard msgId={m.id} onClose={() => setOpen(false)} />, document.body)}
     </div>
   );
 }
 
+/** The window of a game in a chat: the board, or for Salvo the battle. */
 export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => void }) {
+  const [kind, setKind] = useState<GameKind | null>(() => engine.games.find((x) => x.id === msgId)?.kind ?? null);
+  useEffect(() => { if (!kind) getMessage<Message>(msgId).then((x) => setKind(x?.game?.kind ?? null)).catch(() => {}); }, [msgId]);
+  if (!kind) return null;
+  return kind === 'salvo' ? <SalvoNet msgId={msgId} onClose={onClose} /> : <Board msgId={msgId} onClose={onClose} />;
+}
+function Board({ msgId, onClose }: { msgId: string; onClose: () => void }) {
   const version = useEngine();
   const [m, setM] = useState<Message | null>(null);
   const [sel, setSel] = useState<number[]>([]);
@@ -135,6 +145,9 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
   };
   const flip = myColour === 'b' && pos.kind !== 'reversi';
   const canDrop = engine.canDropGame(m);
+  // Chess: how long each side has thought. The clock of the side to move runs.
+  const th = pos.kind === 'chess' ? thought(g) : null;
+  const clockOf = (col: 'w' | 'b') => (th ? { ms: th[col], since: !g.over && pos.s.turn === col ? g.last ?? g.t ?? m.at : undefined } : undefined);
   const count = pos.kind === 'reversi' ? reversiCount(pos.s) : null;
   // Reversi: who has no move is skipped. Said in words, or the same person moving twice looks like a fault.
   const skipped = pos.kind === 'reversi' && !g.over && g.moves.length > 0 && lastMover(g, black) === toMove(g, black);
@@ -143,7 +156,7 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className={`modal gamemodal ${g.kind}`} onClick={(e) => e.stopPropagation()} data-gameboard={g.kind} data-turn={g.over ? 'over' : myTurn ? 'mine' : 'theirs'}>
-        <GameHead game={g.kind} title={`${gameName(g.kind)} with ${engine.nameOf(other)}`} about={<>You play in your chat with {engine.nameOf(other)}: every move is an end-to-end encrypted message, checked against the rules on both devices. The server sees no board and no move.</>} onClose={onClose} />
+        <GameHead game={g.kind} title={`${gameName(g.kind)} with ${engine.nameOf(other)}`} about={<>You play in your chat with {engine.nameOf(other)}: every move is an end-to-end encrypted message, checked against the rules on both devices. The server sees no board and no move. While you are both at the board you can write and talk to each other right here; that chat is not kept.</>} onClose={onClose} />
         <div className="body">
           <div className="gamestatus" data-gamestatus>
             <span className={`pcdot ${myColour}`} /> You play {colourName(g.kind, myColour)}. <b>{gameStatus(g, c.userIds)}</b>
@@ -157,7 +170,7 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
               {(['b', 'w'] as const).map((col) => <span key={col}><span className={`pcdot ${col}`} /> {col === myColour ? 'You' : engine.nameOf(other)} <b>{count[col === 'b' ? 0 : 1]}</b></span>)}
             </div>
           )}
-          {pos.kind !== 'reversi' && <Taken kind={g.kind} by={myColour === 'w' ? 'b' : 'w'} who={`${engine.nameOf(other)} took`} pieces={taken[myColour === 'w' ? 'b' : 'w']} plus={myColour === 'w' ? -taken.lead : taken.lead} />}
+          {pos.kind !== 'reversi' && <Taken kind={g.kind} by={myColour === 'w' ? 'b' : 'w'} who={`${engine.nameOf(other)} took`} pieces={taken[myColour === 'w' ? 'b' : 'w']} plus={myColour === 'w' ? -taken.lead : taken.lead} clock={clockOf(myColour === 'w' ? 'b' : 'w')} />}
           <div className="garea">
             <div ref={boardRef} className={`board ${g.kind}`} role="grid" aria-label={`${gameName(g.kind)} board`}>
             {cells.map((sq) => {
@@ -175,7 +188,7 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
           </div>
             {promo && <PromoPick moves={promo} white={myColour === 'w'} onPick={(x) => send(chessText(x))} onCancel={() => { setPromo(null); setSel([]); }} />}
           </div>
-          {pos.kind !== 'reversi' && <Taken kind={g.kind} by={myColour} who="You took" pieces={taken[myColour]} plus={myColour === 'w' ? taken.lead : -taken.lead} />}
+          {pos.kind !== 'reversi' && <Taken kind={g.kind} by={myColour} who="You took" pieces={taken[myColour]} plus={myColour === 'w' ? taken.lead : -taken.lead} clock={clockOf(myColour)} />}
           {err && <p className="error small">{err}</p>}
           {!g.over && (
             <div className="gameacts">
@@ -187,6 +200,20 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
                 : <>{canDrop && <button name="gamedrop" className="secondary" onClick={() => setAskDrop(true)}>Call off the game</button>}{g.moves.length > 0 && <button name="resign" className="link danger" onClick={() => setAsk(true)}>Give up</button>}</>}
             </div>
           )}
+          {g.over && pos.kind !== 'reversi' && g.moves.length > 0 && (
+            <div className="gameacts">
+              <button name="gamesheet" className="secondary" onClick={() => {
+                // On paper "You" says nothing: everybody is written by name.
+                const called = (u: string) => (u === me ? engine.me!.name || 'Me' : engine.nameOf(u));
+                const names = { w: called(g.white), b: called(black) };
+                const how = g.over!.winner ? `${called(g.over!.winner)} won by ${END_TEXT[g.over!.why]}` : gameStatus(g, c.userIds);
+                const code = g.kind !== 'chess' ? '' : g.over!.winner ? (g.over!.winner === g.white ? ' (1-0)' : ' (0-1)') : g.over!.why === 'double' || g.over!.why === 'left' ? '' : ' (1/2-1/2)';
+                const day = new Date(m.at);
+                saveText(`${g.kind}-${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}.txt`, moveSheet(g, { title: gameName(g.kind), white: names.w, black: names.b, result: how + code, date: day }));
+              }}><Lbl d={G.save}>Download the moves</Lbl></button>
+            </div>
+          )}
+          <BoardTalk c={c} msgId={msgId} over={!!g.over} where="at the board" />
           {!g.over && canDrop && (
             <p className="small muted gnote" data-dropnote>{g.moves.length ? `${engine.nameOf(other)} has not moved for three days. You can call the game off: nobody wins, and you can start a new one.` : 'Nobody has moved yet. You can call the game off, and nobody wins or loses.'}</p>
           )}

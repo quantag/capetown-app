@@ -6,8 +6,11 @@
  * The server only ever sees ciphertext; every conversation (1:1 included) is an MLS group
  * whose members are devices with credential identity "userId:deviceId".
  */
+import { NET_MOVE_MAX } from './games/salvoNet';
 import { DOUBLE_WINDOW, endAfter, gameName, isGameKind, lastMover, legalNext, LEFT_AFTER, MAX_MOVES, toMove, type Game, type GameKind } from './games';
 import { duelFrom, duelName, duelSpec, PROG_EVERY, LIVE_MAX_MEMBERS, LIVE_MAX_SENDS, liveFrom, MAX_SCORES, newSeed, optName, resultFrom, resultText, type Duel, type DuelGameId, type DuelResult, type Live } from './games/duel';
+import { newRaceId, raceFrom, rowsFrom, type Race, type RaceRow } from './games/race';
+import { TRACKS, clock as raceClock, isTrack, type TrackId } from './games/buggies';
 import { clock } from './time';
 import { validThumb } from './photo';
 import { forgetPositions } from './scrollpos';
@@ -163,6 +166,11 @@ export interface Conversation {
   /** Started by someone who isn't my contact while my profile is private (or a group invite I must accept). */
   request?: boolean;
   requestFrom?: string;
+  /**
+   * Opened by the code of a game invitation link of mine, without a message request. The chat and the game work,
+   * but the person does not count as my contact for it (status, photo, calls) until I add them myself.
+   */
+  viaLink?: boolean;
   /** The last message's sender was me, and who has read it (for ticks in the chat list). */
   lastMine?: boolean;
   lastReadBy?: string[];
@@ -339,6 +347,8 @@ export interface Message {
   game?: Game;
   /** A challenge in one of the one-player games: everyone in the chat plays the same board, the results are ranked here. */
   duel?: Duel;
+  /** A race of toy cars between people (Buggies): who joins races live; the result lands here. */
+  race?: Race;
   /** A call planned for later. `rsvp` holds who said Going (true) or Can't (false). */
   sched?: Sched;
   /** When its author last edited the text. */
@@ -377,7 +387,7 @@ export const STORY_MAX_BYTES = 50 * 1024 * 1024;
 
 /** Payload inside an MLS application message. Sender identity comes from the MLS credential, never from here. */
 type Wire =
-  | { t: 'text'; id: string; at: number; text: string; replyTo?: string; story?: string; once?: boolean; loc?: Place; card?: Card; fwd?: Fwd; fwdFrom?: string; sticker?: string; game?: { kind: GameKind; white: string; prev?: string }; duel?: { game: DuelGameId; opt: string; seed: string }; sched?: { when: number; video: boolean; topic?: string }; ttl?: number }
+  | { t: 'text'; id: string; at: number; text: string; replyTo?: string; story?: string; once?: boolean; loc?: Place; card?: Card; fwd?: Fwd; fwdFrom?: string; sticker?: string; game?: { kind: GameKind; white: string; prev?: string; code?: string }; duel?: { game: DuelGameId; opt: string; seed: string }; race?: { id: string; track: string; code?: string }; sched?: { when: number; video: boolean; topic?: string }; ttl?: number }
   | { t: 'sched-change'; target: string; at: number; when?: number; video?: boolean; topic?: string | null; cancel?: boolean }
   | { t: 'sched-rsvp'; target: string; going: boolean }
   | { t: 'pin'; target: string; on: boolean; at: number }
@@ -386,14 +396,16 @@ type Wire =
   | { t: 'recap'; for: string[]; file: FileRef }
   | { t: 'file'; id: string; at: number; file: FileRef; text?: string; replyTo?: string; once?: boolean; voice?: { dur: number; wave: number[] }; round?: { dur: number }; fwd?: Fwd; fwdFrom?: string; ttl?: number }
   | { t: 'timer'; secs: number }
-  | { t: 'move'; target: string; n: number; mv?: string; act?: 'resign' | 'offer' | 'accept' | 'decline' | 'drop' }
+  | { t: 'move'; target: string; n: number; mv?: string; act?: 'resign' | 'offer' | 'accept' | 'decline' | 'drop'; at?: number }
   /** My result in a challenge (the card is `target`). */
   | { t: 'score'; target: string; v: number; done?: boolean }
+  | { t: 'raceres'; target: string; rows: RaceRow[] }
   /** How far I am in a challenge I am playing right now (the card is `target`). Shown while fresh, never stored. */
   | { t: 'prog'; target: string; v: number }
   | { t: 'loc'; target: string; lat?: number; lon?: number; acc?: number; at: number; stop?: boolean }
   | { t: 'edit'; target: string; text: string; at: number }
   | { t: 'delete'; target: string }
+  | { t: 'unsend-all'; upTo: number }
   | { t: 'hide'; targets: string[] }
   | { t: 'rejoin'; convs: string[]; dead?: string[] }
   | { t: 'rejoined'; conv: string; proof: string }
@@ -415,6 +427,7 @@ type Wire =
   | { t: 'joining'; conv: string; title: string }
   /** To my own devices only: my folders of chats. */
   | { t: 'folders'; v: number; list: Folder[] }
+  | { t: 'gamecodes'; v: number; list: GameCode[]; spent?: GameCode[] }
   /** To my own devices only: what this device does with a call (answered, declined, in it, left it). */
   | { t: 'callstate'; conv: string; callId: string; state: 'answered' | 'declined' | 'active' | 'ended'; video: boolean; at: number; name: string }
   /** To my own devices only: the steps of moving a running call from one of my devices to another. */
@@ -870,6 +883,8 @@ export class Engine {
     this.welcomePending = !!(await kvGet<boolean>('welcomePending'));
     this.profile = (await secureGet<Profile>('profile')) ?? { avatar: null, v: 0 };
     this.blocked = new Set((await secureGet<string[]>('blocked')) ?? []);
+    this.spentCodes = cleanSpentCodes(await secureGet<GameCode[]>('gamecodes-spent').catch(() => undefined));
+    this.gameCodes = cleanGameCodes(await secureGet<GameCode[]>('gamecodes').catch(() => undefined), this.spentCodes);
     this.presenceTok = (await secureGet<{ token: string; v: number }>('presence')) ?? null;
     this.stories = new Map(((await secureGet<Story[]>('stories')) ?? []).map((x) => [x.id, x]));
     this.storyHidden = new Set((await secureGet<string[]>('storyHidden')) ?? []);
@@ -1783,10 +1798,11 @@ export class Engine {
         if (msg.game && msg.game.prev !== undefined && Number.isFinite(w.at)) msg.game.t = w.at; else if (msg.game) delete msg.game.prev;
         // A challenge is for chats where everyone can answer: not my own notes, not a channel.
         if (msg.duel && (c.saved || c.hidden || c.isChannel)) delete msg.duel;
+        if (msg.race && (c.saved || c.hidden || c.isChannel)) delete msg.race;
         // A photo's preview is kept only in the form our own app makes it, and never for a view-once file.
         if (msg.file && 'thumb' in msg.file && (w.t !== 'file' || w.once === true || !validThumb(msg.file.thumb))) { msg.file = { ...msg.file }; delete msg.file.thumb; }
         if ((w.t === 'text' || w.t === 'file') && typeof w.fwdFrom === 'string' && w.fwdFrom.trim()) msg.fwdFrom = w.fwdFrom.trim().slice(0, 80);
-        if ((w.t === 'text' || w.t === 'file') && !c.saved && !c.hidden && !msg.sched && !msg.game && !msg.duel) {
+        if ((w.t === 'text' || w.t === 'file') && !c.saved && !c.hidden && !msg.sched && !msg.game && !msg.duel && !msg.race) {
           // The sender's app took the time from the chat's timer. Without one in the message, this device applies the chat's.
           // A number outside the allowed range is pulled into it, so a huge one can't pass as "no timer".
           const ttl = typeof w.ttl === 'number' && Number.isFinite(w.ttl) && w.ttl > 0 ? Math.min(TIMER_MAX, Math.max(TIMER_MIN, Math.floor(w.ttl))) : c.timer?.secs;
@@ -1815,6 +1831,12 @@ export class Engine {
         await putMessage(msg);
         if (msg.sched) this.indexSched(c, msg);
         if (msg.game) { await this.listGame(msg); await this.settleDoubles(msg); }
+        // The first game card of somebody who came by my game invitation link: the chat needs no request.
+        // A race card counts the same way: Buggies can be the game of an invitation link too.
+        if ((msg.game || msg.race) && !mine && w.t === 'text' && c.kind === 'direct' && c.request && c.requestFrom === userId && (await this.useGameCode(msg.game ? w.game?.code : w.race?.code))) {
+          await this.acceptRequest(c.id, true);
+          await this.noteLocally(c.id, `${this.nameOf(userId)} joined through your game invitation. The chat was opened without a message request. They are not in your contacts unless you add them.`);
+        }
         if (msg.duel) await this.listDuel(msg);
         // The first message this device learns of: the chat's time until now was only when it appeared here, which
         // is later than a message written before that (the list then showed a time and a tick no message had).
@@ -1843,7 +1865,7 @@ export class Engine {
       case 'edit': {
         // Only the author can edit, and only the text of a normal message or a caption.
         const m = await getMessage<Message>(w.target);
-        if (!m || m.conv !== convId || m.from !== userId || m.once || m.voice || m.round || m.loc || m.card || m.sched || m.game || m.duel) return;
+        if (!m || m.conv !== convId || m.from !== userId || m.once || m.voice || m.round || m.loc || m.card || m.sched || m.game || m.duel || m.race) return;
         if (m.type !== 'text' && m.type !== 'file') return;
         const text = typeof w.text === 'string' ? w.text.slice(0, 16_000) : '';
         if (m.type === 'text' && !text.trim()) return;
@@ -1861,6 +1883,13 @@ export class Engine {
         const m = await getMessage<Message>(w.target);
         if (!m || m.conv !== convId || m.from !== userId) return;
         await this.dropMessage(m);
+        break;
+      }
+      case 'unsend-all': {
+        // "Delete chat for both": the other person in a chat for two takes back everything they sent here. Only the
+        // sender's own messages go, exactly as if each had been deleted for everyone; what I wrote stays mine.
+        if (mine || c.kind !== 'direct' || c.hidden || typeof w.upTo !== 'number') return;
+        for (const m of await listMessages<Message>(convId)) if (m.from === userId && m.at <= w.upTo) await this.dropMessage(m);
         break;
       }
       case 'rejoin': {
@@ -2008,7 +2037,9 @@ export class Engine {
       case 'move': {
         const m = await getMessage<Message>(w.target);
         if (!m || m.conv !== convId || !m.game) return;
-        if (!this.applyGameStep(m, c, userId, w)) return;
+        // When the move was made: the mover's clock, but never later than a minute after the server had it.
+        const sAt = Date.parse(serverAt), at = typeof w.at === 'number' && Number.isFinite(w.at) ? Math.min(w.at, sAt + 60_000) : sAt;
+        if (!this.applyGameStep(m, c, userId, w, at)) return;
         await putMessage(m);
         if (!mine && !c.archived) notifyLocal(this.nameOf(userId), undefined, m.game.over ? `${gameName(m.game.kind)}: the game is over` : w.mv ? `${gameName(m.game.kind)}: ${toMove(m.game, c.userIds.find((u) => u !== m.game!.white) ?? '') === userId ? 'you have no move, they go again' : 'your move'}` : `${gameName(m.game.kind)}: ${w.act === 'offer' ? 'a draw is offered' : 'news in your game'}`);
         this.emit();
@@ -2023,6 +2054,17 @@ export class Engine {
         // News only for those who take part: who sent the challenge, and who has played it.
         const me = this.me!.id;
         if (!mine && !c.archived && (m.from === me || m.duel.scores[me])) notifyLocal(this.nameOf(userId), undefined, `${duelName(m.duel.game)} challenge: ${resultText(m.duel.game, m.duel.scores[userId])}`);
+        this.emit();
+        return;
+      }
+      case 'raceres': {
+        // The result of a race. Taken once per card, from a member who is among its drivers, and only when whole.
+        const m = await getMessage<Message>(w.target);
+        if (!m || m.conv !== convId || !m.race || m.race.res) return;
+        const rows = rowsFrom(w.rows, c.userIds, userId);
+        if (!rows) return;
+        m.race.res = rows; m.race.by = userId;
+        await putMessage(m);
         this.emit();
         return;
       }
@@ -2207,6 +2249,19 @@ export class Engine {
         this.emit();
         return;
       }
+      case 'gamecodes': {
+        // My other device made a game invitation link, or one of its codes was used. The newest list wins.
+        // Spent codes are another matter: they are added up from every device, whatever the version, and a
+        // spent code never comes back with a list that did not know of it yet.
+        if (!mine || !c.hidden) return;
+        this.spentCodes = cleanSpentCodes([...this.spentCodes, ...(Array.isArray(w.spent) ? w.spent : [])]);
+        await secureSet('gamecodes-spent', this.spentCodes);
+        const newer = typeof w.v === 'number' && w.v <= Date.now() + 86_400_000 && w.v > ((await kvGet<number>('gameCodesV')) ?? 0);
+        this.gameCodes = cleanGameCodes(newer ? w.list : this.gameCodes, this.spentCodes);
+        if (newer) await kvSet('gameCodesV', w.v);
+        await secureSet('gamecodes', this.gameCodes);
+        return;
+      }
       case 'archive': {
         // My other device archived or unarchived chats.
         if (!mine || !c.hidden || !Array.isArray(w.ids) || w.v <= ((await kvGet<number>('archiveV')) ?? 0)) return;
@@ -2267,6 +2322,12 @@ export class Engine {
         // Any remaining member removes the leaver's devices; races resolve via epoch ordering.
         // In a channel those who run it do it; a subscriber's device steps in only if nobody has after a while.
         // Where only the owner and admins change the group, a subscriber's device leaves it to them.
+        if (mine && c.kind === 'direct' && !c.hidden && !c.saved) {
+          // I deleted this chat on another device of mine: its messages go here too, up to that moment.
+          const until = Date.parse(serverAt) || Date.now();
+          for (const m of await listMessages<Message>(convId)) if (m.at <= until) { await deleteMessage(m.id); if (m.file) fileDelete(m.file.id).catch(() => {}); }
+          c.lastText = ''; c.pins = undefined; c.unread = 0;
+        }
         if (!mine && !(c.guarded && !this.canPost(c))) {
           // A device that was away reads this late, perhaps after the person has come back (joined a public
           // channel again, or was invited again): then the old goodbye must not take them out a second time.
@@ -2333,6 +2394,7 @@ export class Engine {
       await kvSet('historyFor', null);
       await this.syncContacts().catch(console.error);
       await this.syncFolders().catch(console.error);
+      await this.syncGameCodes().catch(console.error);
       this.setSyncNote(old ? `Chat history sent to your new device (${convs.length} chats, ${messages.length} messages).` : `Chat list sent to your new device (${convs.length} chats, no old messages).`, 8000);
     } finally {
       this.sendingHistory = false;
@@ -2438,7 +2500,7 @@ export class Engine {
   isContact(userId: string, except?: string): boolean {
     if (this.contacts.get(userId)?.saved) return true;
     for (const c of this.conversations.values()) {
-      if (c.id !== except && c.kind === 'direct' && !c.left && !c.request && !c.hidden && c.userIds.includes(userId)) return true;
+      if (c.id !== except && c.kind === 'direct' && !c.left && !c.request && !c.viaLink && !c.hidden && c.userIds.includes(userId)) return true;
     }
     return false;
   }
@@ -2494,12 +2556,17 @@ export class Engine {
     }
   }
 
-  async acceptRequest(convId: string) {
+  /**
+   * `viaLink`: the request is cleared by the code of my game invitation link, not by me. That opens the chat and
+   * nothing more: the person is not saved as a contact and gets nothing that only contacts get.
+   */
+  async acceptRequest(convId: string, viaLink = false) {
     const c = this.conversations.get(convId);
     if (!c) return;
     c.request = false;
+    if (viaLink) c.viaLink = true; else delete c.viaLink;
     await this.saveConversations();
-    if (c.kind === 'direct' && c.requestFrom) await this.updateContact(c.requestFrom, { saved: true });
+    if (!viaLink && c.kind === 'direct' && c.requestFrom) await this.updateContact(c.requestFrom, { saved: true });
     this.emit();
     // The request was read on screen before it was accepted, but nothing is told to the sender while it is only a
     // request. Now it is: without this their first message stayed on one tick until the next one was read.
@@ -2557,6 +2624,44 @@ export class Engine {
     await this.saveContacts();
     this.emit();
     this.syncContacts().catch(console.error);
+  }
+
+  // ---------- game invitation codes ----------
+  /**
+   * Codes of the game invitation links I made (lib/invite.ts). A code travels in the link's fragment, so no server
+   * sees it, and comes back inside the first encrypted game card of whoever opened the link. A chat that starts
+   * with a code I made, unused and less than a week old, skips the message request: I sent that link myself. One
+   * code opens one chat. The list is kept encrypted on the device and shared only with my own devices.
+   */
+  gameCodes: GameCode[] = [];
+  /** Codes that were used, kept for as long as a code lives, so that none is honoured twice. */
+  private spentCodes: GameCode[] = [];
+  private async saveGameCodes(): Promise<void> {
+    const v = Math.max(Date.now(), ((await kvGet<number>('gameCodesV')) ?? 0) + 1);
+    await secureSet('gamecodes', this.gameCodes); await secureSet('gamecodes-spent', this.spentCodes); await kvSet('gameCodesV', v);
+    const self = this.ownDevicesGroup();
+    if (self) this.sendWire(self.id, { t: 'gamecodes', v, list: this.gameCodes, spent: this.spentCodes }).catch(console.warn);
+  }
+  private async syncGameCodes(): Promise<void> {
+    const self = this.ownDevicesGroup(), v = await kvGet<number>('gameCodesV');
+    if (self && v) await this.sendWire(self.id, { t: 'gamecodes', v, list: this.gameCodes, spent: this.spentCodes });
+  }
+  /** A new code for one invitation link. Only a few are open at a time: the oldest gives way. */
+  async newGameCode(): Promise<string> {
+    const code = b64(crypto.getRandomValues(new Uint8Array(18))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    this.gameCodes = cleanGameCodes([{ code, at: Date.now() }, ...this.gameCodes], this.spentCodes);
+    await this.saveGameCodes();
+    return code;
+  }
+  /** True once for a code I made that is still open; the code is spent. */
+  private async useGameCode(code: unknown): Promise<boolean> {
+    if (typeof code !== 'string' || !GAME_CODE.test(code)) return false;
+    const fresh = cleanGameCodes(this.gameCodes, this.spentCodes);
+    if (!fresh.some((x) => x.code === code)) return false;
+    this.spentCodes = cleanSpentCodes([{ code, at: Date.now() }, ...this.spentCodes]);
+    this.gameCodes = fresh.filter((x) => x.code !== code);
+    await this.saveGameCodes();
+    return true;
   }
 
   // ---------- folders ----------
@@ -2634,7 +2739,8 @@ export class Engine {
     if (c.request) return false;
     if (c.kind === 'direct' && c.userIds.some((u) => this.blocked.has(u))) return false; // a blocked person loses my photo, About and status
     const p = this.privacy.photo;
-    return p === 'everyone' || (p === 'contacts' && c.kind === 'direct');
+    // A chat that a game invitation link opened is no contact yet (see Conversation.viaLink).
+    return p === 'everyone' || (p === 'contacts' && c.kind === 'direct' && (!c.viaLink || c.userIds.some((u) => u !== this.me!.id && this.isContact(u))));
   }
 
   // ---------- profile photo ----------
@@ -3301,8 +3407,22 @@ export class Engine {
     this.emit();
   }
 
-  async leave(convId: string): Promise<void> {
+  /**
+   * Leaves a group or a channel, or deletes a chat with one person. `both` (a chat with one person only): everything
+   * I sent there is taken back from the other person's devices first; if that cannot be sent, nothing is deleted.
+   * A deleted chat with one person also loses its messages on this device.
+   */
+  async leave(convId: string, both = false): Promise<void> {
     for (const [id, sh] of [...this.liveShares]) if (sh.conv === convId) await this.stopLive(id);
+    const direct = this.conversations.get(convId);
+    const wipe = !!direct && direct.kind === 'direct' && !direct.hidden && !direct.saved;
+    const old = wipe ? await listMessages<Message>(convId) : [];
+    if (both && wipe && !direct!.left) {
+      try { await this.sendWire(convId, { t: 'unsend-all', upTo: Date.now() }); }
+      catch (e: any) { throw new Error(`The chat was not deleted: ${e?.message ?? 'the request could not be sent'}`); }
+      // My files leave the server too, as with "delete for everyone".
+      for (const m of old) { const f = m.mine ? m.file?.id ?? m.onceFile : undefined; if (f) api('DELETE', `/attachments/${f}`).catch(() => {}); }
+    }
     await this.sendWire(convId, { t: 'leave' }).catch(() => {});
     await this.lock.run(async () => {
       if (this.mls!.hasGroup(convId)) this.mls!.deleteGroup(convId);
@@ -3312,6 +3432,8 @@ export class Engine {
     });
     const c = this.conversations.get(convId);
     if (c) c.left = true;
+    for (const m of old) { await deleteMessage(m.id); if (m.file) fileDelete(m.file.id).catch(() => {}); }
+    if (c && wipe) { c.lastText = ''; c.pins = undefined; c.unread = 0; }
     await this.saveConversations();
     this.emit();
   }
@@ -3331,7 +3453,29 @@ export class Engine {
     return !!c && c.kind === 'direct' && !c.hidden && c.userIds.includes(userId);
   }
 
+  /**
+   * What a message may do to a closed app on the other side (the server's part: apps/server/src/wakeup.ts). The
+   * server cannot read a message, so it wakes closed apps by a push that says only "New activity", and it must be
+   * told which messages deserve that. Only what a person would want to be called for does: a message, a call, a
+   * reaction, a planned call. A move in a game is `soft`: it wakes somebody only when none of their devices is
+   * connected, so playing at the computer does not make the phone in the pocket buzz at every move. Everything
+   * the apps tell each other by themselves (read marks, who is online, profiles, lists kept the same on my own
+   * devices) wakes nobody. My own other devices are never woken by what I do, except to take a call over.
+   */
+  private static wakes(w: Wire): 'people' | 'soft' | 'own' | 'none' {
+    switch (w.t) {
+      case 'text': case 'file': case 'sched-change': case 'story': return 'people';
+      case 'call': return w.action === 'end' ? 'none' : 'people';
+      case 'reaction': return w.on ? 'people' : 'none';
+      case 'callmove': return 'own';
+      case 'move': case 'score': case 'sched-rsvp': return 'soft';
+      default: return 'none';
+    }
+  }
   private async sendWire(convId: string, w: Wire, quiet = false, staff = false) {
+    const wakes = Engine.wakes(w);
+    // A server that does not know `soft` yet would wake every closed device at every move: better nobody.
+    if (wakes === 'none' || (wakes === 'soft' && !this.config.softSend)) quiet = true;
     // Nothing my app sends by itself may show a blocked person that I am there: no read mark, no "opened", no
     // "seen your story". Only what I do on purpose (and the withdrawal of my photo and status) goes out.
     if ((w.t === 'read' || w.t === 'opened' || w.t === 'story-seen') && this.withBlocked(this.conversations.get(convId))) return;
@@ -3343,7 +3487,7 @@ export class Engine {
         const epoch = this.mls!.epoch(convId);
         const ct = this.mls!.encrypt(convId, pad(enc.encode(JSON.stringify(w))));
         await this.saveMls();
-        await api('POST', `/conversations/${convId}/messages`, { epoch, payload: b64(ct), ...(quiet ? { quiet: true } : {}), ...(staff ? { staff: true } : {}) });
+        await api('POST', `/conversations/${convId}/messages`, { epoch, payload: b64(ct), ...(quiet ? { quiet: true } : {}), ...(staff ? { staff: true } : {}), ...(!quiet && wakes === 'soft' ? { soft: true } : {}), ...(!quiet && wakes === 'own' ? { own: true } : {}) });
       });
     } catch (e) {
       if (e instanceof ApiError && e.status === 403 && e.message === 'not a member') { this.markOutside(convId); throw new Error(Engine.OUTSIDE_TEXT); }
@@ -3395,7 +3539,7 @@ export class Engine {
   private async sendStored(convId: string, w: Extract<Wire, { t: 'text' | 'file' | 'call' }>) {
     const ch = this.conversations.get(convId);
     if (ch?.isChannel && (!this.canPost(ch) || w.t === 'call')) throw new Error(w.t === 'call' ? 'Channels have no calls.' : 'Only the owner and admins can post in this channel.');
-    if (w.t !== 'call' && ch?.timer && !ch.saved && !ch.hidden && !(w.t === 'text' && (w.sched || w.game || w.duel))) w.ttl = ch.timer.secs;
+    if (w.t !== 'call' && ch?.timer && !ch.saved && !ch.hidden && !(w.t === 'text' && (w.sched || w.game || w.duel || w.race))) w.ttl = ch.timer.secs;
     if (w.t === 'text') {
       const blocked = this.blockedBy(convId);
       if (blocked) throw new Error(`${blocked.name}'s security key changed. Review it before sending.`);
@@ -3941,7 +4085,7 @@ export class Engine {
     await requestsOpen();
     const since = c.channel!.pub!, fileSince = Date.now() - RECAP_FILE_DAYS * 86_400_000;
     const posts = (await listMessages<Message>(convId))
-      .filter((m) => (m.type === 'text' || m.type === 'file') && m.at >= since && !m.once && !m.expires && !m.pending && !m.failed && !m.sched && !m.game && !m.duel && !m.loc?.live
+      .filter((m) => (m.type === 'text' || m.type === 'file') && m.at >= since && !m.once && !m.expires && !m.pending && !m.failed && !m.sched && !m.game && !m.duel && !m.race && !m.loc?.live
         && this.canPost(c, m.from) && (m.type === 'text' || (!!m.file && m.at >= fileSince)))
       .sort((a, b) => a.at - b.at).slice(-RECAP_POSTS)
       .map(({ id, at, from, fromDevice, type, text, file, replyTo, edited, sticker, voice, round, loc, card, fwdFrom }) => ({ id, at, from, fromDevice, type, text, file, replyTo, edited, sticker, voice, round, loc, card, fwdFrom }));
@@ -4318,9 +4462,18 @@ export class Engine {
     const black = c.userIds.find((u) => u !== g.white) ?? '';
     return toMove(g, black) !== this.me!.id && Date.now() - (g.touched ?? m.at) >= LEFT_AFTER;
   }
-  private applyGameStep(m: Message, c: Conversation, userId: string, w: { n: number; mv?: unknown; act?: unknown }): boolean {
+  private applyGameStep(m: Message, c: Conversation, userId: string, w: { n: number; mv?: unknown; act?: unknown }, at: number): boolean {
+    const g = m.game!, n = g.moves.length;
     if (!this.gameStepInner(m, c, userId, w)) return false;
-    m.game!.touched = Date.now();
+    g.touched = Date.now();
+    if (g.moves.length === n + 1) {
+      // The thinking time of this move: from the move before it (or the start of the game) to now. A game from
+      // before the times were kept starts counting here, with nothing for its earlier moves.
+      const spent = g.spent?.length === n ? g.spent : Array<number>(n).fill(0);
+      const from = g.spent?.length === n ? g.last ?? g.t ?? m.at : at;
+      g.spent = [...spent, Math.max(0, at - from)];
+      g.last = Math.max(from, at);
+    }
     return true;
   }
   private gameStepInner(m: Message, c: Conversation, userId: string, w: { n: number; mv?: unknown; act?: unknown }): boolean {
@@ -4352,7 +4505,7 @@ export class Engine {
     }
     if (w.act !== undefined) return false;
     if (w.n !== g.moves.length) return false; // not the next move: late, repeated or made up
-    if (typeof w.mv !== 'string' || w.mv.length > 40 || g.moves.length >= MAX_MOVES) return false;
+    if (typeof w.mv !== 'string' || w.mv.length > (g.kind === 'salvo' ? NET_MOVE_MAX : 40) || g.moves.length >= MAX_MOVES) return false;
     if (toMove(g, black) !== userId || !legalNext(g, w.mv)) return false;
     g.moves = [...g.moves, w.mv];
     const over = endAfter(g, black);
@@ -4360,13 +4513,13 @@ export class Engine {
     return true;
   }
   /** Starts a game with the other person of a 1:1 chat. `white`: who moves first. */
-  async startGame(convId: string, kind: GameKind, white: 'me' | 'them'): Promise<string> {
+  async startGame(convId: string, kind: GameKind, white: 'me' | 'them', code?: string): Promise<string> {
     const c = this.conversations.get(convId);
     if (!c || c.kind !== 'direct' || c.saved || c.hidden || c.userIds.length !== 2) throw new Error('Games are played in a chat with one person.');
     const id = uuid(), them = c.userIds.find((u) => u !== this.me!.id)!;
     const had = await this.gamesOf(convId), open = had.find((x) => !x.game!.over);
     if (open) throw new Error(`Your game of ${gameName(open.game!.kind)} with ${this.nameOf(them)} is not finished yet. One game at a time: finish it first.`);
-    await this.sendStored(convId, { t: 'text', id, at: Date.now(), text: `${gameName(kind)}: open CapeTown to play`, game: { kind, white: white === 'me' ? this.me!.id : them, prev: had[0]?.id ?? '' } });
+    await this.sendStored(convId, { t: 'text', id, at: Date.now(), text: `${gameName(kind)}: open CapeTown to play`, game: { kind, white: white === 'me' ? this.me!.id : them, prev: had[0]?.id ?? '', ...(code && GAME_CODE.test(code) ? { code } : {}) } });
     return id;
   }
   private async gameStep(msgId: string, step: { mv?: string; act?: 'resign' | 'offer' | 'accept' | 'decline' | 'drop' }) {
@@ -4376,8 +4529,8 @@ export class Engine {
     if (this.withBlocked(c)) throw new Error('Unblock this person to go on with the game.');
     if (step.act === 'drop' && !this.canDropGame(m)) throw new Error('This game cannot be called off now.');
     const before: Game = { ...m.game, moves: [...m.game.moves] };
-    const w = { t: 'move' as const, target: msgId, n: m.game.moves.length, ...step };
-    if (!this.applyGameStep(m, c, this.me!.id, w)) throw new Error(step.mv ? 'That move is not possible.' : 'That is not possible now.');
+    const w = { t: 'move' as const, target: msgId, n: m.game.moves.length, ...step, at: Date.now() };
+    if (!this.applyGameStep(m, c, this.me!.id, w, w.at)) throw new Error(step.mv ? 'That move is not possible.' : 'That is not possible now.');
     // Kept first, then sent: if the app closes in between, the board still shows my move and sends it again when
     // it is opened (gameNudge). If the server refuses, the step is taken back.
     await putMessage(m);
@@ -4399,7 +4552,7 @@ export class Engine {
     if (!m?.game || !c || m.game.over || !m.game.moves.length || this.withBlocked(c)) return;
     const black = c.userIds.find((u) => u !== m.game!.white);
     if (!black || lastMover(m.game, black) !== this.me!.id) return;
-    await this.sendWire(m.conv, { t: 'move', target: msgId, n: m.game.moves.length - 1, mv: m.game.moves[m.game.moves.length - 1] }, true).catch(() => {});
+    await this.sendWire(m.conv, { t: 'move', target: msgId, n: m.game.moves.length - 1, mv: m.game.moves[m.game.moves.length - 1], ...(m.game.last ? { at: m.game.last } : {}) }, true).catch(() => {});
   }
 
   /**
@@ -4437,6 +4590,13 @@ export class Engine {
   duelLiveAllowed(c: Conversation | undefined): boolean {
     if (!c || c.saved || c.hidden || c.isChannel || c.left || c.userIds.length > LIVE_MAX_MEMBERS) return false;
     return this.lastSeenPolicy !== 'nobody' && this.presenceAllowed(c);
+  }
+  /**
+   * May a game window join the game's room (chat and voice) by itself, without a press? Being in the room shows
+   * that I am at the game right now, so the rule is the one for live progress, and never with somebody I blocked.
+   */
+  gameRoomAllowed(c: Conversation | undefined): boolean {
+    return this.duelLiveAllowed(c) && !c!.request && !this.withBlocked(c);
   }
   private liveOut = new Map<string, { last: number; sentV: number; v: number; n: number; timer?: ReturnType<typeof setTimeout> }>();
   /**
@@ -4482,6 +4642,36 @@ export class Engine {
     const id = uuid(), what = optName(game, opt);
     await this.sendStored(convId, { t: 'text', id, at: Date.now(), text: `${spec.name} challenge${what ? ` (${what})` : ''}: open CapeTown to play`, duel: { game, opt, seed: newSeed() } });
     return id;
+  }
+  /**
+   * Races between people (lib/games/race.ts, lib/raceLink.ts). The card is an ordinary encrypted message in a chat
+   * with one person or a group; it carries the race's id and the track, nothing else. Returns the card's id.
+   */
+  async startRace(convId: string, track: TrackId, code?: string): Promise<string> {
+    const c = this.conversations.get(convId);
+    if (!c || c.saved || c.hidden || c.isChannel || c.left || c.userIds.length < 2) throw new Error('A race goes into a chat with one person or a group.');
+    if (!isTrack(track)) track = 'meadow';
+    if (this.withBlocked(c)) throw new Error('Unblock this person to race them.');
+    const id = uuid();
+    await this.sendStored(convId, { t: 'text', id, at: Date.now(), text: `Buggies race (${TRACKS.find((t) => t.id === track)!.name}): open CapeTown to join`, race: { id: newRaceId(), track, ...(code && GAME_CODE.test(code) ? { code } : {}) } });
+    return id;
+  }
+  /** The race is over: its result goes to the chat, once. Sent by the device that drove the computer's cars. */
+  async raceFinish(msgId: string, rows: RaceRow[]) {
+    const m = await getMessage<Message>(msgId);
+    const c = m && this.conversations.get(m.conv);
+    if (!m?.race || !c || m.race.res || c.left) return;
+    const ok = rowsFrom(rows, c.userIds, this.me!.id);
+    if (!ok) return;
+    m.race.res = ok; m.race.by = this.me!.id;
+    await putMessage(m);
+    this.emit();
+    await this.sendWire(m.conv, { t: 'raceres', target: msgId, rows: ok }).catch(() => {});
+  }
+  /** A race's result in a few words, for lists. */
+  raceLine(r: Race): string {
+    const first = r.res?.[0];
+    return first ? `${first.u ? (first.u === this.me?.id ? 'You' : this.nameOf(first.u)) : 'The computer'} won${first.t ? ` in ${raceClock(first.t / 100)}` : ''}` : 'Race';
   }
   /** My game of a challenge has ended. Kept first, then sent; if it does not get out, duelNudge sends it later. */
   async duelFinish(msgId: string, r: DuelResult) {
@@ -4895,8 +5085,12 @@ export class Engine {
     };
   }
 
-  async callToken(convId: string, callId: string): Promise<{ url: string; token: string; room: string }> {
-    return api('POST', '/calls/token', { conversationId: convId, callId });
+  async callToken(convId: string, callId: string, kind?: 'data'): Promise<{ url: string; token: string; room: string }> {
+    return api('POST', '/calls/token', { conversationId: convId, callId, ...(kind ? { kind } : {}) });
+  }
+  /** The secret from which the devices of a race make their packet keys (lib/raceLink.ts): the MLS exporter over the chat's current epoch, under a label of its own. */
+  raceSecret(convId: string, raceId: string): { secret: Uint8Array; epoch: number } {
+    return { secret: this.mls!.exportSecret(convId, 'capetown-race', enc.encode(raceId), 32), epoch: this.mls!.epoch(convId) };
   }
 
   // ---------- push ----------
@@ -5001,15 +5195,44 @@ export const VIEWS_MAX_PEOPLE = 20;
 const VIEWS_PER_EPOCH = 1000;
 /** What only the owner and admins of a channel may send. Reactions, leaving and "I have viewed up to here" stay open to everyone. */
 const CHANNEL_POST_WIRES = new Set(['recap', 'loc', 'text', 'file', 'call', 'edit', 'delete', 'meta', 'icon', 'timer', 'sched-change', 'sched-rsvp', 'pin', 'story', 'story-del', 'profile', 'presence']);
+/** One open game invitation link of mine: its code and when it was made. */
+export interface GameCode { code: string; at: number }
+const GAME_CODE = /^[A-Za-z0-9_-]{22,64}$/;
+const GAME_CODES_MAX = 5;
+const GAME_CODE_MS = 7 * 86_400_000;
+/** The codes that still count: well formed, less than a week old, the newest few. */
+function cleanGameCodes(list: unknown, spent: GameCode[] = []): GameCode[] {
+  if (!Array.isArray(list)) return [];
+  const now = Date.now(), seen = new Set<string>(spent.map((x) => x.code));
+  return list
+    .filter((x): x is GameCode => !!x && typeof x.code === 'string' && GAME_CODE.test(x.code) && typeof x.at === 'number' && x.at <= now + 60_000 && now - x.at < GAME_CODE_MS)
+    .filter((x) => !seen.has(x.code) && !!seen.add(x.code))
+    .map((x) => ({ code: x.code, at: x.at }))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, GAME_CODES_MAX);
+}
+/** Spent codes worth remembering: for a week from when they were spent, which is as long as any code lives. */
+function cleanSpentCodes(list: unknown): GameCode[] {
+  if (!Array.isArray(list)) return [];
+  const now = Date.now(), seen = new Set<string>();
+  return list
+    .filter((x): x is GameCode => !!x && typeof x.code === 'string' && GAME_CODE.test(x.code) && typeof x.at === 'number' && x.at <= now + 60_000 && now - x.at < GAME_CODE_MS)
+    .filter((x) => !seen.has(x.code) && !!seen.add(x.code))
+    .map((x) => ({ code: x.code, at: x.at }))
+    .sort((a, b) => b.at - a.at)
+    .slice(0, 100);
+}
 function validWhen(x: unknown): x is number {
   return typeof x === 'number' && Number.isFinite(x) && x > Date.now() - 366 * 86_400_000 && x < Date.now() + 2 * 366 * 86_400_000;
 }
 const tidyTopic = (x: unknown) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, SCHED_TOPIC_MAX) || undefined : undefined);
-function extras(w: { loc?: unknown; card?: unknown; sticker?: unknown; sched?: unknown; game?: unknown; duel?: unknown }): { loc?: Place; card?: Card; sticker?: string; sched?: Sched; game?: Game; duel?: Duel } {
+function extras(w: { loc?: unknown; card?: unknown; sticker?: unknown; sched?: unknown; game?: unknown; duel?: unknown; race?: unknown }): { loc?: Place; card?: Card; sticker?: string; sched?: Sched; game?: Game; duel?: Duel; race?: Race } {
   const gm = w.game as { kind?: unknown; white?: unknown; prev?: unknown } | undefined;
   if (gm && isGameKind(gm.kind) && typeof gm.white === 'string') return { game: { kind: gm.kind, white: gm.white, moves: [], ...(typeof gm.prev === 'string' && gm.prev.length <= 64 ? { prev: gm.prev } : {}) } };
   const du = duelFrom(w.duel);
   if (du) return { duel: du };
+  const rc = raceFrom(w.race);
+  if (rc) return { race: rc };
   const l = w.loc as Place | undefined, c = w.card as Card | undefined;
   const sc = w.sched as { when?: unknown; video?: unknown; topic?: unknown } | undefined;
   if (sc && validWhen(sc.when)) return { sched: { when: sc.when, video: sc.video === true, topic: tidyTopic(sc.topic), rsvp: {} } };
@@ -5033,6 +5256,7 @@ function pinText(m: Message): string {
   if (m.sticker) return 'Sticker';
   if (m.game) return gameName(m.game.kind);
   if (m.duel) return `${duelName(m.duel.game)} challenge`;
+  if (m.race) return 'Buggies race';
   if (m.loc) return m.loc.live ? 'Live location' : 'Location';
   if (m.card) return `Contact: ${m.card.name}`;
   if (m.voice) return 'Voice message';
@@ -5053,6 +5277,7 @@ function previewOf(m: Message, name: string): string {
   if (m.sticker) return `${name}: Sticker`;
   if (m.game) return `${name}: ${gameName(m.game.kind)}`;
   if (m.duel) return `${name}: ${duelName(m.duel.game)} challenge`;
+  if (m.race) return `${name}: Buggies race`;
   if (m.loc) return `${name}: 📍 ${m.loc.live ? 'Live location' : 'Location'}`;
   if (m.card) return `${name}: 👤 ${m.card.name}`;
   if (m.voice) return `${name}: Voice message`;

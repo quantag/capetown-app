@@ -10,6 +10,7 @@ import { G, GameHead, Lbl } from './GameKit';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 import { alpha, ball, darker, ground, halo, lighter, readPal, slab, type Pal } from './paint';
+import { INK, blink, eye, face, oddball, toonBall, toonBox } from './cast';
 
 /** Our own colours for what stands on the roofs. They are mid tones, so they show on a dark and on a light sky. */
 const GOLD = '#c8860f', RED = '#d0604e', WOOD = '#b07a3c', SWEEPER = '#7d6be0', SKIN = '#eebf8f', DARK = '#1c2530';
@@ -104,7 +105,7 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
       const dusk = c.createLinearGradient(0, ROWS * 0.25, 0, ROWS - TOP); dusk.addColorStop(0, alpha(col.game, 0)); dusk.addColorStop(1, alpha(col.game, col.dark ? 0.42 : 0.3));
       c.fillStyle = dusk; c.fillRect(0, 0, VIEW, ROWS);
       halo(c, VIEW * 0.76, 1.9, 3.6, GOLD, col.dark ? 0.3 : 0.4);
-      c.globalAlpha = col.dark ? 0.75 : 0.9; ball(c, VIEW * 0.76, 1.9, 1.05, GOLD);
+      c.globalAlpha = col.dark ? 0.8 : 0.92; toonBall(c, VIEW * 0.76, 1.9, 1.05, GOLD, darker(GOLD, 0.5), 0.07); face(c, VIEW * 0.76, 1.95, 0.8, { shut: true, mood: 'smile' });
       for (const [slow, wide, faint, low] of [[0.25, 2.6, 0.13, 3], [0.5, 1.9, 0.2, 1.5]] as const) {
         c.globalAlpha = faint; c.fillStyle = col.muted;
         const off = cam * slow;
@@ -169,22 +170,23 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
       // The sweepers: small machines on two wheels with one eye.
       for (const s of g.sweepers) {
         if (!s.alive || s.x < cam - 1 || s.x > cam + VIEW + 1) continue;
-        slab(c, s.x - SW, s.y - SH, SW * 2, SH - 0.12, 0.16, SWEEPER);
-        c.strokeStyle = SWEEPER; c.lineWidth = 0.05; c.beginPath(); c.moveTo(s.x, s.y - SH); c.lineTo(s.x - s.dir * 0.08, s.y - SH - 0.16); c.stroke();
-        c.fillStyle = DARK; for (const e of [-1, 1]) { c.beginPath(); c.arc(s.x + e * 0.2, s.y - 0.1, 0.1, 0, Math.PI * 2); c.fill(); }
-        c.fillStyle = '#fff'; c.beginPath(); c.arc(s.x + s.dir * 0.12, s.y - SH * 0.62, 0.13, 0, Math.PI * 2); c.fill();
-        c.fillStyle = DARK; c.beginPath(); c.arc(s.x + s.dir * 0.17, s.y - SH * 0.62, 0.06, 0, Math.PI * 2); c.fill();
+        const sink = INK(col);
+        c.strokeStyle = sink; c.lineWidth = 0.06; c.beginPath(); c.moveTo(s.x, s.y - SH); c.lineTo(s.x - s.dir * 0.1, s.y - SH - 0.2); c.stroke();
+        c.fillStyle = '#f2c230'; c.beginPath(); c.arc(s.x - s.dir * 0.1, s.y - SH - 0.22, 0.07, 0, Math.PI * 2); c.fill(); c.stroke();
+        toonBox(c, s.x - SW, s.y - SH, SW * 2, SH - 0.12, 0.18, SWEEPER, sink, 0.055);
+        c.fillStyle = sink; for (const e of [-1, 1]) { c.beginPath(); c.arc(s.x + e * 0.2, s.y - 0.1, 0.11, 0, Math.PI * 2); c.fill(); }
+        // One big cross eye under a brow.
+        eye(c, s.x + s.dir * 0.1, s.y - SH * 0.6, 0.17, s.dir, 0.2, blink(now / 1000, s.x));
+        c.strokeStyle = sink; c.lineWidth = 0.06; c.beginPath(); c.moveTo(s.x + s.dir * 0.1 - s.dir * 0.2, s.y - SH * 0.6 - 0.24); c.lineTo(s.x + s.dir * 0.1 + s.dir * 0.2, s.y - SH * 0.6 - 0.13); c.stroke();
       }
       // The runner: body in the skin's own colour, a red scarf that flies behind.
       if (g.phase !== 'over' || g.won) {
         const x = g.x, y = g.y, f = g.face, moving = Math.abs(g.vx) > 0.4;
         if (g.ground && moving && g.phase === 'play') stride += dt * Math.abs(g.vx) * 2.6;
         const swing = !g.ground ? 0.16 : moving ? Math.sin(stride) * 0.2 : 0;
-        c.strokeStyle = col.text; c.lineWidth = 0.1;
-        c.beginPath(); c.moveTo(x - 0.08, y - 0.34); c.lineTo(x - 0.08 + swing, y - (g.ground ? 0.02 : 0.1)); c.moveTo(x + 0.08, y - 0.34); c.lineTo(x + 0.08 - swing, y - (g.ground ? 0.02 : 0.16)); c.stroke();
-        slab(c, x - 0.21, y - 0.68, 0.42, 0.38, 0.11, col.accent);
-        c.fillStyle = SKIN; c.beginPath(); c.arc(x + f * 0.02, y - H + 0.14, 0.16, 0, Math.PI * 2); c.fill();
-        c.fillStyle = DARK; c.beginPath(); c.arc(x + f * 0.1, y - H + 0.13, 0.035, 0, Math.PI * 2); c.fill();
+        // The runner is an oddball of the town, in the skin's own colour.
+        void swing;
+        oddball(c, x, y, H * 0.92, 5, col.accent, { t: now / 1000, dir: f, ly: g.ground ? 0 : g.vy < 0 ? -0.6 : 0.6, air: !g.ground, walk: g.ground && moving ? stride / (Math.PI * 2) : undefined, mood: g.ground ? 'smile' : 'oh' });
         const wave = Math.sin(now / 90) * 0.05, back = -f * (0.3 + Math.min(0.25, Math.abs(g.vx) * 0.05));
         c.strokeStyle = RED; c.lineWidth = 0.1;
         c.beginPath(); c.moveTo(x - 0.17, y - 0.66); c.lineTo(x + 0.17, y - 0.66); c.stroke();

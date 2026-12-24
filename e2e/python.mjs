@@ -93,10 +93,23 @@ try {
     const e = lying(row(8, 12, 4), 2, { food: at(10, 12) });
     const v0 = m.speed(e.eaten); const eo = moves(e, 2);
     const ate = { ate: eo.ate, len: e.snake.length, score: e.score, eaten: e.eaten, faster: m.speed(e.eaten) > v0, food: e.food >= 0 && !e.snake.includes(e.food), tail: X(e.snake[e.snake.length - 1]) };
-    // The wall, the own body, a stone.
+    // No wall: out on one side, back in on the opposite side, on all four sides.
     const w = lying(row(16, 3, 4), 2); const wo = moves(w, 3);
-    const wall = wo.over && w.phase === 'over' && X(w.snake[0]) === 17 && w.snake.length === 4;
-    m.turn(w, 1); m.run(w, 5, rnd); const overStays = X(w.snake[0]) === 17 && Y(w.snake[0]) === 3;
+    const wrapRight = !wo.over && w.phase === 'play' && w.snake.map((c) => `${X(c)},${Y(c)}`).join(' ') === '1,3 0,3 17,3 16,3';
+    const wl = lying([at(1, 7), at(2, 7), at(3, 7), at(4, 7)], 4); moves(wl, 2);
+    const wu = lying([at(5, 1), at(5, 2), at(5, 3), at(5, 4)], 1); moves(wu, 2);
+    const wd = lying([at(9, 22), at(9, 21), at(9, 20), at(9, 19)], 3); moves(wd, 2);
+    const wrapOthers = wl.phase === 'play' && wl.snake[0] === at(17, 7) && wu.phase === 'play' && wu.snake[0] === at(5, 23) && wd.phase === 'play' && wd.snake[0] === at(9, 0);
+    // An apple, a stone and the own body on the far side are met like anywhere else.
+    const wa = lying(row(16, 3, 4), 2, { food: at(0, 3) }); const wao = moves(wa, 2);
+    const ws = lying(row(16, 3, 4), 2, { stones: [at(0, 3)] }); const wso = moves(ws, 2);
+    const wb = lying([at(17, 5), at(16, 5), at(16, 6), at(17, 6), at(0, 6), at(0, 5), at(0, 4)], 2); const wbo = moves(wb, 1);
+    const wrapMeets = wao.ate === 1 && wa.snake.length === 5 && wso.over && wbo.over;
+    // A python lying over the edge can be stored and read back.
+    const wk = m.gameFrom(JSON.parse(JSON.stringify(m.keptFrom(w))));
+    const wrapKept = !!wk && wk.snake.join() === w.snake.join() && wk.dir === 2;
+    const dead = lying(row(8, 12, 4), 2, { stones: [at(9, 12)] }); moves(dead, 1);
+    m.turn(dead, 1); m.run(dead, 5, rnd); const overStays = dead.phase === 'over' && dead.snake[0] === at(8, 12);
     const self = lying(row(8, 12, 6), 2); m.turn(self, 3); moves(self, 1); m.turn(self, 4); moves(self, 1); m.turn(self, 1); const so = moves(self, 1);
     const bites = so.over && self.phase === 'over';
     // A python of four in a square: the head goes where the tail just left.
@@ -152,7 +165,7 @@ try {
     const g1 = m.gameFrom(good(9, { score: 120 }));
     const bad = [undefined, {}, good(2, { score: 10 }), good(2, { score: 500 }), good(2, { eaten: 3 }), good(2, { dir: 4 }), good(2, { dir: 0 }), good(2, { food: at(15, 5) }), good(2, { food: 9999 }), good(2, { snake: [at(15, 5), at(14, 5), at(13, 5), at(11, 5), at(10, 5), at(9, 5)] }), good(2, { snake: [at(15, 5), at(14, 5), at(15, 5), at(14, 5), at(13, 5), at(12, 5)] }), good(2, { stones: [at(4, 10)] }), good(9, { stones: [at(0, 10)] }), good(9, { stones: [at(12, 5)] }), good(16, { stones: [at(4, 10), at(5, 11)] }), good(9, { stones: 'x' }), good(2, { snake: 'x' }), good(9, { food: at(4, 10) })].every((k) => m.gameFrom(k) === undefined);
     return {
-      start, waits, crawls, noBack, noSame, two, up, round, ate, wall, overStays, bites, tailFree, stone, stoneCame, berryCame, berryEaten, berryGoes, sameCut, bots,
+      start, waits, crawls, noBack, noSame, two, up, round, ate, wrapRight, wrapOthers, wrapMeets, wrapKept, overStays, bites, tailFree, stone, stoneCame, berryCame, berryEaten, berryGoes, sameCut, bots,
       speeds: [m.speed(0), m.speed(10), m.speed(1000)].join(),
       good: !!g1 && g1.phase === 'ready' && g1.score === 120 && g1.snake.length === 13 && g1.stones.length === 1 && g1.berry < 0, bad,
     };
@@ -161,10 +174,12 @@ try {
   check('rules: once started it crawls on by itself, cell by cell, and keeps its length', rules.crawls);
   check('rules: no turn straight back; two turns can wait and each takes its own move', rules.noBack && rules.noSame && rules.two && rules.up && rules.round);
   check('rules: an apple gives ten points, one more cell, more speed and a new apple on a free cell', rules.ate.ate === 1 && rules.ate.len === 5 && rules.ate.score === 10 && rules.ate.eaten === 1 && rules.ate.faster && rules.ate.food && rules.ate.tail === 6);
-  check('rules: the wall ends the game, and it stays over', rules.wall && rules.overStays);
+  check('rules: no wall: out on one side, back in on the opposite side, on all four sides', rules.wrapRight && rules.wrapOthers);
+  check('rules: an apple, a stone and the own body are met across the edge too, and such a python can be stored', rules.wrapMeets && rules.wrapKept);
+  check('rules: a game that is over stays over', rules.overStays);
   check('rules: biting the own body ends the game, but the cell the tail is leaving is free', rules.bites && rules.tailFree);
   check('rules: a stone ends the game', rules.stone);
-  check('rules: the eighth apple brings a stone, away from the wall and from the head', rules.stoneCame);
+  check('rules: the eighth apple brings a stone, away from the edge and from the head', rules.stoneCame);
   check('rules: the fifth apple brings a golden berry: 30 points, no growth, gone after a while', rules.berryCame && rules.berryEaten && rules.berryGoes);
   check(`rules: the speed grows with the apples up to a limit (${rules.speeds})`, rules.speeds === '6,7.5,13');
   check('rules: the game does not depend on how the time is cut up', rules.sameCut);
@@ -221,11 +236,29 @@ try {
   check('New game in a running game asks first', !!(await A.$('.python button[name=py-new-yes]')));
   await A.click('.python button[name=py-new-no]');
   check('Keep playing keeps it', (await num(A, 'score')) === 10 && !(await A.$('.python button[name=py-new-yes]')));
-  // The end: into the wall.
+  // Over the edge in the app: the game goes on, and the python is drawn on both sides.
   await pilot(A, false);
-  await A.evaluate(() => { const g = window.__python.current; g.snake = [16, 15, 14, 13, 12].map((x) => 20 * 18 + x); g.tailFrom = g.snake[4]; g.dir = 2; g.turns = []; g.food = 0; });
+  await A.evaluate(() => { const g = window.__python.current; g.snake = Array.from({ length: 12 }, (_, i) => 20 * 18 + 16 - i); g.tailFrom = g.snake[11]; g.dir = 2; g.turns = []; g.food = 0; });
+  await A.keyboard.press('Space'); await waitState(A, 'play');
+  await A.waitForFunction(() => window.__python.current.snake[0] === 20 * 18 + 1);
+  await A.keyboard.press('Space'); await A.waitForTimeout(100);
+  const both = await A.evaluate(() => {
+    const cv = document.querySelector('.pyfield canvas'), k = cv.width / 18, c = cv.getContext('2d'), g = window.__python.current;
+    const px = (x, y) => [...c.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data].slice(0, 3);
+    const far = (a, b) => Math.max(...a.map((v, i) => Math.abs(v - b[i])));
+    const xs = g.snake.map((q) => q % 18), body = xs.slice(1, -1), ground = px(9.5, 22.5);
+    const left = body.find((x) => x <= 3), right = body.find((x) => x >= 14), gap = [...Array(18).keys()].find((x) => !xs.includes(x));
+    // A little below the middle of a cell there is body, but none of its marks. The head's eyes may reach into the
+    // cell behind it, so the strongest of three points across the cell counts.
+    const across = (x) => Math.max(...[0.2, 0.5, 0.8].map((d) => far(px(x + d, 20.78), ground)));
+    return { xs: xs.join(), row: g.snake.every((q) => Math.floor(q / 18) === 20), left: left === undefined ? -1 : across(left), right: right === undefined ? -1 : across(right), gap: far(px(gap + 0.5, 20.78), ground) };
+  });
+  check(`over the right edge: the game goes on and the python shows on both sides (${both.xs})`, (await state(A)) === 'paused' && both.row && both.left > 40 && both.right > 40 && both.gap < 25);
+  await shot(A, 'python-wrap');
+  // The end: into a stone.
+  await A.evaluate(() => { const g = window.__python.current; g.stones = [20 * 18 + (g.snake[0] % 18 + 3) % 18]; g.turns = []; });
   await A.keyboard.press('Space'); await waitState(A, 'over');
-  check('into the wall: Game over', !!(await A.$('.pyover')) && (await A.textContent('.pyover')).includes('Game over') && (await A.textContent('.pyover')).includes('Score 10'));
+  check('into a stone: Game over', !!(await A.$('.pyover')) && (await A.textContent('.pyover')).includes('Game over') && (await A.textContent('.pyover')).includes('Score 10'));
   await A.waitForTimeout(200);
   const s2 = await kept(A);
   check('a finished game is not kept, the best score is', !s2.game && s2.best === 10);

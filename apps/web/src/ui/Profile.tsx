@@ -8,6 +8,7 @@ import { downloadAndDecrypt } from '../lib/attachments';
 import { listMessages } from '../lib/storage';
 import { engine, type Message } from '../lib/engine';
 import { useEngine } from './App';
+import { DeleteChatAsk } from './DeleteChat';
 import { Avatar } from './Avatar';
 import { Verify } from './ConversationInfo';
 import { I, Icon, Tile } from './icons';
@@ -60,6 +61,7 @@ export function Profile({ userId, onClose, onOpenChat, onCall }: {
   if (verify) return <Verify userId={userId} onClose={() => setVerify(false)} />;
   const photo = engine.avatarOf(userId);
   const name = engine.nameOf(userId);
+  const [askDelete, setAskDelete] = useState(false);
   const photos = media.filter((m) => m.file!.mime.startsWith('image/') && (m.file!.size < 10 * 1024 * 1024 || !!m.file!.thumb)).slice(0, 9);
   const files = media.filter((m) => !photos.includes(m)).slice(0, 20);
 
@@ -144,7 +146,7 @@ export function Profile({ userId, onClose, onOpenChat, onCall }: {
           )}
           {direct && (
             <div className="group">
-              <button className="rowbtn danger" onClick={() => confirm(`Delete the chat with ${name} on all your devices?`) && run(async () => { await engine.leave(direct.id); onClose(); })}>
+              <button className="rowbtn danger" name="deletechat" onClick={() => setAskDelete(true)}>
                 <Tile d={I.trash} color="#e5484d" /><span className="grow">Delete Chat</span>
               </button>
             </div>
@@ -152,6 +154,7 @@ export function Profile({ userId, onClose, onOpenChat, onCall }: {
           {error && <p className="error">{error}</p>}
         </div>
       </div>
+      {askDelete && direct && <DeleteChatAsk conv={direct} onClose={() => setAskDelete(false)} onDone={onClose} />}
       {viewer && (
         <div className="viewer" onClick={(e) => { e.stopPropagation(); setViewer(null); }}>
           <img src={viewer} alt="" />

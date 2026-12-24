@@ -9,7 +9,8 @@ import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
-import { alpha, ball, ground, halo, mix, readPal, slab, type Pal } from './paint';
+import { alpha, darker, ground, halo, mix, readPal, type Pal } from './paint';
+import { INK, blink, eye, mouth, toonBall, toonBox } from './cast';
 
 /** Our own brick colours, one per kind of plain brick. They are mid tones, so they show on a dark and on a light field. */
 const COLOURS = ['#2fa89a', '#3d8fd9', '#7d6be0', '#d15a9a', '#dc7330', '#bd8e16'];
@@ -99,36 +100,48 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
       const k = cv.width / W;
       c.setTransform(k, 0, 0, k, 0, 0);
       ground(c, W, H, col, BW / 2);
+      const ink = INK(col), clock = performance.now() / 1000, b0 = g.balls[0];
+      // Where a thing at (x, y) looks: at the first ball.
+      const at = (x: number, y: number): [number, number] => { if (!b0) return [0, 0]; const dx = b0.x - x, dy = b0.y - y, d = Math.hypot(dx, dy) || 1; return [dx / d, dy / d]; };
       for (let i = 0; i < g.cells.length; i++) {
         const v = g.cells[i]; if (!v) continue;
         const x = (i % COLS) * BW + 1.5, y = TOP + Math.floor(i / COLS) * BH + 1.5, w = BW - 3, h = BH - 3;
         c.beginPath(); c.roundRect(x + 0.5, y + 2, w, h, 4); c.fillStyle = 'rgba(0,0,0,.28)'; c.fill();
         if (v === SOLID) {
-          slab(c, x, y, w, h, 2.5, mix(col.muted, col.bg, 0.15)); c.strokeStyle = alpha(col.bg, 0.55); c.lineWidth = 1.2;
+          toonBox(c, x, y, w, h, 2.5, mix(col.muted, col.bg, 0.15), ink, 1.1); c.strokeStyle = alpha(col.bg, 0.55); c.lineWidth = 1.2;
           c.beginPath(); for (let d = 6; d < w; d += 7) { c.moveTo(x + d, y + 2.5); c.lineTo(x + d - 4, y + h - 2.5); } c.stroke();
         } else if (v === HARD || v === CRACKED) {
-          slab(c, x, y, w, h, 4, '#5b6a7c'); c.beginPath(); c.roundRect(x + 0.75, y + 0.75, w - 1.5, h - 1.5, 3.5); c.strokeStyle = '#c3cedb'; c.lineWidth = 1.5; c.stroke();
+          toonBox(c, x, y, w, h, 4, '#6f8196', ink, 1.1);
+          // A hard brick frowns; cracked, it is worried.
+          { const [lx, ly] = at(x + 9, y + h / 2); eye(c, x + 6.4, y + h * 0.48, 2.3, lx, ly); eye(c, x + 11.6, y + h * 0.48, 2.3, lx, ly); if (v === HARD) { c.strokeStyle = ink; c.lineWidth = 1.1; c.beginPath(); c.moveTo(x + 3.8, y + 2.2); c.lineTo(x + 8, y + 4); c.moveTo(x + 14.2, y + 2.2); c.lineTo(x + 10, y + 4); c.stroke(); } }
           if (v === CRACKED) { c.strokeStyle = alpha(col.bg, 0.9); c.lineWidth = 1.5; c.beginPath(); c.moveTo(x + w * 0.3, y); c.lineTo(x + w * 0.45, y + h * 0.55); c.lineTo(x + w * 0.38, y + h * 0.6); c.lineTo(x + w * 0.6, y + h); c.stroke(); }
         } else if (v === PRIZE) {
           // A prize brick: red, with a white rim and two shots drawn on it.
           halo(c, x + w / 2, y + h / 2, w * 0.8, BONUS.gun.colour, 0.35);
-          slab(c, x, y, w, h, 4, BONUS.gun.colour); c.beginPath(); c.roundRect(x + 0.75, y + 0.75, w - 1.5, h - 1.5, 3.5); c.strokeStyle = '#fff'; c.lineWidth = 1.2; c.stroke();
+          toonBox(c, x, y, w, h, 4, BONUS.gun.colour, ink, 1.1); c.beginPath(); c.roundRect(x + 1.6, y + 1.6, w - 3.2, h - 3.2, 3); c.strokeStyle = '#fff'; c.lineWidth = 1; c.stroke();
           c.fillStyle = '#fff'; for (const dx of [-5, 5]) { c.beginPath(); c.moveTo(x + w / 2 + dx, y + 2.6); c.lineTo(x + w / 2 + dx + 3.2, y + h - 2.6); c.lineTo(x + w / 2 + dx - 3.2, y + h - 2.6); c.closePath(); c.fill(); }
-        } else slab(c, x, y, w, h, 4, COLOURS[v - 1]);
+        } else {
+          // An ordinary brick: a sleepy fellow that wakes when the ball is near.
+          toonBox(c, x, y, w, h, 4, col.dark ? COLOURS[v - 1] : darker(COLOURS[v - 1], 0.12), ink, 1.1);
+          const near = !!b0 && Math.hypot(b0.x - (x + w / 2), b0.y - (y + h / 2)) < 70, [lx, ly] = at(x + 9, y + h / 2);
+          eye(c, x + 6.4, y + h * 0.5, 2.3, lx, ly, !near || blink(clock, i)); eye(c, x + 11.6, y + h * 0.5, 2.3, lx, ly, !near || blink(clock, i));
+        }
       }
       c.font = '800 8.5px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
       for (const d of g.drops) {
         halo(c, d.x, d.y, DROP.w * 0.9, BONUS[d.kind].colour, 0.4);
-        slab(c, d.x - DROP.w / 2, d.y - DROP.h / 2, DROP.w, DROP.h, DROP.h / 2, BONUS[d.kind].colour);
+        toonBox(c, d.x - DROP.w / 2, d.y - DROP.h / 2, DROP.w, DROP.h, DROP.h / 2, BONUS[d.kind].colour, ink, 1);
         c.fillStyle = '#fff'; c.fillText(BONUS[d.kind].sign, d.x, d.y + 0.5);
       }
       for (const sh of g.shots) { c.beginPath(); c.roundRect(sh.x - 1.4, sh.y, 2.8, SHOT_H, 1.4); c.fillStyle = BONUS.gun.colour; c.fill(); c.beginPath(); c.roundRect(sh.x - 0.6, sh.y + 0.8, 1.2, SHOT_H - 3, 0.6); c.fillStyle = '#fff'; c.fill(); }
       const pw = barWidth(g);
       // The guns at the two ends of the bar; they blink in the last two seconds.
-      if (g.gun > 0 && (g.gun > 2 || Math.floor(g.gun * 6) % 2 === 0)) for (const side of [-1, 1]) slab(c, g.px + side * (pw / 2 - 6) - 2.5, PY - 5, 5, 8, 1.5, BONUS.gun.colour);
+      if (g.gun > 0 && (g.gun > 2 || Math.floor(g.gun * 6) % 2 === 0)) for (const side of [-1, 1]) toonBox(c, g.px + side * (pw / 2 - 6) - 2.5, PY - 5, 5, 8, 1.5, BONUS.gun.colour, ink, 0.9);
       halo(c, g.px, PY + PH / 2, pw * 0.7, col.game, col.dark ? 0.3 : 0.18);
       c.beginPath(); c.roundRect(g.px - pw / 2 + 0.5, PY + 2.5, pw, PH, PH / 2); c.fillStyle = 'rgba(0,0,0,.3)'; c.fill();
-      slab(c, g.px - pw / 2, PY, pw, PH, PH / 2, col.accent);
+      toonBox(c, g.px - pw / 2, PY, pw, PH, PH / 2, col.accent, ink, 1.2);
+      // The bar is a fellow too: two eyes that follow the ball, a little above its back.
+      { const [lx, ly] = at(g.px, PY); for (const side of [-1, 1]) eye(c, g.px + side * 11, PY + 1.2, 3.6, lx, ly, blink(clock, 5)); }
       const seen = new Set<object>(g.balls);
       for (const key of trail.keys()) if (!seen.has(key)) trail.delete(key);
       for (const b of g.balls) {
@@ -136,8 +149,9 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
         if (g.phase === 'play' && !paused.current) { t.push(b.x, b.y); if (t.length > 16) t.splice(0, 2); } else t.length = 0;
         for (let i = 0; i + 1 < t.length; i += 2) { c.beginPath(); c.arc(t[i], t[i + 1], R * (0.35 + 0.6 * i / t.length), 0, Math.PI * 2); c.fillStyle = alpha(col.text, 0.05 + 0.2 * i / t.length); c.fill(); }
         halo(c, b.x, b.y, R * 3.2, col.text, col.dark ? 0.28 : 0.12);
-        c.beginPath(); c.arc(b.x, b.y, R + 0.8, 0, Math.PI * 2); c.fillStyle = alpha(col.bg, 0.9); c.fill();
-        ball(c, b.x, b.y, R, col.text);
+        // The ball: a round fellow who looks where he flies and shouts on the way up.
+        toonBall(c, b.x, b.y, R + 0.6, col.text, col.dark ? ink : INK(col), 1);
+        { const sp = Math.hypot(b.vx, b.vy) || 1, lx = b.vx / sp, ly = b.vy / sp; eye(c, b.x - 2.4 + lx * 0.5, b.y - 1.6 + ly * 0.5, 1.5, lx, ly); eye(c, b.x + 2.4 + lx * 0.5, b.y - 1.6 + ly * 0.5, 1.5, lx, ly); mouth(c, b.x + lx * 0.6, b.y + 2.9, 2.6, ly < 0 ? 'oh' : 'smile'); }
       }
     };
 

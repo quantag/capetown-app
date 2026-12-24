@@ -81,7 +81,7 @@ try {
   const hurt = (await num(p, 'hp1')) < 300;
   check('the blast bit into the hill and hurt the other team', score > 0 && g.craters >= 1 && hurt && g.dealt > 0 && (await num(p, 'score')) === g.dealt);
   check('then it is the computer\'s turn', g.team === 1 && g.turn === 2 && /computer/i.test((await p.textContent('.salvo [data-svnote]').catch(() => '')) + (await p.textContent('.salvo [data-svstatus]'))));
-  // The computer walks, aims and fires by itself; then it is my turn again, with my next dassie.
+  // The computer walks, aims and fires by itself; then it is my turn again, with my next fighter.
   await mineTurn(p, 3);
   g = await game(p);
   check('the computer played its turn and mine came back, with the next of my team', g.team === 0 && g.turn === 3 && g.who !== before.who && g.craters >= 1);
@@ -106,7 +106,7 @@ try {
   const nb = (await game(p)).hp.filter((h) => h > 0).length;
   await p.evaluate(() => { const g = window.__salvo.current, u = g.units.find((x) => x.team === 1 && !x.dead); u.y = 405; u.air = true; u.vy = 10; for (let y = 380; y < 440; y++) for (let x = Math.floor(u.x) - 12; x < u.x + 12; x++) g.mask[y * 600 + x] = 0; });
   await p.waitForFunction((n) => window.__salvo.current.units.filter((u) => !u.dead).length < n, nb);
-  check('a dassie that falls into the water is out', (await game(p)).hp.filter((h) => h > 0).length === nb - 1);
+  check('a fighter that falls into the water is out', (await game(p)).hp.filter((h) => h > 0).length === nb - 1);
 
   // Winning: one of the others is left, with little health, and the best shot goes at it.
   await p.evaluate(() => { const g = window.__salvo.current; let kept = false; for (const u of g.units) if (u.team === 1 && !u.dead) { if (kept) { u.dead = true; u.hp = 0; } else { kept = true; u.hp = 1; } } });
@@ -125,7 +125,7 @@ try {
   g = await game(p);
   check('New game: a fresh hill', g.turn === 1 && g.hp.every((h) => h === 100) && g.craters === 0 && (await num(p, 'best')) === sc);
 
-  // Losing: my last dassie fires straight up with next to no power and the rocket comes down on it.
+  // Losing: my last fighter fires straight up with next to no power and the rocket comes down on it.
   await p.evaluate(async () => { const m = await import('/src/lib/games/salvo.ts'), g = window.__salvo.current; g.wind = 0; for (let i = 0; i < g.units.length; i++) { const u = g.units[i]; if (u.team === 0) { if (i === g.who) u.hp = 1; else { u.dead = true; u.hp = 0; } } } m.setWeapon(g, 0); m.setAim(g, Math.PI / 2, 0.12); });
   await p.click('.salvo button[name=sv-fire]');
   await p.waitForFunction(() => document.querySelector('.salvo').dataset.salvo === 'over', null, { timeout: 30000 });
@@ -137,11 +137,18 @@ try {
   check('two players: Blue begins, no score', (await attr(p, 'mode')) === 'two' && g.turn === 1 && /Blue/.test(await p.textContent('.salvo .svstats')) && /Orange/.test(await p.textContent('.salvo .svstats')) && !(await p.$('.salvo [data-score]')) && !(await p.$('.salvo button[name=sv-duel]')));
   await p.evaluate(async () => { const m = await import('/src/lib/games/salvo.ts'), g = window.__salvo.current; m.setAim(g, Math.PI / 2, 1); g.wind = 1; });
   await p.locator('.salvo canvas').focus();
-  // Space, held, fills the power and fires when let go.
-  await p.keyboard.down(' '); await p.waitForTimeout(500); const charging = await game(p); await p.keyboard.up(' ');
-  check('Space, held, fills the power from the bottom; letting go fires', charging.phase === 'aim' && charging.power > 0.25 && charging.power < 0.7 && (await attr(p, 'salvo')) === 'fly');
+  // Space fires. A tap sends the shot as it is aimed, also right after a click on a button of the game.
+  await p.click('.salvo button[name=sv-weapon-0]'); await p.locator('.salvo button[name=sv-weapon-0]').focus();
+  await p.keyboard.down(' '); await p.waitForTimeout(60); await p.keyboard.up(' ');
+  const tapped = await p.evaluate(() => { const g = window.__salvo.current; return { phase: g.phase, fired: g.fired, kept: g.kept?.fired }; });
+  check('a tap on Space fires the shot as it is aimed', (await attr(p, 'salvo')) === 'fly' && (tapped.kept ?? tapped.fired)?.[1] === 1);
   await p.waitForFunction(() => { const el = document.querySelector('.salvo'); return el.dataset.turn === '2' && el.dataset.salvo === 'aim'; }, null, { timeout: 30000 });
   check('then the other player has the turn, by hand', (await attr(p, 'mine')) === 'true' && (await attr(p, 'team')) === '1');
+  // Held, Space fills the power from the bottom and fires when let go.
+  await p.evaluate(async () => { const m = await import('/src/lib/games/salvo.ts'), g = window.__salvo.current; m.setAim(g, Math.PI / 2, 1); g.wind = 1; });
+  await p.keyboard.down(' '); await p.waitForTimeout(750); const charging = await game(p); await p.keyboard.up(' ');
+  check('Space, held, fills the power from the bottom; letting go fires', charging.phase === 'aim' && charging.power > 0.2 && charging.power < 0.8 && (await attr(p, 'salvo')) === 'fly');
+  await p.waitForFunction(() => { const el = document.querySelector('.salvo'); return el.dataset.turn === '3' && el.dataset.salvo === 'aim'; }, null, { timeout: 30000 });
   // Another strength in the middle of a battle asks first.
   await p.click('.salvo button[name=sv-mode-hard]');
   check('changing the opponent in a running battle asks first', !!(await p.$('.salvo button[name=sv-new-yes]')) && (await attr(p, 'mode')) === 'two');

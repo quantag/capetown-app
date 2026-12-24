@@ -8,6 +8,7 @@ import { VERSION } from '../lib/update';
 import { INVITE_GAMES, hasInvite, invitedGame } from '../lib/invite';
 import { Help, rich } from './Help';
 import { canInstall, install, isInstalled, onInstallChange, platform, wantInstall, type Platform } from '../lib/install';
+import { INSTALLED_HERE } from '../lib/guides';
 import { InstallButton, installHere, useInstall } from './Install';
 import { GUIDES, INSTALL_ALWAYS, INSTALL_INTRO, INSTALL_TITLE, PLATFORMS, WINDOWS_WAYS } from '../lib/guides';
 import { Modal } from './Modal';
@@ -45,9 +46,8 @@ export function Landing({ back }: { back?: () => void } = {}) {
           <nav className={back ? 'lmember' : undefined}>
             <button className="link" onClick={() => go(features.current)}>Features</button>
             <button className="link lwide" onClick={() => go(security.current)}>Security</button>
-            {wantInstall()
-              ? <InstallButton className={back ? 'link linstlink' : 'linstbtn'} onHelp={() => showHelp(true)} />
-              : <button className="link" onClick={() => go(installRef.current)}>Install</button>}
+            {/* Nothing about installing up here once the app is on this device; the steps for other devices stay lower on the page. */}
+            <InstallButton className={back ? 'link linstlink' : 'linstbtn'} onHelp={() => showHelp(true)} />
             <a className="lgamesnav" href="/games/">Games</a>
             {back && <button className="lbackbtn" onClick={back}>Open chats</button>}
             {open && <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code</a>}
@@ -56,7 +56,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
       </header>
 
       <section className="lhero">
-        {!back && invitedGame() && <div className="lwrap"><p className="linvite game" data-invited={invitedGame()!}><b>You are invited to a game of {INVITE_GAMES[invitedGame()!]}.</b> Sign in, and CapeTown shows who invites you and opens the board. It is free and takes less than a minute.</p></div>}
+        {!back && invitedGame() && <div className="lwrap"><p className="linvite game" data-invited={invitedGame()!}><b>You are invited to {invitedGame() === 'buggies' ? 'a toy car race, Buggies' : `a game of ${INVITE_GAMES[invitedGame()!]}`}.</b> Sign in, and CapeTown shows who invites you and opens {invitedGame() === 'buggies' ? 'the race' : 'the board'}. It is free and takes less than a minute.</p></div>}
         <div className={`lwrap lherogrid${!back && invitedGame() ? ' invited' : ''}`}>
           <div className="lpitch">
             <p className="leyebrow">{MOTTO}</p>
@@ -208,6 +208,8 @@ function InstallGuide({ help }: { help: () => void }) {
       <p className="lsub">{INSTALL_INTRO}</p>
       {isInstalled() || done ? (
         <p className="linstok">{done ? 'Installed. Look for the CapeTown icon on this device.' : 'You are using the installed app on this device.'}</p>
+      ) : !wantInstall() ? (
+        <p className="linstok">{INSTALLED_HERE}</p>
       ) : canInstall() && (
         <button className="lbtn linstnow" onClick={() => install().then(setDone).catch(() => {})}>Install CapeTown now</button>
       )}

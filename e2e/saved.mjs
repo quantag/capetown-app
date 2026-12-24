@@ -66,7 +66,7 @@ try {
   await A.waitForSelector('.bubble:has-text("my ticket")', { timeout: 20000 });
   check('file in Saved Messages is kept on the server', kept() === before + 1);
   await A.click('.msg .bubble:has-text("my ticket")', { button: 'right' }); await A.click('.msgmenu button:has-text("Delete")');
-  await A.click('.modal.confirm button:has-text("Delete for me")');
+  await A.click('.modal.confirm button[name=delme]');
   await A.waitForFunction(() => ![...document.querySelectorAll('.bubble')].some((e) => e.textContent.includes('my ticket')));
   await A.waitForTimeout(800);
   check('deleting the note frees the kept file', kept() === before);

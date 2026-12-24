@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { COPY_HISTORY_DEFAULT, CopyHistoryChoice } from './CopyHistory';
 import { type CallMode, engine, type Conversation, type Message, type PendingDevice, type SchedReminder } from '../lib/engine';
 import { useEngine } from './App';
+import { DeleteChatAsk } from './DeleteChat';
 import { Avatar } from './Avatar';
 import { StoriesBar, StoryViewer } from './Stories';
 import { ChatView } from './ChatView';
@@ -28,6 +29,7 @@ import { onBackground, onProfile, onReport, onForward, FORWARD_DRAG } from './pr
 import { ReportDialog } from './Report';
 import { MAX_ACCOUNTS, accounts, addAccount, answerOn, otherAccounts, otherUnread, rememberActive, switchTo, takeAnswer, type BackgroundCall } from '../lib/accounts';
 import { INVITE_GAMES, takeInvite, type InviteGame } from '../lib/invite';
+import { RacePlay } from './Race';
 import { GameBoard } from './GameBoard';
 import { GameHead } from './GameKit';
 import { applyUpdate, onUpdateChange, setCallCheck, updateAvailable } from '../lib/update';
@@ -139,12 +141,13 @@ export function Main() {
   useEffect(() => onProfile(setProfile), []);
   // Arrived through someone's invite link: open their profile so the two can start a chat. A link that invites to
   // a game asks first; opening a link alone never contacts anybody. An id the server does not know shows nothing.
-  const [gameAsk, setGameAsk] = useState<{ from: string; game: InviteGame; busy?: boolean; error?: string } | null>(null);
+  const [gameAsk, setGameAsk] = useState<{ from: string; game: InviteGame; code?: string; busy?: boolean; error?: string } | null>(null);
   const [invBoard, setInvBoard] = useState<string | null>(null);
+  const [invRace, setInvRace] = useState<string | null>(null);
   useEffect(() => {
     const inv = takeInvite();
     if (!inv || inv.from === engine.me?.id) return;
-    engine.directory([inv.from]).then((d) => { if (!d.has(inv.from)) return; if (inv.game) setGameAsk({ from: inv.from, game: inv.game }); else setProfile(inv.from); }).catch(() => {});
+    engine.directory([inv.from]).then((d) => { if (!d.has(inv.from)) return; if (inv.game) setGameAsk({ from: inv.from, game: inv.game, code: inv.code }); else setProfile(inv.from); }).catch(() => {});
   }, []);
   /** "Play" on a game invitation: a chat with the inviter, and the game in it (or the one the two already play). */
   const playInvited = async () => {
@@ -152,8 +155,10 @@ export function Main() {
     setGameAsk({ ...a, busy: true, error: undefined });
     try {
       const convId = await engine.createConversation('direct', [a.from]);
+      // A race: the newcomer's device sends the race card and waits at the line; the inviter joins from the card.
+      if (a.game === 'buggies') { const rid = await engine.startRace(convId, 'meadow', a.code); setGameAsk(null); setTab('chats'); setOpen(convId); setInvRace(rid); return; }
       const running = await engine.runningGame(convId);
-      const id = running?.id ?? await engine.startGame(convId, a.game, crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? 'me' : 'them');
+      const id = running?.id ?? await engine.startGame(convId, a.game, crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? 'me' : 'them', a.code);
       setGameAsk(null); setTab('chats'); setOpen(convId); setInvBoard(id);
     } catch (e: any) { setGameAsk({ ...a, busy: false, error: e.message }); }
   };
@@ -677,24 +682,7 @@ export function Main() {
           </div>
         </div>
       )}
-      {goneAsk && (() => {
-        const c = engine.conversations.get(goneAsk);
-        if (!c || c.left) return null;
-        const group = c.kind === 'group', what = c.isChannel ? 'channel' : 'group', name = convTitle(c);
-        const go = () => { setGoneAsk(null); engine.leave(c.id).then(() => setOpen((o) => (o === c.id ? null : o))).catch(console.error); };
-        return (
-          <div className="backdrop" onClick={() => setGoneAsk(null)}>
-            <div className="modal confirm goneask" onClick={(e) => e.stopPropagation()}>
-              <b>{group ? `Leave ${name}?` : `Delete the chat with ${name}?`}</b>
-              <p className="muted small">{!group ? `It goes from all your devices. ${name} keeps their copy. To talk again later, ${name} has to write to you first.`
-                : engine.isChannelOwner(c) ? 'You are the owner of this channel. It stays for its subscribers, but with no owner to run it. It goes from all your devices.'
-                : `You will get no more ${c.isChannel ? 'posts' : 'messages'} from this ${what}, and it goes from all your devices. Someone in the ${what} can add you again.`}</p>
-              <button className="dangerbtn" name="goneyes" onClick={go}>{group ? `Leave ${what}` : 'Delete chat'}</button>
-              <button className="link" onClick={() => setGoneAsk(null)}>Cancel</button>
-            </div>
-          </div>
-        );
-      })()}
+      {goneAsk && engine.conversations.get(goneAsk) && !engine.conversations.get(goneAsk)!.left && <DeleteChatAsk conv={engine.conversations.get(goneAsk)!} onClose={() => setGoneAsk(null)} onDone={() => setOpen((o) => (o === goneAsk ? null : o))} />}
       {storyOwner && <StoryViewer owner={storyOwner} onClose={() => setStoryOwner(null)} onOpenChat={(id) => { setTab('chats'); setOpen(id); }} />}
       {forwarding && (
         <div className="backdrop" onClick={() => setForwarding(null)}>
@@ -812,8 +800,8 @@ export function Main() {
             <GameHead game={gameAsk.game} title="Invitation" fame={false} onClose={() => setGameAsk(null)} />
             <div className="body gameinvite">
               <Avatar name={engine.nameOf(gameAsk.from)} src={engine.avatarOf(gameAsk.from)} size={72} />
-              <p><b>{engine.nameOf(gameAsk.from)}</b> invites you to a game of {INVITE_GAMES[gameAsk.game]}.</p>
-              <p className="small muted">Play opens a chat with them and puts the board in it. If they are not here right now, the game waits for them: they get it as soon as they open CapeTown.</p>
+              <p><b>{engine.nameOf(gameAsk.from)}</b> invites you to {gameAsk.game === 'buggies' ? 'a toy car race, Buggies' : `a game of ${INVITE_GAMES[gameAsk.game]}`}.</p>
+              <p className="small muted">{gameAsk.game === 'buggies' ? 'Play opens a chat with them, puts the race in it and takes you to the starting line. They join from the chat; until then you can start against the computer.' : 'Play opens a chat with them and puts the board in it. If they are not here right now, the game waits for them: they get it as soon as they open CapeTown.'}</p>
               {gameAsk.error && <p className="error small">{gameAsk.error}</p>}
               <div className="gameacts">
                 <button name="invite-play" disabled={gameAsk.busy} onClick={playInvited}>{gameAsk.busy ? 'Starting…' : 'Play'}</button>
@@ -824,6 +812,7 @@ export function Main() {
         </div>
       )}
       {invBoard && <GameBoard msgId={invBoard} onClose={() => setInvBoard(null)} />}
+      {invRace && <RacePlay msgId={invRace} onClose={() => setInvRace(null)} />}
       {profile && (
         <Profile userId={profile} onClose={() => setProfile(null)}
           onOpenChat={(id) => { setProfile(null); setTab('chats'); setOpen(id); }}

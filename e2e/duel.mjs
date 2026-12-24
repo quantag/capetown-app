@@ -66,9 +66,10 @@ try {
 
   // Doubles: A challenges the group from the game and plays first.
   await apps(A);
-  check('the list holds the fifteen games that can be a challenge, and Buggies', /challenge/i.test(await A.textContent('.apps h3.sect:nth-of-type(2)')) && (await A.$$eval('.apps h3.sect:nth-of-type(2) + .gamegrid button', (els) => els.length)) === 16);
+  check('the list holds the fifteen games that can be a challenge, Buggies and Rotors', /challenge/i.test(await A.textContent('.apps h3.sect:nth-of-type(2)')) && (await A.$$eval('.apps h3.sect:nth-of-type(2) + .gamegrid button', (els) => els.length)) === 17);
   await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile');
-  await A.keyboard.press('ArrowLeft'); await A.waitForTimeout(60);
+  // The move and the new tile must have settled before the board is read (60 ms was a race on a busy machine).
+  await A.keyboard.press('ArrowLeft'); await A.waitForTimeout(450);
   const ownBoard = await board(A), ownScore = await score(A);
   await A.click('.doubles button[name=dbl-duel]'); await A.waitForSelector('[data-duelstart=doubles]');
   check('the chat picker offers the group', !!(await A.$(`[data-duelstart] .picklist li:has-text("${GR}")`)));
@@ -140,7 +141,7 @@ try {
   await A.waitForTimeout(600);
   await raw(B, GR, { t: 'prog', target: id, v: 50 });
   check('a second result and results out of range change nothing', (await rank(A, '.card2.duel')) === rA && (await rank(C, '.card2.duel')) === rC && (await C.$$('.card2.duel')).length === 1 && !(await C.$('.card2.duel [data-duellive] li')));
-  check('my own game of Doubles was not touched by the challenge', await (async () => { await apps(A); await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile'); const r = (await board(A)) === ownBoard && (await score(A)) === ownScore; await A.click('.doubles button[aria-label=Close]'); return r; })());
+  check('my own game of Doubles was not touched by the challenge', await (async () => { await apps(A); await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile'); const nb = await board(A), ns = await score(A); const r = nb === ownBoard && ns === ownScore; if (!r) console.log('DBG', ownBoard, ownScore, '|', nb, ns); await A.click('.doubles button[aria-label=Close]'); return r; })());
   check('Apps lists the challenge with my place', /place \d of 2/.test(await A.textContent('.apps [data-duelrow=doubles]').catch(() => '')));
   await A.click('.apps [data-duelrow=doubles]'); await A.waitForSelector('[data-dueltable=doubles] .duelrank li');
   check('its row opens the results', (await A.$$('[data-dueltable] .duelrank li')).length === 2 && !(await A.$('[data-dueltable] button[name=duelplay]')));
@@ -294,7 +295,7 @@ try {
   await A.click('.crates button[name=duel-close]');
   await B.click('.crates button[name=duel-finish]'); await B.click('.crates button[name=cr-ask-yes]'); await B.waitForSelector('.crates[data-duel=done]');
   await B.click('.crates button[name=duel-close]');
-  check('Crates: every crate home beats giving up', (await scores(C, 2, '.card2.duel[data-duel=crates]')) && new RegExp(`^1 ann${s} 0:\\d\\d \\| 2 bea${s} not finished, 0 crates$`).test(await rank(C, '.card2.duel[data-duel=crates]')));
+  check('Crates: every crate home beats giving up', (await scores(C, 2, '.card2.duel[data-duel=crates]')) && new RegExp(`^1 ann${s} 0:\\d\\d \\| 2 bea${s} not finished, 0 chests$`).test(await rank(C, '.card2.duel[data-duel=crates]')));
 
   // Salvo: the same hill and the same wind for both; a win beats giving up.
   await A.click('.apps button[name=app-salvo]'); await A.waitForSelector('.salvo canvas');

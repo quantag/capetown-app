@@ -117,7 +117,7 @@ try {
 
   // Leaving and joining again
   await E.click('.chathead .title'); await E.waitForSelector('.modal .channelnote');
-  await E.click('.modal button:has-text("Leave channel")');
+  await E.click('.modal button[name=leavechat]'); await E.click('.goneask button[name=goneyes]');
   await A.waitForFunction((t) => [...globalThis.capetown.conversations.values()].find((x) => x.title === t)?.userIds.length === 3, NAME, { timeout: 30000 });
   await catalogue(E);
   await E.click(`.modal li[data-channel="${id}"] button[name=joinchannel]`);

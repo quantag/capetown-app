@@ -32,6 +32,7 @@ const ONE: Partial<Record<SiteGameId, ComponentType<OneProps>>> = {
   crates: one(() => import('./Crates').then((m) => m.Crates)),
   salvo: one(() => import('./Salvo').then((m) => m.Salvo)),
   buggies: one(() => import('./Buggies').then((m) => m.Buggies)),
+  rotors: one(() => import('./Rotors').then((m) => m.Rotors)),
 };
 // The halls of fame are the one part that asks the server anything, so they are loaded only at their own address.
 const FameSite = lazy(() => import('./FameSite'));

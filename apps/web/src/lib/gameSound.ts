@@ -16,7 +16,7 @@ export type Sfx =
   | 'tap' | 'move' | 'slide' | 'place' | 'pick' | 'card' | 'flip' | 'undo' | 'nope' | 'flag'
   | 'score' | 'join' | 'coin' | 'dot' | 'star' | 'life' | 'key' | 'door' | 'line'
   | 'bounce' | 'wall' | 'brick' | 'land' | 'turn' | 'jump' | 'stomp' | 'shoot' | 'pulse' | 'pop' | 'boom' | 'hurt'
-  | 'start' | 'level' | 'win' | 'over' | 'check' | 'take';
+  | 'start' | 'level' | 'win' | 'over' | 'check' | 'take' | 'chalk';
 
 const KEY = 'capetown.gamesound';
 let on = true;
@@ -99,6 +99,8 @@ const MAKE: Record<Sfx, (c: AudioContext, t: number, n: number) => void> = {
   tap: (c, t) => note(c, t, 620, 0.05, { vol: 0.1 }),
   move: (c, t) => note(c, t, 392, 0.07, { to: 494, vol: 0.13 }),
   slide: (c, t) => { hiss(c, t, 0.08, { vol: 0.09, freq: 900, to: 400 }); note(c, t, 196, 0.07, { wave: 'sine', vol: 0.12 }); },
+  // A piece pushed over the board: a dry scrape like chalk on a slate, as long as the piece is on its way (`n` stops).
+  chalk: (c, t, n) => { const d = 0.21 * Math.min(4, Math.max(1, n)); hiss(c, t, d, { vol: 0.13, freq: 3400, to: 2100, kind: 'bandpass' }); hiss(c, t, d, { vol: 0.05, freq: 900, to: 600, kind: 'bandpass' }); },
   place: (c, t) => { note(c, t, 220, 0.07, { to: 150, wave: 'sine', vol: 0.22 }); hiss(c, t, 0.03, { vol: 0.08, freq: 2500 }); },
   pick: (c, t) => note(c, t, 523, 0.06, { to: 659, vol: 0.12 }),
   card: (c, t) => hiss(c, t, 0.05, { vol: 0.16, freq: 3200, to: 1400, kind: 'bandpass' }),

@@ -52,7 +52,8 @@ try {
   await p.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
   await p.click('.instdlg button[aria-label="Close"]');
   await p.waitForSelector('.lhead nav button[name=install]', { state: 'detached' });
-  check('after installing, the buttons are gone from the page', !(await p.$('button[name=install]')) && await p.isVisible('.lhead nav button.link:has-text("Install")'));
+  check('after installing, the buttons are gone from the page', !(await p.$('button[name=install]')) && (await p.locator('.lhead nav :text("Install")').count()) === 0);
+  check('the Install section says so, and keeps the steps for other devices', /already installed on this device/.test(await p.textContent('.linst .linstok')) && (await p.locator('.linst .lway li').count()) >= 3);
   await p.reload(); await p.waitForSelector('.lhero .card.login');
   check('and stay away in this browser after a reload', !(await p.$('button[name=install]')));
   await offer(p);
@@ -125,7 +126,7 @@ try {
   const t = await ctx.newPage();
   t.on('pageerror', (e) => errors.push(e.message));
   await t.goto(URL); await t.waitForSelector('.lhero .card.login');
-  check('a tab of the same browser offers no install on the home page', !(await t.$('button[name=install]')) && await t.isVisible('.lhead button:has-text("Open chats")'));
+  check('a tab of the same browser offers no install on the home page', !(await t.$('button[name=install]')) && (await t.locator('.lhead nav :text("Install")').count()) === 0 && await t.isVisible('.lhead button:has-text("Open chats")'));
   await t.click('.lhead button:has-text("Open chats")'); await t.waitForSelector('.sidebar');
   check('nor in the messenger: no strip', !(await t.$('.installbar')));
   await t.click('button[title="Menu"]'); await t.waitForSelector('.menu button[name=night]');

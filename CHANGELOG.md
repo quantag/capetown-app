@@ -3,6 +3,133 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.103.0 (2026-12-24)
+- Games, the cartoon world, part two. Every game has its own oddball, one of the shared cast in the game's colour: it stands on the game's card in the list and hops when the card is touched.
+- Chess: the pieces have eyes. Checkers and Reversi: every disc is a round fellow with a face; a king keeps its golden ring, and a disc that is turned over gasps.
+- The pictures of these games on the home page are new.
+## 1.102.0 (2026-12-24)
+- Salvo over the network, a stricter check of what a shot did (asked for by the security review). The receiving device now takes a loss of health only for a fighter next to the hole of that shot, and by no more than the weapon does unless the fighter is out; a turn that puts out a whole team from anywhere is refused.
+- A fighter that walks off the land into the water before it fires now passes the turn to the other person (before, the battle stood still).
+- No server update needed.
+
+## 1.101.3 (2026-12-24)
+- A copied picture can be pasted as the picture of a group or channel: open its window and press Ctrl+V (⌘V on a Mac). It works anywhere in the window, also with the cursor in the name field, and in the New group and New channel forms. Copied text still pastes into the name as text. Only those who may change the picture can paste one.
+
+## 1.101.2 (2026-12-24)
+- Home page: when CapeTown is already installed on this device, the header no longer has an "Install" link at all. The Install section lower on the page stays for your other devices and says that this device has the app.
+- No server update needed.
+
+## 1.101.1 (2026-12-24)
+- A chat with one person that you delete on one device now loses its messages on your other devices too. Before, they hid the chat but kept its messages stored.
+- The window that asks says more exactly what "for me and" the other person does: their devices are asked to remove what you sent, and do so when their app is next online.
+- No server update needed.
+
+## 1.101.0 (2026-12-24)
+- Salvo with a friend over the network has the game's own chat and voice call too, as races and the boards got in 1.99.0: a strip under the battle shows whether the other one is there, a Chat button and a call button. It works while you both have the battle open; nothing of it is kept, and the call does not ring.
+- Typing in that chat fires nothing and moves nobody.
+
+## 1.100.0 (2026-12-24)
+- Deleting a chat with one person now asks: "Delete for me" or "Delete for me and" the other person. "For me" takes the chat from all your devices and the other person keeps their copy. The second choice also takes every message you sent in that chat from the other person's devices, and your files from the server; what the other person wrote stays with them.
+- Deleting one of your own messages in a chat with one person offers the same two choices in the same words (it used to say "for everyone"). Someone else's message can still be deleted only for you. Groups keep "Delete for everyone", which removes your own message for all members.
+- A deleted chat with one person no longer leaves its messages stored on the device it was deleted on.
+- "Delete Chat" in a person's profile and "Leave" in a group's or a channel's window ask in the same window as the chat list does. Leaving from there used to happen at once, with no question.
+- If the request to delete for both cannot be sent (no connection), nothing is deleted and the window says so.
+- The other person needs version 1.100 or newer for a whole chat to be taken back; an older app ignores the request and keeps the messages.
+- No server update needed.
+
+## 1.99.0 (2026-12-24)
+- Games between people: a chat and a voice call for everybody who is in the game, and for nobody else. It is a group for the time of the game: it is there while the game is open and gone when it is closed.
+- Where: in a Buggies race (two to four people, from the line-up to the result) and at the board of Chess, Checkers and Reversi while both of you have the board open. A strip under the field shows who is here, a Chat button and a call button.
+- Chat: short lines for the people in the game. Folded, a new line shows for a few seconds and the button counts what you have not read. The lines are not kept anywhere: not in the chat, not on the server, not on the devices. In a group only those who are in the race see them.
+- Call: "Call everyone" puts you on a voice call of this game. It does not ring: the others see who is on the call and a "Join the call" button, with a short sound. Nothing joins and no microphone opens without a press. You can mute yourself and leave; closing the game leaves the call. An ordinary call takes over from it.
+- Private like a chat: the lines travel end-to-end encrypted on the game's own line between the devices, and the voice is an end-to-end encrypted call under the chat's key, in a room of its own. The server that carries calls sees who is in a game and who is on its call, as it does for any call, not what is said or written.
+- At a board the room opens by itself only where the other person may see that you are in the app (your "last seen" setting, and never with somebody you blocked). Otherwise a button "Chat and call at the board" opens it, and says that the other one will see you are there.
+- Needs the server update that came with races between people (1.94.0). Until it is applied the strip does not show at a board, and races between people say that they need the newest server.
+
+## 1.98.0 (2026-12-24)
+- Salvo for two over the network: play a battle with a person from your chats, each on their own device. In the Salvo window press "Play a friend", choose your team (blue fires first) and the person. They get a card in the chat, like for Chess, and open the battle from it.
+- You take turns, and a turn can wait as long as it likes: close the window, the battle stays in the chat and in "Your games", and the card says whose move it is. When you come back, the other person's last shot is shown to you first.
+- Both get the same hill and the same wind. Every shot travels through the chat, end-to-end encrypted like every message; the server sees no hill and no shot. A shot goes out the moment you fire, so leaving cannot take it back.
+- "Give up" ends a battle; the rule of one unfinished game with each person holds for Salvo too.
+- The device that fires works the shot out and tells the other what it did, so the two can never drift apart. The other device refuses what no shot can do (health that grows back, a walk longer than a turn allows, a third crusher, a move out of turn), but it does not re-fire the shot to compare: this is a game among two people who chose to play each other.
+- Both people need this version; an older app shows the card as a plain line of text.
+- No server update needed.
+
+## 1.97.0 (2026-12-24)
+- Fixed: a phone no longer fills with "New activity" notices while you play a game at the computer. Until now every move, yours and the other person's, woke every closed device of both players, your own phone included.
+- What you do on one device no longer wakes your other devices. A message you send from the computer is no news for your phone.
+- A move in a game wakes somebody only when none of their devices has CapeTown open. If the other person is away from the app, their move still reaches you as a notification.
+- What the apps tell each other by themselves wakes nobody any more: read marks, "opened", online status, profile and list updates, edits, deletions, a call that ended. A message, a call, a reaction and a planned call notify as before.
+- Needs the server update for the full effect. Until it is applied, moves wake nobody at all and your own messages can still wake your own other devices.
+
+## 1.96.0 (2026-12-24)
+- Chess: thinking time. Each player has a clock beside their line at the board; it shows how long they have thought in the whole game, and the clock of whoever is to move runs. There is no time limit and nobody loses on time. In a chat the time of a move is the clock of the device that made it, so both people see the same numbers, and the time away from the app counts as thinking. On the games page for two at one device only the time with the board open counts. A game that began before this version counts from its next move.
+- Chess: the lead is said in words ("ahead by 3 points") instead of "+3", which looked like three more pieces that did not fit. Holding the pointer on it says what the pieces are worth.
+- Chess and Checkers: when a game is over, "Download the moves" saves the record of the game as a text file to keep or print: both names, the date, the result, the thinking times and every move the way players write them (1. e4 e5, Nf3, O-O, exd5, e8=Q+, Qh4#). The file is made on the device.
+- Chess and Checkers: a piece that moves makes a dry scraping sound for as long as it is on its way, before it lands. The speaker button turns it off with the other sounds.
+
+## 1.95.0 (2026-12-24)
+- Games: the start of one cartoon world for all the games. The oddballs, the round little folk already known from Salvo and Sky Guard, now have one shared drawing (eyes that look at what happens, a mouth that says how they feel, a dark line around everything), and eight more games are drawn with it.
+- Bricks: every brick is a sleepy fellow that wakes when the ball comes near; hard bricks frown. The ball has a face and looks where it flies, and the bar watches it with two eyes.
+- Python: a cartoon python with big eyes and a forked tongue. The apple watches it come and is not glad when it is close; the stones are grey grumps, fast asleep.
+- Blocks: cartoon blocks with a dark line; the falling piece is awake and looks down at where it will land.
+- Rooftops: the runner is an oddball of the town, the sweepers got a cross eye under a brow, and the moon sleeps with a smile.
+- Claim: the balls are angry little faces, the crawlers have an eye, and the player is a square fellow who worries while his line is open.
+- Fives: every ball is a round fellow. It sleeps while it waits in "Next", wakes on the board and gasps when it is picked up. With signs switched on, the sign takes the face's place, as before.
+- Doubles: tiles have eyes above the number. Mines: the mine is a spiky grump with a burning fuse.
+- Rules, saved games, results and challenges are unchanged. All drawings are our own.
+
+## 1.94.0 (2026-12-24)
+- Buggies: race your friends. Up to four people drive at the same time, each on their own phone or computer, and see each other's cars move, shove and overtake. In the game press "Race friends" and choose a chat with one person or a group: the chat gets a card with a Join button.
+- Whoever came first sees who is at the starting line and starts the race. Places that stay empty are driven by the computer, and if somebody leaves in the middle the computer takes their car over. The names of the others stand over their cars.
+- At the end everybody sees the order with the times, and the card in the chat shows the result to the whole chat. A card can be joined for 30 minutes; who comes after the start is told so.
+- Somebody who is not on CapeTown yet can be invited to a race by a link ("Invite someone who is not on CapeTown yet" where you choose the chat). They sign in with Google, press Play, and stand at the starting line in a new chat with you; you join from the card.
+- Private like a chat: where the cars are goes from device to device end-to-end encrypted, with a key that only the members of the chat can make. It travels through the server that carries calls, with a pass that allows data only, no microphone and no camera. That server sees who is in a race and when, as it does for a call, not the race itself. Places and times are what each device reports.
+- A race between people does not count for the hall of fame or your best times.
+- Needs the server update (the data-only pass). Until it is applied, "Join" says that races between people need the newest server; the game against the computer works as before.
+
+## 1.93.0 (2026-12-24)
+- New game in Apps: Rotors, a helicopter game in 3D. You fly a small yellow helicopter over an island with hills, woods, beaches and the sea around it, seen from behind the helicopter.
+- Each island has marked targets of the tin army: radar dishes and fuel stores. Knock them all out, then fly home and land on your pad. Gun towers, tanks and drones guard them. A gun that cannot see you does not shoot, so a hill between you and it keeps you safe.
+- A gun with no end of shots and eight rockets. Both aim by themselves at what stands in the yellow corners in front of you; a rocket follows its target. Standing low on the pad mends the armour and loads rockets.
+- A little map shows the targets (yellow), the guards (red) and your pad. Five islands, three helicopters; a lost helicopter starts its island again.
+- On a computer: W and S or the arrow keys fly forward and back, A and D turn, Q and E slide sideways, R and F go up and down, Space is the gun, Enter or X a rocket, P pauses. On a phone: a stick for one thumb, and Up, Down, Rocket and Gun for the other.
+- Points for every target and guard, for a fast island and for the armour that is left. The game and the best score stay on your device. The hall of fame has a table for Rotors.
+- The game is also on the public games pages, at /games/rotors/, with no account, and on the home page.
+- Everything is drawn and counted by the app itself; nothing is taken from any other game.
+- The hall of fame of Rotors needs the server update; until it is applied the game works and its table stays empty.
+
+## 1.92.0 (2026-12-24)
+- Sky Guard looks like a cartoon now. The jumpers are six kinds of little oddballs with big heads and round eyes: one wears a cap with a propeller, one a pilot's cap and goggles, one a pink crest, one a yellow bow, one has feelers, one a pot on the head and a moustache. They grin on the way down, scream with their arms flying when the parachute is shot off, and march to your gun in red boots once they land.
+- Small propeller planes fly in place of the airships: a fat body, a spinning propeller, wheels, and a pilot looking out of the glass hood. The darts got a cross eye and teeth.
+- Everything has a dark outline by day, and the parachutes too.
+- The rules, the speeds and the scores are the same as before. Everything is drawn by the app itself.
+- Home page and games page: a new screenshot of Sky Guard.
+- No server update needed.
+
+## 1.91.0 (2026-12-24)
+- Crates has a new picture: a cartoon pirate pushes chests of gold. The pirate wears a three-cornered hat with a skull, an eye patch and a striped shirt; he looks where he goes, shows his back when he walks up, and bobs while he walks.
+- The crates are open treasure chests heaped with coins that twinkle. A chest on its place shines and gets a green tick; one stuck in a corner turns red, as before.
+- The places are red crosses as on a treasure map, in a ring of dashes that turns slowly, and the floor is a ship's deck of planks. It follows every skin and Night Mode.
+- The words follow: chests instead of crates in the game, in a challenge's result ("not finished, 2 chests"), on the games pages and on the home page. The rules, the thirty levels, saved games and best results are unchanged.
+
+## 1.90.0 (2026-12-24)
+- Python: the field has no wall any more. A python that flies out on the right comes back in on the left, and the same up, down and to the left. Hitting the edge no longer ends the game; only a stone or the python's own body does.
+- While it crosses the edge the python is drawn on both sides at once, so you always see where its head and its tail are. Apples, berries and stones on the far side are met like anywhere else.
+- A game that was put away goes on as before. In a challenge everyone plays by the rule of their own version, so update before you compare scores.
+- No server update needed.
+
+## 1.89.0 (2026-12-24)
+- Game invitation links: the game now starts at once also when the inviting person has a private profile. Before, the newcomer's chat came as a message request that had to be accepted by hand first. The person made and sent the link themselves, so the first one who comes by it is let in.
+- How it is kept safe: every link carries a one-time code. It stands after the # in the address, which browsers do not send to any server, and it comes back inside the newcomer's first encrypted message. The inviter's device lets the chat in only for a code it made itself, not yet used and less than 7 days old. One link opens one chat: a second person with the same link is a message request like any other. At most five links are open at a time, the oldest gives way.
+- The window with the link says so, and the chat shows a line "joined through your game invitation". The link opens the chat and the game and nothing more: the newcomer is not added to your contacts, so with the settings on "My contacts" they do not see your photo or when you were online and cannot call you, until you add them yourself. Privacy settings stay as they are, and blocking works as always.
+- The codes are kept encrypted on the device and shared only with your own devices. No server update needed.
+
+## 1.88.0 (2026-12-24)
+- Salvo: Space fires. A tap on Space sends the shot exactly as you aimed it with the mouse or the arrows; held longer, it fills the power from the bottom and fires when you let go, as before. It also works right after a click on one of the game's buttons.
+- Salvo: new fighters. The teams are now goofy cartoon oddballs, three kinds in each team: one with eyes on stalks, a one-eyed one with a tuft, and a wide one with horns and a toothy grin. They breathe, blink, watch the shot fly, look worried when badly hurt and open their mouths when a blast throws them. Blue-ish colours against orange-ish ones.
+- No server update needed.
+
 ## 1.87.0 (2026-12-24)
 - New game in Apps: Buggies, a race of four funny toy cars. Each car has eyes on stalks that look where it steers, a grin, and an aerial that sways. Three laps round a track that is seen from above and a little from the side, with trees, toadstools and a fence of old tyres.
 - You drive like with a radio-controlled car: left and right turn the car as the car itself sees them. On a computer the arrow keys or W A S D (down brakes and backs up), on a phone four buttons under the field: left, right, brake, gas.

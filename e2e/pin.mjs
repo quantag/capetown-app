@@ -50,7 +50,7 @@ try {
   await A.waitForFunction(() => { const t = document.querySelector('.pinbar')?.textContent ?? ''; return /14 Harbour Road/.test(t) && !/ of /.test(t); }, null, { timeout: 15000 });
   check('unpin removes it for both', !/Door code/.test(await bar(B)));
   await menuOf(A, 'The address is 14 Harbour Road'); await A.click('.msgmenu button:has-text("Delete")');
-  await A.click('.modal button:has-text("Delete for everyone"), button:has-text("Delete for everyone")').catch(() => {});
+  await A.click('.modal button[name=delall]').catch(() => {});
   await B.waitForSelector('.pinbar', { state: 'detached', timeout: 15000 });
   check('deleting the message removes its pin', !(await A.$('.pinbar')));
   await A.reload(); await A.waitForSelector('.sidebar');

@@ -100,6 +100,8 @@ export interface Game {
   me: number;
   /** Seconds the player has been driving against the track's direction. */
   wrong: number;
+  /** A race between people: the computer's cars do not wait for or run from anybody. */
+  net?: boolean;
   /** The cars from first to last, as they stood when the player finished (set once, at the end). */
   result?: number[];
 }
@@ -159,7 +161,7 @@ export function drive(g: Game, tr: Track, c: Car, rnd: () => number): Input {
   const ax = tr.x[j] - tr.ty[j] * lane, ay = tr.y[j] + tr.tx[j] * lane;
   const steer = clamp(wrap(Math.atan2(ay - c.y, ax - c.x) - c.h) * 2.6, -1, 1);
   // The speed it may have now, so that it can still slow down for every bend ahead.
-  const me = g.cars[g.me], lead = c.kind === 'bot' && me && me.done === undefined ? clamp((me.prog - c.prog) / 350, -0.1, 0.035) : 0;
+  const me = g.cars[g.me], lead = c.kind === 'bot' && !g.net && me && me.done === undefined ? clamp((me.prog - c.prog) / 350, -0.1, 0.035) : 0;
   const skill = (c.done !== undefined ? 0.6 : c.skill) + lead;
   let may = TOP * 2;
   for (let s = 1; s <= 34; s++) { const q = (c.idx + s) % tr.n, bend = Math.abs(tr.k[q]); if (bend < 0.0012) continue; const v = 1.62 * skill / bend; may = Math.min(may, Math.sqrt(v * v + 2 * BRAKE * 0.55 * s * tr.step)); }

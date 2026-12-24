@@ -1,8 +1,8 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode, type RefObject } from 'react';
-import { replay, takenBy, type Game, type GameKind, type Position } from '../lib/games';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { clockText, replay, takenBy, type Game, type GameKind, type Position } from '../lib/games';
 import { chessParse, inCheck, type ChessMove } from '../lib/games/chess';
 import { checkersParse } from '../lib/games/checkers';
 import { sfx } from '../lib/gameSound';
@@ -14,14 +14,18 @@ import { sfx } from '../lib/gameSound';
  * Chess pieces are our own drawings (plain shapes on a 40 by 40 grid), the same on every device, filled in our two
  * colours; checkers and reversi pieces are CSS discs.
  */
+/** A pair of round eyes for a piece, so that the chess set is of the same folk as the other games. */
+const eyes = (x1: number, x2: number, y: number, r = 1.9) => (
+  <g className="pceyes">{[x1, x2].map((x, i) => <g key={i}><circle cx={x} cy={y} r={r} style={{ fill: '#fff', stroke: '#1b1410', strokeWidth: 0.7 }} /><circle cx={x} cy={y + r * 0.2} r={r * 0.5} style={{ fill: '#1b1410', stroke: 'none' }} /></g>)}</g>
+);
 const BASE = <path d="M9.500 35.500h21v-3.200a1.500 1.500 0 0 0-1.500-1.500h-18a1.500 1.500 0 0 0-1.500 1.500z" />;
 const SHAPE: Record<string, ReactNode> = {
-  p: <><path d="M14 30.800c.3-6.300 3-8.800 4-12.300h4c1 3.500 3.700 6 4 12.300z" /><circle cx="20" cy="13" r="5.300" />{BASE}</>,
-  r: <><path d="M11.500 7h4v3.200h2.800V7h3.400v3.200h2.800V7h4v7.500l-3 2.800v9.200l2.500 4.300h-16l2.500-4.300v-9.200l-3-2.800z" />{BASE}</>,
-  b: <><path d="M20 7c4.300 3.900 6.300 7.400 6.300 10.300 0 2.600-1.500 4.400-2.800 5.400l2 8.100h-11l2-8.100c-1.300-1-2.800-2.800-2.800-5.400C13.700 14.400 15.700 10.900 20 7z" /><circle cx="20" cy="5.200" r="2.100" /><path d="M22 11.500l-3.600 5.400" fill="none" />{BASE}</>,
-  n: <><path d="M12.500 30.800c-.2-7.200 1.800-10.400 5.700-13.300l-4.900 1.200-2.100-3 6.600-6.900 1.300-4 2.700 3.400c5.300 2 8 6.900 8 13.600v9z" /><circle cx="18.300" cy="11.800" r="1" />{BASE}</>,
-  q: <><path d="M9 11.500l4.200 13.300-.9 6h15.400l-.9-6L31 11.500l-5.300 6.600L24 8.500l-4 8.700-4-8.700-1.700 9.600z" /><circle cx="9" cy="10.300" r="2" /><circle cx="15.800" cy="7.300" r="2" /><circle cx="24.200" cy="7.300" r="2" /><circle cx="31" cy="10.300" r="2" />{BASE}</>,
-  k: <><path d="M20 3.500v7.200M17 6.500h6" fill="none" /><path d="M12.700 30.800c-3.300-5.600-5-10.300-1.700-13.500 3-2.900 7.100-1.200 9 2 1.900-3.200 6-4.900 9-2 3.300 3.200 1.600 7.900-1.700 13.500z" />{BASE}</>,
+  p: <><path d="M14 30.800c.3-6.300 3-8.800 4-12.300h4c1 3.500 3.700 6 4 12.300z" /><circle cx="20" cy="13" r="5.300" />{eyes(17.7, 22.3, 12.6)}{BASE}</>,
+  r: <><path d="M11.500 7h4v3.200h2.800V7h3.400v3.200h2.800V7h4v7.500l-3 2.800v9.200l2.500 4.300h-16l2.500-4.300v-9.200l-3-2.800z" />{eyes(17.4, 22.6, 13.8)}{BASE}</>,
+  b: <><path d="M20 7c4.300 3.900 6.300 7.400 6.300 10.300 0 2.600-1.500 4.400-2.800 5.400l2 8.100h-11l2-8.100c-1.300-1-2.800-2.800-2.800-5.400C13.700 14.400 15.700 10.900 20 7z" /><circle cx="20" cy="5.200" r="2.100" /><path d="M23.200 10.500l-2 2.600" fill="none" />{eyes(17.7, 22.3, 16.8)}{BASE}</>,
+  n: <><path d="M12.500 30.800c-.2-7.200 1.800-10.400 5.700-13.300l-4.900 1.200-2.100-3 6.600-6.900 1.300-4 2.700 3.400c5.300 2 8 6.900 8 13.600v9z" />{eyes(18.3, 18.3, 12, 2.3)}{BASE}</>,
+  q: <><path d="M9 11.500l4.200 13.300-.9 6h15.400l-.9-6L31 11.500l-5.300 6.600L24 8.500l-4 8.700-4-8.700-1.700 9.600z" /><circle cx="9" cy="10.300" r="2" /><circle cx="15.800" cy="7.300" r="2" /><circle cx="24.200" cy="7.300" r="2" /><circle cx="31" cy="10.300" r="2" />{eyes(17.3, 22.7, 22.5, 2.1)}{BASE}</>,
+  k: <><path d="M20 3.500v7.200M17 6.500h6" fill="none" /><path d="M12.700 30.800c-3.300-5.600-5-10.300-1.700-13.500 3-2.900 7.100-1.200 9 2 1.900-3.200 6-4.900 9-2 3.300 3.200 1.600 7.900-1.700 13.500z" />{eyes(16.6, 23.4, 22.3, 2.1)}{BASE}</>,
 };
 /** One chess piece: `p` is its letter (k q r b n p), `white` its colour. */
 export function Piece({ p, white }: { p: string; white: boolean }) {
@@ -29,7 +33,7 @@ export function Piece({ p, white }: { p: string; white: boolean }) {
 }
 export const PIECE_NAME: Record<string, string> = { k: 'king', q: 'queen', r: 'rook', b: 'bishop', n: 'knight', p: 'pawn' };
 /** What the two colours are called in a game: Reversi has dark and light discs, and dark moves first. */
-export const colourName = (k: GameKind, c: 'w' | 'b') => (k === 'reversi' ? (c === 'b' ? 'dark' : 'light') : c === 'w' ? 'white' : 'black');
+export const colourName = (k: GameKind, c: 'w' | 'b') => (k === 'salvo' ? (c === 'w' ? 'blue' : 'orange') : k === 'reversi' ? (c === 'b' ? 'dark' : 'light') : c === 'w' ? 'white' : 'black');
 /** Squares strictly between two squares of one diagonal. */
 export function between(a: number, b: number): number[] {
   const dr = Math.sign((b >> 3) - (a >> 3)), dc = Math.sign((b & 7) - (a & 7)), out: number[] = [];
@@ -54,6 +58,8 @@ export function useBoardSound(g: Game | null | undefined, me?: string) {
     if (n < was.n) { sfx(n ? 'undo' : 'start'); return; }
     if (n === was.n) return;
     if (g.kind === 'reversi') { sfx('flip'); return; }
+    // The piece is pushed to its square: the scrape lasts as long as the way (every stop of a Checkers capture).
+    sfx('chalk', g.kind === 'checkers' ? Math.max(1, (checkersParse(g.moves[g.moves.length - 1])?.length ?? 2) - 1) : 1);
     const now = replay(g.kind, g.moves), before = replay(g.kind, g.moves.slice(0, -1));
     const count = (b: string[]) => b.reduce((k, p) => k + (p ? 1 : 0), 0);
     if (now.kind === 'chess' && inCheck(now.s)) sfx('check');
@@ -86,7 +92,22 @@ const TAKEN_NAME: Record<string, string> = { ...PIECE_NAME, m: 'man' };
  * One line of taken pieces: what the side `by` has taken, drawn small in the colour of the other side. `who` says
  * whose line it is ("You took"); `plus` is that side's lead in points, shown when it is ahead.
  */
-export function Taken({ kind, by, who, pieces, plus }: { kind: GameKind; by: 'w' | 'b'; who: string; pieces: string[]; plus?: number }) {
+/**
+ * A player's thinking time: `ms` is what is counted so far; while it is that player's move, `since` is the moment
+ * the move began and the clock runs.
+ */
+export function Clock({ ms, since }: { ms: number; since?: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (since === undefined) return;
+    setNow(Date.now());
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [since]);
+  const all = ms + (since === undefined ? 0 : Math.max(0, now - since));
+  return <span className={`tkclock${since === undefined ? '' : ' on'}`} data-clock={Math.floor(all / 1000)} role="timer" aria-label={`Thinking time ${clockText(all)}`} title="Thinking time">{clockText(all)}</span>;
+}
+export function Taken({ kind, by, who, pieces, plus, clock }: { kind: GameKind; by: 'w' | 'b'; who: string; pieces: string[]; plus?: number; clock?: { ms: number; since?: number } }) {
   const theirs = by === 'w' ? 'b' : 'w';
   const words = pieces.length ? pieces.map((p) => TAKEN_NAME[p]).join(', ') : 'nothing yet';
   return (
@@ -99,7 +120,8 @@ export function Taken({ kind, by, who, pieces, plus }: { kind: GameKind; by: 'w'
           </span>
         ))}
       </span>
-      {!!plus && plus > 0 && <span className="tkplus">+{plus}</span>}
+      {!!plus && plus > 0 && <span className="tkplus" data-lead={plus} title="The worth of the pieces on the board: pawn 1, knight and bishop 3, rook 5, queen 9">ahead by {plus} {plus === 1 ? 'point' : 'points'}</span>}
+      {clock && <Clock ms={clock.ms} since={clock.since} />}
     </div>
   );
 }

@@ -99,8 +99,9 @@ On a Mac with Xcode 16 or newer:
 
 The Xcode project is written from `project.yml` and is not kept in the repository.
 
-`.github/workflows/ios-app.yml` does the same on a Mac build machine for every push that touches
-`apps/ios`: it builds for the simulator, starts the app in the newest iPhone simulator with `-selftest`
+`.github/workflows/ios-app.yml` does the same on a Mac build machine. Mac machines are expensive, so it runs
+only when started by hand, or when the last commit of a push that touches `apps/ios` has `[ios build]` in
+its message: it builds for the simulator, starts the app in the newest iPhone simulator with `-selftest`
 and prints what the page reports (one `SELFTEST-RESULT` line) and a small picture of the screen
 (base64 between `PICTURE-BEGIN` and `PICTURE-END`). The self test signs in nowhere and changes nothing.
 

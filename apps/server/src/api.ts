@@ -19,7 +19,8 @@ import { notify, isOnline } from './hub.js';
 import { hasPasskeys, passkeyRoutes, passkeyTicket, requireFresh } from './passkeys.js';
 import { activeRole, logAction, modRoutes } from './mod.js';
 import { sha256 } from './crypto.js';
-import { isPushEndpoint, pushWake, vapidPublicKey } from './push.js';
+import { isPushEndpoint, pushWake, vapidPublicKey, woken } from './push.js';
+import { devicesToPush } from './wakeup.js';
 import { kickUntilGone } from './calls.js';
 import { cancelReset, pendingReset, resetGate } from './resets.js';
 import { STAFF_MESSAGE_MAX, staffMessageAllowed, channelRoutes, joinsServed, keptOut, mayChangeMembers, resetJoinLimits } from './channels.js';
@@ -129,7 +130,7 @@ const SHARES_SQL = (me: string) =>
             WHERE a.user_id=${me} AND b.user_id=u.id)`;
 
 /** Tells devices that something waits for them. A closed app is woken by push, unless its owner silenced that chat. */
-async function wakeDevices(deviceIds: string[], conversationId?: string, noPush = false) {
+async function wakeDevices(deviceIds: string[], conversationId?: string, noPush = false, pushOnly?: ReadonlySet<string>) {
   let quiet = new Set<string>();
   if (conversationId && deviceIds.length && !noPush) {
     const { rows } = await pool.query('SELECT d.id FROM devices d JOIN quiet_chats q ON q.user_id=d.user_id AND q.conversation_id=$2 WHERE d.id = ANY($1::uuid[])', [deviceIds, conversationId]);
@@ -137,8 +138,17 @@ async function wakeDevices(deviceIds: string[], conversationId?: string, noPush 
   }
   for (const d of deviceIds) {
     notify(d, { t: 'inbox' });
-    if (!noPush && !quiet.has(d) && !(await isOnline(d))) pushWake(d).catch(() => {});
+    if (!noPush && !quiet.has(d) && (!pushOnly || pushOnly.has(d)) && !(await isOnline(d))) pushWake(d).catch(() => {});
   }
+}
+
+/** The people, of those given, who have a device connected right now (any of their devices, in this chat or not). */
+async function usersConnected(userIds: string[]): Promise<Set<string>> {
+  const on = new Set<string>();
+  if (!userIds.length) return on;
+  const { rows } = await pool.query('SELECT id, user_id FROM devices WHERE user_id = ANY($1::uuid[]) AND revoked_at IS NULL', [userIds]);
+  for (const r of rows) if (!on.has(r.user_id) && (await isOnline(r.id))) on.add(r.user_id);
+  return on;
 }
 
 async function userInfo(userId: string) {
@@ -208,6 +218,8 @@ export async function api(app: FastifyInstance) {
     app.log.warn('DEV_LOGIN is enabled: anyone can log in as any email');
     // The browser tests all come from one address and would use up each other's limits (e2e/run-all.sh).
     app.post('/dev/reset-limits', async () => { resetRateLimits(); resetJoinLimits(); return { ok: true }; });
+    // e2e/wake.mjs: which devices the server decided to wake by push since the last look (nothing is sent in a test).
+    app.post('/dev/woken', async () => ({ woken: woken.splice(0) }));
     app.post('/auth/dev', async (req) => {
       const { email, name } = z.object({ email: z.string().email(), name: z.string().optional() }).parse(req.body);
       const userId = await upsertUser(`dev:${email}`, email, name ?? email.split('@')[0], '');
@@ -225,7 +237,7 @@ export async function api(app: FastifyInstance) {
     vapidPublicKey: vapidPublicKey(),
     livekitUrl: config.livekit.url,
     passkeys: true,
-    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, staffSend: true, fame: true,
+    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, softSend: true, staffSend: true, fame: true,
     // This server keeps post-quantum key packages apart from classical ones. An app must see this before it
     // uploads any: an older server would hand them out to apps that cannot use them.
     pq: config.pq,
@@ -826,11 +838,13 @@ export async function api(app: FastifyInstance) {
     // and the admins the creator named, see channels.ts) get this message. That is how "I have viewed the posts"
     // travels: no other subscriber's device is handed it. Like `quiet` it can only make the server do less. Such a
     // message never wakes a closed app, and it is small.
-    const { payload, epoch, quiet, staff } = z.object({ payload: B64, epoch: z.number().int().nonnegative(), quiet: z.boolean().optional(), staff: z.boolean().optional() }).parse(req.body);
+    // `soft` and `own`: see wakeup.ts. The sender's own other devices are not woken unless `own` says so, and a
+    // `soft` message (a move in a game) wakes only people who have no device connected.
+    const { payload, epoch, quiet, staff, soft, own } = z.object({ payload: B64, epoch: z.number().int().nonnegative(), quiet: z.boolean().optional(), staff: z.boolean().optional(), soft: z.boolean().optional(), own: z.boolean().optional() }).parse(req.body);
     const s = req.session!;
     const data = unb64(payload);
     const { rows } = await pool.query(
-      `SELECT cd.device_id, u.official, c.channel,
+      `SELECT cd.device_id, cd.user_id, u.official, c.channel,
               (c.created_by = cd.user_id OR EXISTS (SELECT 1 FROM channel_admins a WHERE a.conversation_id=c.id AND a.user_id=cd.user_id)) AS runs
          FROM conversation_devices cd JOIN users u ON u.id = cd.user_id JOIN conversations c ON c.id = cd.conversation_id
         WHERE cd.conversation_id=$1`, [id]);
@@ -844,7 +858,8 @@ export async function api(app: FastifyInstance) {
     if (!s.official && rows.some((r) => r.official) && !officialMessageAllowed(s.userId)) {
       return reply.code(429).header('retry-after', 600).send({ error: 'You have sent a lot of messages to support. Please wait a while.' });
     }
-    const targets = rows.filter((r) => !staff || r.runs).map((r) => r.device_id as string).filter((d) => d !== s.deviceId);
+    const reached = rows.filter((r) => (!staff || r.runs) && r.device_id !== s.deviceId);
+    const targets = reached.map((r) => r.device_id as string);
     if (!takeRelayBudget(s.userId, data.length * targets.length)) return reply.code(429).header('retry-after', 600).send(RELAY_FULL);
     if (targets.length) {
       await pool.query(
@@ -853,7 +868,10 @@ export async function api(app: FastifyInstance) {
         [targets, id, s.deviceId, epoch, data],
       );
     }
-    await wakeDevices(targets, id, quiet === true || staff === true);
+    const noPush = quiet === true || staff === true;
+    const people = reached.map((r) => ({ device: r.device_id as string, user: r.user_id as string }));
+    const usersOnline = soft && !noPush ? await usersConnected([...new Set(people.map((p) => p.user).filter((u) => u !== s.userId))]) : undefined;
+    await wakeDevices(targets, id, noPush, new Set(devicesToPush(people, { sender: s.userId, own: own === true, soft: soft === true, usersOnline })));
     return { ok: true };
   });
 
@@ -887,14 +905,19 @@ export async function api(app: FastifyInstance) {
   });
 
   // ---------- calls ----------
+  // `kind: 'data'` is the pass for a race between people (lib/raceLink.ts in the web app): the same room rules as
+  // a call, but the device may only send and receive data packets, no microphone and no camera. A race's id
+  // begins with "race-", and such a room never gets a pass that may publish media.
   app.post('/calls/token', { preHandler: requireDevice }, async (req, reply) => {
-    const { conversationId, callId } = z.object({ conversationId: UUID, callId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/) }).parse(req.body);
+    const { conversationId, callId, kind } = z.object({ conversationId: UUID, callId: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/), kind: z.enum(['call', 'data']).default('call') }).parse(req.body);
     const s = req.session!;
+    if ((kind === 'data') !== callId.startsWith('race-')) return reply.code(400).send({ error: 'wrong kind of room' });
     const m = await pool.query('SELECT 1 FROM conversation_devices WHERE conversation_id=$1 AND device_id=$2', [conversationId, s.deviceId]);
     if (!m.rowCount) return reply.code(403).send({ error: 'not a member' });
     const room = `${conversationId}.${callId}`;
     const at = new AccessToken(config.livekit.apiKey, config.livekit.apiSecret, { identity: `${s.userId}:${s.deviceId}`, ttl: config.callTokenSeconds });
-    at.addGrant({ room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true });
+    if (kind === 'data') at.addGrant({ room, roomJoin: true, canPublish: false, canSubscribe: true, canPublishData: true });
+    else at.addGrant({ room, roomJoin: true, canPublish: true, canSubscribe: true, canPublishData: true });
     return { url: config.livekit.url, token: await at.toJwt(), room };
   });
 

@@ -51,7 +51,7 @@ try {
   check('menu of a chat with one person has Delete, not Leave', m.includes('Delete') && !m.includes('Leave') && m.includes('Archive') && m.includes('Block'));
   await B.click('.rowmenu button[name=row-delete]');
   await B.waitForSelector('.modal.goneask');
-  check('it asks first, and says what happens', /Delete the chat with dla/.test(await B.textContent('.goneask b')) && /all your devices/.test(await B.textContent('.goneask p')) && (await B.textContent('.goneask button[name=goneyes]')) === 'Delete chat');
+  check('it asks first, and says what happens', /Delete the chat with dla/.test(await B.textContent('.goneask b')) && /all your devices/.test(await B.textContent('.goneask p')) && (await B.textContent('.goneask button[name=goneyes]')) === 'Delete for me' && (await B.textContent('.goneask button[name=goneboth]')) === `Delete for me and dla${s}`);
   await B.screenshot({ path: '/tmp/e2e/row-delete-ask.png' });
   await B.click('.goneask button:has-text("Cancel")');
   check('Cancel keeps the chat', !(await B.$('.goneask')) && (await has(B, `dla${s}`)));
@@ -60,7 +60,8 @@ try {
   await menu(B, `dla${s}`); await B.click('.rowmenu button[name=row-delete]'); await B.click('.goneask button[name=goneyes]');
   check('Delete removes the chat from the list', await gone(B, `dla${s}`));
   check('and closes it', await B.waitForSelector('.chathead', { state: 'detached', timeout: 5000 }).then(() => true, () => false));
-  check('the other person keeps their copy', (await has(A, `dlb${s}`)));
+  await A.click(row(`dlb${s}`)); await A.waitForSelector('.chathead');
+  check('"for me": the other person keeps the chat and what I wrote', (await has(A, `dlb${s}`)) && !!(await A.$('.msg .bubble:has-text("hello")')));
   // Computer, a group: Leave.
   const mg = await menu(B, 'Pier Club');
   check('menu of a group has Leave, not Delete or Block', mg.includes('Leave') && !mg.includes('Delete') && !mg.includes('Block'));
@@ -97,6 +98,39 @@ try {
   await A.screenshot({ path: '/tmp/e2e/row-leave-owner.png' });
   await A.click('.goneask button:has-text("Cancel")');
   check('the owner still has the channel', await has(A, 'Tide Table'));
+  // A chat with one person, deleted for both: what I sent goes from the other person's devices, what they wrote stays.
+  await A.click(row(`dlp${s}`)); await A.waitForSelector('.msg .bubble:has-text("hello")');
+  await A.fill('.composer textarea', 'answer from A'); await A.waitForTimeout(150); await A.keyboard.press('Enter');
+  await A.waitForSelector('.msg .bubble:has-text("answer from A")');
+  await A.click('.msg .bubble:has-text("answer from A")', { button: 'right' }); await A.click('.msgmenu button:has-text("Delete")');
+  check('a message in a chat with one person: "for me" or "for me and the other"', (await A.textContent('.modal.confirm button[name=delall]')) === `Delete for me and dlp${s}` && (await A.textContent('.modal.confirm button[name=delme]')) === 'Delete for me');
+  await A.click('.modal.confirm button:has-text("Cancel")');
+  await A.click('.msg .bubble:has-text("hello")', { button: 'right' }); await A.click('.msgmenu button:has-text("Delete")');
+  check('someone else\'s message can only go for me', !(await A.$('.modal.confirm button[name=delall]')) && /Only your own messages/.test(await A.textContent('.modal.confirm p')));
+  await A.click('.modal.confirm button:has-text("Cancel")');
+  // A second device of the one who deletes: the chat's messages must go there too.
+  const P2 = await (await b.newContext({ viewport: { width: 1000, height: 760 } })).newPage(); P2.on('pageerror', (e) => errors.push(e.message)); await P2.goto(URL);
+  await P2.fill('input[type=email]', `dlp${s}@x.com`); await P2.click('.devlogin button:has-text("Sign in")'); await P2.click('text=Link to my other device');
+  const code = (await P2.textContent('.linkcode', { timeout: 15000 })).trim();
+  await P.waitForSelector('.modal.approve', { timeout: 15000 }); await P.fill('.modal.approve input', code); await P.click('.modal.approve button:has-text("Approve")');
+  await P2.waitForSelector('.sidebar', { timeout: 30000 });
+  const stored = (p, q) => p.evaluate(async (q) => (await window.capetown.searchMessages(q)).length, q);
+  await P2.waitForFunction(() => [...window.capetown.conversations.values()].some((c) => c.kind === 'direct' && !c.hidden && !c.saved && !window.capetown.isOutside(c)), null, { timeout: 60000 });
+  await A.fill('.composer textarea', 'late line from A'); await A.waitForTimeout(150); await A.keyboard.press('Enter');
+  const until = async (f, ms = 30000) => { for (const t = Date.now(); Date.now() - t < ms; await new Promise((r) => setTimeout(r, 300))) if (await f()) return true; return false; };
+  check('my second device holds the chat before it is deleted', await until(async () => (await stored(P2, 'late line')) === 1));
+  await P.waitForFunction(() => !document.querySelector('.modal.approve'));
+  await swipe(P, row(`dla${s}`));
+  await P.waitForSelector('.swiperow.swiped .swipeacts button.delete'); await P.waitForTimeout(300);
+  await P.click('.swiperow.swiped .swipeacts button.delete');
+  await P.waitForSelector('.goneask button[name=goneboth]');
+  await P.waitForTimeout(300); await P.screenshot({ path: '/tmp/e2e/row-delete-both.png' });
+  await P.click('.goneask button[name=goneboth]');
+  check('"for both" removes the chat from my list', await gone(P, `dla${s}`));
+  check('"for both": what I sent is gone on the other side', await A.waitForSelector('.msg .bubble:has-text("hello")', { state: 'detached', timeout: 15000 }).then(() => true, () => false));
+  check('what the other person wrote stays with them', !!(await A.$('.msg .bubble:has-text("answer from A")')) && !!(await A.$('.msg .bubble:has-text("late line from A")')) && (await has(A, `dlp${s}`)));
+  check('nothing of the chat is left on my device', await P.evaluate(async () => { const e = window.capetown; const c = [...e.conversations.values()].find((x) => x.kind === 'direct' && x.left); return !!c && (await e.searchMessages('hello')).length === 0 && (await e.searchMessages('answer')).length === 0; }));
+  check('on my second device the chat and its messages are gone too', (await gone(P2, `dla${s}`)) && await until(async () => (await stored(P2, 'late line')) === 0 && (await stored(P2, 'hello')) === 0, 20000));
   // After a reload the deleted chat and the left group stay away.
   await B.reload(); await B.waitForSelector('.sidebar'); await B.waitForSelector(row('Tide Table'));
   check('they stay away after a reload', !(await has(B, `dla${s}`)) && !(await has(B, 'Pier Club')));

@@ -19,6 +19,8 @@ export const INSTALL_HERE = { computer: 'Install on this computer', handheld: 'I
 export const INSTALL_DIALOG = 'Install CapeTown';
 export const INSTALL_NOW = 'Install now';
 export const INSTALL_DONE = 'Installed. Look for the CapeTown icon on this device.';
+/** In a browser tab, when the app was installed from this browser. */
+export const INSTALLED_HERE = 'CapeTown is already installed on this device. The steps below are for your other devices.';
 export const INSTALL_OTHER = 'Steps for other devices';
 
 /**

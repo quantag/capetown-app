@@ -10,6 +10,7 @@ import { G, GameHead, Lbl } from './GameKit';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 import { alpha, darker, ground, readPal, slab, type Pal } from './paint';
+import { INK, blink, face, toonBox } from './cast';
 
 /** Our own colours for the pieces. They are mid tones, so they show on a dark and on a light field. */
 export const BLOCK_COLOURS = ['#2fa89a', '#3d8fd9', '#7d6be0', '#d15a9a', '#dc7330', '#bd8e16', '#5c9f3c'];
@@ -117,8 +118,7 @@ export function Blocks({ onClose, duel, onChallenge }: { onClose: () => void; du
 
     const block = (x: number, y: number, colour: string) => {
       const px = x * U + 1, py = y * U + 1, w = U - 2;
-      slab(c, px, py, w, w, 4.5, colour);
-      c.beginPath(); c.roundRect(px + 0.6, py + 0.6, w - 1.2, w - 1.2, 4); c.strokeStyle = alpha(darker(colour, 0.5), 0.55); c.lineWidth = 1.2; c.stroke();
+      toonBox(c, px, py, w, w, 4.5, col.dark ? colour : darker(colour, 0.12), col.dark ? darker(colour, 0.62) : INK(col), 1.3);
     };
     const draw = (g: Game) => {
       const k = cv.width / W;
@@ -127,7 +127,11 @@ export function Blocks({ onClose, duel, onChallenge }: { onClose: () => void; du
       for (let i = 0; i < g.cells.length; i++) { const v = g.cells[i]; if (v) block(i % COLS, Math.floor(i / COLS), BLOCK_COLOURS[v - 1]); }
       if (!g.cur) return;
       const mine = BLOCK_COLOURS[pieceColour(g.cur.k) - 1];
-      for (const [x, y] of cellsOf(g.cur)) if (y >= 0) block(x, y, mine);
+      const cells = cellsOf(g.cur);
+      for (const [x, y] of cells) if (y >= 0) block(x, y, mine);
+      // The falling piece is awake: its lowest block looks down at where it will land.
+      const low = cells.reduce((a, b) => (b[1] > a[1] || (b[1] === a[1] && b[0] < a[0]) ? b : a));
+      if (low[1] >= 0) face(c, low[0] * U + U / 2, low[1] * U + U / 2, U * 0.42, { ly: 0.9, shut: blink(performance.now() / 1000, 3), mood: 'oh' });
     };
     const frame = (t: number) => {
       raf = requestAnimationFrame(frame);
