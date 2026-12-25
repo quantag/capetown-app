@@ -7,22 +7,92 @@ import { fameBest, fameDone } from '../lib/fame';
 import { COLS, LAND, LINE, MAX_LIVES, R, ROWS, TARGET, gameFrom, launch, loadClaim, newGame, run, saveClaim, setDir, stop, type Dir, type Game, type Happened } from '../lib/games/claim';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { withRules } from './Rules';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
-import { alpha, ball, darker, ground, halo, lighter, readPal, type Pal } from './paint';
-import { INK, blink, eye, face, toonBall, toonBox } from './cast';
+import { alpha, ball, darker, halo, lighter } from './paint';
 
-/** Our own colours for what moves on the field. Mid tones, so they show on a dark and on a light field. */
-const BALL = '#dc7330', CRAWLER = '#d15a9a';
+/** The colours of the scene: raised violet land over dark water, in the dark and in the light look alike. */
+const LAND_COLOUR = '#a98aec', BALL = '#ff7a14', CRAWLER = '#ffc23d';
 /** How far a finger has to travel before it counts as a swipe, in screen pixels. */
 const SWIPE = 14;
 interface Hud { score: number; best: number; level: number; lives: number; percent: number; phase: Game['phase']; paused: boolean; note: string }
+
+/** The edges of the land as closed loops of corner points, with the land always on the right hand. */
+function outline(cells: number[]): [number, number][][] {
+  const land = (x: number, y: number) => x >= 0 && y >= 0 && x < COLS && y < ROWS && cells[y * COLS + x] === LAND;
+  const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1], W = COLS + 1;
+  // For every grid point, the directions (right, down, left, up) in which an edge leaves it.
+  const out = new Map<number, number[]>();
+  const add = (x: number, y: number, d: number) => { const k = y * W + x, l = out.get(k); if (l) l.push(d); else out.set(k, [d]); };
+  for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
+    if (!land(x, y)) continue;
+    if (!land(x, y - 1)) add(x, y, 0);
+    if (!land(x + 1, y)) add(x + 1, y, 1);
+    if (!land(x, y + 1)) add(x + 1, y + 1, 2);
+    if (!land(x - 1, y)) add(x, y + 1, 3);
+  }
+  const loops: [number, number][][] = [];
+  for (const [start, dirs] of out) while (dirs.length) {
+    const loop: [number, number][] = [], first = dirs[0];
+    let x = start % W, y = Math.floor(start / W), d = first;
+    for (;;) {
+      const l = out.get(y * W + x)!; l.splice(l.indexOf(d), 1);
+      x += DX[d]; y += DY[d];
+      // Where two pieces of land meet only at a corner, turning right stays on the same piece.
+      const end = y * W + x === start, next = out.get(y * W + x) ?? [], right = (d + 1) % 4;
+      const n = next.includes(right) ? right : next.length ? next[0] : -1;
+      if (end && (n < 0 || n !== right)) { if (d !== first) loop.push([x, y]); break; }
+      if (n !== d) loop.push([x, y]);
+      d = n;
+    }
+    loops.push(loop);
+  }
+  return loops;
+}
+/** The loops as one path with rounded corners. */
+function trace(c: CanvasRenderingContext2D, loops: [number, number][][]) {
+  c.beginPath();
+  for (const p of loops) {
+    const n = p.length, [ax, ay] = p[n - 1], [bx, by] = p[0];
+    c.moveTo((ax + bx) / 2, (ay + by) / 2);
+    for (let i = 0; i < n; i++) { const [x, y] = p[i], [u, v] = p[(i + 1) % n]; c.arcTo(x, y, (x + u) / 2, (y + v) / 2, 0.42); }
+    c.closePath();
+  }
+}
+/** A soft round shadow. */
+function shade(c: CanvasRenderingContext2D, x: number, y: number, r: number) {
+  const g = c.createRadialGradient(x, y, 0, x, y, r * 1.4); g.addColorStop(0, 'rgba(0,0,0,.5)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = g; c.beginPath(); c.arc(x, y, r * 1.4, 0, Math.PI * 2); c.fill();
+}
+/** Dark water with short ripples. */
+function paintWater(c: CanvasRenderingContext2D) {
+  const g = c.createLinearGradient(0, 0, 0, ROWS); g.addColorStop(0, '#142033'); g.addColorStop(1, '#0b1120');
+  c.fillStyle = g; c.fillRect(0, 0, COLS, ROWS);
+  c.strokeStyle = 'rgba(150,170,205,.26)'; c.lineWidth = 0.1; c.lineCap = 'round'; c.beginPath();
+  for (let y = 2, row = 0; y < ROWS; y += 3, row++) for (let x = row % 2 ? 1 : 4; x < COLS; x += 6) { c.moveTo(x, y); c.quadraticCurveTo(x + 0.75, y - 0.55, x + 1.5, y); }
+  c.stroke();
+}
+/** The land: a violet plate that stands above the water, with a shadow, a dark side and a light rim. */
+function paintLand(c: CanvasRenderingContext2D, loops: [number, number][][], k: number) {
+  trace(c, loops);
+  c.save(); c.shadowColor = 'rgba(0,0,0,.75)'; c.shadowBlur = 1.1 * k; c.shadowOffsetX = 0.15 * k; c.shadowOffsetY = 0.7 * k; c.fillStyle = '#4b2d8c'; c.fill(); c.restore();
+  // The side of the plate: the same shape, a little lower and wider.
+  c.save(); c.translate(0, 0.34); trace(c, loops); c.fillStyle = '#4b2d8c'; c.fill(); c.strokeStyle = '#4b2d8c'; c.lineWidth = 0.3; c.stroke(); c.restore();
+  trace(c, loops);
+  const g = c.createLinearGradient(0, 0, COLS, ROWS); g.addColorStop(0, '#cdb2ff'); g.addColorStop(0.3, '#b596f3'); g.addColorStop(1, '#9873da');
+  c.fillStyle = g; c.fill();
+  c.save(); c.clip();
+  c.lineWidth = 0.62; c.strokeStyle = 'rgba(105,66,176,.5)'; c.stroke();
+  c.lineWidth = 0.3; c.strokeStyle = '#dccbff'; c.stroke();
+  c.restore();
+}
 
 /**
  * Claim, the land capture game for one player (rules and storage in lib/games/claim.ts). The player is steered
  * with swipes or the arrow keys. Nothing leaves the device, so it also works with no connection.
  */
-export function Claim({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
+function ClaimGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
   const [hud, setHud] = useState<Hud | null>(null);
   const [ask, setAsk] = useState(false);
   const game = useRef<Game | null>(null);
@@ -78,51 +148,49 @@ export function Claim({ onClose, duel, onChallenge }: { onClose: () => void; due
     const cv = canvas.current, el = area.current; if (!cv || !el) return;
     const c = cv.getContext('2d'); if (!c) return;
     let raf = 0, last = 0, carry = 0;
-    let col: Pal = readPal(cv);
-    const readColours = () => { col = readPal(cv); };
-    const themed = new MutationObserver(readColours);
-    themed.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     const fit = () => { const dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.round(w * ROWS / COLS); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } };
     const sized = new ResizeObserver(fit); sized.observe(cv); fit();
 
+    // The water and the land change only when a piece is claimed, so they are painted once and kept.
+    const still = document.createElement('canvas');
+    let painted = '';
+    const scene = (g: Game) => {
+      const key = `${cv.width}|${g.cells.map((v) => (v === LAND ? 1 : 0)).join('')}`;
+      if (key === painted) return;
+      painted = key; still.width = cv.width; still.height = cv.height;
+      const q = still.getContext('2d'); if (!q) return;
+      const k = cv.width / COLS;
+      q.setTransform(k, 0, 0, k, 0, 0);
+      paintWater(q); paintLand(q, outline(g.cells), k);
+    };
+
     const draw = (g: Game) => {
       const k = cv.width / COLS;
+      scene(g);
+      c.setTransform(1, 0, 0, 1, 0, 0); c.drawImage(still, 0, 0);
       c.setTransform(k, 0, 0, k, 0, 0);
-      // Water: the ground, with short ripples.
-      ground(c, COLS, ROWS, col);
-      c.strokeStyle = alpha(col.text, col.dark ? 0.07 : 0.1); c.lineWidth = 0.12; c.lineCap = 'round'; c.beginPath();
-      for (let y = 2; y < ROWS; y += 3) for (let x = (y % 2 ? 1.5 : 4); x < COLS - 2; x += 6) { c.moveTo(x, y); c.quadraticCurveTo(x + 0.7, y - 0.45, x + 1.4, y); }
-      c.stroke();
-      // Land, as one shape (rows in runs that overlap a little), so that no seams show between cells. Under it a
-      // slightly wider light shape: the shore.
-      const land = (grow: number) => {
-        c.beginPath();
-        for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-          if (g.cells[y * COLS + x] !== LAND) continue;
-          let e = x; while (e + 1 < COLS && g.cells[y * COLS + e + 1] === LAND) e++;
-          c.rect(x - grow, y - grow, e - x + 1 + grow * 2, 1.03 + grow * 2); x = e;
-        }
-        c.fill();
-      };
-      c.fillStyle = alpha(lighter(col.accent, 0.6), 0.4); land(0.22);
-      const lg = c.createLinearGradient(0, 0, COLS, ROWS); lg.addColorStop(0, lighter(col.accent, 0.14)); lg.addColorStop(1, darker(col.accent, 0.16));
-      c.fillStyle = lg; land(0);
-      // The line the player is drawing.
-      c.fillStyle = col.text;
-      for (let i = 0; i < g.cells.length; i++) if (g.cells[i] === LINE) { c.beginPath(); c.roundRect((i % COLS) + 0.2, Math.floor(i / COLS) + 0.2, 0.6, 0.6, 0.2); c.fill(); }
-      for (const b of g.balls) { halo(c, b.x, b.y, (R + 0.18) * 2.6, BALL, 0.4); toonBall(c, b.x, b.y, R + 0.22, col.dark ? BALL : darker(BALL, 0.22), INK(col), 0.07); { const sp = Math.hypot(b.vx, b.vy) || 1; eye(c, b.x - 0.17, b.y - 0.1, 0.13, b.vx / sp, b.vy / sp); eye(c, b.x + 0.17, b.y - 0.1, 0.13, b.vx / sp, b.vy / sp); c.strokeStyle = INK(col); c.lineWidth = 0.05; c.beginPath(); c.moveTo(b.x - 0.32, b.y - 0.3); c.lineTo(b.x - 0.06, b.y - 0.2); c.moveTo(b.x + 0.32, b.y - 0.3); c.lineTo(b.x + 0.06, b.y - 0.2); c.stroke(); } }
-      for (const m of g.crawlers) {
-        const r = R + 0.25;
-        c.beginPath(); c.moveTo(m.x, m.y - r); c.lineTo(m.x + r, m.y); c.lineTo(m.x, m.y + r); c.lineTo(m.x - r, m.y); c.closePath();
-        const cg = c.createLinearGradient(m.x, m.y - r, m.x, m.y + r); cg.addColorStop(0, lighter(CRAWLER, 0.3)); cg.addColorStop(1, darker(CRAWLER, 0.25));
-        c.fillStyle = cg; c.fill(); c.strokeStyle = INK(col); c.lineWidth = 0.08; c.lineJoin = 'round'; c.stroke(); eye(c, m.x, m.y, 0.2, 0, 0, blink(performance.now() / 1000, m.x));
+      // The line the player is drawing: small lights.
+      for (let i = 0; i < g.cells.length; i++) if (g.cells[i] === LINE) {
+        const x = i % COLS, y = Math.floor(i / COLS);
+        c.fillStyle = alpha(LAND_COLOUR, 0.4); c.beginPath(); c.roundRect(x, y, 1, 1, 0.3); c.fill();
+        c.fillStyle = '#f4efff'; c.beginPath(); c.roundRect(x + 0.2, y + 0.2, 0.6, 0.6, 0.2); c.fill();
       }
-      // The player, between the cell it left and the cell it is going to.
-      const t = Math.min(1, g.part), px = g.fromX + (g.x - g.fromX) * t, py = g.fromY + (g.y - g.fromY) * t;
-      halo(c, px + 0.5, py + 0.5, 1.8, col.text, col.dark ? 0.3 : 0.15);
-      // The player: a square fellow who looks where he goes, and worries while his line is open.
-      toonBox(c, px - 0.14, py - 0.14, 1.28, 1.28, 0.38, col.text, INK(col), 0.09);
-      face(c, px + 0.5, py + 0.5, 0.56, { lx: Math.sign(g.x - g.fromX), ly: Math.sign(g.y - g.fromY), shut: blink(performance.now() / 1000, 7), mood: g.cells[g.y * COLS + g.x] === LINE ? 'oh' : 'smile' });
+      for (const b of g.balls) { halo(c, b.x, b.y, 2, BALL, 0.45); shade(c, b.x + 0.25, b.y + 0.55, 0.75); ball(c, b.x, b.y, R + 0.3, BALL); }
+      for (const m of g.crawlers) {
+        const r = R + 0.35;
+        shade(c, m.x + 0.1, m.y + 0.35, r);
+        c.beginPath(); c.moveTo(m.x, m.y - r); c.lineTo(m.x + r, m.y); c.lineTo(m.x, m.y + r); c.lineTo(m.x - r, m.y); c.closePath();
+        const cg = c.createLinearGradient(m.x, m.y - r, m.x, m.y + r); cg.addColorStop(0, lighter(CRAWLER, 0.45)); cg.addColorStop(1, darker(CRAWLER, 0.12));
+        c.fillStyle = cg; c.fill(); c.strokeStyle = '#3a1c05'; c.lineWidth = 0.1; c.lineJoin = 'round'; c.stroke();
+      }
+      // The player, between the cell it left and the cell it is going to: a white key with a violet mark.
+      const t = Math.min(1, g.part), inside = (v: number, n: number) => Math.max(0.25, Math.min(n - 1.4, v));
+      const px = inside(g.fromX + (g.x - g.fromX) * t, COLS), py = inside(g.fromY + (g.y - g.fromY) * t, ROWS);
+      shade(c, px + 0.6, py + 1.05, 1.05);
+      c.fillStyle = '#9a93ab'; c.beginPath(); c.roundRect(px - 0.25, py - 0.1, 1.5, 1.5, 0.36); c.fill();
+      const pg = c.createLinearGradient(0, py - 0.25, 0, py + 1.25); pg.addColorStop(0, '#ffffff'); pg.addColorStop(1, '#dcd8e6');
+      c.fillStyle = pg; c.beginPath(); c.roundRect(px - 0.25, py - 0.25, 1.5, 1.5, 0.36); c.fill();
+      c.fillStyle = '#8a63d8'; c.beginPath(); c.roundRect(px + 0.23, py + 0.23, 0.54, 0.54, 0.1); c.fill();
     };
 
     const frame = (t: number) => {
@@ -196,7 +264,7 @@ export function Claim({ onClose, duel, onChallenge }: { onClose: () => void; due
     raf = requestAnimationFrame(frame);
     cv.focus();
     return () => {
-      cancelAnimationFrame(raf); themed.disconnect(); sized.disconnect();
+      cancelAnimationFrame(raf); sized.disconnect();
       window.removeEventListener('keydown', onDown); window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', away); document.removeEventListener('visibilitychange', hidden);
       el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move);
@@ -210,7 +278,7 @@ export function Claim({ onClose, duel, onChallenge }: { onClose: () => void; due
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal claim" onClick={(e) => e.stopPropagation()} data-claim={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="claim" duel={!!duel} title={duel ? 'Claim challenge' : 'Claim'} about={<>{duel ? 'A challenge: everyone in the chat plays from level 1 with the same balls. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Claim {TARGET}% of the water to finish a level; each level adds a ball, and later crawlers walk the land. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
+        <GameHead game="claim" duel={!!duel} title={duel ? 'Honix challenge' : 'Honix'} about={<>{duel ? 'A challenge: everyone in the chat plays from level 1 with the same balls. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Claim {TARGET}% of the water to finish a level; each level adds a ball, and later crawlers walk the land. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             <div className="clmtop gstats">
@@ -222,7 +290,7 @@ export function Claim({ onClose, duel, onChallenge }: { onClose: () => void; due
             </div>
             <div className="clmarea garea" ref={area}>
               <div className="clmfield gfield">
-                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Claim, level ${hud.level}. ${hud.percent}% claimed. Score ${hud.score}.`} />
+                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Honix, level ${hud.level}. ${hud.percent}% claimed. Score ${hud.score}.`} />
                 {hud.note && !over && <div className="clmnote gnote" data-clmnote>{hud.note}</div>}
                 {!over && (hud.paused || hud.phase === 'ready') && <div className="clmhint ghint">{hud.paused ? 'Paused. Tap to go on' : `Level ${hud.level}. Swipe to start`}</div>}
                 {over && (
@@ -251,3 +319,6 @@ export function Claim({ onClose, duel, onChallenge }: { onClose: () => void; due
     </div>
   );
 }
+
+/** The game, with its rules on a scroll before the first time (ui/Rules.tsx). */
+export const Claim = withRules('claim', ClaimGame);

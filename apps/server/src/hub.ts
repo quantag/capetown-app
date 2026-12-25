@@ -9,7 +9,7 @@ import { config } from './config.js';
  * across server instances when REDIS_URL is set.
  */
 type Listener = (event: HubEvent) => void;
-export type HubEvent = { t: 'inbox' } | { t: 'typing'; conversationId: string; userId: string } | { t: 'devices-changed' } | { t: 'link-used' } | { t: 'revoked' } | { t: 'suspended' } | { t: 'channel-join' };
+export type HubEvent = { t: 'inbox' } | { t: 'typing'; conversationId: string; userId: string } | { t: 'devices-changed' } | { t: 'link-used' } | { t: 'revoked' } | { t: 'suspended' } | { t: 'channel-join' } | { t: 'seek-picked'; seat: string; by: string } | { t: 'seek-no'; seat: string };
 
 const local = new Map<string, Set<Listener>>();
 let pub: Redis | null = null;

@@ -7,7 +7,7 @@
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
-const ALL = ['doubles', 'mines', 'bricks', 'sudoku', 'maze', 'blocks', 'claim', 'skyguard', 'fives', 'solitaire', 'python', 'rooftops', 'cellars', 'crates', 'salvo', 'buggies', 'rotors', 'chess', 'checkers', 'reversi'];
+const ALL = ['doubles', 'mines', 'bricks', 'sudoku', 'maze', 'blocks', 'claim', 'skyguard', 'fives', 'solitaire', 'python', 'rooftops', 'cellars', 'crates', 'salvo', 'buggies', 'rotors', 'pit', 'ahoy', 'coconuts', 'bomber', 'hanoi', 'volley', 'homeguard', 'kingdoms', 'chess', 'checkers', 'reversi'];
 const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const errors = [];
 let ok = true;
@@ -43,7 +43,7 @@ try {
   let n = (await heard()).length;
   for (const k of ['ArrowLeft', 'ArrowUp', 'ArrowRight', 'ArrowDown']) { await p.keyboard.press(k); await p.waitForTimeout(120); }
   let got = await since(n);
-  check('Doubles: moves are heard', got.length >= 2 && got.every((x) => ['slide', 'join', 'over', 'win'].includes(x)));
+  check('Numbers: moves are heard', got.length >= 2 && got.every((x) => ['slide', 'join', 'over', 'win'].includes(x)));
   await p.waitForTimeout(300);
   check('the sounds reach the audio output', (await p.evaluate(() => window.__notes)) > 0);
 

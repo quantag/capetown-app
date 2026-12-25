@@ -23,7 +23,7 @@ const local = (link) => link.replace(/^https?:\/\/[^/]+/, URL);
 const A = await page(), B = await page({ width: 390, height: 780 }), C = await page(), D = await page(), E = await page();
 try {
   await A.goto(URL); await signIn(A, `ga${s}@x.com`);
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]');
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
   await A.click('button[name=app-chess]'); await A.waitForSelector('[data-gamestart=chess]');
   await A.click('button[name=gameinvite]');
   await A.waitForSelector('[data-gameinvitelink=chess]');
@@ -54,7 +54,7 @@ try {
   await B.waitForTimeout(600); await shot(B, 'board-phone');
 
   // The inviter gets the game in a chat (a private profile gets it as a message request first).
-  await A.click('button[aria-label="Back to chats"]').catch(() => {});
+  if (await A.isVisible('button[name=folderback]')) await A.click('button[name=folderback]'); await A.click('button[aria-label="Back to chats"]').catch(() => {});
   await A.waitForSelector(`.convlist li:not(.savedrow):has-text("gb${s}")`, { timeout: 30000 });
   await A.click(`.convlist li:not(.savedrow):has-text("gb${s}")`);
   await A.waitForSelector('.card2.game[data-game=chess]', { timeout: 20000 });

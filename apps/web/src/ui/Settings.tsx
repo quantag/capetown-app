@@ -22,10 +22,12 @@ import { BUILD, RELEASES, VERSION } from '../lib/update';
 import { Passkeys } from './Passkeys';
 import { ServicesForm } from './Services';
 import { Moderation } from './Moderation';
+import { ScreenTime } from './ScreenTime';
 import { modMe } from '../lib/moderation';
 import { DevicePicker } from './DevicePicker';
 import { Avatar } from './Avatar';
 import { squarePhoto } from '../lib/photo';
+import { Gallery } from './Gallery';
 
 
 interface Device { id: string; name: string; approved: boolean; approvedBy?: string | null; linkCode: string | null; signatureKey: string; lastSeen: string }
@@ -34,7 +36,7 @@ export type SettingsTab = 'calls' | 'contacts';
 
 /** The Settings tab: profile header, grouped rows, and sub-pages. */
 export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; start?: 'profile' | 'help' }) {
-  const [page, setPage] = useState<'home' | 'profile' | 'devices' | 'notifications' | 'privacy' | 'blocked' | 'whatsnew' | 'stories' | 'delete' | 'storage' | 'passkeys' | 'applock' | 'moderation' | 'help'>(start ?? 'home');
+  const [page, setPage] = useState<'home' | 'profile' | 'devices' | 'notifications' | 'privacy' | 'blocked' | 'whatsnew' | 'stories' | 'delete' | 'storage' | 'passkeys' | 'applock' | 'moderation' | 'screentime' | 'help'>(start ?? 'home');
   const [store, setStore] = useState<{ count: number; bytes: number } | null>(null);
   const [, setAnimTick] = useState(0);
   const [skinOpen, setSkinOpen] = useState(false);
@@ -107,6 +109,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
 
   if (page === 'profile') return sub('My Profile', (
     <>
+      <Gallery userId={me.id} />
       <div className="group pad">
         <div className="field"><span className="muted small">Name (from Google)</span><b>{me.name}</b></div>
         <div className="field"><span className="muted small">Email</span><span>{me.email}</span></div>
@@ -136,7 +139,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
           <ServicesForm onError={setError} />
         </>
       )}
-      <h5 className="grouptitle">Photo</h5>
+      <h5 className="grouptitle">Profile picture</h5>
       <div className="group">
         <button className="rowbtn" onClick={() => photoInput.current?.click()}><Tile d={I.camera} color="#3390ec" /><span>Change Profile Photo</span></button>
         {engine.profile.avatar && <button className="rowbtn danger" onClick={() => engine.setAvatar(null).catch((e) => setError(e.message))}><Tile d={I.close} color="#e5484d" /><span>Remove Photo</span></button>}
@@ -213,6 +216,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
 
   if (page === 'passkeys') return sub('Passkeys', <Passkeys />);
   if (page === 'moderation') return sub('Moderation', <Moderation />);
+  if (page === 'screentime') return sub('Screen Time', <ScreenTime />);
   if (page === 'applock') return sub('App Lock', <AppLock />);
 
   if (page === 'stories') {
@@ -360,6 +364,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
         )}
         <Row icon={<Tile d={I.file} color="#3d8a5f" />} label="Storage" value={store ? fmtBytes(store.bytes) : ''} onClick={() => setPage('storage')} />
         <Row icon={<Tile d={I.lock} color="#8e8e93" />} label="Privacy and Security" value={me.public ? 'Public' : 'Private'} onClick={() => setPage('privacy')} />
+        {engine.config.screenTime && <Row icon={<Tile d={I.clock} color="#5b6cff" />} label="Screen Time" onClick={() => setPage('screentime')} />}
         {staffRow && <Row icon={<Tile d={I.shield} color="#c2410c" />} label="Moderation" onClick={() => setPage('moderation')} />}
       </div>
       <div className="group">

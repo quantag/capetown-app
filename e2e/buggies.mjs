@@ -178,9 +178,10 @@ try {
   check('the field is drawn in many colours, and the grass is lighter in the light look', dark.n > 12 && light.n > 12 && dark.corner !== light.corner);
   check('desktop: the keys are explained and the touch buttons are away', (await p.isVisible('.buggies .bgkeys')) && !(await p.isVisible('.buggies .bgpads')));
 
-  // A phone: four buttons, which drive the car and do not scroll the page.
+  // A phone: a thumb stick and two buttons, which drive the car and do not scroll the page.
   const ph = await mk({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  check('phone: the four buttons are there', (await ph.$$eval('.buggies .bgpad', (els) => els.filter((e) => e.offsetWidth >= 56 && e.offsetHeight >= 48).length)) === 4);
+  check('phone: the stick and the two buttons are there, big enough for thumbs', (await ph.$$eval('.buggies .bgpad', (els) => els.filter((e) => e.offsetWidth >= 72 && e.offsetHeight >= 80).length)) === 2 && (await ph.$eval('.buggies .bgstick', (e) => e.offsetWidth >= 110 && e.offsetHeight >= 110)));
+  check('phone: the stick is at the left edge and Gas at the right', await ph.evaluate(() => { const a = document.querySelector('.buggies .bgstick').getBoundingClientRect(), b = document.querySelector('.buggies button[name=bg-g]').getBoundingClientRect(); return a.left < 40 && b.right > innerWidth - 40; }));
   const fits = await ph.evaluate(() => { const r = document.querySelector('.buggies .bgpads').getBoundingClientRect(), f = document.querySelector('.buggies .gfield').getBoundingClientRect(); return r.bottom <= innerHeight && f.width > 300 && f.height > 300 && document.documentElement.scrollWidth <= innerWidth; });
   check('phone: the field and the buttons fit the screen', fits);
   await waitPhase(ph, 'race');
@@ -192,14 +193,30 @@ try {
   await ph.waitForTimeout(150);
   check('phone: letting go lets the car roll out', (await me(ph)).speed < s1.speed + 1);
   await ph.evaluate(() => { window.__h = window.__buggies.current.cars[window.__buggies.current.me].h; });
-  // Two fingers at once: gas and right.
-  await ph.evaluate(() => { const fire = (n, t) => document.querySelector(`.buggies button[name=${n}]`).dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: n === 'bg-g' ? 11 : 12, pointerType: 'touch' })); fire('bg-g', 'pointerdown'); fire('bg-r', 'pointerdown'); });
-  await ph.waitForTimeout(700);
-  const two = await ph.evaluate(() => { const fire = (n, t) => document.querySelector(`.buggies button[name=${n}]`).dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: n === 'bg-g' ? 11 : 12, pointerType: 'touch' })); fire('bg-g', 'pointerup'); fire('bg-r', 'pointerup'); const c = window.__buggies.current.cars[window.__buggies.current.me]; return Math.atan2(Math.sin(c.h - window.__h), Math.cos(c.h - window.__h)); });
-  check('phone: gas and steering work together', two > 0.3);
+  // The stick: pushed to a side of where the car looks, it turns the car that way and drives it with no finger on Gas.
+  const stick = (type) => ph.evaluate((t) => {
+    const el = document.querySelector('.buggies .bgstick'), r = el.getBoundingClientRect(), c = window.__buggies.current.cars[window.__buggies.current.me], a = window.__h + 1.2;
+    el.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 21, pointerType: 'touch', clientX: r.x + r.width / 2 + Math.cos(a) * 40, clientY: r.y + r.height / 2 + Math.sin(a) * 0.62 * 40 }));
+    return { turn: Math.atan2(Math.sin(c.h - window.__h), Math.cos(c.h - window.__h)), prog: c.prog, knob: getComputedStyle(el.firstElementChild).transform };
+  }, type);
+  const k0 = await stick('pointerdown');
+  await ph.waitForTimeout(900);
+  const held = await ph.$eval('.buggies .bgstick i', (e) => getComputedStyle(e).transform);
+  const k1 = await stick('pointerup');
+  check('phone: the stick turns the car to where it points and drives it', k1.turn > 0.5 && k1.turn < 1.5 && k1.prog > k0.prog + 0.5);
+  check('phone: the knob follows the thumb and springs back', held !== 'none' && (await ph.$eval('.buggies .bgstick i', (e) => getComputedStyle(e).transform)) === 'none');
   check('phone: the field takes the gestures for itself', (await ph.evaluate(() => getComputedStyle(document.querySelector('.buggies .bgarea')).touchAction)) === 'none' && (await ph.evaluate(() => getComputedStyle(document.querySelector('.buggies .bgpad')).touchAction)) === 'none');
   await pilot(ph, true); await ph.waitForTimeout(2500);
   await shot(ph, 'buggies-phone');
+  // Held sideways: the road over the whole width, the stick and the buttons on it at the two edges, nothing outside.
+  await ph.setViewportSize({ width: 740, height: 340 }); await ph.waitForTimeout(700);
+  const side = await ph.evaluate(() => { const q = (x) => document.querySelector(`.buggies ${x}`).getBoundingClientRect(), f = q('canvas'), s = q('.bgstick'), g = q('button[name=bg-g]'), h = q('.ghead'), n = q('.bgstats');
+    const at = (r) => document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return { road: f.width > 700 && f.height > 270 && f.bottom <= innerHeight + 1, stick: s.left < 40 && s.bottom <= innerHeight && !!at(s).closest('.bgstick'), gas: g.right > innerWidth - 40 && g.bottom <= innerHeight && !!at(g).closest('.bgpad'), line: n.right <= h.left + 1 && n.height > 10, scroll: document.documentElement.scrollWidth <= innerWidth }; });
+  console.log(JSON.stringify(side));
+  check('phone held sideways: the road fills the screen, stick and buttons under the thumbs', Object.values(side).every(Boolean));
+  await shot(ph, 'buggies-sideways');
+  await ph.setViewportSize({ width: 390, height: 844 }); await ph.waitForTimeout(400);
   check('the "How to play" words name the game for what it is', await ph.evaluate(() => { document.querySelector('.buggies .ghead button[aria-label="How to play"]')?.click(); return new Promise((r) => setTimeout(() => r(/radio-controlled/.test(document.querySelector('.buggies .gabout')?.textContent ?? '')), 200)); }));
 } catch (e) { console.log('ERROR', e.message); ok = false; }
 if (errors.length) { console.log('page errors:', errors.slice(0, 5)); ok = false; }

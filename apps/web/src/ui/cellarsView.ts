@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { BRICK, BRUTE, DOOR, EMPTY, HEALTH, KINDS, SPITTER, STONE, cast, hit, sees, type Game } from '../lib/games/cellars';
+import { oddball } from './cast';
 
 /**
  * The picture of Cellars: what you see from where you stand.
@@ -39,25 +40,27 @@ function grain(x: Ctx, size: number, amount: number, r: () => number) {
   for (let i = 0; i < d.length; i += 4) { const n = (r() - 0.5) * amount; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
   x.putImageData(im, 0, 0);
 }
-/** One stone or brick: its own shade, lighter at the top, with a lit edge above and a dark one below. Drawn twice where it runs over the right edge, so the picture repeats without a seam. */
+/** One stone or brick as in a cartoon: a flat colour, a darker foot, one shine and a dark line around it. Drawn twice where it runs over the right edge, so the picture repeats without a seam. */
 function block(x: Ctx, bx: number, by: number, w: number, h: number, rgb: number[], k: number, round: number) {
   for (const off of bx + w > TS ? [0, -TS] : [0]) {
-    const g = x.createLinearGradient(0, by, 0, by + h);
-    g.addColorStop(0, tone(rgb[0], rgb[1], rgb[2], k * 1.12)); g.addColorStop(1, tone(rgb[0], rgb[1], rgb[2], k * 0.84));
-    x.fillStyle = g; x.beginPath(); x.roundRect(bx + off + 1.5, by + 1.5, w - 3, h - 3, round); x.fill();
-    x.fillStyle = 'rgba(255,255,255,0.16)'; x.fillRect(bx + off + 3, by + 2, w - 6, 1.5);
-    x.fillStyle = 'rgba(0,0,0,0.3)'; x.fillRect(bx + off + 3, by + h - 3.5, w - 6, 1.5);
+    const rx = bx + off + 1.5, ry = by + 1.5, rw = w - 3, rh = h - 3, line = Math.max(1.6, h * 0.045);
+    x.beginPath(); x.roundRect(rx, ry, rw, rh, round); x.fillStyle = tone(rgb[0], rgb[1], rgb[2], k); x.fill();
+    x.save(); x.clip();
+    x.fillStyle = 'rgba(0,0,0,0.2)'; x.fillRect(rx, ry + rh * 0.76, rw, rh * 0.24);
+    x.fillStyle = 'rgba(255,255,255,0.34)'; x.beginPath(); x.roundRect(rx + line * 2, ry + line * 1.7, rw * 0.3, Math.max(1.5, rh * 0.09), 2); x.fill();
+    x.restore();
+    x.beginPath(); x.roundRect(rx, ry, rw, rh, round); x.strokeStyle = '#10141c'; x.lineWidth = line; x.stroke();
   }
 }
 function stones(r: () => number) {
   const k = sheet(TS, TS), x = k.getContext('2d')!;
   x.fillStyle = '#20252d'; x.fillRect(0, 0, TS, TS);
-  for (let row = 0; row < 2; row++) for (let n = 0; n < 2; n++) block(x, n * 64 + row * 32, row * 64, 64, 64, [112, 126, 146], 0.82 + r() * 0.3, 5);
-  // Pits and a crack or two.
-  for (let n = 0; n < 70; n++) { x.fillStyle = r() < 0.6 ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.1)'; x.fillRect(r() * TS, r() * TS, 1 + r() * 2, 1 + r() * 2); }
-  x.strokeStyle = 'rgba(0,0,0,0.4)'; x.lineWidth = 1;
+  for (let row = 0; row < 2; row++) for (let n = 0; n < 2; n++) block(x, n * 64 + row * 32, row * 64, 64, 64, [122, 138, 170], 0.86 + r() * 0.24, 11);
+  // A few pits and a crack or two.
+  for (let n = 0; n < 12; n++) { x.fillStyle = r() < 0.6 ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.1)'; x.fillRect(r() * TS, r() * TS, 1 + r() * 2, 1 + r() * 2); }
+  x.strokeStyle = 'rgba(16,20,28,0.7)'; x.lineWidth = 1.8;
   for (let n = 0; n < 2; n++) { let px = 12 + r() * 100, py = 8 + r() * 30; x.beginPath(); x.moveTo(px, py); for (let s = 0; s < 5; s++) { px += (r() - 0.5) * 12; py += 4 + r() * 6; x.lineTo(px, py); } x.stroke(); }
-  grain(x, TS, 18, r);
+  grain(x, TS, 4, r);
   return k;
 }
 function moss(base: HTMLCanvasElement, r: () => number) {
@@ -85,16 +88,27 @@ function torch(base: HTMLCanvasElement, flick: number) {
   flame(9, tall, '#ff8a1e'); flame(6, tall * 0.72, '#ffc23a'); flame(3, tall * 0.42, '#fff3c0');
   return k;
 }
+/** A framed portrait of one of the oddballs of the town, hung on the wall. */
+function portrait(base: HTMLCanvasElement, kind: number, colour: string) {
+  const k = sheet(TS, TS), x = k.getContext('2d')!;
+  x.drawImage(base, 0, 0);
+  x.strokeStyle = '#10141c'; x.lineWidth = 2; x.beginPath(); x.moveTo(44, 34); x.lineTo(64, 20); x.lineTo(84, 34); x.stroke();
+  x.fillStyle = '#10141c'; x.beginPath(); x.roundRect(33, 31, 62, 68, 6); x.fill();
+  x.fillStyle = GOLD; x.beginPath(); x.roundRect(35, 33, 58, 64, 5); x.fill();
+  x.fillStyle = '#10141c'; x.fillRect(41, 39, 46, 52); x.fillStyle = '#f3e3bd'; x.fillRect(43, 41, 42, 48);
+  oddball(x, 64, 85, 33, kind, colour, { t: 0.6, shut: false, mood: 'smile' });
+  return k;
+}
 function bricks(r: () => number, worn: boolean) {
   const k = sheet(TS, TS), x = k.getContext('2d')!;
   x.fillStyle = '#2c201c'; x.fillRect(0, 0, TS, TS);
   for (let row = 0; row < 8; row++) for (let n = 0; n < 4; n++) {
     const dark = worn && r() < 0.14;
-    block(x, n * 32 + (row % 2) * 16, row * 16, 32, 16, dark ? [92, 58, 50] : [172 + r() * 18, 92 + r() * 16, 66 + r() * 12], 0.8 + r() * 0.3, 2);
+    block(x, n * 32 + (row % 2) * 16, row * 16, 32, 16, dark ? [92, 58, 50] : [204 + r() * 14, 104 + r() * 14, 72 + r() * 10], 0.86 + r() * 0.24, 4);
   }
-  for (let n = 0; n < 50; n++) { x.fillStyle = r() < 0.7 ? 'rgba(0,0,0,0.2)' : 'rgba(255,230,200,0.12)'; x.fillRect(r() * TS, r() * TS, 1 + r() * 2, 1 + r()); }
+  for (let n = 0; n < 10; n++) { x.fillStyle = r() < 0.7 ? 'rgba(0,0,0,0.2)' : 'rgba(255,230,200,0.12)'; x.fillRect(r() * TS, r() * TS, 1 + r() * 2, 1 + r()); }
   if (worn) for (let n = 0; n < 26; n++) { const low = r() * r(); x.fillStyle = `rgba(70,${110 + r() * 40},62,${0.2 + r() * 0.3})`; x.beginPath(); x.arc(r() * TS, TS - low * 50, 2 + r() * 5, 0, Math.PI * 2); x.fill(); }
-  grain(x, TS, 16, r);
+  grain(x, TS, 4, r);
   return k;
 }
 function door(r: () => number) {
@@ -119,13 +133,13 @@ function door(r: () => number) {
   x.fillStyle = '#7a5410'; x.beginPath(); x.roundRect(88, 54, 20, 26, 3); x.fill();
   x.fillStyle = GOLD; x.beginPath(); x.roundRect(89.5, 55.5, 17, 23, 2.5); x.fill();
   x.fillStyle = '#1a1206'; x.beginPath(); x.arc(98, 64, 3, 0, Math.PI * 2); x.fill(); x.fillRect(96.8, 64, 2.4, 8);
-  grain(x, TS, 12, r);
+  grain(x, TS, 4, r);
   return k;
 }
 /** A floor or ceiling picture as three lists of numbers (red, green, blue), which the point-by-point drawing reads fastest. */
 function ground(paint: (x: Ctx, r: () => number) => void, seed: number) {
   const k = sheet(FS, FS), x = k.getContext('2d', { willReadFrequently: true })!, r = dice(seed);
-  paint(x, r); grain(x, FS, 14, r);
+  paint(x, r); grain(x, FS, 5, r);
   const d = x.getImageData(0, 0, FS, FS).data, n = FS * FS, red = new Uint8Array(n), green = new Uint8Array(n), blue = new Uint8Array(n);
   for (let i = 0; i < n; i++) { red[i] = d[i * 4]; green[i] = d[i * 4 + 1]; blue[i] = d[i * 4 + 2]; }
   return { red, green, blue };
@@ -138,7 +152,7 @@ const flags = (x: Ctx, r: () => number) => {
     x.fillStyle = tone(104, 108, 116, s); x.beginPath(); x.roundRect(n * 32 + row * 16 + off + 1, row * 32 + 1, 30, 30, 3); x.fill();
     x.fillStyle = 'rgba(255,255,255,0.1)'; x.fillRect(n * 32 + row * 16 + off + 3, row * 32 + 2, 26, 1);
   }
-  for (let n = 0; n < 40; n++) { x.fillStyle = 'rgba(0,0,0,0.2)'; x.fillRect(r() * FS, r() * FS, 1 + r() * 2, 1 + r() * 2); }
+  for (let n = 0; n < 8; n++) { x.fillStyle = 'rgba(0,0,0,0.2)'; x.fillRect(r() * FS, r() * FS, 1 + r() * 2, 1 + r() * 2); }
 };
 const planks = (x: Ctx, r: () => number) => {
   // Boards overhead, with a heavy beam across every cell.
@@ -148,7 +162,7 @@ const planks = (x: Ctx, r: () => number) => {
 
 interface Paints { walls: HTMLCanvasElement[]; floor: ReturnType<typeof ground>; roof: ReturnType<typeof ground> }
 // The wall pictures by number.
-const P_STONE = 0, P_MOSS = 1, P_TORCH = 2, P_TORCH2 = 3, P_BRICK = 4, P_WORN = 5, P_DOOR = 6;
+const P_STONE = 0, P_MOSS = 1, P_TORCH = 2, P_TORCH2 = 3, P_BRICK = 4, P_WORN = 5, P_DOOR = 6, P_FACE = 7, P_FACE2 = 8;
 let paints: Paints | null = null;
 /** Every wall picture in every step of light, as plain numbers (one per point), made when first needed. */
 const lit: (Uint32Array | undefined)[] = [];
@@ -156,7 +170,7 @@ let plain: Uint8ClampedArray[] = [];
 function painted(): Paints {
   if (paints) return paints;
   const plain = stones(dice(11));
-  paints = { walls: [plain, moss(plain, dice(23)), torch(plain, 0), torch(plain, 1), bricks(dice(37), false), bricks(dice(41), true), door(dice(53))], floor: ground(flags, 61), roof: ground(planks, 73) };
+  paints = { walls: [plain, moss(plain, dice(23)), torch(plain, 0), torch(plain, 1), bricks(dice(37), false), bricks(dice(41), true), door(dice(53)), portrait(plain, 3, '#3d8fd9'), portrait(plain, 5, '#de4f72')], floor: ground(flags, 61), roof: ground(planks, 73) };
   return paints;
 }
 function shaded(picture: number, step: number): Uint32Array {
@@ -195,7 +209,7 @@ export function cellarsView(cv: HTMLCanvasElement) {
       const x = i % w, y = Math.floor(i / w), key = mix(i, g.level * 7919);
       if (g.cells[i] === BRICK) wear[i] = key % 3 === 0 ? P_WORN : P_BRICK;
       else if (g.cells[i] === DOOR) wear[i] = P_DOOR;
-      else if (g.cells[i] === STONE) { wear[i] = key % 4 === 0 ? P_MOSS : P_STONE; if (open(x + 1, y) || open(x - 1, y) || open(x, y + 1) || open(x, y - 1)) places.push({ i, key }); }
+      else if (g.cells[i] === STONE) { wear[i] = key % 9 === 1 ? P_FACE : key % 9 === 2 ? P_FACE2 : key % 4 === 0 ? P_MOSS : P_STONE; if (open(x + 1, y) || open(x - 1, y) || open(x, y + 1) || open(x, y - 1)) places.push({ i, key }); }
     }
     places.sort((a, b) => a.key - b.key);
     for (const p of places) {
@@ -245,39 +259,14 @@ export function cellarsView(cv: HTMLCanvasElement) {
     return g;
   };
   const outline = (w: number) => { c.strokeStyle = 'rgba(8,10,16,0.75)'; c.lineWidth = w; c.lineJoin = 'round'; c.stroke(); };
-  const blob = (r: number, h: number, colour: string, flash: boolean) => {
-    c.beginPath(); c.moveTo(-r, 0); c.bezierCurveTo(-r * 1.25, -h * 1.33, r * 1.25, -h * 1.33, r, 0); c.quadraticCurveTo(0, h * 0.08, -r, 0); c.closePath();
-    c.globalAlpha *= 0.92; c.fillStyle = round(colour, r, h, flash); c.fill(); c.globalAlpha /= 0.92; outline(0.025);
-    // A shine on the wet skin.
-    c.fillStyle = 'rgba(255,255,255,0.4)'; c.beginPath(); c.ellipse(-r * 0.36, -h * 0.74, r * 0.24, r * 0.1, -0.5, 0, Math.PI * 2); c.fill();
-  };
+  /**
+   * The slimes are oddballs gone wild, drawn with the shared cast (ui/cast.ts): the small green one with feelers, the
+   * purple one with one big eye, which opens its mouth before it spits, and the wide orange one with horns and teeth.
+   */
   const figure = (kind: number, t: number, flash: boolean, wait: number) => {
-    const beat = Math.sin(t * 5);
-    if (kind === SPITTER) {
-      // A tall one with one eye and a round mouth, which opens before it spits.
-      shadow(0.34);
-      c.fillStyle = flash ? '#fff' : PURPLE; for (const s of [-1, 1]) { c.beginPath(); c.arc(s * 0.22, -0.79 + beat * 0.012, 0.055, 0, Math.PI * 2); c.fill(); outline(0.02); }
-      c.beginPath(); c.moveTo(-0.2, 0); c.bezierCurveTo(-0.16, -0.25, -0.3, -0.5, -0.26, -0.6 + beat * 0.01); c.arc(0, -0.58 + beat * 0.01, 0.26, Math.PI, 0); c.bezierCurveTo(0.3, -0.5, 0.16, -0.25, 0.2, 0); c.quadraticCurveTo(0, 0.04, -0.2, 0); c.closePath();
-      c.fillStyle = round(PURPLE, 0.3, 0.84, flash); c.fill(); outline(0.025);
-      eye(0, -0.63 + beat * 0.01, 0.115, 0);
-      c.fillStyle = DARK; c.beginPath(); c.arc(0, -0.4, wait < 0.4 ? 0.09 : 0.045, 0, Math.PI * 2); c.fill();
-      c.fillStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.ellipse(-0.13, -0.74, 0.06, 0.03, -0.6, 0, Math.PI * 2); c.fill();
-    } else if (kind === BRUTE) {
-      // A big one with a frown and two teeth.
-      const r = 0.42 - beat * 0.02, h = 0.8 + beat * 0.04;
-      shadow(0.5); blob(r, h, ORANGE, flash);
-      eye(-0.15, -0.5, 0.08, 0.6); eye(0.15, -0.5, 0.08, -0.6);
-      c.strokeStyle = DARK; c.lineWidth = 0.05; c.lineCap = 'round';
-      c.beginPath(); c.moveTo(-0.28, -0.67); c.lineTo(-0.07, -0.58); c.moveTo(0.28, -0.67); c.lineTo(0.07, -0.58); c.stroke();
-      c.fillStyle = DARK; c.beginPath(); c.moveTo(-0.19, -0.27); c.quadraticCurveTo(0, -0.36, 0.19, -0.27); c.quadraticCurveTo(0, -0.2, -0.19, -0.27); c.fill();
-      c.fillStyle = '#fff'; for (const s of [-0.1, 0.045]) { c.beginPath(); c.moveTo(s, -0.3); c.lineTo(s + 0.055, -0.3); c.lineTo(s + 0.0275, -0.215); c.closePath(); c.fill(); }
-    } else {
-      // A small round one that wobbles.
-      const r = 0.3 - beat * 0.02, h = 0.46 + beat * 0.04;
-      shadow(0.36); blob(r, h, GREEN, flash);
-      eye(-0.09, -h * 0.5, 0.064, 0.3); eye(0.09, -h * 0.5, 0.064, -0.3);
-      c.strokeStyle = DARK; c.lineWidth = 0.03; c.lineCap = 'round'; c.beginPath(); c.arc(0, -h * 0.3, 0.05, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
-    }
+    const spit = kind === SPITTER, brute = kind === BRUTE;
+    shadow(brute ? 0.5 : 0.35);
+    oddball(c, 0, 0, brute ? 0.92 : spit ? 0.78 : 0.56, brute ? 2 : spit ? 1 : 4, flash ? '#ffffff' : brute ? ORANGE : spit ? PURPLE : GREEN, { t, ly: 0.15, walk: spit ? undefined : t * 1.6, mood: flash ? 'sad' : spit ? (wait < 0.4 ? 'oh' : 'flat') : brute ? 'teeth' : 'grin' });
   };
   /** A soft light around something that shines by itself. */
   const halo = (y: number, r: number, colour: string, strength: number) => {

@@ -48,6 +48,33 @@ export async function squarePhoto(file: Blob): Promise<string> {
   } finally { pic.done(); }
 }
 
+/**
+ * A photo for the profile: at most 1600 px on the long side, and a small square for the grid, both as new JPEGs.
+ * Drawing it anew also leaves behind what a camera writes into the file, such as the place it was taken.
+ */
+export async function profilePhoto(file: Blob): Promise<{ full: File; thumb: File }> {
+  const pic = await readPicture(file);
+  try {
+    const draw = async (w: number, h: number, sx: number, sy: number, sw: number, sh: number, q: number, name: string) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(w)); canvas.height = Math.max(1, Math.round(h));
+      const g = canvas.getContext('2d');
+      if (!g) throw new Error(PHOTO_UNREADABLE);
+      g.imageSmoothingQuality = 'high';
+      g.fillStyle = '#fff'; g.fillRect(0, 0, canvas.width, canvas.height);
+      g.drawImage(pic.src, sx, sy, sw, sh, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob | null>((ok) => canvas.toBlob(ok, 'image/jpeg', q));
+      if (blob?.type !== 'image/jpeg') throw new Error(PHOTO_UNREADABLE);
+      return new File([blob], name, { type: 'image/jpeg' });
+    };
+    const scale = Math.min(1, 1600 / Math.max(pic.w, pic.h)), side = Math.min(pic.w, pic.h);
+    return {
+      full: await draw(pic.w * scale, pic.h * scale, 0, 0, pic.w, pic.h, 0.85, 'photo.jpg'),
+      thumb: await draw(Math.min(side, 400), Math.min(side, 400), (pic.w - side) / 2, (pic.h - side) / 2, side, side, 0.78, 'small.jpg'),
+    };
+  } finally { pic.done(); }
+}
+
 /** The longest a preview may be as text. Checked on the sending and on the receiving device. */
 export const THUMB_MAX = 48_000;
 export const validThumb = (t: unknown): t is string => typeof t === 'string' && t.length <= THUMB_MAX && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(t);

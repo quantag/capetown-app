@@ -8,6 +8,7 @@ import { LEVELS, MAX_LIVES, begin, gameFrom, kept, loadCellars, newGame, nothing
 import { cellarsView } from './cellarsView';
 import type { DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { withRules } from './Rules';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 
@@ -19,7 +20,7 @@ interface Hud { score: number; best: number; level: number; lives: number; healt
  * Space or the mouse; on a phone there is a stick for one thumb and a button for the other. Nothing leaves
  * the device, so it also works with no connection.
  */
-export function Cellars({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
+function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
   const [hud, setHud] = useState<Hud | null>(null);
   const [ask, setAsk] = useState(false);
   const game = useRef<Game | null>(null);
@@ -222,7 +223,7 @@ export function Cellars({ onClose, duel, onChallenge }: { onClose: () => void; d
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal cellars" onClick={(e) => e.stopPropagation()} data-cellars={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-won={hud?.won ? '' : undefined} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="cellars" duel={!!duel} title={duel ? 'Cellars challenge' : 'Cellars'} about={<>{duel ? 'A challenge: everyone in the chat walks the same four cellars from the first one. You have one try; your score goes into the chat, end-to-end encrypted.' : 'W and S or the arrow keys walk, A and D step sideways, the left and right arrows or the mouse turn, Space or a click sends a spark. Popped slimes, gems and a fast way through bring points. The game and your best score stay on this device; nothing is sent, so it works with no connection too.'}</>} onClose={onClose} />
+        <GameHead game="cellars" duel={!!duel} title={duel ? 'Dungeon challenge' : 'Dungeon'} about={<>{duel ? 'A challenge: everyone in the chat walks the same four cellars from the first one. You have one try; your score goes into the chat, end-to-end encrypted.' : 'W and S or the arrow keys walk, A and D step sideways, the left and right arrows or the mouse turn, Space or a click sends a spark. Popped slimes, gems and a fast way through bring points. The game and your best score stay on this device; nothing is sent, so it works with no connection too.'}</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             <div className="mztop gstats">
@@ -235,7 +236,7 @@ export function Cellars({ onClose, duel, onChallenge }: { onClose: () => void; d
             </div>
             <div className="clarea" ref={area}>
               <div className="garea"><div className="clfield gfield">
-                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Cellars, level ${hud.level}: ${name}. Health ${hud.health}, score ${hud.score}.`} />
+                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Dungeon, level ${hud.level}: ${name}. Health ${hud.health}, score ${hud.score}.`} />
                 {hud.note && !over && <div className="mznote gnote" data-clnote>{hud.note}</div>}
                 {!over && (hud.paused || hud.phase === 'ready') && <div className="mzhint ghint">{hud.paused ? 'Paused. Tap or press a key to go on' : `Level ${hud.level}: ${name}`}</div>}
                 {over && (
@@ -269,3 +270,6 @@ export function Cellars({ onClose, duel, onChallenge }: { onClose: () => void; d
     </div>
   );
 }
+
+/** The game, with its rules on a scroll before the first time (ui/Rules.tsx). */
+export const Cellars = withRules('cellars', CellarsGame);

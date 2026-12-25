@@ -7,6 +7,7 @@ import { fameBest } from '../lib/fame';
 import { BANDS, LEVELS, MAX_SECS, cornered, crateAt, doneCount, duelLevel, gameFrom, home, keptFrom, loadCrates, newGame, nextTo, reachable, room, saveCrates, solved, step, undo, wayTo, type CratesState, type Dir, type Game } from '../lib/games/crates';
 import { seeded, type DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { withRules } from './Rules';
 import { sfx } from '../lib/gameSound';
 import { Icon } from './icons';
 import { alpha, darker, ground, halo, lighter, mix, readPal, slab, type Pal } from './paint';
@@ -29,7 +30,7 @@ interface Ask { text: string; yes: string; go: () => void }
  * As a challenge (`duel`): the challenge's seed picks the level, the same for everyone. The result is the time
  * when every crate stands on a spot, else the number of crates that do.
  */
-export function Crates({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void }) {
+function CratesGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void }) {
   const [hud, setHud] = useState<Hud | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const st = useRef<CratesState | null>(null);
@@ -361,7 +362,7 @@ export function Crates({ onClose, duel, onChallenge }: { onClose: () => void; du
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal crates" onClick={(e) => e.stopPropagation()} data-crates={hud ? (hud.solved ? 'solved' : 'play') : ''} data-level={hud ? hud.level + 1 : ''} data-steps={hud?.steps ?? ''} data-home={hud?.home ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="crates" duel={!!duel} title={duel ? 'Crates challenge' : 'Crates'} about={<>{duel ? 'A challenge: everyone in the chat gets the same level, and the clock runs from your first step. You have one try; your time goes into the chat, end-to-end encrypted. ' : ''}The pirate pushes every chest of gold onto a red cross. A chest can only be pushed, never pulled, and only one at a time, so mind the corners. Every step can be taken back. {duel ? '' : `There are ${LEVELS.length} levels, each a little harder; you may open up to three levels past the first one you have not done. The levels and your best results stay on this device; nothing is sent, so it works with no connection too.`}</>} onClose={onClose} />
+        <GameHead game="crates" duel={!!duel} title={duel ? 'Treasure challenge' : 'Treasure'} about={<>{duel ? 'A challenge: everyone in the chat gets the same level, and the clock runs from your first step. You have one try; your time goes into the chat, end-to-end encrypted. ' : ''}The pirate pushes every chest of gold onto a red cross. A chest can only be pushed, never pulled, and only one at a time, so mind the corners. Every step can be taken back. {duel ? '' : `There are ${LEVELS.length} levels, each a little harder; you may open up to three levels past the first one you have not done. The levels and your best results stay on this device; nothing is sent, so it works with no connection too.`}</>} onClose={onClose} />
         <div className="body">
           {hud && r && <>
             <div className="crtop gstats">
@@ -378,7 +379,7 @@ export function Crates({ onClose, duel, onChallenge }: { onClose: () => void; du
             </div>
             <div className="crarea garea" ref={area} style={{ '--ratio': `${r.w} / ${r.h}` } as React.CSSProperties}>
               <div className="crfield gfield">
-                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Crates, level ${hud.level + 1}. ${hud.home} of ${hud.count} chests of gold on their crosses.`} />
+                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Treasure, level ${hud.level + 1}. ${hud.home} of ${hud.count} chests of gold on their crosses.`} />
                 {hud.solved && (
                   <div className="crover gover">
                     <b>{duel ? 'Every chest is home!' : hud.allDone && next < 0 ? 'Every level is done!' : 'Level done!'}</b>
@@ -409,3 +410,6 @@ export function Crates({ onClose, duel, onChallenge }: { onClose: () => void; du
     </div>
   );
 }
+
+/** The game, with its rules on a scroll before the first time (ui/Rules.tsx). */
+export const Crates = withRules('crates', CratesGame);

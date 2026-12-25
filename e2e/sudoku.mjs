@@ -40,7 +40,7 @@ const keep = (p, kept) => p.evaluate(async (k) => { const st = await import('/sr
 const kept = (p) => p.evaluate(async () => (await import('/src/lib/storage.ts')).secureGet('sudoku'));
 const same = (a, c) => a.length === c.length && a.every((v, i) => v === c[i]);
 const openGame = async (p, phone) => {
-  if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
+  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]'); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); }
   await p.click('.apps button[name=app-sudoku]'); await p.waitForSelector('.sudoku .sdkcell');
 };
 const close = async (p) => { await p.click('.sudoku button[aria-label="Close"]'); await p.waitForSelector('.sudoku', { state: 'detached' }); };
@@ -115,7 +115,7 @@ try {
   check('a win is counted; only a faster time without hints becomes the best time', lib.win === '90,3,100,3,100');
 
   // On a computer: the row in Apps, a new Easy puzzle.
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]');
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
   check('Apps lists Sudoku next to the other games', !!(await A.$('.apps button[name=app-sudoku]')) && !!(await A.$('.apps button[name=app-doubles]')) && !!(await A.$('.apps button[name=app-chess]')));
   await A.click('.apps button[name=app-sudoku]'); await A.waitForSelector('.sudoku .sdkcell');
   const g = await givens(A), sol = solveAll(g);

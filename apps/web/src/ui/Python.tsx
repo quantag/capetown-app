@@ -7,10 +7,11 @@ import { fameBest, fameDone } from '../lib/fame';
 import { BERRY, COLS, ROWS, cellX, cellY, stepDir, gameFrom, keptFrom, launch, loadPython, newGame, run, savePython, turn, type Dir, type Game, type Happened } from '../lib/games/python';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { withRules } from './Rules';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 import { alpha, ball, darker, ground, halo, lighter, mix, readPal, slab, type Pal } from './paint';
-import { INK, blink, eye, face, mouth, toonBall, toonBox } from './cast';
+import { INK, blink, eye, mouth, toonBall, toonBox } from './cast';
 
 /** Our own colours for what lies on the field. Mid tones, so they show on a dark and on a light field. */
 const APPLE_RED = '#d9534a', LEAF = '#4f9a52', GOLD = '#e0a526';
@@ -22,7 +23,7 @@ interface Hud { score: number; best: number; len: number; phase: Game['phase']; 
  * Python, the snake game for one player (rules and storage in lib/games/python.ts). The python is turned with
  * swipes or the arrow keys. Nothing leaves the device, so it also works with no connection.
  */
-export function Python({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
+function PythonGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
   const [hud, setHud] = useState<Hud | null>(null);
   const [ask, setAsk] = useState(false);
   const game = useRef<Game | null>(null);
@@ -94,13 +95,11 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
       // A faint chequer, so that the cells can be counted.
       c.fillStyle = alpha(col.text, col.dark ? 0.035 : 0.045);
       for (let y = 0; y < ROWS; y++) for (let x = y % 2; x < COLS; x += 2) c.fillRect(x, y, 1, 1);
-      const ink = INK(col), clock = now / 1000, [headX, headY] = mid(g.snake[0]);
+      const ink = INK(col), clock = now / 1000;
       for (const s of g.stones) {
         const [x, y] = mid(s);
         c.beginPath(); c.ellipse(x, y + 0.36, 0.4, 0.12, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(0,0,0,.3)'; c.fill();
-        // A stone: a grey grump, fast asleep.
         toonBox(c, x - 0.42, y - 0.42, 0.84, 0.8, 0.28, mix(col.muted, col.dark ? '#ffffff' : '#000000', 0.08), ink, 0.07);
-        face(c, x, y - 0.02, 0.4, { shut: true, mood: 'flat' });
       }
       if (g.food >= 0) {
         const [x, y] = mid(g.food);
@@ -109,8 +108,6 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
         toonBall(c, x, y + 0.05, 0.38, APPLE_RED, ink, 0.07);
         c.beginPath(); c.moveTo(x, y - 0.26); c.lineTo(x + 0.04, y - 0.44); c.strokeStyle = '#6b4a2b'; c.lineWidth = 0.07; c.lineCap = 'round'; c.stroke();
         c.beginPath(); c.ellipse(x + 0.17, y - 0.36, 0.17, 0.08, -0.6, 0, Math.PI * 2); c.fillStyle = LEAF; c.fill(); c.strokeStyle = ink; c.lineWidth = 0.045; c.stroke();
-        // The apple watches the python come, and is not glad when it is close.
-        { const dx = headX - x, dy = headY - y, d = Math.hypot(dx, dy) || 1; face(c, x, y + 0.06, 0.34, { lx: dx / d, ly: dy / d, shut: blink(clock, 2), mood: d < 4 ? 'oh' : 'smile' }); }
       }
       // The golden berry breathes, and blinks when it is about to go.
       if (g.berry >= 0 && (g.berryLeft > 12 || Math.floor(now / 160) % 2 === 0)) {
@@ -119,7 +116,6 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
         c.beginPath(); c.moveTo(x, y - r); c.lineTo(x + r, y); c.lineTo(x, y + r); c.lineTo(x - r, y); c.closePath();
         const gg = c.createLinearGradient(x - r, y - r, x + r, y + r); gg.addColorStop(0, lighter(GOLD, 0.5)); gg.addColorStop(0.5, GOLD); gg.addColorStop(1, darker(GOLD, 0.25));
         c.fillStyle = gg; c.fill(); c.strokeStyle = ink; c.lineWidth = 0.07; c.lineJoin = 'round'; c.stroke();
-        face(c, x, y, 0.3, { shut: blink(clock, 4), mood: 'grin' });
       }
       // The python, as one line through its cells; head and tail end are between two cells while it moves.
       const n = g.snake.length, t = Math.min(1, Math.max(0, g.part));
@@ -238,11 +234,11 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
   }, [!hud]);
 
   const over = hud?.phase === 'over';
-  const status = !hud ? '' : over ? (hud.full ? 'The field is full.' : 'The python ran into something.') : hud.paused ? 'Paused.' : hud.phase === 'ready' ? 'Swipe or press an arrow key to start.' : hud.berry ? `A golden berry: ${BERRY} points, but it does not lie there for long.` : 'Swipe or use the arrow keys to turn. Out on one side, back in on the other. Keep away from the stones and your own tail.';
+  const status = !hud ? '' : over ? (hud.full ? 'The field is full.' : 'The snake ran into something.') : hud.paused ? 'Paused.' : hud.phase === 'ready' ? 'Swipe or press an arrow key to start.' : hud.berry ? `A golden berry: ${BERRY} points, but it does not lie there for long.` : 'Swipe or use the arrow keys to turn. Out on one side, back in on the other. Keep away from the stones and your own tail.';
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal python" onClick={(e) => e.stopPropagation()} data-python={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-len={hud?.len ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="python" duel={!!duel} title={duel ? 'Python challenge' : 'Python'} about={<>{duel ? 'A challenge: everyone in the chat starts with the same python, and apples, berries and stones come from the same row of numbers. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}An apple is 10 points and makes the python longer and faster; a golden berry is {BERRY}. Every eighth apple brings a stone. The field has no wall: a python that leaves it on one side comes back in on the opposite side. The game ends at a stone or at its own body. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
+        <GameHead game="python" duel={!!duel} title={duel ? 'Snake challenge' : 'Snake'} about={<>{duel ? 'A challenge: everyone in the chat starts with the same snake, and apples, berries and stones come from the same row of numbers. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}An apple is 10 points and makes the snake longer and faster; a golden berry is {BERRY}. Every eighth apple brings a stone. The field has no wall: a snake that leaves it on one side comes back in on the opposite side. The game ends at a stone or at its own body. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             <div className="pytop gstats">
@@ -252,7 +248,7 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
             </div>
             <div className="pyarea garea" ref={area}>
               <div className="pyfield gfield">
-                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Python. Length ${hud.len}. Score ${hud.score}.`} />
+                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Snake. Length ${hud.len}. Score ${hud.score}.`} />
                 {hud.note && !over && <div className="pynote gnote" data-pynote>{hud.note}</div>}
                 {!over && (hud.paused || hud.phase === 'ready') && <div className="pyhint ghint">{hud.paused ? 'Paused. Tap to go on' : hud.score > 0 ? 'Swipe or tap to go on' : 'Swipe to start'}</div>}
                 {over && (
@@ -281,3 +277,6 @@ export function Python({ onClose, duel, onChallenge }: { onClose: () => void; du
     </div>
   );
 }
+
+/** The game, with its rules on a scroll before the first time (ui/Rules.tsx). */
+export const Python = withRules('python', PythonGame);

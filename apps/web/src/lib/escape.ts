@@ -18,6 +18,8 @@ export function installEscape(): void {
     }
     // No window or menu is open: the emoji panel under the message field closes.
     top ??= document.querySelector<HTMLElement>('.emojipanel button.close, .emojipicker button.close');
+    // Messages are being selected: that ends.
+    top ??= document.querySelector<HTMLElement>('.selbar button[name=selclose]');
     // In a call: the More sheet.
     top ??= document.querySelector<HTMLElement>('.callscreen:has(.sheet) button[title="More"]');
     if (!top) return;

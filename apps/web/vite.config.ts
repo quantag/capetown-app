@@ -247,7 +247,7 @@ export default defineConfig({
   plugins: [react(), versionFile(), seoHtml(), gamesPages(), mediapipeFiles()],
   define: { __BUILD__: JSON.stringify(BUILD), __VERSION__: JSON.stringify(VERSION), __RELEASES__: JSON.stringify(RELEASES) },
   worker: { format: 'es' },
-  build: { target: 'es2022', sourcemap: true, rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), games: fileURLToPath(new URL('./games/index.html', import.meta.url)) } } },
+  build: { target: 'es2022', sourcemap: true, rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), games: fileURLToPath(new URL('./games/index.html', import.meta.url)), shared: fileURLToPath(new URL('./shared/index.html', import.meta.url)), windowsSignIn: fileURLToPath(new URL('./windows-signin/index.html', import.meta.url)) } } },
   server: { port: 5173 },
   test: { environment: 'node' },
 } as any);

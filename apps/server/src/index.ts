@@ -7,6 +7,7 @@ import { dbAccount, migrate, pool } from './db.js';
 import { sendDueWakeups } from './push.js';
 import { OPEN_EVIDENCE_DAYS, tidyReports } from './mod.js';
 import { schedule } from './jobs.js';
+import { KEEP_DAYS } from './screentime.js';
 import { startHub } from './hub.js';
 import { readMeta, removeAttachment } from './api.js';
 import { readdir, stat, unlink } from 'node:fs/promises';
@@ -66,6 +67,11 @@ schedule('queues', HOUR, async () => {
 schedule('sessions', HOUR, async () => {
   await pool.query(`DELETE FROM sessions WHERE expires_at < now()`);
   return count(`SELECT count(*)::int AS n FROM sessions WHERE expires_at < now()`);
+}, app.log);
+
+schedule('screentime', HOUR, async () => {
+  await pool.query(`DELETE FROM screen_time WHERE day < current_date - $1::int`, [KEEP_DAYS]);
+  return count(`SELECT count(*)::int AS n FROM screen_time WHERE day < current_date - $1::int`, [KEEP_DAYS]);
 }, app.log);
 
 // Encrypted files: gone 30 days after upload, or as soon as their own time has passed (stories). Files kept for

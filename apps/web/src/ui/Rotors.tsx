@@ -7,6 +7,7 @@ import { keyOf } from '../lib/games/keys';
 import { ARMOUR, LEVELS, MAX_LIVES, ROCKETS, begin, idle, loadRotors, newGame, nothing, pilot, run, saveRotors, setInput, type Game } from '../lib/games/rotors';
 import { sfx } from '../lib/gameSound';
 import { G, GameHead, Lbl } from './GameKit';
+import { withRules } from './Rules';
 import { rotorsView } from './rotorsView';
 
 interface Hud { score: number; best: number; level: number; lives: number; armour: number; rockets: number; left: number; phase: Game['phase']; paused: boolean; note: string; won: boolean; landed: boolean }
@@ -19,7 +20,7 @@ const NO_KEYS = (): Record<Key, boolean> => ({ fwd: false, back: false, left: fa
  * and Enter a rocket; on a phone there is a stick for one thumb and four buttons for the other. Nothing leaves
  * the device, so it also works with no connection.
  */
-export function Rotors({ onClose }: { onClose: () => void; onChallenge?: () => void }) {
+function RotorsGame({ onClose }: { onClose: () => void; onChallenge?: () => void }) {
   const [hud, setHud] = useState<Hud | null>(null);
   const [ask, setAsk] = useState(false);
   const game = useRef<Game | null>(null);
@@ -173,7 +174,7 @@ export function Rotors({ onClose }: { onClose: () => void; onChallenge?: () => v
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal rotors" onClick={(e) => e.stopPropagation()} data-rotors={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-left={hud?.left ?? ''} data-won={hud?.won ? '' : undefined}>
-        <GameHead game="rotors" fameOpt="" title="Rotors" about={<>You fly a small helicopter over an island. Knock out every marked target of the tin army, radar dishes and fuel stores, then fly home and land on your pad. Gun towers, tanks and drones guard them, but a gun that cannot see you does not shoot: keep a hill between you and it. The gun and the rockets aim by themselves at what stands in the yellow corners in front of you. Standing low on the pad mends the armour and loads rockets. On a computer: W and S or the arrow keys fly forward and back, A and D turn, Q and E slide sideways, R and F go up and down, Space is the gun, Enter or X a rocket, P pauses. On a phone: the stick flies, the buttons do the rest. Five islands, three helicopters. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
+        <GameHead game="rotors" fameOpt="" title="Helicopter" about={<>You fly a small helicopter over an island. Knock out every marked target of the tin army, radar dishes and fuel stores, then fly home and land on your pad. Gun towers, tanks and drones guard them, but a gun that cannot see you does not shoot: keep a hill between you and it. The gun and the rockets aim by themselves at what stands in the yellow corners in front of you. Standing low on the pad mends the armour and loads rockets. On a computer: W and S or the arrow keys fly forward and back, A and D turn, Q and E slide sideways, R and F go up and down, Space is the gun, Enter or X a rocket, P pauses. On a phone: the stick flies, the buttons do the rest. Five islands, three helicopters. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             <div className="gstats rtstats">
@@ -187,7 +188,7 @@ export function Rotors({ onClose }: { onClose: () => void; onChallenge?: () => v
             </div>
             <div className="rtarea" ref={area}>
               <div className="garea"><div className="gfield">
-                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Rotors, island ${hud.level}: ${name}. Armour ${hud.armour}, ${hud.left} targets left, score ${hud.score}.`} />
+                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Helicopter, island ${hud.level}: ${name}. Armour ${hud.armour}, ${hud.left} targets left, score ${hud.score}.`} />
                 {hud.note && !over && <div className="gnote" data-rtnote>{hud.note}</div>}
                 {!over && (hud.paused || hud.phase === 'ready') && <div className="ghint">{hud.paused ? 'Paused. Tap or press a key to go on' : `Island ${hud.level}: ${name}`}</div>}
                 {over && (
@@ -220,3 +221,6 @@ export function Rotors({ onClose }: { onClose: () => void; onChallenge?: () => v
     </div>
   );
 }
+
+/** The game, with its rules on a scroll before the first time (ui/Rules.tsx). */
+export const Rotors = withRules('rotors', RotorsGame);

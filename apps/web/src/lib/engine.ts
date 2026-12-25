@@ -9,22 +9,26 @@
 import { NET_MOVE_MAX } from './games/salvoNet';
 import { DOUBLE_WINDOW, endAfter, gameName, isGameKind, lastMover, legalNext, LEFT_AFTER, MAX_MOVES, toMove, type Game, type GameKind } from './games';
 import { duelFrom, duelName, duelSpec, PROG_EVERY, LIVE_MAX_MEMBERS, LIVE_MAX_SENDS, liveFrom, MAX_SCORES, newSeed, optName, resultFrom, resultText, type Duel, type DuelGameId, type DuelResult, type Live } from './games/duel';
-import { newRaceId, raceFrom, rowsFrom, type Race, type RaceRow } from './games/race';
-import { TRACKS, clock as raceClock, isTrack, type TrackId } from './games/buggies';
+import { BEACH, MAZE, SEA, isRaceTrack, matchRowsFrom, newRaceId, raceFrom, rowsFrom, type Race, type RaceRow, type RaceTrack } from './games/race';
+import { TRACKS, clock as raceClock } from './games/buggies';
+import type { RaceLabel } from './raceLink';
 import { clock } from './time';
 import { validThumb } from './photo';
+import { boxKey, newShareKey, sealItem, shareUrl, unboxKey } from './shareLink';
+import { PRIVATE_FOR_CONTACTS, GALLERY_BATCH, GALLERY_CACHE, GALLERY_MAX, cleanCaption, cleanGallery, mergeGallery, sameGallery, validGalleryRef, type GalleryPhoto } from './gallery';
 import { forgetPositions } from './scrollpos';
 import { dropShared } from './share';
 import { activeSlot, dbName, forgetActive, isBackground } from './accounts';
+import { onUseChange, pingFrame } from './screentime';
 import { confirmWithPasskey, passkeyAssertion, withConfirm } from './passkeys';
 import { isLocked } from './applock';
 import type { SasWire } from './sas';
-import { NetworkError, api, ApiError, API_URL, setToken, holdRequests, requestsOpen, onSuspendedAnswer, type Suspension, type DirectoryUser, type InboxItem, type Privacy, type ServerConfig, type UserInfo } from './api';
+import { NetworkError, api, ApiError, API_URL, getToken, setToken, holdRequests, requestsOpen, onSuspendedAnswer, type Suspension, type DirectoryUser, type InboxItem, type Privacy, type ServerConfig, type UserInfo } from './api';
 import { b64, dec, enc, equal, pad, randomId, unb64, unpad, uuid } from './bytes';
 import { generateIdentityKey, makeChainCert, signDeviceCert, verifyDeviceChain } from './identity';
 import { loadMls, MlsClient, parseIdentity, type Member, type ProcessResult } from './mls';
 import { ChatMls, isSuccessorOf, OLD_GROUP_DAYS, PQ_KEY_PACKAGE_LOW, PQ_KEY_PACKAGE_TARGET, PQ_RETRY_MS, pqAvailable, pqMode, setPqChoice, successorId } from './pq';
-import { downloadAndDecrypt, encryptAndUpload } from './attachments';
+import { downloadAndDecrypt, forgetFile, encryptAndUpload } from './attachments';
 import { kvGet, kvSet, listMessages, putMessage, getMessage, deleteMessage, fileDelete, secureGet, secureGetBytes, secureSet, secureSetBytes, wipeAll } from './storage';
 
 const KEY_PACKAGE_TARGET = 60;
@@ -57,6 +61,8 @@ export const CHANNEL_ABOUT_MAX = 300;
 /** How many of the latest posts someone who joins a public channel is given, and for how long back files still exist. */
 const RECAP_POSTS = 30, RECAP_FILE_DAYS = 28, RECAP_MAX_BYTES = 2 * 1024 * 1024;
 /** How long my request to join a channel lets its invitation skip the screen for strangers' invitations. */
+/** How long the choice of somebody in a game's waiting room lets their chat in without a message request. */
+const PARTNER_MS = 5 * 60_000;
 const JOIN_ASK_MS = 24 * 3600_000;
 /** How long a channel I joined by asking may go without its owner-signed list before it is screened like any invitation. */
 const JOIN_PROOF_MS = 3 * 60_000;
@@ -167,7 +173,8 @@ export interface Conversation {
   request?: boolean;
   requestFrom?: string;
   /**
-   * Opened by the code of a game invitation link of mine, without a message request. The chat and the game work,
+   * Opened by the code of a game invitation link of mine, or because the two of us found each other in a game's
+   * waiting room (lib/seek.ts), without a message request. The chat and the game work,
    * but the person does not count as my contact for it (status, photo, calls) until I add them myself.
    */
   viaLink?: boolean;
@@ -385,6 +392,28 @@ export interface Story {
 export const STORY_HOURS = 24;
 export const STORY_MAX_BYTES = 50 * 1024 * 1024;
 
+/**
+ * The photos on my own profile. `trash`: files that must still be deleted from the server. `sent`: what this
+ * device last sent to each person (kept per person, not per chat: a chat can be deleted and begun anew); OWED
+ * means they are out but could not be told yet. `rekey`: somebody dropped out, the list needs a new key.
+ */
+interface OwnGallery { v: number; file: FileRef | null; list: GalleryPhoto[]; gone: string[]; trash: string[]; sent: Record<string, string>; rekey?: boolean }
+const OWED = 'owed';
+/** Being sent, or sent without an answer: counts as sent when somebody drops out, and as not sent otherwise. */
+const PERHAPS = 'perhaps';
+/**
+ * How sure this device is about whom I hide things from. `v`: when the list was last changed (0: never since the
+ * devices began to share it). `heard`: my other devices that told their list. `sure`: nothing more to wait for.
+ */
+interface HiddenState { v: number; heard: string[]; sure: boolean; sentV: number }
+/** The photos on a contact's profile: where their list is, and the files of it that this device has seen in the list. */
+interface TheirGallery { v: number; file: FileRef | null; ids?: string[] }
+
+/** A photo or video ready to go up: the file, its small square, and for a video how long it is. */
+/** A link to one private photo or video. `forUser`: only that account can open it. */
+export interface GalleryShare { id: string; at: string; forUser?: string; url: string }
+export interface GalleryUpload { full: File; thumb: File; caption?: string; dur?: number }
+
 /** Payload inside an MLS application message. Sender identity comes from the MLS credential, never from here. */
 type Wire =
   | { t: 'text'; id: string; at: number; text: string; replyTo?: string; story?: string; once?: boolean; loc?: Place; card?: Card; fwd?: Fwd; fwdFrom?: string; sticker?: string; game?: { kind: GameKind; white: string; prev?: string; code?: string }; duel?: { game: DuelGameId; opt: string; seed: string }; race?: { id: string; track: string; code?: string }; sched?: { when: number; video: boolean; topic?: string }; ttl?: number }
@@ -419,6 +448,10 @@ type Wire =
   | { t: 'call'; id: string; at: number; action: 'invite' | 'end' | 'move'; callId: string; video: boolean; to?: string; toCallId?: string; mode?: CallMode }
   | { t: 'profile'; avatar: string | null; v: number; about?: string | null; status?: string | null }
   | { t: 'history'; for: string; file: FileRef }
+  /** To my own devices only: whom I hide my stories and photos from. `v` 0: chosen before the devices told each other. `ask`: send me yours. */
+  | { t: 'hidden'; v: number; ids: string[]; ask?: boolean }
+  /** The photos on my profile: an encrypted list (lib/gallery.ts), or null when there are none for this person. The newest `v` wins. `gone` (ids of deleted photos) goes to my own devices only. */
+  | { t: 'gallery'; v: number; file: FileRef | null; gone?: string[] }
   | { t: 'archive'; v: number; ids: string[] }
   | { t: 'pq'; on: boolean; v: number }
   /** To my own devices only: the photo I chose for a contact (null: removed). */
@@ -428,6 +461,8 @@ type Wire =
   /** To my own devices only: my folders of chats. */
   | { t: 'folders'; v: number; list: Folder[] }
   | { t: 'gamecodes'; v: number; list: GameCode[]; spent?: GameCode[] }
+  /** To my own devices only: I am about to play with this person, whom I found in a game's waiting room (`off`: it came to nothing). */
+  | { t: 'partner'; user: string; off?: boolean }
   /** To my own devices only: what this device does with a call (answered, declined, in it, left it). */
   | { t: 'callstate'; conv: string; callId: string; state: 'answered' | 'declined' | 'active' | 'ended'; video: boolean; at: number; name: string }
   /** To my own devices only: the steps of moving a running call from one of my devices to another. */
@@ -717,6 +752,18 @@ export class Engine {
     this.passkeyTicket = null;
     await this.startSession(r.token, r.user);
   }
+  /** A session made in the person's browser for the Windows program (lib/windowsSignIn.ts). */
+  async loginToken(token: string): Promise<void> {
+    const before = getToken();
+    setToken(token);
+    try {
+      const { user } = await api('GET', '/me');
+      await this.startSession(token, user);
+    } catch (e) {
+      setToken(before);
+      throw e;
+    }
+  }
   /** The official account's one-time code from the server command (see the server's official.ts). */
   async loginServiceCode(code: string): Promise<void> {
     const r = await api('POST', '/auth/service-code', { code });
@@ -888,6 +935,15 @@ export class Engine {
     this.presenceTok = (await secureGet<{ token: string; v: number }>('presence')) ?? null;
     this.stories = new Map(((await secureGet<Story[]>('stories')) ?? []).map((x) => [x.id, x]));
     this.storyHidden = new Set((await secureGet<string[]>('storyHidden')) ?? []);
+    this.hiddenState = { ...this.hiddenState, ...((await secureGet<HiddenState>('hiddenState').catch(() => undefined)) ?? {}) };
+    this.gallery = { ...this.gallery, ...((await secureGet<OwnGallery>('gallery').catch(() => undefined)) ?? {}) };
+    this.galleries = new Map((await secureGet<[string, TheirGallery][]>('galleries').catch(() => undefined)) ?? []);
+    // What contacts showed before Private became the owner's alone: the keys and the copies go.
+    if (!PRIVATE_FOR_CONTACTS && [...this.galleries.values()].some((g) => g.file)) {
+      for (const g of this.galleries.values()) g.file = null;
+      await secureSet('galleries', [...this.galleries]);
+      setTimeout(async () => { for (const u of [...this.galleries.keys()]) await this.loadGallery(u).catch(() => {}); }, 0);
+    }
     this.games = (await secureGet<typeof this.games>('games').catch(() => undefined)) ?? [];
     this.duels = (await secureGet<typeof this.duels>('duels').catch(() => undefined)) ?? [];
     this.pruneStories();
@@ -929,6 +985,7 @@ export class Engine {
     }
     this.connect();
     this.syncPush().catch(() => {});
+    this.endSharesOfBlocked().catch(() => {});
     this.syncQuietChats().catch(() => {});
     if (this.session?.approved) {
       await this.resolvePqMove().catch(console.error);
@@ -971,13 +1028,13 @@ export class Engine {
    * Reports a person to CapeTown's moderators. `messageIds` are messages from the chat with them that I choose
    * to disclose: their text is sent readable. Nothing else of the chat leaves this device.
    */
-  async report(userId: string, reason: string, note: string, messageIds: string[]): Promise<void> {
+  async report(userId: string, reason: string, note: string, messageIds: string[], media?: string): Promise<void> {
     const evidence: { text: string; at: number; mine: boolean }[] = [];
     for (const id of messageIds.slice(0, 5)) {
       const m = await getMessage<Message>(id);
       if (m && (m.from === userId || m.mine) && typeof m.text === 'string' && m.text && !m.once) evidence.push({ text: m.text.slice(0, 1000), at: m.at, mine: m.mine });
     }
-    await api('POST', '/reports', { target: userId, reason, ...(note.trim() ? { note: note.trim().slice(0, 500) } : {}), ...(evidence.length ? { evidence } : {}) });
+    await api('POST', '/reports', { target: userId, ...(media ? { media } : {}), reason, ...(note.trim() ? { note: note.trim().slice(0, 500) } : {}), ...(evidence.length ? { evidence } : {}) });
   }
 
   /** Re-reads /me, e.g. after this pending device was approved elsewhere. */
@@ -1086,7 +1143,10 @@ export class Engine {
       if (m.t === 'ready') {
         this.status = 'online';
         this.wsRetry = 0;
-        ping = setInterval(() => ws.send(JSON.stringify({ t: 'ping' })), 25_000);
+        const beat = () => { if (ws.readyState === WebSocket.OPEN) ws.send(pingFrame()); };
+        beat(); // screen time starts now, not with the first regular ping
+        onUseChange(beat);
+        ping = setInterval(beat, 25_000);
         this.emit();
         this.checkPendingDevices().catch(console.error);
         if (this.session?.approved) this.resolvePqMove().catch(console.error);
@@ -1113,6 +1173,8 @@ export class Engine {
             await this.checkMembership(true).catch(() => {});
           })
           .catch(console.error);
+      } else if (m.t === 'seek-picked' || m.t === 'seek-no') {
+        this.onSeek?.(m);
       } else if (m.t === 'typing') {
         if (this.blocked.has(m.userId)) return;
         this.typing.set(m.conversationId, { userId: m.userId, until: Date.now() + 4000 });
@@ -1121,6 +1183,7 @@ export class Engine {
     };
     ws.onclose = (ev) => {
       clearInterval(ping);
+      onUseChange(null);
       this.ws = null;
       this.status = 'offline';
       this.emit();
@@ -1837,6 +1900,7 @@ export class Engine {
           await this.acceptRequest(c.id, true);
           await this.noteLocally(c.id, `${this.nameOf(userId)} joined through your game invitation. The chat was opened without a message request. They are not in your contacts unless you add them.`);
         }
+        if ((msg.game || msg.race) && !mine) this.onGameCard?.(msg);
         if (msg.duel) await this.listDuel(msg);
         // The first message this device learns of: the chat's time until now was only when it appeared here, which
         // is later than a message written before that (the list then showed a time and a tick no message had).
@@ -2061,7 +2125,7 @@ export class Engine {
         // The result of a race. Taken once per card, from a member who is among its drivers, and only when whole.
         const m = await getMessage<Message>(w.target);
         if (!m || m.conv !== convId || !m.race || m.race.res) return;
-        const rows = rowsFrom(w.rows, c.userIds, userId);
+        const rows = (m.race.track === BEACH ? matchRowsFrom : rowsFrom)(w.rows, c.userIds, userId);
         if (!rows) return;
         m.race.res = rows; m.race.by = userId;
         await putMessage(m);
@@ -2102,6 +2166,22 @@ export class Engine {
       case 'story-del':
       case 'story-seen':
         await this.applyStoryWire(c, userId, w, serverAt);
+        break;
+      case 'hidden':
+        if (mine && c.hidden && deviceId !== this.session?.deviceId && typeof w.v === 'number' && Number.isFinite(w.v) && w.v >= 0 && Array.isArray(w.ids)) {
+          await this.takeHidden(w.v, w.ids, deviceId);
+          const own = c.id, ask = w.ask === true;
+          setTimeout(() => {
+            if (ask) this.sendWire(own, { t: 'hidden', v: this.hiddenState.v, ids: [...this.storyHidden] }).catch(console.warn);
+            this.shareGallery().catch(console.error);
+          }, 0);
+        }
+        break;
+      case 'gallery':
+        // A contact's photos come over our 1:1 chat, my own from another device of mine. Loading happens outside the sync lock.
+        if (typeof w.v !== 'number' || !Number.isFinite(w.v) || (w.file !== null && !validGalleryRef(w.file))) return;
+        if (mine) { if (c.hidden) setTimeout(() => this.mergeOwnGallery(w.v, w.file, w.gone).catch((e) => console.warn('gallery', e)), 0); }
+        else if (c.kind === 'direct' && !c.hidden) await this.applyGallery(userId, w.v, w.file);
         break;
       case 'pin': {
         // Anyone in the chat can pin (in a channel only those who post). The message must be one this device has.
@@ -2262,6 +2342,14 @@ export class Engine {
         await secureSet('gamecodes', this.gameCodes);
         return;
       }
+      case 'partner': {
+        if (!mine || !c.hidden || typeof w.user !== 'string' || w.user.length > 64) return;
+        if (w.off === true) { this.partners.delete(w.user); return; }
+        await this.allowPartner(w.user);
+        // The game starts on that device: this one stops looking.
+        this.onSeek?.({ t: 'seek-elsewhere' });
+        return;
+      }
       case 'archive': {
         // My other device archived or unarchived chats.
         if (!mine || !c.hidden || !Array.isArray(w.ids) || w.v <= ((await kvGet<number>('archiveV')) ?? 0)) return;
@@ -2385,6 +2473,9 @@ export class Engine {
         conversations: convs.map(({ id, kind, title, userIds, lastAt, lastText, saved, archived, timer, icon, iconV }) => ({ id, kind, title, userIds, lastAt, lastText: old ? lastText : '', saved, archived, timer, icon, iconV })),
         contacts: [...this.contacts.values()],
         profile: this.profile,
+        gallery: { v: this.gallery.v, file: this.gallery.file, list: this.gallery.list, gone: this.gallery.gone },
+        hiddenFrom: { v: this.hiddenState.v, ids: [...this.storyHidden], sure: this.hiddenState.sure },
+        galleries: [...this.galleries].map(([id, g]) => ({ id, v: g.v, file: g.file })),
         pq: this.pqChoice,
         messages,
       };
@@ -2409,6 +2500,9 @@ export class Engine {
       conversations: Pick<Conversation, 'id' | 'kind' | 'title' | 'userIds' | 'lastAt' | 'lastText' | 'saved' | 'archived' | 'timer' | 'icon' | 'iconV'>[];
       contacts: Contact[];
       profile: Profile;
+      gallery?: { v: number; file: FileRef | null; list: GalleryPhoto[]; gone: string[] };
+      hiddenFrom?: { v: number; ids: string[]; sure: boolean };
+      galleries?: { id: string; v: number; file: FileRef | null }[];
       pq?: { on: boolean; v: number };
       messages: Message[];
     };
@@ -2434,6 +2528,14 @@ export class Engine {
     if (b.profile && b.profile.v > this.profile.v) {
       this.profile = b.profile;
       await secureSet('profile', this.profile);
+    }
+    if (b.hiddenFrom && typeof b.hiddenFrom.v === 'number' && Array.isArray(b.hiddenFrom.ids)) {
+      await this.takeHidden(b.hiddenFrom.v, b.hiddenFrom.ids);
+      if (b.hiddenFrom.sure === true) { this.hiddenState.sure = true; await this.saveHidden(); }
+    }
+    if (b.gallery) await this.importGallery(b.gallery).catch((e) => console.warn('gallery', e));
+    for (const g of Array.isArray(b.galleries) ? b.galleries : []) {
+      if (typeof g?.id === 'string' && typeof g.v === 'number' && (g.file === null || validGalleryRef(g.file))) await this.applyGallery(g.id, g.v, g.file);
     }
     for (const cv of b.conversations) {
       // A picture from my other device is checked like one from anybody else.
@@ -2542,13 +2644,19 @@ export class Engine {
   /** Decides whether a chat someone just added me to needs my OK first, or comes from a blocked person. */
   private screenNewConversation(c: Conversation, senderDevice: string | null) {
     if (c.hidden) return;
-    const adder = (this.mls!.members(c.id) as Member[]).map((m) => parseIdentity(m.identity)).find((m) => m.deviceId === senderDevice)?.userId;
-    if (!adder || adder === this.me!.id) return; // created by me on another device
+    const members = (this.mls!.members(c.id) as Member[]).map((m) => parseIdentity(m.identity));
+    const adder = members.find((m) => m.deviceId === senderDevice)?.userId;
+    if (!adder) return;
     // Someone I blocked cannot pull me into anything: not a new chat, not a group, not a channel.
     if (this.blocked.has(adder)) {
       setTimeout(() => this.leave(c.id).catch(() => {}), 0);
       return;
     }
+    // The chat with somebody I found in a game's waiting room: open, and they are no contact for it. Only when it
+    // is really the chat of the two of us, made by one of us (by me: on another device of mine).
+    const users = [...new Set(members.map((m) => m.userId))], met = users.find((u) => u !== this.me!.id);
+    if (c.kind === 'direct' && users.length === 2 && met && (adder === met || adder === this.me!.id) && !this.blocked.has(met) && this.takePartner(met)) { c.viaLink = true; return; }
+    if (adder === this.me!.id) return; // created by me on another device
     const needsOk = c.kind === 'direct' ? !this.me!.public && !this.isContact(adder, c.id) : this.privacy.groups === 'contacts' && !this.isContact(adder, c.id);
     if (needsOk) {
       c.request = true;
@@ -2602,6 +2710,8 @@ export class Engine {
     this.emit();
     this.syncContacts().catch(console.error);
     this.rotatePresence().catch(console.error); // the blocked person's token stops working
+    await secureSet('sharesowed', [...new Set([...((await secureGet<string[]>('sharesowed').catch(() => undefined)) ?? []), userId])]);
+    this.endSharesOfBlocked().catch(console.error);
     this.shareProfile().catch(console.error); // and my photo is withdrawn from them
     this.syncQuietChats().catch(console.error);
   }
@@ -2624,6 +2734,7 @@ export class Engine {
     await this.saveContacts();
     this.emit();
     this.syncContacts().catch(console.error);
+    if (patch.saved !== undefined) this.shareGallery().catch(console.error); // my photos are for my contacts only
   }
 
   // ---------- game invitation codes ----------
@@ -2662,6 +2773,63 @@ export class Engine {
     this.gameCodes = fresh.filter((x) => x.code !== code);
     await this.saveGameCodes();
     return true;
+  }
+
+  // ---------- people found in a game's waiting room (lib/seek.ts) ----------
+  /** Events of the waiting rooms from the server, and game cards that arrive; lib/seek.ts listens. */
+  onSeek?: (m: { t: 'seek-picked' | 'seek-no' | 'seek-elsewhere'; seat?: string; by?: string }) => void;
+  onGameCard?: (m: Message) => void;
+  /**
+   * Whom I agreed to play with just now, by user id, and until when that holds. The chat that then appears with
+   * them needs no message request, once. It is I who chose: either I picked this person, or I sat in the room for
+   * anybody to pick me. In memory only; my other devices are told over the hidden own-devices group.
+   */
+  private partners = new Map<string, number>();
+  private takePartner(userId: string): boolean {
+    const until = this.partners.get(userId);
+    this.partners.delete(userId);
+    return !!until && until > Date.now();
+  }
+  private directChat(userId: string): Conversation | undefined {
+    return [...this.conversations.values()].find((c) => c.kind === 'direct' && !c.hidden && !c.saved && !c.left && c.userIds.includes(userId));
+  }
+  private async allowPartner(userId: string): Promise<void> {
+    if (userId === this.me!.id || this.blocked.has(userId)) return;
+    const c = this.directChat(userId);
+    if (!c) { this.partners.set(userId, Date.now() + PARTNER_MS); return; }
+    // They had written to me before and I never answered: now I want to play with them.
+    if (c.request) await this.acceptRequest(c.id, true);
+  }
+  /** I am about to play with this person: this device and my others will let the chat in. */
+  async expectPartner(userId: string): Promise<void> {
+    await this.allowPartner(userId);
+    const self = this.ownDevicesGroup();
+    if (self) await this.sendWire(self.id, { t: 'partner', user: userId }).catch(console.warn);
+  }
+  /** It came to nothing: their chat is no longer let in without a message request. */
+  forgetPartner(userId: string) {
+    this.partners.delete(userId);
+    const self = this.ownDevicesGroup();
+    if (self) this.sendWire(self.id, { t: 'partner', user: userId, off: true }).catch(console.warn);
+  }
+  /** The unfinished game I have with this person already, if there is one (one game at a time). */
+  async gameWith(userId: string): Promise<Message | undefined> {
+    const c = this.directChat(userId);
+    return c && this.runningGame(c.id);
+  }
+  /** Opens the chat with somebody who picked me in a waiting room. They become no contact of mine by this. */
+  async chatWithPartner(userId: string): Promise<string> {
+    if (this.blocked.has(userId)) throw new Error('You blocked this person.');
+    const had = this.directChat(userId);
+    if (had) return had.id;
+    await this.directory([userId]);
+    const id = await this.createConversation('direct', [userId], undefined, false, true);
+    this.partners.delete(userId);
+    return id;
+  }
+  /** A word outside the window that a player was found, if the app is not in sight. */
+  sayPlayerFound(name: string, game: string) {
+    notifyLocal('', undefined, isLocked() ? 'A player was found for your game' : `${name} plays ${game} with you: the game is open`, 'capetown-seek');
   }
 
   // ---------- folders ----------
@@ -2705,7 +2873,14 @@ export class Engine {
   }
 
   /** Sends my contact list and block list to my other devices through the hidden own-devices group. */
-  private async syncContacts() {
+  /** The last list of contacts on its way to my other devices; photos with a new key wait for it (shareGallery). */
+  private contactsSending: Promise<void> = Promise.resolve();
+  private syncContacts(): Promise<void> {
+    const p = this.sendContacts();
+    this.contactsSending = p.catch(() => {});
+    return p;
+  }
+  private async sendContacts() {
     const self = [...this.conversations.values()].find((c) => c.hidden && !c.left && this.mls!.hasGroup(c.id) && c.userIds.length >= 1);
     if (!self || (this.mls!.members(self.id) as Member[]).length < 2) return;
     const list = [...this.contacts.values()].filter((c) => c.saved || c.alias).map((c) => ({ id: c.id, saved: !!c.saved, alias: c.alias }));
@@ -2834,6 +3009,7 @@ export class Engine {
   /** Sends my photo to every chat whose member list hasn't received this version yet (new chats, new members). */
   private async shareProfile() {
     this.sharePresence().catch(console.error);
+    this.shareGallery().catch(console.error);
     if (!this.profile.v || this.sharingProfile || !this.session?.approved) return;
     this.sharingProfile = true;
     try {
@@ -3047,15 +3223,15 @@ export class Engine {
   }
 
   /** Starts a 1:1 chat (reusing an existing one) or a group. */
-  async createConversation(kind: 'direct' | 'group', userIds: string[], title?: string, channel = false): Promise<string> {
+  async createConversation(kind: 'direct' | 'group', userIds: string[], title?: string, channel = false, partner = false): Promise<string> {
     if (kind === 'direct') {
-      // Messaging someone first makes them my contact.
-      if (!this.contacts.get(userIds[0])?.saved) await this.updateContact(userIds[0], { saved: true }).catch(() => {});
+      // Messaging someone first makes them my contact (not somebody met in a game's waiting room, `partner`).
+      if (!partner && !this.contacts.get(userIds[0])?.saved) await this.updateContact(userIds[0], { saved: true }).catch(() => {});
       const existing = [...this.conversations.values()].find((c) => c.kind === 'direct' && !c.left && c.userIds.includes(userIds[0]));
       if (existing) return existing.id;
     }
     const nonce = channel ? b64(crypto.getRandomValues(new Uint8Array(16))) : '';
-    const created = await api<{ id: string; existing: boolean }>('POST', '/conversations', { id: channel ? await channelIdFor(this.me!.id, nonce) : uuid(), kind, peer: kind === 'direct' ? userIds[0] : undefined, ...(channel ? { channel: true } : {}) });
+    const created = await api<{ id: string; existing: boolean }>('POST', '/conversations', { id: channel ? await channelIdFor(this.me!.id, nonce) : uuid(), kind, peer: kind === 'direct' ? userIds[0] : undefined, ...(partner ? { met: true } : {}), ...(channel ? { channel: true } : {}) });
     const id = created.id;
     if (created.existing) {
       // The other side (or another device of ours) already started this chat: wait for its Welcome.
@@ -3081,7 +3257,7 @@ export class Engine {
       this.mls!.createGroup(id, pq);
       await this.saveMls();
     });
-    this.conversations.set(id, { id, kind, title, userIds: [this.me!.id], lastAt: Date.now(), unread: 0, lastUpdate: Date.now(), sentSinceUpdate: 0, ...(pq ? { pq } : {}), ...(channel ? { isChannel: true, channelOwner: this.me!.id } : {}) });
+    this.conversations.set(id, { id, kind, title, userIds: [this.me!.id], lastAt: Date.now(), unread: 0, lastUpdate: Date.now(), sentSinceUpdate: 0, ...(pq ? { pq } : {}), ...(partner ? { viaLink: true } : {}), ...(channel ? { isChannel: true, channelOwner: this.me!.id } : {}) });
     if (channel) this.conversations.get(id)!.channel = this.signCharter(id, [], nonce);
     await this.saveConversations();
     this.emit();
@@ -3274,6 +3450,376 @@ export class Engine {
     return `last seen ${d.toLocaleDateString()}`;
   }
 
+  // ---------- photos on the profile ----------
+  /**
+   * The Private part of my gallery: photos and videos for myself, on all my devices. Each one and its small
+   * square are files encrypted on this device; a list with their keys is a third encrypted file, and the key of
+   * that list travels only to my own devices.
+   *
+   * Version 1.125 gave that key to my contacts, in our 1:1 chats. That is off (PRIVATE_FOR_CONTACTS), and the
+   * same code takes it back: whoever was given it is told "nothing", and the list gets a new key.
+   */
+  gallery: OwnGallery = { v: 0, file: null, list: [], gone: [], trash: [], sent: {} };
+  private galleries = new Map<string, TheirGallery>();
+  private galleryLock = new Mutex();
+  private sharingGallery = false;
+  private shareGalleryAgain = false;
+
+  /** Who sees my photos: people I have in my contacts myself and a chat with, minus those I hide stories and photos from. */
+  galleryAudience(): string[] {
+    return [...this.directChats().keys()].filter((u) => this.maySeeGallery(u));
+  }
+  // Whom I hide stories and photos from is one list for all my devices. A device sends photos to contacts only when
+  // it knows that list: otherwise a second device would send them to somebody who was hidden on the first one.
+  private hiddenState: HiddenState = { v: 0, heard: [], sure: false, sentV: 0 };
+  /** Photos wait here because another device of mine has not told yet whom it hides things from. */
+  galleryWaits = false;
+  private hiddenAsked = '';
+
+  private async saveHidden(): Promise<void> {
+    await secureSet('storyHidden', [...this.storyHidden]);
+    await secureSet('hiddenState', this.hiddenState);
+  }
+  /** Tells my other devices the list if it changed since they were last told. */
+  private async syncHidden(): Promise<void> {
+    const self = this.ownDevicesGroup(), v = this.hiddenState.v;
+    if (!self || !v || this.hiddenState.sentV === v) return;
+    await this.sendWire(self.id, { t: 'hidden', v, ids: [...this.storyHidden] });
+    this.hiddenState.sentV = v;
+    await this.saveHidden();
+  }
+  /** A list from another device of mine. The newer choice counts; lists from before devices shared them are joined. */
+  private async takeHidden(v: number, raw: unknown[], from?: string): Promise<void> {
+    const ids = raw.filter((x): x is string => typeof x === 'string' && x.length <= 64).slice(0, 10_000), st = this.hiddenState;
+    if (from && !st.heard.includes(from)) st.heard.push(from);
+    if (v && st.v) {
+      if (v > st.v) { this.storyHidden = new Set(ids); st.v = st.sentV = v; }
+    } else {
+      const all = new Set([...this.storyHidden, ...ids]);
+      const more = st.v ? all.size > this.storyHidden.size : v ? all.size > new Set(ids).size : false;
+      this.storyHidden = all;
+      if (more) st.v = Math.max(Date.now(), v + 1, st.v + 1); // the others learn the joined list
+      else if (v) st.v = st.sentV = v;
+    }
+    await this.saveHidden();
+    this.emit();
+  }
+  /** Whether this device knows the list; if not, asks my other devices for it. */
+  private async knowsHidden(): Promise<boolean> {
+    const st = this.hiddenState;
+    if (st.sure) return true;
+    const me = this.session!.deviceId, self = this.ownDevicesGroup();
+    const others = new Set((await api<{ id: string; approved: boolean }[]>('GET', '/devices')).filter((d) => d.approved).map((d) => d.id));
+    if (self) for (const m of this.mls!.members(self.id) as Member[]) others.add(parseIdentity(m.identity).deviceId);
+    others.delete(me!);
+    if ([...others].every((d) => st.heard.includes(d))) { st.sure = true; await this.saveHidden(); return true; }
+    const asked = [...others].sort().join();
+    if (self && this.hiddenAsked !== asked) {
+      await this.sendWire(self.id, { t: 'hidden', v: st.v, ids: [...this.storyHidden], ask: true });
+      this.hiddenAsked = asked;
+    }
+    return false;
+  }
+  /** My word that the list on this device is right, when another device never answers. */
+  async trustHiddenHere(): Promise<void> {
+    this.hiddenState.sure = true;
+    await this.saveHidden();
+    await this.shareGallery();
+  }
+
+  private maySeeGallery(userId: string): boolean {
+    return PRIVATE_FOR_CONTACTS && !!this.contacts.get(userId)?.saved && !this.blocked.has(userId) && !this.storyHidden.has(userId);
+  }
+
+  /** Puts photos on my profile. The first one given ends up first in the grid. */
+  async addGalleryPhotos(items: GalleryUpload[], onProgress?: (p: number) => void): Promise<void> {
+    if (!items.length || items.length > GALLERY_BATCH) throw new Error(`Choose up to ${GALLERY_BATCH} photos at a time.`);
+    if (this.gallery.list.length + items.length > GALLERY_MAX) throw new Error(`The private part holds up to ${GALLERY_MAX} photos and videos. Delete some first.`);
+    const up: string[] = [];
+    try {
+      const now = Date.now(), fresh: GalleryPhoto[] = [];
+      for (const [i, it] of items.entries()) {
+        const step = (p: number) => onProgress?.((i + p) / items.length);
+        const file = await encryptAndUpload(it.full, (p) => step(p * 0.9), undefined, true);
+        up.push(file.id);
+        const thumb = await encryptAndUpload(it.thumb, undefined, undefined, true);
+        up.push(thumb.id);
+        step(1);
+        fresh.push({ id: uuid(), at: now - i, file, thumb, caption: cleanCaption(it.caption), dur: it.dur });
+      }
+      await this.galleryLock.run(() => this.publishGallery([...fresh, ...this.gallery.list]));
+    } catch (e) {
+      this.gallery.trash.push(...up.filter((id) => !this.gallery.list.some((p) => p.file.id === id || p.thumb.id === id)));
+      await secureSet('gallery', this.gallery);
+      this.emptyGalleryTrash().catch(() => {});
+      throw Engine.galleryError(e);
+    }
+    this.shareGallery().catch(console.error);
+  }
+
+  async setGalleryCaption(id: string, caption: string): Promise<void> {
+    await this.galleryLock.run(() => this.publishGallery(this.gallery.list.map((p) => (p.id === id ? { ...p, caption: cleanCaption(caption) } : p)))).catch((e) => { throw Engine.galleryError(e); });
+    this.shareGallery().catch(console.error);
+  }
+
+  async deleteGalleryPhoto(id: string): Promise<void> {
+    // Links to it go first: nobody would find them any more to switch them off.
+    if (this.config.galleryShares) await api('DELETE', `/me/shares?item=${id}`);
+    await this.galleryLock.run(() => this.publishGallery(this.gallery.list.filter((p) => p.id !== id), [id])).catch((e) => { throw Engine.galleryError(e); });
+    this.shareGallery().catch(console.error);
+  }
+
+  // Links to single private photos and videos (lib/shareLink.ts, apps/server/src/shares.ts).
+  async shareGalleryPhoto(p: GalleryPhoto, forUser?: string): Promise<GalleryShare> {
+    const load = async (f: FileRef) => new File([await downloadAndDecrypt(f, GALLERY_CACHE)], f.name, { type: f.mime });
+    const up: string[] = [];
+    try {
+      const file = await encryptAndUpload(await load(p.file), undefined, undefined, true);
+      up.push(file.id);
+      const thumb = await encryptAndUpload(await load(p.thumb), undefined, undefined, true);
+      up.push(thumb.id);
+      const key = newShareKey();
+      // The date and the photo's own id stay out of it.
+      const sealed = await sealItem(key, { id: uuid(), at: 0, file, thumb, caption: p.caption, dur: p.dur });
+      const { id } = await api<{ id: string }>('POST', '/me/shares', { item: p.id, forUser, sealed, box: await boxKey(p, key), files: up });
+      return { id, at: new Date().toISOString(), forUser, url: shareUrl({ id, key }) };
+    } catch (e) {
+      for (const id of up) await api('DELETE', `/attachments/${id}`).catch(() => {});
+      throw Engine.galleryError(e);
+    }
+  }
+  async galleryShares(p: GalleryPhoto): Promise<GalleryShare[]> {
+    const rows = await api<{ id: string; at: string; forUser: string | null; box: string }[]>('GET', `/me/shares?item=${p.id}`);
+    const missing = rows.map((r) => r.forUser).filter((u): u is string => !!u && !this.contacts.has(u));
+    if (missing.length) await this.directory(missing).catch(() => {});
+    return Promise.all(rows.map(async (r) => ({ id: r.id, at: r.at, forUser: r.forUser ?? undefined, url: shareUrl({ id: r.id, key: await unboxKey(p, r.box) }) })));
+  }
+  /** Ends the links made for people I blocked. What did not reach the server is tried again at the next start. */
+  private async endSharesOfBlocked(): Promise<void> {
+    if (!this.config.galleryShares) return;
+    for (const u of (await secureGet<string[]>('sharesowed')) ?? []) {
+      if (this.blocked.has(u)) await api('DELETE', `/me/shares?forUser=${u}`);
+      await secureSet('sharesowed', ((await secureGet<string[]>('sharesowed')) ?? []).filter((x) => x !== u));
+    }
+  }
+  async stopGalleryShare(id: string): Promise<void> {
+    await api('DELETE', `/me/shares?id=${id}`);
+  }
+
+  // The Public part: a list on the server (apps/server/src/gallery.ts), which is given the keys of the files.
+  // So it can read them, and hands them to everybody who may open my profile.
+  /** Goes up when I change my public part here, so that an open grid loads it again. */
+  publicTick = 0;
+  async loadPublicGallery(userId: string): Promise<{ list: GalleryPhoto[]; removed: { id: string; reason: string }[] }> {
+    // The official account opens nothing on its own that a stranger put there.
+    if (!this.config.publicGallery || this.blocked.has(userId) || (this.me?.official && userId !== this.me.id)) return { list: [], removed: [] };
+    const all = await api<(GalleryPhoto & { removed?: string })[]>('GET', `/users/${userId}/gallery`);
+    return { list: cleanGallery(all.filter((p) => !p.removed)), removed: all.filter((p) => p.removed).map((p) => ({ id: p.id, reason: p.removed! })) };
+  }
+  async addPublicPhotos(items: GalleryUpload[], onProgress?: (p: number) => void): Promise<void> {
+    if (!items.length || items.length > GALLERY_BATCH) throw new Error(`Choose up to ${GALLERY_BATCH} photos at a time.`);
+    try {
+      // The last one first: the server puts the newest on top, and the first one chosen belongs there.
+      for (const [i, it] of [...items].reverse().entries()) {
+        const up: string[] = [];
+        try {
+          const file = await encryptAndUpload(it.full, (p) => onProgress?.((i + p * 0.9) / items.length), undefined, true);
+          up.push(file.id);
+          const thumb = await encryptAndUpload(it.thumb, undefined, undefined, true);
+          up.push(thumb.id);
+          await api('POST', '/me/gallery', { file, thumb, caption: cleanCaption(it.caption), dur: it.dur });
+        } catch (e) {
+          for (const id of up) await api('DELETE', `/attachments/${id}`).catch(() => {});
+          throw e;
+        }
+        onProgress?.((i + 1) / items.length);
+      }
+    } catch (e) { throw Engine.galleryError(e); } finally { this.publicTick++; this.emit(); }
+  }
+  async setPublicCaption(id: string, caption: string): Promise<void> {
+    await api('POST', `/me/gallery/${id}`, { caption: cleanCaption(caption) ?? '' });
+    this.publicTick++; this.emit();
+  }
+  async deletePublicPhoto(id: string): Promise<void> {
+    await api('DELETE', `/me/gallery/${id}`).catch((e) => { if (!(e instanceof ApiError && e.status === 404)) throw e; });
+    this.publicTick++; this.emit();
+  }
+  /** From one part to the other. The files are encrypted anew, so a key that was public never opens a private file. */
+  async moveGalleryPhoto(p: GalleryPhoto, to: 'public' | 'private'): Promise<void> {
+    const load = async (f: FileRef) => new File([await downloadAndDecrypt(f, GALLERY_CACHE)], f.name, { type: f.mime });
+    const item = { full: await load(p.file), thumb: await load(p.thumb), caption: p.caption, dur: p.dur };
+    if (to === 'public') { await this.addPublicPhotos([item]); await this.deleteGalleryPhoto(p.id); }
+    else { await this.addGalleryPhotos([item]); await this.deletePublicPhoto(p.id); }
+  }
+
+  private static galleryError(e: unknown): unknown {
+    return e instanceof ApiError && e.body?.code === 'keep_full' ? new Error('There is no room for more: Saved Messages and the photos and videos of your profile share one storage. Delete some first.') : e;
+  }
+
+  /** Makes `list` my gallery: uploads the new encrypted list and remembers what must leave the server. Under galleryLock. */
+  private async publishGallery(list: GalleryPhoto[], gone: string[] = []): Promise<void> {
+    const old = this.gallery;
+    const next = cleanGallery(list);
+    const file = next.length
+      ? await encryptAndUpload(new File([JSON.stringify({ v: 1, list: next })], 'gallery.json', { type: 'application/json' }), undefined, undefined, true)
+      : null;
+    await this.takeGallery({ v: Math.max(Date.now(), old.v + 1), file, list: next, gone: [...new Set([...old.gone, ...gone])].slice(-1000) });
+  }
+
+  /** Adopts a new state of my gallery; files that are in the old one only are to be deleted from the server. */
+  private async takeGallery(g: Pick<OwnGallery, 'v' | 'file' | 'list' | 'gone'>): Promise<void> {
+    const used = new Set([g.file?.id, ...g.list.flatMap((p) => [p.file.id, p.thumb.id])]);
+    const left = [this.gallery.file?.id, ...this.gallery.list.flatMap((p) => [p.file.id, p.thumb.id])].filter((x): x is string => !!x && !used.has(x));
+    this.gallery = { ...this.gallery, ...g, trash: [...new Set([...this.gallery.trash, ...left])] };
+    await secureSet('gallery', this.gallery);
+    for (const id of left) await forgetFile(id, GALLERY_CACHE).catch(() => {});
+    this.emit();
+  }
+
+  private async emptyGalleryTrash(): Promise<void> {
+    for (const id of [...this.gallery.trash]) {
+      try { await api('DELETE', `/attachments/${id}`); } catch (e) { if (!(e instanceof ApiError && e.status === 404)) continue; }
+      this.gallery.trash = this.gallery.trash.filter((x) => x !== id);
+      await secureSet('gallery', this.gallery);
+    }
+  }
+
+  /**
+   * My gallery as another device of mine has it. Both may have changed it before hearing of each other, so photos
+   * are joined, not replaced; if the join is not what that device has, it is published, and both end up the same.
+   */
+  private async mergeOwnGallery(v: number, file: FileRef | null, goneRaw: unknown): Promise<void> {
+    await this.joinGallery(v, file, goneRaw, async () => (file ? this.readGallery(file) : []));
+  }
+  private async joinGallery(v: number, file: FileRef | null, goneRaw: unknown, read: () => Promise<GalleryPhoto[]>): Promise<void> {
+    await this.galleryLock.run(async () => {
+      const gone = Array.isArray(goneRaw) ? goneRaw.filter((x): x is string => typeof x === 'string').slice(-1000) : [];
+      const theirs = await read();
+      const mine = this.gallery, newer = v > mine.v;
+      const allGone = [...new Set([...mine.gone, ...gone])].slice(-1000);
+      const list = mergeGallery(newer ? theirs : mine.list, newer ? mine.list : theirs, allGone);
+      if (newer && sameGallery(list, theirs)) await this.takeGallery({ v, file, list, gone: allGone });
+      else if (newer || !sameGallery(list, mine.list)) {
+        this.gallery.v = Math.max(mine.v, v);
+        await this.publishGallery(list, gone);
+        // The other device's list file is replaced too; whichever of us deletes it, the other finds it gone.
+        if (file) { this.gallery.trash.push(file.id); await secureSet('gallery', this.gallery); }
+      } else if (gone.some((x) => !mine.gone.includes(x))) { this.gallery.gone = allGone; await secureSet('gallery', this.gallery); }
+    });
+    this.shareGallery().catch(console.error);
+  }
+
+  private async importGallery(g: { v: number; file: FileRef | null; list: GalleryPhoto[]; gone: string[] }): Promise<void> {
+    if (typeof g.v !== 'number' || !g.v || (g.file !== null && !validGalleryRef(g.file))) return;
+    await this.joinGallery(g.v, g.file, g.gone, async () => cleanGallery(g.list));
+  }
+
+  /** Tells each contact where my photos are, and those who are no contact any more that there is nothing. */
+  private async shareGallery(): Promise<void> {
+    if (!this.gallery.v || !this.session?.approved) return;
+    if (this.sharingGallery) { this.shareGalleryAgain = true; return; }
+    this.sharingGallery = true;
+    try {
+      do {
+        this.shareGalleryAgain = false;
+        await this.syncHidden(); // before the photos: a device that has them must know whom they are not for
+        // Somebody dropped out: the list gets a new key, so that the one they were given opens nothing any more.
+        const out = Object.keys(this.gallery.sent).filter((u) => u !== 'self' && this.gallery.sent[u] !== OWED && !this.maySeeGallery(u));
+        if (out.length) {
+          // My other devices must know it before they see the new key, or they would pass it on. If the choice was
+          // made here, the list is being sent already; if on another device, that one has told them.
+          await this.contactsSending;
+          for (const u of out) this.gallery.sent[u] = OWED;
+          this.gallery.rekey = true;
+          await secureSet('gallery', this.gallery);
+        }
+        if (this.gallery.rekey) {
+          await this.galleryLock.run(async () => {
+            await this.publishGallery(this.gallery.list);
+            this.gallery.rekey = false;
+            await secureSet('gallery', this.gallery);
+          }).catch((e) => console.warn('gallery key not changed yet', e));
+        }
+        const { v, file, gone } = this.gallery;
+        const mark = async (who: string, key: string | null) => { if (key === null) delete this.gallery.sent[who]; else this.gallery.sent[who] = key; await secureSet('gallery', this.gallery); };
+        const self = this.ownDevicesGroup();
+        if (self && this.gallery.sent.self !== String(v)) {
+          await this.sendWire(self.id, { t: 'gallery', v, file, gone });
+          await mark('self', String(v));
+        }
+        const chats = this.directChats();
+        // Taking back needs no list of hidden people and comes first.
+        for (const [u, c] of chats) {
+          const had = this.gallery.sent[u];
+          if (!had || (had !== OWED && file)) continue;
+          // For contacts the number is the moment of sending: a person taken back into the contacts must get the
+          // list again although it is older than the "nothing" they were sent.
+          try { await this.sendWire(c.id, { t: 'gallery', v: Math.max(Date.now(), v), file: null }); await mark(u, null); } catch (e) { console.warn('gallery not taken back from', c.id, e); }
+        }
+        const knows = !file || !PRIVATE_FOR_CONTACTS || await this.knowsHidden();
+        if (this.galleryWaits === knows) { this.galleryWaits = !knows; this.emit(); }
+        if (!file || !knows) continue;
+        for (const [u, c] of chats) {
+          const key = `${v}:${c.id}:${this.contacts.get(u)?.identityKey ?? ''}`;
+          if (this.gallery.sent[u] === key || !this.maySeeGallery(u)) continue;
+          // Asked again right before encrypting: a block or a third person in the chat may have come meanwhile.
+          const may = () => this.maySeeGallery(u) && this.onlyUs(c.id, u) && this.gallery.v === v;
+          // Noted before it goes: if the answer is lost or the app closes, they may have the key all the same.
+          if (!may()) continue;
+          await mark(u, PERHAPS);
+          try { await this.sendWire(c.id, { t: 'gallery', v: Math.max(Date.now(), v), file }, false, false, may); await mark(u, key); } catch (e) { console.warn('gallery not sent to', c.id, e); }
+        }
+      } while (this.shareGalleryAgain);
+      await this.emptyGalleryTrash();
+    } finally {
+      this.sharingGallery = false;
+    }
+  }
+
+  private async applyGallery(userId: string, v: number, file: FileRef | null): Promise<void> {
+    const old = this.galleries.get(userId);
+    if (!PRIVATE_FOR_CONTACTS) file = null; // an older app may still send it
+    if (userId === this.me!.id || (old && v <= old.v)) return;
+    this.galleries.set(userId, { v, file, ids: old?.ids });
+    await secureSet('galleries', [...this.galleries]);
+    this.emit();
+    // Photos this device has opened before may have been deleted or withdrawn: their local copies go now, not
+    // when the profile is next opened.
+    if (old?.ids?.length) setTimeout(() => this.loadGallery(userId).catch(() => {}), 0);
+  }
+
+  /** Changes when there is something new to load for this person; undefined when they have no photos for me. */
+  galleryVersion(userId: string): number | undefined {
+    if (userId === this.me?.id) return this.gallery.list.length ? this.gallery.v : undefined;
+    const g = this.galleries.get(userId);
+    // The official account opens nothing on its own that a stranger sent.
+    return PRIVATE_FOR_CONTACTS && g?.file && this.isContact(userId) && !this.blocked.has(userId) && !this.me?.official ? g.v : undefined;
+  }
+
+  /** The photos on somebody's profile, newest first. */
+  async loadGallery(userId: string): Promise<GalleryPhoto[]> {
+    if (userId === this.me?.id) return this.gallery.list;
+    const g = this.galleries.get(userId);
+    if (!g) return [];
+    const list = g.file ? await this.readGallery(g.file) : [];
+    const now = this.galleries.get(userId);
+    if (now !== g) return list; // a newer list came meanwhile; it is loaded on its own
+    const ids = [...(g.file ? [g.file.id] : []), ...list.flatMap((p) => [p.file.id, p.thumb.id])];
+    const had = g.ids ?? [];
+    if (had.join() !== ids.join()) {
+      const keep = new Set(ids);
+      for (const id of had) if (!keep.has(id)) await forgetFile(id, GALLERY_CACHE).catch(() => {});
+      g.ids = ids;
+      await secureSet('galleries', [...this.galleries]);
+    }
+    return list;
+  }
+
+  private async readGallery(ref: FileRef): Promise<GalleryPhoto[]> {
+    const b = JSON.parse(await (await downloadAndDecrypt(ref, GALLERY_CACHE)).text());
+    return cleanGallery(b?.v === 1 ? b.list : []);
+  }
+
   // ---------- stories ----------
   stories = new Map<string, Story>();
   /** People who don't get my stories. */
@@ -3313,9 +3859,16 @@ export class Engine {
     for (const c of this.conversations.values()) {
       if (c.kind !== 'direct' || c.left || c.request || c.hidden || !this.mls!.hasGroup(c.id)) continue;
       const peer = c.userIds.find((u) => u !== this.me!.id);
-      if (peer) out.set(peer, c);
+      if (peer && this.onlyUs(c.id, peer)) out.set(peer, c);
     }
     return out;
+  }
+
+  /** Whether nobody but me and this person can read the chat, by its encryption group, not by what the server calls it. */
+  private onlyUs(convId: string, userId: string): boolean {
+    if (!this.mls!.hasGroup(convId)) return false;
+    const users = new Set((this.mls!.members(convId) as Member[]).map((m) => parseIdentity(m.identity).userId));
+    return [...users].every((u) => u === userId || u === this.me!.id) && users.has(userId);
   }
 
   private ownDevicesGroup(): Conversation | undefined {
@@ -3375,8 +3928,11 @@ export class Engine {
 
   async setStoryHidden(userId: string, hidden: boolean) {
     hidden ? this.storyHidden.add(userId) : this.storyHidden.delete(userId);
+    this.hiddenState.v = Math.max(Date.now(), this.hiddenState.v + 1);
     this.emit();
-    await secureSet('storyHidden', [...this.storyHidden]);
+    await this.saveHidden();
+    await this.syncHidden().catch(console.warn); // tried again by shareGallery
+    this.shareGallery().catch(console.error);
   }
 
   private async applyStoryWire(c: Conversation, userId: string, w: Extract<Wire, { t: 'story' | 'story-del' | 'story-seen' }>, serverAt: string) {
@@ -3472,7 +4028,8 @@ export class Engine {
       default: return 'none';
     }
   }
-  private async sendWire(convId: string, w: Wire, quiet = false, staff = false) {
+  /** `may` is asked at the last moment, when nothing can change the chat or my choices any more; false: nothing is sent. */
+  private async sendWire(convId: string, w: Wire, quiet = false, staff = false, may?: () => boolean) {
     const wakes = Engine.wakes(w);
     // A server that does not know `soft` yet would wake every closed device at every move: better nobody.
     if (wakes === 'none' || (wakes === 'soft' && !this.config.softSend)) quiet = true;
@@ -3484,6 +4041,7 @@ export class Engine {
     if (this.isOutside(this.conversations.get(convId))) { this.markOutside(convId); throw new Error(Engine.OUTSIDE_TEXT); }
     try {
       await this.lock.run(async () => {
+        if (may && !may()) throw new Error('not for this chat any more');
         const epoch = this.mls!.epoch(convId);
         const ct = this.mls!.encrypt(convId, pad(enc.encode(JSON.stringify(w))));
         await this.saveMls();
@@ -4339,6 +4897,14 @@ export class Engine {
     } else await this.sendStored(to, { t: 'text', ...base, text: m.text ?? '', ...(m.loc ? { loc: { lat: m.loc.lat, lon: m.loc.lon, acc: m.loc.acc } } : {}), ...(m.card ? { card: m.card } : {}), ...(m.sticker ? { sticker: m.sticker } : {}) });
   }
 
+  /** Forwards several messages, in the order given. One that cannot go (deleted meanwhile) does not hold up the rest. */
+  async forwardMessages(msgIds: string[], to: string): Promise<void> {
+    const failed: Error[] = [];
+    for (const id of msgIds) await this.forwardMessage(id, to).catch((e) => { failed.push(e); });
+    if (!failed.length) return;
+    throw msgIds.length === 1 ? failed[0] : new Error(`${failed.length} of ${msgIds.length} messages were not forwarded. ${failed[0].message}`);
+  }
+
   /**
    * Live location. The position goes into the chat as an ordinary encrypted message and later ones replace it,
    * at most every 20 seconds, until the time is up or I stop. It runs only while this app is open on this device:
@@ -4647,13 +5213,13 @@ export class Engine {
    * Races between people (lib/games/race.ts, lib/raceLink.ts). The card is an ordinary encrypted message in a chat
    * with one person or a group; it carries the race's id and the track, nothing else. Returns the card's id.
    */
-  async startRace(convId: string, track: TrackId, code?: string): Promise<string> {
+  async startRace(convId: string, track: RaceTrack, code?: string): Promise<string> {
     const c = this.conversations.get(convId);
     if (!c || c.saved || c.hidden || c.isChannel || c.left || c.userIds.length < 2) throw new Error('A race goes into a chat with one person or a group.');
-    if (!isTrack(track)) track = 'meadow';
+    if (!isRaceTrack(track)) track = 'meadow';
     if (this.withBlocked(c)) throw new Error('Unblock this person to race them.');
     const id = uuid();
-    await this.sendStored(convId, { t: 'text', id, at: Date.now(), text: `Buggies race (${TRACKS.find((t) => t.id === track)!.name}): open CapeTown to join`, race: { id: newRaceId(), track, ...(code && GAME_CODE.test(code) ? { code } : {}) } });
+    await this.sendStored(convId, { t: 'text', id, at: Date.now(), text: track === SEA ? 'Pirates, a battle at sea: open CapeTown to join' : track === MAZE ? 'Bomber, a maze with bombs: open CapeTown to join' : track === BEACH ? 'Volleyball on the beach: open CapeTown to join' : `Rally (${TRACKS.find((t) => t.id === track)!.name}): open CapeTown to join`, race: { id: newRaceId(), track, ...(code && GAME_CODE.test(code) ? { code } : {}) } });
     return id;
   }
   /** The race is over: its result goes to the chat, once. Sent by the device that drove the computer's cars. */
@@ -4661,7 +5227,7 @@ export class Engine {
     const m = await getMessage<Message>(msgId);
     const c = m && this.conversations.get(m.conv);
     if (!m?.race || !c || m.race.res || c.left) return;
-    const ok = rowsFrom(rows, c.userIds, this.me!.id);
+    const ok = (m.race.track === BEACH ? matchRowsFrom : rowsFrom)(rows, c.userIds, this.me!.id);
     if (!ok) return;
     m.race.res = ok; m.race.by = this.me!.id;
     await putMessage(m);
@@ -4671,7 +5237,7 @@ export class Engine {
   /** A race's result in a few words, for lists. */
   raceLine(r: Race): string {
     const first = r.res?.[0];
-    return first ? `${first.u ? (first.u === this.me?.id ? 'You' : this.nameOf(first.u)) : 'The computer'} won${first.t ? ` in ${raceClock(first.t / 100)}` : ''}` : 'Race';
+    return first ? `${first.u ? (first.u === this.me?.id ? 'You' : this.nameOf(first.u)) : 'The computer'} won${r.track === BEACH ? ` ${first.t}:${r.res![1].t}` : first.t ? ` in ${raceClock(first.t / 100)}` : ''}` : raceName(r);
   }
   /** My game of a challenge has ended. Kept first, then sent; if it does not get out, duelNudge sends it later. */
   async duelFinish(msgId: string, r: DuelResult) {
@@ -4784,21 +5350,32 @@ export class Engine {
   }
 
   /** Deletes a message here only, or (my own messages) for everyone, including its file on the server. */
-  async deleteMessageFor(msgId: string, everyone: boolean): Promise<void> {
-    const m = await getMessage<Message>(msgId);
-    if (!m) return;
-    if (everyone) {
-      if (!m.mine) throw new Error('You can delete only your own messages for everyone.');
-      await this.sendWire(m.conv, { t: 'delete', target: msgId });
-      const fileId = m.file?.id ?? m.onceFile;
-      if (fileId) api('DELETE', `/attachments/${fileId}`).catch(() => {});
-    } else {
+  async deleteMessageFor(msgId: string, everyone: boolean): Promise<void> { return this.deleteMessagesFor([msgId], everyone); }
+
+  /** The same for several messages at once. */
+  async deleteMessagesFor(msgIds: string[], everyone: boolean): Promise<void> {
+    const list: Message[] = [];
+    for (const id of msgIds) { const m = await getMessage<Message>(id); if (m) list.push(m); }
+    if (!list.length) return;
+    if (everyone && list.some((m) => !m.mine)) throw new Error('You can delete only your own messages for everyone.');
+    if (!everyone) {
       const self = this.ownDevicesGroup();
-      if (self) this.sendWire(self.id, { t: 'hide', targets: [msgId] }).catch(console.warn);
+      if (self) this.sendWire(self.id, { t: 'hide', targets: list.map((m) => m.id) }).catch(console.warn);
     }
-    await this.dropMessage(m);
-    await this.saveConversations();
-    this.emit();
+    try {
+      for (const m of list) {
+        if (everyone) {
+          await this.sendWire(m.conv, { t: 'delete', target: m.id });
+          const fileId = m.file?.id ?? m.onceFile;
+          if (fileId) api('DELETE', `/attachments/${fileId}`).catch(() => {});
+        }
+        await this.dropMessage(m);
+      }
+    } finally {
+      // Also when the network ends in the middle: what is gone is gone, and the screen says so.
+      await this.saveConversations();
+      this.emit();
+    }
   }
 
   /**
@@ -5089,8 +5666,8 @@ export class Engine {
     return api('POST', '/calls/token', { conversationId: convId, callId, ...(kind ? { kind } : {}) });
   }
   /** The secret from which the devices of a race make their packet keys (lib/raceLink.ts): the MLS exporter over the chat's current epoch, under a label of its own. */
-  raceSecret(convId: string, raceId: string): { secret: Uint8Array; epoch: number } {
-    return { secret: this.mls!.exportSecret(convId, 'capetown-race', enc.encode(raceId), 32), epoch: this.mls!.epoch(convId) };
+  raceSecret(convId: string, raceId: string, label: RaceLabel = 'capetown-race'): { secret: Uint8Array; epoch: number } {
+    return { secret: this.mls!.exportSecret(convId, label, enc.encode(raceId), 32), epoch: this.mls!.epoch(convId) };
   }
 
   // ---------- push ----------
@@ -5194,7 +5771,7 @@ function mediaNote(w: { voice?: unknown; round?: unknown }): Pick<Message, 'voic
 export const VIEWS_MAX_PEOPLE = 20;
 const VIEWS_PER_EPOCH = 1000;
 /** What only the owner and admins of a channel may send. Reactions, leaving and "I have viewed up to here" stay open to everyone. */
-const CHANNEL_POST_WIRES = new Set(['recap', 'loc', 'text', 'file', 'call', 'edit', 'delete', 'meta', 'icon', 'timer', 'sched-change', 'sched-rsvp', 'pin', 'story', 'story-del', 'profile', 'presence']);
+const CHANNEL_POST_WIRES = new Set(['recap', 'loc', 'text', 'file', 'call', 'edit', 'delete', 'meta', 'icon', 'timer', 'sched-change', 'sched-rsvp', 'pin', 'story', 'story-del', 'profile', 'gallery', 'presence']);
 /** One open game invitation link of mine: its code and when it was made. */
 export interface GameCode { code: string; at: number }
 const GAME_CODE = /^[A-Za-z0-9_-]{22,64}$/;
@@ -5226,6 +5803,7 @@ function validWhen(x: unknown): x is number {
   return typeof x === 'number' && Number.isFinite(x) && x > Date.now() - 366 * 86_400_000 && x < Date.now() + 2 * 366 * 86_400_000;
 }
 const tidyTopic = (x: unknown) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, SCHED_TOPIC_MAX) || undefined : undefined);
+const raceName = (r: Race) => (r.track === SEA ? 'Pirate battle' : r.track === MAZE ? 'Bomber' : r.track === BEACH ? 'Volleyball' : 'Rally');
 function extras(w: { loc?: unknown; card?: unknown; sticker?: unknown; sched?: unknown; game?: unknown; duel?: unknown; race?: unknown }): { loc?: Place; card?: Card; sticker?: string; sched?: Sched; game?: Game; duel?: Duel; race?: Race } {
   const gm = w.game as { kind?: unknown; white?: unknown; prev?: unknown } | undefined;
   if (gm && isGameKind(gm.kind) && typeof gm.white === 'string') return { game: { kind: gm.kind, white: gm.white, moves: [], ...(typeof gm.prev === 'string' && gm.prev.length <= 64 ? { prev: gm.prev } : {}) } };
@@ -5256,10 +5834,10 @@ function pinText(m: Message): string {
   if (m.sticker) return 'Sticker';
   if (m.game) return gameName(m.game.kind);
   if (m.duel) return `${duelName(m.duel.game)} challenge`;
-  if (m.race) return 'Buggies race';
+  if (m.race) return raceName(m.race);
   if (m.loc) return m.loc.live ? 'Live location' : 'Location';
   if (m.card) return `Contact: ${m.card.name}`;
-  if (m.voice) return 'Voice message';
+  if (m.voice) return m.text?.trim() ? m.text.slice(0, 100) : 'Voice message';
   if (m.round) return 'Video message';
   if (m.type === 'file') return m.text?.trim() ? m.text.slice(0, 100) : `File: ${m.file?.name ?? ''}`.slice(0, 100);
   return (m.text ?? '').replace(/\s+/g, ' ').slice(0, 100);
@@ -5277,10 +5855,10 @@ function previewOf(m: Message, name: string): string {
   if (m.sticker) return `${name}: Sticker`;
   if (m.game) return `${name}: ${gameName(m.game.kind)}`;
   if (m.duel) return `${name}: ${duelName(m.duel.game)} challenge`;
-  if (m.race) return `${name}: Buggies race`;
+  if (m.race) return `${name}: ${raceName(m.race)}`;
   if (m.loc) return `${name}: 📍 ${m.loc.live ? 'Live location' : 'Location'}`;
   if (m.card) return `${name}: 👤 ${m.card.name}`;
-  if (m.voice) return `${name}: Voice message`;
+  if (m.voice) return `${name}: ${m.text?.trim() || 'Voice message'}`.slice(0, 120);
   if (m.round) return `${name}: Video message`;
   if (m.once) return `${name}: View-once ${m.onceKind ?? 'message'}`;
   if (m.story) return `${name}: ${m.text ?? ''} (story reply)`.slice(0, 120);

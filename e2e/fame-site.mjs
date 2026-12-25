@@ -36,7 +36,7 @@ const run = (u, game, opt, v) => call(u, 'POST', '/fame/run', { game, opt, v, re
 // What anyone gets, with no account.
 const open = async () => { const r = await fetch(`${API}/fame/public`); return { status: r.status, cache: r.headers.get('cache-control'), text: await r.text() }; };
 const tables = async () => JSON.parse((await open()).text).tables;
-const apps = async (p) => { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.waitForSelector('.apps button[name=app-fame]'); };
+const apps = async (p) => { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); await p.waitForSelector('.apps button[name=app-fame]'); };
 try {
   await fetch(`${API}/dev/reset-limits`, { method: 'POST' });
   await db.query(`DELETE FROM fame_runs WHERE game IN ('python', 'mines')`); await db.query(`DELETE FROM fame_scores WHERE game = 'crates'`); // the local database keeps earlier runs
@@ -53,7 +53,7 @@ try {
   await run(B, 'python', '', 200);
   await call(B, 'POST', '/fame/web', { on: true }); // any change of who is shown makes the public answer anew
   let t = await tables();
-  check('the public answer has every table', Object.keys(t).length === 30 && Array.isArray(t['chess/']) && Array.isArray(t['salvo/hard']));
+  check('the public answer has every table', Object.keys(t).length === 47 && Array.isArray(t['chess/']) && Array.isArray(t['salvo/hard']));
   check('it leaves out who was not asked', JSON.stringify(t['python/']) === JSON.stringify([{ name: bn, v: 200 }]) && t['mines/medium'].length === 0 && t['crates/'].length === 0);
   const raw = await open();
   check('it carries names and numbers only, and may be kept for half a minute', raw.status === 200 && /max-age=30/.test(raw.cache) && !raw.text.includes(A.id) && !raw.text.includes(B.id) && !/"(id|me|at|user_id|email|username)"/.test(raw.text));
@@ -85,14 +85,14 @@ try {
     check(`${name}: the games list asks the server nothing`, asked.length === 0);
     await p.click('.lhead a[data-nav-fame]');
     await p.waitForSelector('[data-fame-site=all] [data-fame-card=python] .fchamp b');
-    check(`${name}: the halls open from the games page under their own address`, new globalThis.URL(p.url()).pathname === '/games/fame/' && /^Halls of fame/.test(await p.title()) && (await p.locator('[data-fame-card]').count()) === 20);
+    check(`${name}: the halls open from the games page under their own address`, new globalThis.URL(p.url()).pathname === '/games/fame/' && /^Halls of fame/.test(await p.title()) && (await p.locator('[data-fame-card]').count()) === 28);
     check(`${name}: the champion of each game is named`, (await p.textContent('[data-fame-card=python] .fchamp')).includes(an) && (await p.textContent('[data-fame-card=python] .fchamp .res')) === '300' && /No champion yet/.test(await p.textContent('[data-fame-card=mines] [data-fame-champ=small]')) && (await p.textContent('[data-fame-card=mines] [data-fame-champ=medium]')).includes('1:35'));
     check(`${name}: nothing sideways`, await p.evaluate(() => document.querySelector('.gsite').scrollWidth <= innerWidth));
     await p.screenshot({ path: `${SHOTS}/web-halls-${name}.png` }).catch(() => {});
     await p.click('[data-fame-card=python]');
     await p.waitForSelector('[data-fame-site=python] .famelist li');
     const rows = await p.$$eval('[data-fame-site=python] .famelist li', (ls) => ls.map((l) => `${l.querySelector('.place').textContent} ${l.querySelector('.who').textContent} ${l.querySelector('.res').textContent}`));
-    check(`${name}: a game's table under its own address`, new globalThis.URL(p.url()).pathname === '/games/fame/python/' && /^Python hall of fame/.test(await p.title()) && rows[0] === `1 ${an} 300` && rows[1] === `2 ${bn} 200`);
+    check(`${name}: a game's table under its own address`, new globalThis.URL(p.url()).pathname === '/games/fame/python/' && /^Snake hall of fame/.test(await p.title()) && rows[0] === `1 ${an} 300` && rows[1] === `2 ${bn} 200`);
     await p.screenshot({ path: `${SHOTS}/web-table-${name}.png` }).catch(() => {});
     check(`${name}: the only thing asked of the server is the public tables, with no sign of who asks`, asked.length >= 1 && asked.every((a) => a === `GET ${API}/fame/public`));
     // A direct link to a level.

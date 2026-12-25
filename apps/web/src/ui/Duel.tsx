@@ -9,6 +9,10 @@ import { LIVE_FRESH, LIVE_MAX_MEMBERS, duelName, keepRun, liveText, loadRun, opt
 import { useEngine } from './App';
 import { Avatar } from './Avatar';
 import { Blocks } from './Blocks';
+import { Coconuts } from './Coconuts';
+import { HomeGuard } from './HomeGuard';
+import { Hanoi } from './Hanoi';
+import { Pit } from './Pit';
 import { Bricks } from './Bricks';
 import { Claim } from './Claim';
 import { Doubles } from './Doubles';
@@ -26,7 +30,7 @@ import { SkyGuard } from './SkyGuard';
 import { Solitaire } from './Solitaire';
 import { Sudoku } from './Sudoku';
 
-const ICON: Record<DuelGameId, React.ReactNode> = { doubles: I.doubles, mines: I.mines, bricks: I.bricks, sudoku: I.sudoku, maze: I.maze, blocks: I.blocks, claim: I.claim, skyguard: I.skyguard, fives: I.fives, solitaire: I.solitaire, python: I.python, rooftops: I.rooftops, cellars: I.cellars, crates: I.crates, salvo: I.salvo };
+const ICON: Record<DuelGameId, React.ReactNode> = { doubles: I.doubles, mines: I.mines, bricks: I.bricks, sudoku: I.sudoku, maze: I.maze, blocks: I.blocks, claim: I.claim, skyguard: I.skyguard, fives: I.fives, solitaire: I.solitaire, python: I.python, rooftops: I.rooftops, cellars: I.cellars, crates: I.crates, salvo: I.salvo, pit: I.pit, coconuts: I.coconuts, hanoi: I.hanoi, homeguard: I.homeguard };
 /** The card lists this many results; my own is always among them. */
 const SHOWN = 8;
 
@@ -171,6 +175,10 @@ function game(g: DuelGameId, r: DuelRun, onClose: () => void) {
   if (run.game === 'crates') return <Crates onClose={onClose} duel={run.run} />;
   if (run.game === 'salvo') return <Salvo onClose={onClose} duel={run.run} />;
   if (run.game === 'blocks') return <Blocks onClose={onClose} duel={run.run} />;
+  if (run.game === 'pit') return <Pit onClose={onClose} duel={run.run} />;
+  if (run.game === 'coconuts') return <Coconuts onClose={onClose} duel={run.run} />;
+  if (run.game === 'homeguard') return <HomeGuard onClose={onClose} duel={run.run} />;
+  if (run.game === 'hanoi') return <Hanoi onClose={onClose} duel={run.run} />;
   return <Bricks onClose={onClose} duel={run.run} />;
 }
 

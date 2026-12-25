@@ -7,6 +7,7 @@ import { fameBest, fameDone } from '../lib/fame';
 import { seeded, type DuelRun } from '../lib/games/duel';
 import { DRAWS, anyMove, bestTarget, canFinish, cardName, deviceRandom, drawCards, finishStep, gameFrom, gameKept, gameTime, home, loadSolitaire, move, newGame, deal, red, saveSolitaire, taken, withWin, won, type Draw, type Game, type Place, type SolState } from '../lib/games/solitaire';
 import { G, GameHead, Lbl } from './GameKit';
+import { withRules } from './Rules';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 import { CardBack, CardBackArt, CardFace, SuitMark, preloadCourts } from './SolitaireCards';
@@ -29,7 +30,7 @@ interface Press { from: Place; n: number; x: number; y: number; moved: boolean }
  * where it can; or drag it, with the mouse or a finger. Nothing leaves the device.
  */
 /** As a challenge (`duel`): the deck is shuffled from the challenge's seed, so everyone gets the same deal. The result is the time when all cards are home, else the number of cards home. */
-export function Solitaire({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void }) {
+function SolitaireGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void }) {
   const [st, setSt] = useState<SolState | null>(null);
   // The bests go to the hall of fame, if the player is in it (lib/fame.ts); never from a challenge.
   useEffect(() => { if (st && !duel) { for (const d of [1, 3] as const) fameBest('solitaire', d, st.best[d].t); } }, [st, duel]);
@@ -308,3 +309,6 @@ export function Solitaire({ onClose, duel, onChallenge }: { onClose: () => void;
     </div>
   );
 }
+
+/** The game, with its rules on a scroll before the first time (ui/Rules.tsx). */
+export const Solitaire = withRules('solitaire', SolitaireGame);

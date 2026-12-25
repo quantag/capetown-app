@@ -115,6 +115,8 @@ function bearer(req: FastifyRequest): string | undefined {
   return h?.startsWith('Bearer ') ? h.slice(7) : undefined;
 }
 
+export const bearerOf = (req: FastifyRequest): string | undefined => bearer(req) ?? undefined;
+
 export async function requireUser(req: FastifyRequest, reply: FastifyReply) {
   const s = await sessionFromToken(bearer(req));
   if (!s) return reply.code(401).send({ error: 'unauthorized' });

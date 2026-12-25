@@ -5,6 +5,8 @@ import type { FastifyInstance } from 'fastify';
 import { sessionFromToken } from './auth.js';
 import { markGone, listen, markSeen } from './hub.js';
 import { pool } from './db.js';
+import { config } from './config.js';
+import { beat, goodTz } from './screentime.js';
 
 /**
  * WebSocket: the client authenticates with its session token in the first frame,
@@ -30,6 +32,8 @@ export async function ws(app: FastifyInstance) {
     const ip = req.ip;
     let unlisten: (() => void) | null = null;
     let deviceId: string | null = null;
+    let userId = '';
+    let inUse = false, tz = 0; // what this connection last said about the app being in use (screentime.ts)
     let token = '';
     let checkedAt = 0;
     let counted = true;       // still counted as "not signed in" for its address
@@ -67,6 +71,7 @@ export async function ws(app: FastifyInstance) {
         if (socket.readyState !== 1) return;
         clearTimeout(timer);
         deviceId = s.deviceId;
+        userId = s.userId;
         token = tok;
         checkedAt = Date.now();
         if (counted) { counted = false; bump(unauth, ip, -1); }
@@ -90,6 +95,13 @@ export async function ws(app: FastifyInstance) {
         if (again.suspended) return shut(4004, 'suspended');
       }
       markSeen(deviceId);
+      // Screen time. A window that was not in use and still is not has nothing to say: another one of the same device may be.
+      const on = config.screenTime && (msg as { on?: unknown }).on === true;
+      if (on || inUse) {
+        tz = goodTz((msg as { tz?: unknown }).tz);
+        beat(userId, deviceId, on, tz);
+        inUse = on;
+      }
       send({ t: 'pong' });
     };
 
@@ -104,6 +116,7 @@ export async function ws(app: FastifyInstance) {
       clearTimeout(timer);
       bump(open, ip, -1);
       if (counted) { counted = false; bump(unauth, ip, -1); }
+      if (deviceId && inUse) { inUse = false; beat(userId, deviceId, false, tz); }
       // "Last seen" is the moment the device went away.
       if (deviceId) pool.query('UPDATE devices SET last_seen=now() WHERE id=$1', [deviceId]).catch(() => {});
       try { unlisten?.(); } catch { /* nothing to undo */ }

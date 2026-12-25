@@ -18,7 +18,7 @@ const mk = async (name) => { const p = await (await b.newContext({ viewport: { w
 const pick = async (p, names) => { for (const n of names) { await p.fill('.modal input[name=who]', `${n}${s}@x.com`); await p.click('.modal button:has-text("Add")'); await p.waitForSelector(`.modal .person:has-text("${n}${s}") input:checked`); } };
 const open = async (p, title) => { await p.click(`.convlist li:has-text("${title}")`); await p.waitForFunction((t) => document.querySelector('.chathead .title')?.textContent.includes(t), title); };
 const shot = (p, name) => p.screenshot({ path: `${SHOTS}/${name}.png` }).catch(() => {});
-const apps = async (p) => { if (await p.$('.apps')) return; await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.waitForSelector('.apps'); };
+const apps = async (p) => { if (await p.$('.apps')) return; await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); await p.waitForSelector('.apps'); };
 const net = (p, st, timeout = 20000) => p.waitForFunction((x) => document.querySelector('.buggies')?.dataset.net === x, st, { timeout }).then(() => true, () => false);
 const cars = (p) => p.evaluate(() => { const g = window.__buggiesRace.game; return g ? g.cars.map((c) => ({ kind: c.kind, prog: c.prog, x: c.x, y: c.y, done: c.done })) : null; });
 const pilot = (p, on) => p.evaluate((on) => { window.__buggiesPilot = on; }, on);
@@ -93,8 +93,8 @@ try {
   check('alone, the three other places are the computer\'s', (await A.$$eval('.buggies .bglobby .bgrows li', (els) => els.map((e) => e.textContent).join())) === 'You,Computer,Computer,Computer');
   // B sees the card and joins.
   await B.waitForSelector('.card2.race[data-race=open] button[name=racejoin]', { timeout: 15000 });
-  check('the card names the game and the track', /Buggies race · Orchard/.test(await B.textContent('.card2.race')) && new RegExp(`ann${s}.*invites you`).test(await B.textContent('.card2.race')));
-  check('the chat list names the card', /Buggies race/.test(await C.textContent(`.convlist li:has-text("${GR}")`)));
+  check('the card names the game and the track', /Rally · Orchard/.test(await B.textContent('.card2.race')) && new RegExp(`ann${s}.*invites you`).test(await B.textContent('.card2.race')));
+  check('the chat list names the card', /Rally/.test(await C.textContent(`.convlist li:has-text("${GR}")`)));
   await B.click('.card2.race button[name=racejoin]');
   check('the one who joined waits for the starter', (await net(B, 'lobby')) && !(await B.$('.buggies button[name=bg-start]')));
   await A.waitForFunction(() => document.querySelectorAll('.buggies .bglobby .bgrows li')[1]?.textContent !== 'Computer', null, { timeout: 15000 }).catch(() => {});
@@ -113,7 +113,8 @@ try {
   check('all four cars drive', a1.every((c) => c.prog > 5) && b1.every((c) => c.prog > 5));
   check('the cars are in the same places on both devices', a1.every((c, i) => close(c, b1[i])));
   await shot(B, 'race-running');
-  check('the name of the other driver is over their car', await B.evaluate(() => window.__buggiesRace.names().filter(Boolean).length === 1));
+  const na = await A.evaluate(() => window.__buggiesRace.names()), nb = await B.evaluate(() => window.__buggiesRace.names());
+  check('every car carries its driver\'s name, the same on both devices, my own too, and the computer\'s cars theirs', na.length === 4 && na.every(Boolean) && na.join() === nb.join() && na[0] !== na[1] && !na.includes('You') && na[2] === 'Banana' && na[3] === 'Kiwi');
 
   // What the line refuses: a packet sent twice, a packet with a changed bit, and noise.
   const before = await stats(A);
@@ -187,13 +188,13 @@ try {
   const D = await (await b.newContext({ viewport: { width: 1000, height: 820 } })).newPage(); D.on('pageerror', (e) => errors.push(e.message));
   await D.goto(link.replace(/^https?:\/\/[^/]+/, URL));
   await D.waitForSelector('.linvite.game[data-invited=buggies]');
-  check('signed out, the home page says there is a race', /invited to a toy car race, Buggies/.test(await D.textContent('.linvite.game')) && !(await D.textContent('.linvite.game')).includes(`ann${s}`));
+  check('signed out, the home page says there is a race', /invited to a toy car race, Rally/.test(await D.textContent('.linvite.game')) && !(await D.textContent('.linvite.game')).includes(`ann${s}`));
   await D.fill('input[type=email]', `dan${s}@x.com`); await D.click('.devlogin button:has-text("Sign in")'); await D.waitForSelector('.welcome'); await D.click('.welcome button:has-text("Continue")');
   await D.waitForSelector('[data-gameinvite=buggies]');
   check('after sign-in the newcomer is asked, with the name; nothing has started', (await D.textContent('[data-gameinvite=buggies]')).includes(`ann${s}`) && /toy car race/.test(await D.textContent('[data-gameinvite=buggies]')) && !(await D.$('.buggies')));
   await D.click('button[name=invite-play]');
   check('Play takes the newcomer to the starting line', (await net(D, 'lobby', 30000)) && !!(await D.waitForSelector('.buggies button[name=bg-start]', { timeout: 10000 }).catch(() => null)));
-  await A.click('button[aria-label="Back to chats"]').catch(() => {});
+  if (await A.isVisible('button[name=folderback]')) await A.click('button[name=folderback]'); await A.click('button[aria-label="Back to chats"]').catch(() => {});
   await A.waitForSelector(`.convlist li:not(.savedrow):has-text("dan${s}")`, { timeout: 30000 });
   await A.click(`.convlist li:not(.savedrow):has-text("dan${s}")`);
   await A.waitForSelector('.card2.race[data-race=open] button[name=racejoin]', { timeout: 20000 });

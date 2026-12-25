@@ -7,6 +7,7 @@ import { fameBest, fameDone } from '../lib/fame';
 import { CHARGE, H, MAX_LIVES, W, aimAt, begin, gameFrom, loadSkyGuard, newGame, pulse, run, saveSkyGuard, setAngle, type Game, type Happened } from '../lib/games/skyguard';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { withRules } from './Rules';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 import { readPal, type Pal } from './paint';
@@ -21,7 +22,7 @@ interface Hud { score: number; best: number; wave: number; lives: number; phase:
  * or the mouse and fires while it is held; on a keyboard the arrows turn it and Space fires. Nothing leaves the
  * device, so it also works with no connection.
  */
-export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
+function SkyGuardGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
   const [hud, setHud] = useState<Hud | null>(null);
   const [ask, setAsk] = useState(false);
   const game = useRef<Game | null>(null);
@@ -181,7 +182,7 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal skyguard" onClick={(e) => e.stopPropagation()} data-skyguard={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-wave={hud?.wave ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="skyguard" duel={!!duel} title={duel ? 'Sky Guard challenge' : 'Sky Guard'} about={<>{duel ? 'A challenge: everyone in the chat plays from wave 1 against the same sky. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Planes let jumpers down on parachutes; one who lands walks to your gun and takes a life. Shoot the plane, the jumper or the parachute. Ten hits fill the Pulse, which clears the ground once. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
+        <GameHead game="skyguard" duel={!!duel} title={duel ? 'Paratrooper challenge' : 'Paratrooper'} about={<>{duel ? 'A challenge: everyone in the chat plays from wave 1 against the same sky. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Planes let jumpers down on parachutes; one who lands walks to your gun and takes a life. Shoot the plane, the jumper or the parachute. Ten hits fill the Pulse, which clears the ground once. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             <div className="brktop gstats">
@@ -193,7 +194,7 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
             </div>
             <div className="brkarea garea" ref={area}>
               <div className="brkfield gfield">
-                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Sky Guard, wave ${hud.wave}. Score ${hud.score}.`} />
+                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Paratrooper, wave ${hud.wave}. Score ${hud.score}.`} />
                 {hud.note && !over && <div className="brknote gnote" data-sgnote>{hud.note}</div>}
                 {!over && (hud.paused || hud.phase === 'ready') && <div className="brkhint ghint">{hud.paused ? 'Paused. Tap to go on' : `Wave ${hud.wave}. Tap to start`}</div>}
                 {over && (
@@ -221,3 +222,6 @@ export function SkyGuard({ onClose, duel, onChallenge }: { onClose: () => void; 
     </div>
   );
 }
+
+/** The game, with its rules on a scroll before the first time (ui/Rules.tsx). */
+export const SkyGuard = withRules('skyguard', SkyGuardGame);

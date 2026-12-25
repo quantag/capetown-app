@@ -30,7 +30,7 @@ const stand = (p, level, x, y, a) => p.evaluate(async ([level, x, y, a]) => {
   g.x = x; g.y = y; g.a = a; g.monsters = []; g.left = 0; g.spits = [];
 }, [level, x, y, a]);
 const openGame = async (p, phone) => {
-  if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
+  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]'); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); }
   await p.click('.apps button[name=app-cellars]'); await p.waitForSelector('.cellars canvas');
 };
 // Closing saves the game; the wait lets that write land before a test writes its own.
@@ -171,8 +171,8 @@ try {
   check('the same keys at the same moments give the same game', rules.same);
 
   // On a computer: the row in Apps, the first picture, keys and the mouse.
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]');
-  check('Apps lists Cellars', (await A.textContent('.apps button[name=app-cellars]')).includes('Cellars'));
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
+  check('Apps lists Dungeon', (await A.textContent('.apps button[name=app-cellars]')).includes('Dungeon'));
   await A.click('.apps button[name=app-cellars]'); await A.waitForSelector('.cellars canvas');
   check('a new game waits at level 1 with three lives and full health', (await state(A)) === 'ready' && (await A.getAttribute('.cellars', 'data-level')) === '1' && (await A.getAttribute('.cellars', 'data-lives')) === '3' && (await A.textContent('.cellars [data-health]')) === '100' && (await A.textContent('.cellars .mzhint')).includes('Under the stairs'));
   await A.waitForTimeout(300); await shot(A, 'cellars-desktop');
@@ -290,7 +290,9 @@ try {
     const strip = c.getImageData(Math.round(0.02 * W), Math.round(0.3 * H), 1, Math.round(0.4 * H)).data, tones = new Set();
     for (let i = 0; i < strip.length; i += 4) tones.add(strip[i] >> 3);
     const night = lum([7, 9, 15]), over = (rgb) => (lum(rgb) + 0.05) / (night + 0.05);
-    return { far: lum(px(0.5, 0.44)), slime: over(px(0.5, 0.57)), near: over(px(0.03, 0.4)), green: px(0.5, 0.57), tones: tones.size, skin: lum(bg), mix: dist(bg, [7, 9, 15]) };
+    // Its face (eyes, mouth) moves with it, so the body is the greenest point on a line down its middle.
+    const body = [...Array(13)].map((_, i) => px(0.5, 0.5 + i * 0.012)).sort((p1, p2) => (p2[1] - Math.max(p2[0], p2[2])) - (p1[1] - Math.max(p1[0], p1[2])))[0];
+    return { far: lum(px(0.5, 0.44)), slime: over(body), near: over(px(0.03, 0.4)), green: body, tones: tones.size, skin: lum(bg), mix: dist(bg, [7, 9, 15]) };
   });
   for (const light of [false, true]) for (const skin of ['classic', 'meadow', 'modern']) {
     await A.evaluate(([l, k]) => { l ? localStorage.setItem('capetown.theme', 'light') : localStorage.removeItem('capetown.theme'); k === 'classic' ? localStorage.removeItem('capetown.skin') : localStorage.setItem('capetown.skin', k); }, [light, skin]);

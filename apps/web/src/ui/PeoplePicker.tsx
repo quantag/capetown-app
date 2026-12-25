@@ -18,8 +18,8 @@ export function myPeople(exclude: string[] = []): string[] {
  * Pick people from Contacts with search and checkboxes. Someone who isn't a contact yet can be added by typing
  * their email or @username. With `single`, a tap picks one person right away (new chat).
  */
-export function PeoplePicker({ selected, onChange, exclude, single, onPick }: {
-  selected: string[]; onChange: (ids: string[]) => void; exclude?: string[]; single?: boolean; onPick?: (id: string) => void;
+export function PeoplePicker({ selected, onChange, exclude, single, action, onPick }: {
+  selected: string[]; onChange: (ids: string[]) => void; exclude?: string[]; single?: boolean; /** The word on the button (single). */ action?: string; onPick?: (id: string) => void;
 }) {
   const [q, setQ] = useState('');
   const [busy, setBusy] = useState(false);
@@ -57,7 +57,7 @@ export function PeoplePicker({ selected, onChange, exclude, single, onPick }: {
     <div className="peoplepicker">
       <form onSubmit={lookup} className="row">
         <input type="text" name="who" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Search, email or @username" value={q} onChange={(e) => setQ(e.target.value)} autoFocus />
-        <button disabled={busy || !q.trim()}>{single ? 'Start' : 'Add'}</button>
+        <button disabled={busy || !q.trim()}>{single ? action ?? 'Start' : 'Add'}</button>
       </form>
       {error && <p className="error">{error}</p>}
       <div className="peoplelist">

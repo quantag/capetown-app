@@ -26,7 +26,7 @@ const kept = (p) => p.evaluate(async () => (await import('/src/lib/storage.ts'))
 const game = (p) => p.evaluate(() => { const g = window.__bricks.current; return { px: g.px, phase: g.phase, lives: g.lives, score: g.score, level: g.level, left: g.left, balls: g.balls.map((x) => ({ ...x })) }; });
 const field = (p) => p.evaluate(() => { const r = document.querySelector('.brkfield canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
 const openGame = async (p, phone) => {
-  if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
+  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]'); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); }
   await p.click('.apps button[name=app-bricks]'); await p.waitForSelector('.bricks canvas');
 };
 // Closing saves the game; the wait lets that write land before a test writes its own.
@@ -136,8 +136,8 @@ try {
   check('stored data: a real game is taken, anything else is dropped', rules.good && rules.bad);
 
   // On a computer: the row in Apps, Space, the mouse, pause.
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]');
-  check('Apps lists Bricks next to Doubles, Chess and Checkers', !!(await A.$('.apps button[name=app-bricks]')) && !!(await A.$('.apps button[name=app-doubles]')) && !!(await A.$('.apps button[name=app-chess]')));
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
+  check('Apps lists Bricks next to Numbers, Chess and Checkers', !!(await A.$('.apps button[name=app-bricks]')) && !!(await A.$('.apps button[name=app-doubles]')) && !!(await A.$('.apps button[name=app-chess]')));
   await A.click('.apps button[name=app-bricks]'); await A.waitForSelector('.bricks canvas');
   check('a new game: waiting, level 1, score 0, three lives', (await state(A)) === 'ready' && (await score(A)) === 0 && (await A.getAttribute('.bricks', 'data-lives')) === '3' && (await A.getAttribute('.bricks', 'data-level')) === '1');
   await A.waitForTimeout(300);

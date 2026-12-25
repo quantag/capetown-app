@@ -36,6 +36,35 @@ Checked against Apple's App Review Guidelines as published in December 2026.
 - **Encryption.** App Store Connect asks about encryption at upload. CapeTown uses standard, published
   algorithms; the answers and any yearly report are the account owner's to give.
 
+## Privacy answers in App Store Connect (draft)
+
+The form ("App Privacy") must be filled in before the first submission, and changed when the server starts to
+keep something new. Wording from Apple's page "App privacy details", read in December 2026. What the server
+keeps is taken from `apps/server/src/schema.sql`. The account owner gives the answers; this is a proposal.
+
+Nothing is used for tracking or advertising. Everything below is **linked to the user**.
+
+| Apple's category | What it is here | Purpose |
+| --- | --- | --- |
+| Usage Data, **Product Interaction** | Screen time: how long an account had the app open and in use, one number per account and day, kept 90 days. Each person sees their own, the administrators see everyone's by name. Also when a device was last connected. | App Functionality, Analytics |
+| Contact Info, Name and Email Address | From the sign-in | App Functionality |
+| Identifiers, User ID and Device ID | Account, @username, the account's devices, later the push address | App Functionality |
+| Contacts | Who shares a chat with whom: needed to deliver messages (Apple counts a "social graph" here). The phone's address book is never read. | App Functionality |
+| User Content, Photos or Videos | Account photo, and the photo a public profile chooses to show | App Functionality |
+| User Content, Gameplay Content | Results of people who join a hall of fame | App Functionality |
+| User Content, Other User Content | Services offered and needed, public channel entries, and what a person attaches to a report, which staff can read | App Functionality |
+
+- **Screen time.** Apple describes Product Interaction as "app launches, taps, clicks [...] or other information
+  about how the user interacts with the app"; time in the app fits there better than under Other Usage Data
+  ("any other data about user activity in the app"). It counts for Analytics as well, because the administrators
+  see everyone's. It is off on the server until switched on (`deploy/README.md`, "Screen time"). Declare it from
+  the first submission if it is on or going to be, and in any case before it is switched on for people who use
+  the app.
+- **Messages, files, calls, locations sent in a chat: not listed.** Apple's "collect" means sending data off the
+  device "in a way that allows you [...] to access it". The server holds these only encrypted and has no key.
+  This is our reading: Apple's page does not mention end-to-end encryption. Check it before submitting.
+- The app shows the site in a web view, and Apple wants data collected that way declared as well.
+
 ## Not verified yet
 
 Everything so far ran only in a simulator on a build machine. Not tried on a real iPhone: the camera and

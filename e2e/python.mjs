@@ -40,7 +40,7 @@ const pilot = (p, on) => p.evaluate(async (on) => {
 const appleAhead = (p) => p.evaluate(() => { const g = window.__python.current, dx = [0, 0, 1, 0, -1][g.dir], dy = [0, -1, 0, 1, 0][g.dir]; window.__appleSet = true; g.food = g.snake[0] + 2 * dx + 2 * dy * 18; });
 const field = (p) => p.evaluate(() => { const r = document.querySelector('.pyfield canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
 const openGame = async (p, phone) => {
-  if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
+  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]'); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); }
   await p.click('.apps button[name=app-python]'); await p.waitForSelector('.python canvas');
 };
 // Closing saves the game; the wait lets that write land before a test writes its own.
@@ -187,8 +187,8 @@ try {
   check('stored data: a real game is taken, anything else is dropped', rules.good && rules.bad);
 
   // On a computer: the row in Apps, the keys, pause.
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]');
-  check('Apps lists Python next to Solitaire, Doubles and Chess', !!(await A.$('.apps button[name=app-python]')) && !!(await A.$('.apps button[name=app-solitaire]')) && !!(await A.$('.apps button[name=app-doubles]')) && !!(await A.$('.apps button[name=app-chess]')));
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
+  check('Apps lists Snake next to Solitaire, Numbers and Chess', !!(await A.$('.apps button[name=app-python]')) && !!(await A.$('.apps button[name=app-solitaire]')) && !!(await A.$('.apps button[name=app-doubles]')) && !!(await A.$('.apps button[name=app-chess]')));
   await A.click('.apps button[name=app-python]'); await A.waitForSelector('.python canvas');
   check('a new game: waiting, score 0, length 4', (await state(A)) === 'ready' && (await num(A, 'score')) === 0 && (await num(A, 'len')) === 4 && (await num(A, 'best')) === 0);
   await A.waitForTimeout(300);

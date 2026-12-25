@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Login } from './Login';
 import { I, Icon } from './icons';
 import { VERSION } from '../lib/update';
-import { INVITE_GAMES, hasInvite, invitedGame } from '../lib/invite';
+import { INVITE_GAMES, LIVE_INVITES, hasInvite, invitedGame } from '../lib/invite';
 import { Help, rich } from './Help';
 import { canInstall, install, isInstalled, onInstallChange, platform, wantInstall, type Platform } from '../lib/install';
 import { INSTALLED_HERE } from '../lib/guides';
@@ -56,7 +56,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
       </header>
 
       <section className="lhero">
-        {!back && invitedGame() && <div className="lwrap"><p className="linvite game" data-invited={invitedGame()!}><b>You are invited to {invitedGame() === 'buggies' ? 'a toy car race, Buggies' : `a game of ${INVITE_GAMES[invitedGame()!]}`}.</b> Sign in, and CapeTown shows who invites you and opens {invitedGame() === 'buggies' ? 'the race' : 'the board'}. It is free and takes less than a minute.</p></div>}
+        {!back && invitedGame() && <div className="lwrap"><p className="linvite game" data-invited={invitedGame()!}><b>You are invited to {LIVE_INVITES[invitedGame()!]?.a ?? `a game of ${INVITE_GAMES[invitedGame()!]}`}.</b> Sign in, and CapeTown shows who invites you and opens {LIVE_INVITES[invitedGame()!]?.the ?? 'the board'}. It is free and takes less than a minute.</p></div>}
         <div className={`lwrap lherogrid${!back && invitedGame() ? ' invited' : ''}`}>
           <div className="lpitch">
             <p className="leyebrow">{MOTTO}</p>

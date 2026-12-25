@@ -20,14 +20,16 @@
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
     <!-- The version of this Windows program, not of the messenger inside it (that one comes from the site).
          The Store wants four numbers with a zero at the end. -->
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <Company>Quantag IT Solutions GmbH</Company>
     <Product>CapeTown</Product>
     <Copyright>Copyright 2026 Quantag IT Solutions GmbH</Copyright>
     <!-- The package carries its own .NET, so nothing else has to be installed. -->
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>
     <SelfContained>true</SelfContained>
-    <InvariantGlobalization>true</InvariantGlobalization>
+    <!-- Must stay off: with it on, Windows Forms fails with an error window whenever the keyboard is switched to
+         a layout other than English. Windows brings the language data itself, so this costs no size. -->
+    <InvariantGlobalization>false</InvariantGlobalization>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <DebugType>none</DebugType>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>

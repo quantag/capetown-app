@@ -4,23 +4,19 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { fameBest, fameDone } from '../lib/fame';
 import { battleOf, netApply, netMoveOf, netNow, netParse, netRnd, netStates, netText, type NetState } from '../lib/games/salvoNet';
-import { H, MIN_POWER, MODES, R, W, WALK, WATER, WEAPONS, alive, cloneGame, settle, fire, gameFrom, human, isMode, keptOf, loadSalvo, newGame, preview, run, saveSalvo, scoreOf, setAim, setWeapon, teamHp, walk, type Bests, type Game, type Happened, type Mode, type WeaponId } from '../lib/games/salvo';
+import { H, MIN_POWER, MODES, W, WALK, WEAPONS, alive, cloneGame, settle, fire, gameFrom, human, isMode, keptOf, loadSalvo, newGame, run, saveSalvo, scoreOf, setAim, setWeapon, teamHp, walk, type Bests, type Game, type Happened, type Mode, type WeaponId } from '../lib/games/salvo';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { keyOf } from '../lib/games/keys';
 import { G, GameHead, Lbl } from './GameKit';
+import { withRules } from './Rules';
+import { I } from './icons';
 import { sfx } from '../lib/gameSound';
-import { alpha, darker, ground, halo, lighter, mix, readPal, type Pal } from './paint';
+import { salvoView, TEAM_COLOURS } from './salvoView';
 
-/** The two teams: blue and orange. Mid tones, so they show on a dark and on a light sky. */
-const TEAMS = ['#3d8fd9', '#e2673a'];
-/** The land layer is painted at this many dots for each step of the game's own grid, so that its edge stays sharp. */
-const LAYER = 2;
 /** With the keys: how fast the barrel turns (radians a second) and how fast holding Space fills the power. */
 const KEY_TURN = 1.3, KEY_CHARGE = 0.62;
 /** Space held longer than this (ms) fills the power; a shorter tap fires the shot as it is aimed. */
 const SPACE_HOLD = 220;
-/** The fighters: each team has three oddballs of its own colours, blue-ish against orange-ish. */
-const BODY = [['#3d8fd9', '#2fb3c2', '#7377e6'], ['#e2673a', '#e39a22', '#de4f72']];
 interface Hud { mode: Mode; phase: Game['phase']; team: 0 | 1; mine: boolean; hp0: number; hp1: number; n0: number; n1: number; wind: number; turn: number; weapon: WeaponId; ammo: number; score: number; best: number; winner?: 0 | 1 | -1; note: string }
 
 /**
@@ -35,7 +31,7 @@ interface Hud { mode: Mode; phase: Game['phase']; team: 0 | 1; mine: boolean; hp
  */
 export interface SalvoNetPlay { seed: number; moves: string[]; seat: 0 | 1; them: string; over?: { winner?: 'me' | 'them'; text: string }; send: (mv: string) => Promise<void>; resign: () => void }
 
-export function Salvo({ onClose, duel, onChallenge, onFriend, net, talk }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void; onFriend?: () => void; net?: SalvoNetPlay; talk?: ReactNode }) {
+function SalvoGame({ onClose, duel, onChallenge, onFriend, net, talk }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void; onFriend?: () => void; net?: SalvoNetPlay; talk?: ReactNode }) {
   const [hud, setHud] = useState<Hud | null>(null);
   const [ask, setAsk] = useState<Mode | 'end' | null>(null);
   const game = useRef<Game | null>(null);
@@ -138,171 +134,20 @@ export function Salvo({ onClose, duel, onChallenge, onFriend, net, talk }: { onC
   // The game runs with the screen: each frame moves it on by the time that passed, then draws it.
   useEffect(() => {
     const cv = canvas.current, el = area.current; if (!cv || !el) return;
-    const c = cv.getContext('2d'); if (!c) return;
     const keys = new Set<string>();
-    let raf = 0, last = 0, carry = 0, clock = 0;
-    let col: Pal = readPal(cv);
-    // The land is painted once into a layer of its own and each new hole is cut out of it.
-    const layer = document.createElement('canvas'); layer.width = W * LAYER; layer.height = H * LAYER;
-    const lc = layer.getContext('2d')!;
-    let landOf: Game | null = null, holes = 0;
-    const themed = new MutationObserver(() => { col = readPal(cv); landOf = null; });
-    themed.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    // A field that is taller than the land (a phone held upright) shows that much more sky above it.
-    let sky = 0, css = 1;
-    const fit = () => { const dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.max(1, Math.round(cv.clientHeight * dpr)); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } sky = Math.max(0, h * W / w - H); css = Math.max(0.2, cv.clientWidth / W); };
+    let raf = 0, last = 0, carry = 0, sky = 0;
+    // The picture itself is in ui/salvoView.ts. A field that is taller than the land (a phone held upright) shows
+    // that much more sky above it.
+    const view = salvoView(cv);
+    const fit = () => { sky = view.fit(); };
     const sized = new ResizeObserver(fit); sized.observe(cv); fit();
-
-    const soil = () => (col.dark ? '#7a5a3c' : '#b08556'), grass = () => (col.dark ? '#5d9a3f' : '#6fb04a');
-    const hole = (x: number, y: number, r: number) => {
-      lc.globalCompositeOperation = 'source-atop'; lc.fillStyle = darker(soil(), 0.5);
-      lc.beginPath(); lc.arc(x, y, r + 3, 0, Math.PI * 2); lc.fill();
-      lc.globalCompositeOperation = 'destination-out';
-      lc.beginPath(); lc.arc(x, y, r, 0, Math.PI * 2); lc.fill();
-      lc.globalCompositeOperation = 'source-over';
-    };
-    const paintLand = (g: Game) => {
-      if (landOf !== g) {
-        landOf = g; holes = 0;
-        lc.setTransform(LAYER, 0, 0, LAYER, 0, 0); lc.globalCompositeOperation = 'source-over';
-        lc.clearRect(0, 0, W, H);
-        const outline = () => { lc.beginPath(); lc.moveTo(0, g.top[0]); for (let x = 1; x < W; x++) lc.lineTo(x, g.top[x]); lc.lineTo(W, g.top[W - 1]); };
-        outline(); lc.lineTo(W, H); lc.lineTo(0, H); lc.closePath();
-        const fill = lc.createLinearGradient(0, 110, 0, H); fill.addColorStop(0, lighter(soil(), 0.08)); fill.addColorStop(1, darker(soil(), 0.45));
-        lc.fillStyle = fill; lc.fill();
-        // Stones in the soil, the same for the same land.
-        lc.save(); lc.clip();
-        for (let i = 0; i < 90; i++) { const sx = (i * 131 + g.land % 97) % W, sy = 130 + (i * 73 + g.land % 61) % (H - 130), sr = 1.5 + (i % 4); lc.fillStyle = alpha(i % 3 ? '#000000' : '#ffffff', i % 3 ? 0.1 : 0.07); lc.beginPath(); lc.ellipse(sx, sy, sr * 1.5, sr, 0, 0, Math.PI * 2); lc.fill(); }
-        lc.restore();
-        lc.lineJoin = 'round'; lc.lineCap = 'round';
-        outline(); lc.strokeStyle = darker(grass(), 0.2); lc.lineWidth = 6; lc.stroke();
-        lc.save(); lc.translate(0, -1.4); outline(); lc.strokeStyle = lighter(grass(), 0.12); lc.lineWidth = 2.6; lc.stroke(); lc.restore();
-      }
-      for (; holes * 3 < g.craters.length; holes++) hole(g.craters[holes * 3], g.craters[holes * 3 + 1], g.craters[holes * 3 + 2]);
-    };
-    const text = (s: string, x: number, y: number, fill: string, px: number) => {
-      c.font = `800 ${px}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
-      c.lineWidth = 2.6; c.strokeStyle = col.dark ? 'rgba(0,0,0,.7)' : 'rgba(255,255,255,.85)'; c.lineJoin = 'round'; c.strokeText(s, x, y);
-      c.fillStyle = fill; c.fillText(s, x, y);
-    };
-    // An oddball: a soft blob in one of its team's colours with eyes that follow what is going on. Three kinds:
-    // eyes on stalks, one big eye under a tuft, and a wide one with horns and a grin. They breathe, blink, look at
-    // the flying shot, and open their mouths when they are thrown.
-    const eye = (x: number, y: number, r: number, lx: number, ly: number, shut: boolean) => {
-      if (shut) { c.strokeStyle = '#1b1410'; c.lineWidth = 1; c.beginPath(); c.moveTo(x - r, y); c.lineTo(x + r, y); c.stroke(); return; }
-      c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
-      c.strokeStyle = '#1b1410'; c.lineWidth = 0.9; c.stroke();
-      c.fillStyle = '#1b1410'; c.beginPath(); c.arc(x + lx * r * 0.42, y + ly * r * 0.42, r * 0.5, 0, Math.PI * 2); c.fill();
-      c.fillStyle = '#fff'; c.beginPath(); c.arc(x + lx * r * 0.42 - r * 0.15, y + ly * r * 0.42 - r * 0.18, r * 0.16, 0, Math.PI * 2); c.fill();
-    };
-    const oddball = (u: Game['units'][number], i: number, lx: number, ly: number, active: boolean) => {
-      const kind = (i >> 1) % 3, tone = BODY[u.team][kind], x = u.x, foot = u.y + R;
-      const breath = u.air ? 1.12 : 1 + 0.05 * Math.sin(clock * 4 + i * 1.7);
-      const rx = [9, 7.6, 10.6][kind] / breath, ry = [8.6, 10.6, 7.4][kind] * breath, cy = foot - ry, top = cy - ry;
-      const shut = !u.air && (clock + i * 1.3) % 3.7 < 0.13, low = u.hp < 35;
-      const ink = darker(tone, 0.5);
-      // Feet, and arms in the air when it flies.
-      c.fillStyle = ink; c.beginPath(); c.ellipse(x - rx * 0.45, foot - 0.6, 3, 1.7, 0, 0, Math.PI * 2); c.ellipse(x + rx * 0.45, foot - 0.6, 3, 1.7, 0, 0, Math.PI * 2); c.fill();
-      if (u.air) { c.strokeStyle = ink; c.lineWidth = 1.8; c.lineCap = 'round'; c.beginPath(); c.moveTo(x - rx + 1, cy); c.lineTo(x - rx - 4, cy - 6); c.moveTo(x + rx - 1, cy); c.lineTo(x + rx + 4, cy - 6); c.stroke(); c.lineCap = 'butt'; }
-      if (kind === 0) { c.strokeStyle = ink; c.lineWidth = 1.5; c.beginPath(); c.moveTo(x - 3, top + 2); c.lineTo(x - 4.4, top - 3.5); c.moveTo(x + 3, top + 2); c.lineTo(x + 4.4, top - 3.5); c.stroke(); }
-      if (kind === 1) { c.strokeStyle = ink; c.lineWidth = 1.2; c.lineCap = 'round'; c.beginPath(); for (const d of [-1, 0, 1]) { c.moveTo(x + d * 1.5, top + 1.5); c.quadraticCurveTo(x + d * 3, top - 3, x + d * 4.5 + Math.sin(clock * 3 + i) * 0.8, top - 4.5); } c.stroke(); c.lineCap = 'butt'; }
-      if (kind === 2) { c.fillStyle = lighter(tone, 0.55); for (const d of [-1, 1]) { c.beginPath(); c.moveTo(x + d * rx * 0.75, top + 3.4); c.lineTo(x + d * rx * 0.62, top - 3); c.lineTo(x + d * rx * 0.3, top + 1.4); c.closePath(); c.fill(); } }
-      const body = c.createRadialGradient(x - rx * 0.3, cy - ry * 0.4, 1, x, cy, Math.max(rx, ry) + 1); body.addColorStop(0, lighter(tone, 0.32)); body.addColorStop(1, darker(tone, 0.14));
-      c.fillStyle = body; c.beginPath(); c.ellipse(x, cy, rx, ry, 0, 0, Math.PI * 2); c.fill();
-      c.strokeStyle = ink; c.lineWidth = 1.3; c.stroke();
-      // The mouth: a grin, a worried one when hurt badly, a round one in the air.
-      const my = cy + ry * 0.48, mx = x + lx * 1.4;
-      if (u.air) { c.fillStyle = '#2a1414'; c.beginPath(); c.ellipse(mx, my, 2, 2.6, 0, 0, Math.PI * 2); c.fill(); }
-      else if (kind === 2 && !low) { c.fillStyle = '#2a1414'; c.beginPath(); c.moveTo(mx - 5, my - 1.6); c.quadraticCurveTo(mx, my + 4.4, mx + 5, my - 1.6); c.closePath(); c.fill(); c.fillStyle = '#fff'; c.fillRect(mx - 2.4, my - 1.4, 1.9, 1.9); c.fillRect(mx + 0.5, my - 1.4, 1.9, 1.9); }
-      else { c.strokeStyle = '#2a1414'; c.lineWidth = 1.1; c.lineCap = 'round'; c.beginPath(); if (low) { c.moveTo(mx - 2.8, my + 1.2); c.quadraticCurveTo(mx, my - 1.6, mx + 2.8, my + 1.2); } else { c.moveTo(mx - 2.8, my - 0.6); c.quadraticCurveTo(mx, my + 2.4, mx + 2.8, my - 0.6); } c.stroke(); c.lineCap = 'butt'; }
-      if (kind === 0) { eye(x - 4.4, top - 4.2, 3.3, lx, ly, shut); eye(x + 4.4, top - 4.2, 3.3, lx, ly, shut); }
-      else if (kind === 1) eye(x + lx * 0.8, cy - ry * 0.28, 4.7, lx, ly, shut);
-      else { eye(x - 3.6 + lx, cy - ry * 0.3, 3.5, lx, ly, shut); eye(x + 3.8 + lx, cy - ry * 0.36, 2.5, lx, ly, shut); }
-      if (active) { c.strokeStyle = alpha(TEAMS[u.team], 0.9); c.lineWidth = 1.2; c.beginPath(); c.ellipse(x, foot + 0.5, 12, 2.4, 0, 0, Math.PI * 2); c.stroke(); }
-    };
-    const draw = (g: Game) => {
-      const k = cv.width / W;
-      c.setTransform(k, 0, 0, k, 0, 0);
-      ground(c, W, H + sky, col);
-      c.translate(0, sky);
-      const label = Math.max(9.5, 11 / css);
-      if (col.dark) { c.fillStyle = alpha(col.text, 0.5); for (let i = 0; i < 40; i++) { const sx = (i * 97 + 31) % W, sy = (i * 57 + (i % 7) * 23) % (190 + sky) - sky; c.globalAlpha = 0.3 + (i % 4) * 0.15; c.fillRect(sx, sy, i % 5 === 0 ? 1.3 : 0.8, i % 5 === 0 ? 1.3 : 0.8); } c.globalAlpha = 1; }
-      else { c.fillStyle = 'rgba(255,255,255,.8)'; for (const [cx, cy, cw] of [[90, 60, 40], [330, 96, 54], [520, 50, 34]]) { const x = ((cx + clock * 4 * (g.wind || 0.2)) % (W + 120) + W + 120) % (W + 120) - 60; c.beginPath(); c.ellipse(x, cy, cw, cw * 0.28, 0, 0, Math.PI * 2); c.ellipse(x + cw * 0.45, cy - cw * 0.15, cw * 0.55, cw * 0.26, 0, 0, Math.PI * 2); c.fill(); } }
-      // The wind: an arrow in the top corner, as long as the wind is strong.
-      const wl = Math.abs(g.wind) * 46, wx = W - 34 - label, wy = 17 - sky + (label - 9.5);
-      c.font = `700 ${label - 0.5}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillStyle = col.muted; c.fillText(g.wind ? 'WIND' : 'NO WIND', wx, wy - 5);
-      if (g.wind) {
-        const d = Math.sign(g.wind);
-        c.strokeStyle = col.text; c.fillStyle = col.text; c.lineWidth = 2.4; c.lineCap = 'round';
-        c.beginPath(); c.moveTo(wx - d * wl / 2, wy + 3); c.lineTo(wx + d * wl / 2, wy + 3); c.stroke();
-        c.beginPath(); c.moveTo(wx + d * (wl / 2 + 6), wy + 3); c.lineTo(wx + d * wl / 2, wy - 1.5); c.lineTo(wx + d * wl / 2, wy + 7.5); c.closePath(); c.fill();
-        c.lineCap = 'butt';
-      }
-      paintLand(g);
-      c.drawImage(layer, 0, 0, W, H);
-      const t = g.team, me = g.units[g.who], aiming = g.phase === 'aim' && !me.dead, a = g.angle[t], p = g.power[t];
-      for (let i = 0; i < g.units.length; i++) {
-        const u = g.units[i]; if (u.dead) continue;
-        const act = aiming && i === g.who;
-        // Where it looks: along its own aim, or at the shot in the air, or at whoever has the turn.
-        const at = act ? { x: u.x + Math.cos(a) * 50, y: u.y - Math.sin(a) * 50 } : g.shot ?? (aiming ? me : { x: W / 2, y: u.y });
-        const ld = Math.hypot(at.x - u.x, at.y - u.y) || 1, lx = at === u ? 0 : (at.x - u.x) / ld, ly = at === u ? 0 : (at.y - u.y) / ld;
-        oddball(u, i, lx, ly, act);
-        if (act) { c.strokeStyle = col.dark ? '#d9dee6' : '#3a4049'; c.lineWidth = 3.6; c.lineCap = 'round'; c.beginPath(); c.moveTo(u.x + Math.cos(a) * 3, u.y - 2 - Math.sin(a) * 3); c.lineTo(u.x + Math.cos(a) * (R + 5), u.y - 2 - Math.sin(a) * (R + 5)); c.stroke(); c.lineCap = 'butt'; }
-        text(String(u.hp), u.x, u.y - R - 13, TEAMS[u.team], label);
-        if (act) {
-          const by = u.y - R - 16.5 - label + Math.sin(clock * 5) * 2;
-          c.fillStyle = TEAMS[u.team]; c.beginPath(); c.moveTo(u.x, by + 5); c.lineTo(u.x - 4.5, by - 1); c.lineTo(u.x + 4.5, by - 1); c.closePath(); c.fill();
-          // How far it can still walk.
-          if (g.walk < WALK) { c.fillStyle = alpha(col.text, 0.25); c.fillRect(u.x - 10, u.y + R + 5, 20, 2); c.fillStyle = TEAMS[u.team]; c.fillRect(u.x - 10, u.y + R + 5, 20 * g.walk / WALK, 2); }
-        }
-      }
-      if (aiming && !me.air) {
-        // The power as an arrow, and for a person the first stretch of the way the shot will take.
-        const mx = me.x + Math.cos(a) * (R + 5), my = me.y - 2 - Math.sin(a) * (R + 5), len = 10 + 44 * p;
-        const tone = mix('#f3c63d', '#e2452f', (p - MIN_POWER) / (1 - MIN_POWER));
-        if (human(g)) { c.fillStyle = alpha(col.text, 0.7); for (const [i, pt] of preview(g).entries()) { c.globalAlpha = 0.75 - i * 0.07; c.beginPath(); c.arc(pt.x, pt.y, 1.5, 0, Math.PI * 2); c.fill(); } c.globalAlpha = 1; }
-        c.strokeStyle = tone; c.lineWidth = 3; c.lineCap = 'round';
-        c.beginPath(); c.moveTo(mx, my); c.lineTo(mx + Math.cos(a) * len, my - Math.sin(a) * len); c.stroke(); c.lineCap = 'butt';
-        const ex = mx + Math.cos(a) * (len + 5), ey = my - Math.sin(a) * (len + 5);
-        c.fillStyle = tone; c.beginPath(); c.moveTo(ex, ey); c.lineTo(ex - Math.cos(a - 0.5) * 8, ey + Math.sin(a - 0.5) * 8); c.lineTo(ex - Math.cos(a + 0.5) * 8, ey + Math.sin(a + 0.5) * 8); c.closePath(); c.fill();
-      }
-      if (pull) { c.strokeStyle = alpha(col.text, 0.45); c.lineWidth = 1.4; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(pull.x0, pull.y0); c.lineTo(pull.x1, pull.y1); c.stroke(); c.setLineDash([]); c.fillStyle = alpha(col.text, 0.5); c.beginPath(); c.arc(pull.x0, pull.y0, 3, 0, Math.PI * 2); c.fill(); }
-      const s = g.shot;
-      if (s) {
-        const w = WEAPONS[s.w];
-        if (w.fuse) {
-          c.fillStyle = col.dark ? '#dfe4ea' : '#2a2f36'; c.beginPath(); c.arc(s.x, s.y, 3.6, 0, Math.PI * 2); c.fill();
-          c.fillStyle = '#e2452f'; c.fillRect(s.x - 0.8, s.y - 6.4, 1.6, 3);
-          text(String(Math.max(1, Math.ceil(w.fuse - s.t))), s.x, s.y - 9, col.text, 10);
-        } else {
-          const sp = Math.hypot(s.vx, s.vy) || 1, ux = s.vx / sp, uy = s.vy / sp, big = s.w === 2 ? 1.5 : 1;
-          for (let i = 1; i <= 5; i++) { c.fillStyle = alpha(col.text, 0.22 - i * 0.035); c.beginPath(); c.arc(s.x - ux * i * 5, s.y - uy * i * 5, (2.6 - i * 0.3) * big, 0, Math.PI * 2); c.fill(); }
-          halo(c, s.x, s.y, 10 * big, '#f3a63d', 0.5);
-          c.strokeStyle = s.w === 2 ? '#e2452f' : col.dark ? '#eef1f5' : '#2a2f36'; c.lineWidth = 3.4 * big; c.lineCap = 'round';
-          c.beginPath(); c.moveTo(s.x - ux * 3.5 * big, s.y - uy * 3.5 * big); c.lineTo(s.x + ux * 3.5 * big, s.y + uy * 3.5 * big); c.stroke(); c.lineCap = 'butt';
-        }
-      }
-      // The water in front of everything that can fall into it.
-      const sea = c.createLinearGradient(0, WATER, 0, H); sea.addColorStop(0, alpha(col.dark ? '#2f7fc4' : '#3d9be0', 0.82)); sea.addColorStop(1, alpha(col.dark ? '#184a7a' : '#2a78bd', 0.95));
-      c.fillStyle = sea; c.beginPath(); c.moveTo(0, H);
-      for (let x = 0; x <= W; x += 6) c.lineTo(x, WATER + Math.sin(x * 0.07 + clock * 1.6) * 1.6);
-      c.lineTo(W, H); c.closePath(); c.fill();
-      for (const f of g.fx) {
-        const q = f.t / 0.6;
-        if (f.water) { c.strokeStyle = alpha('#ffffff', 0.8 * (1 - q)); c.lineWidth = 1.6; for (const d of [-1, 0, 1]) { c.beginPath(); c.moveTo(f.x + d * 3, WATER); c.quadraticCurveTo(f.x + d * f.r * q, WATER - f.r * 1.6 * Math.sin(q * Math.PI), f.x + d * f.r * 1.3 * q, WATER); c.stroke(); } continue; }
-        const r = f.r * (0.55 + 0.6 * Math.min(1, q * 1.6));
-        const gr = c.createRadialGradient(f.x, f.y, 0, f.x, f.y, r); gr.addColorStop(0, alpha('#ffffff', 0.95 * (1 - q))); gr.addColorStop(0.35, alpha('#ffd75a', 0.9 * (1 - q))); gr.addColorStop(0.75, alpha('#f0702c', 0.6 * (1 - q))); gr.addColorStop(1, alpha('#f0702c', 0));
-        c.fillStyle = gr; c.beginPath(); c.arc(f.x, f.y, r, 0, Math.PI * 2); c.fill();
-      }
-      for (const o of g.pops) { c.globalAlpha = Math.max(0, 1 - o.t / 1.3); text(`\u2212${o.n}`, o.x, o.y - 8 - o.t * 22, '#e2452f', label + 2.5); c.globalAlpha = 1; }
-    };
+    if (import.meta.env.DEV) (window as unknown as { __salvoView?: unknown }).__salvoView = view;
 
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       let g = game.current; if (!g) { last = now; return; }
       // A long gap (the tab was in the background) must not let the game jump.
-      const dt = Math.min(0.05, last ? (now - last) / 1000 : 0); last = now; clock += dt;
+      const dt = Math.min(0.05, last ? (now - last) / 1000 : 0); last = now;
       if (human(g) && !sent.current) {
         const dir = (keys.has('right') || hold.current > 0 ? 1 : 0) - (keys.has('left') || hold.current < 0 ? 1 : 0);
         if (dir) walk(g, dir, dt);
@@ -338,8 +183,8 @@ export function Salvo({ onClose, duel, onChallenge, onFriend, net, talk }: { onC
         if (out.over) { note.current = ''; sfx(nt ? (g.winner === nt.seat ? 'win' : 'over') : g.mode === 'two' || g.winner === 0 ? 'win' : 'over'); show(); keep(); end(); }
         if (out.fired || out.boom || out.died || out.turn || out.splash) show();
       }
-      if (note.current && now - noteAt.current > 1800) { note.current = ''; show(); }
-      draw(g);
+      if (note.current && now - noteAt.current > 2600) { note.current = ''; show(); }
+      view.draw(g, dt, pull);
     };
     raf = requestAnimationFrame(frame);
 
@@ -395,7 +240,7 @@ export function Salvo({ onClose, duel, onChallenge, onFriend, net, talk }: { onC
     el.addEventListener('touchstart', stop, { passive: false }); el.addEventListener('touchmove', stop, { passive: false });
     cv.focus();
     return () => {
-      cancelAnimationFrame(raf); themed.disconnect(); sized.disconnect();
+      cancelAnimationFrame(raf); sized.disconnect();
       window.removeEventListener('keydown', onDown); window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', away); document.removeEventListener('visibilitychange', hidden);
       el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move);
@@ -418,22 +263,22 @@ export function Salvo({ onClose, duel, onChallenge, onFriend, net, talk }: { onC
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal salvo" onClick={(e) => e.stopPropagation()} data-salvo={hud?.phase ?? ''} data-mode={hud?.mode ?? ''} data-team={hud?.team ?? ''} data-turn={hud?.turn ?? ''} data-mine={hud ? String(hud.mine) : ''} data-winner={hud?.winner ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined} data-net={net ? net.seat : undefined} data-moves={net ? net.moves.length : undefined}>
-        <GameHead game="salvo" duel={!!duel} fame={!net} fameOpt={!hud || two ? 'medium' : hud.mode} title={net ? `Salvo with ${net.them}` : duel ? 'Salvo challenge' : 'Salvo'} about={<>{net ? `A battle with ${net.them}, each at their own device: you take turns, and a turn can wait as long as it likes. Every shot travels through your chat, end-to-end encrypted. ` : ''}{duel ? 'A challenge: everyone in the chat fights the computer on the same hill, with the same wind. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Two teams of three oddballs take turns. On your turn you may walk a little, then aim and fire: drag back anywhere on the field like a slingshot, the further the stronger, and let go. On a keyboard the arrows walk and turn the barrel, and Space fires: a tap sends the shot as it is aimed, held it fills the power from the bottom. The rocket bends with the wind, the bomb bounces and bursts after three seconds, and each team has two crushers. A blast bites into the hill and throws whoever is near; who falls into the water is out. The game and your best scores stay on this device; nothing is sent.</>} onClose={onClose} />
+        <GameHead game="salvo" duel={!!duel} fame={!net} fameOpt={!hud || two ? 'medium' : hud.mode} title={net ? `Artillery with ${net.them}` : duel ? 'Artillery challenge' : 'Artillery'} about={<>{net ? `A battle with ${net.them}, each at their own device: you take turns, and a turn can wait as long as it likes. Every shot travels through your chat, end-to-end encrypted. ` : ''}{duel ? 'A challenge: everyone in the chat fights the computer on the same hill, with the same wind. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Two teams of three oddballs take turns. On your turn you may walk a little, then aim and fire: drag back anywhere on the field like a slingshot, the further the stronger, and let go. On a keyboard the arrows walk and turn the barrel, and Space fires: a tap sends the shot as it is aimed, held it fills the power from the bottom. The rocket bends with the wind, the bomb bounces and bursts after three seconds, and each team has two crushers. A blast bites into the hill and throws whoever is near; who falls into the water is out. The game and your best scores stay on this device; nothing is sent.</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             {!duel && !net && <div className="seg svmodes" role="radiogroup" aria-label="Who you play against">
               {MODES.map((m) => <button key={m.id} type="button" role="radio" aria-checked={hud.mode === m.id} name={`sv-mode-${m.id}`} className={hud.mode === m.id ? 'on' : ''} onClick={() => { if (m.id === hud.mode) return; if (hud.turn > 1 && !over) setAsk(m.id); else fresh(m.id); }}>{m.name}</button>)}
             </div>}
             <div className="gstats svstats">
-              <div className={`gstat svteam${hud.team === 0 && !over ? ' on' : ''}`} style={{ ['--team' as string]: TEAMS[0] }}><span className="small muted">{nameA} · {hud.n0}</span><b data-hp0>{hud.hp0}</b></div>
-              <div className={`gstat svteam${hud.team === 1 && !over ? ' on' : ''}`} style={{ ['--team' as string]: TEAMS[1] }}><span className="small muted">{nameB} · {hud.n1}</span><b data-hp1>{hud.hp1}</b></div>
+              <div className={`gstat svteam${hud.team === 0 && !over ? ' on' : ''}`} style={{ ['--team' as string]: TEAM_COLOURS[0] }}><span className="small muted">{nameA} · {hud.n0}</span><b data-hp0>{hud.hp0}</b></div>
+              <div className={`gstat svteam${hud.team === 1 && !over ? ' on' : ''}`} style={{ ['--team' as string]: TEAM_COLOURS[1] }}><span className="small muted">{nameB} · {hud.n1}</span><b data-hp1>{hud.hp1}</b></div>
               <span className="grow" />
               {!two && <div className="gstat"><span className="small muted">Score</span><b data-score>{hud.score}</b></div>}
               {!two && !duel && <div className="gstat"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
             </div>
             <div className="garea svarea" ref={area}>
               <div className="gfield">
-                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Salvo, turn ${hud.turn}. ${nameA} ${hud.hp0}, ${nameB} ${hud.hp1}.`} />
+                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Artillery, turn ${hud.turn}. ${nameA} ${hud.hp0}, ${nameB} ${hud.hp1}.`} />
                 {hud.note && !over && <div className="gnote" data-svnote>{hud.note}</div>}
                 {over && (
                   <div className="gover">
@@ -463,7 +308,7 @@ export function Salvo({ onClose, duel, onChallenge, onFriend, net, talk }: { onC
                 ? <><span className="small">Start over? This game is lost.</span><button name="sv-new-yes" className="danger" onClick={() => fresh(ask)}>Start over</button><button name="sv-new-no" className="secondary" onClick={() => setAsk(null)}>Keep playing</button></>
                 : <>{duel ? <button name="duel-finish" className="secondary" onClick={() => setAsk('end')}><Lbl d={G.flag}>Finish now</Lbl></button> : <button name="sv-new" className="secondary" onClick={() => { if (hud.turn > 1 && !over) setAsk(hud.mode); else fresh(); }}><Lbl d={G.again}>New game</Lbl></button>}
                   {!duel && !two && onChallenge && <button name="sv-duel" className="secondary" onClick={() => onChallenge(hud.mode)}><Lbl d={G.cup}>Challenge</Lbl></button>}
-                  {!duel && onFriend && <button name="sv-friend" className="secondary" onClick={onFriend}><Lbl d={G.play}>Play a friend</Lbl></button>}</>}
+                  {!duel && onFriend && <button name="sv-friend" className="secondary" onClick={onFriend}><Lbl d={I.group}>Players</Lbl></button>}</>}
             </div>
             {talk}
           </>}
@@ -472,3 +317,6 @@ export function Salvo({ onClose, duel, onChallenge, onFriend, net, talk }: { onC
     </div>
   );
 }
+
+/** The game, with its rules on a scroll before the first time (ui/Rules.tsx). */
+export const Salvo = withRules('salvo', SalvoGame);

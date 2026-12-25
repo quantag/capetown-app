@@ -4,7 +4,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { engine } from '../lib/engine';
 import { lockConfig, resetLockAfterSignIn, unlock, unlockWithBiometric, waitSeconds } from '../lib/applock';
-import { loadGis, NativeGoogleButton } from './Login';
+import { NativeGoogleButton } from './Login';
+import { loadGis } from '../lib/gis';
 import { nativeGoogle } from '../lib/nativeApp';
 import { listPasskeys } from '../lib/passkeys';
 import { Icon, I } from './icons';

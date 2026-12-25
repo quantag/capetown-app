@@ -13,6 +13,7 @@ import { Avatar } from './Avatar';
 import { Verify } from './ConversationInfo';
 import { I, Icon, Tile } from './icons';
 import { openBackground, openReport } from './profileBus';
+import { Gallery } from './Gallery';
 import { ServicesOf } from './Services';
 import { TimerSetting } from './Timer';
 import { fmtTime } from './Main';
@@ -99,6 +100,7 @@ export function Profile({ userId, onClose, onOpenChat, onCall }: {
             <button disabled={busy || blocked} onClick={() => run(async () => onCall(await chat(), false))}><Icon d={I.phone} /><span>Call</span></button>
             <button disabled={busy || blocked} onClick={() => run(async () => onCall(await chat(), true))}><Icon d={I.video} /><span>Video</span></button>
           </div>
+          <Gallery userId={userId} />
           <ServicesOf userId={userId} />
           <div className="group">
             {c?.saved ? (

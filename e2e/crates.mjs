@@ -26,7 +26,7 @@ const KEY = { u: 'ArrowUp', r: 'ArrowRight', d: 'ArrowDown', l: 'ArrowLeft' };
 // Types a row of steps and waits until each one is taken.
 const type = async (p, steps) => { for (const ch of steps) { const n = Number(await attr(p, 'steps')); await p.keyboard.press(KEY[ch.toLowerCase()]); await waitAttr(p, 'steps', n + 1); } };
 const openGame = async (p, phone) => {
-  if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
+  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]'); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); }
   await p.click('.apps button[name=app-crates]'); await p.waitForSelector('.crates canvas');
 };
 // Closing saves the level; the wait lets that write land before a test writes its own.

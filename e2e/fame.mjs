@@ -35,7 +35,7 @@ const call = async (u, method, path, body) => {
 const rowsOf = async (id) => (await db.query('SELECT game, opt, v FROM fame_scores WHERE user_id=$1 UNION ALL SELECT game, opt, v FROM fame_runs WHERE user_id=$1 ORDER BY game, opt, v', [id])).rows;
 let refN = 0; const ref = () => (Date.now().toString(16) + String(refN++).padStart(4, '0')).padStart(16, '0').slice(-16);
 const run = (u, game, opt, v, r = ref()) => call(u, 'POST', '/fame/run', { game, opt, v, ref: r });
-const apps = async (p) => { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.waitForSelector('.apps button[name=app-doubles]'); };
+const apps = async (p) => { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); await p.waitForSelector('.apps button[name=app-doubles]'); };
 const table = (p) => p.$$eval('.fame .famelist li', (ls) => ls.map((l) => ({ place: l.querySelector('.place').textContent, who: l.querySelector('.who').textContent, res: l.querySelector('.res').textContent, me: l.classList.contains('me') })));
 const shown = (p, game, opt = '') => p.waitForFunction(([g, o]) => { const f = document.querySelector('.fame'); return f?.dataset.fame === g && f.dataset.fameOpt === o && (f.querySelector('.famelist') || f.querySelector('[data-fame-empty]')); }, [game, opt]);
 try {
@@ -113,7 +113,7 @@ try {
   await A.p.selectOption('.fame select[name=fame-game]', 'mines'); await shown(A.p, 'mines', 'small');
   check('times are shown as minutes and seconds', (await table(A.p)).map((r) => r.res).join() === '0:20,0:27,0:30');
   // The tables that add up keep one row per player.
-  check('Crates still keeps one best number per player', (await call(A, 'POST', '/fame/score', { game: 'crates', opt: '', v: 3 })).json.kept === true && (await call(A, 'POST', '/fame/score', { game: 'crates', opt: '', v: 2 })).json.kept === false && (await run(A, 'crates', '', 3)).status === 400);
+  check('Treasure still keeps one best number per player', (await call(A, 'POST', '/fame/score', { game: 'crates', opt: '', v: 3 })).json.kept === true && (await call(A, 'POST', '/fame/score', { game: 'crates', opt: '', v: 2 })).json.kept === false && (await run(A, 'crates', '', 3)).status === 400);
 
   // What cannot be a result.
   const bad = [{ game: 'doubles', opt: '4', v: 0 }, { game: 'doubles', opt: '4', v: 100000001 }, { game: 'doubles', opt: '6', v: 10 }, { game: 'mines', opt: 'small', v: 6000 }, { game: 'chess', opt: '', v: 5 }, { game: 'nogame', opt: '', v: 5 }, { game: 'constructor', opt: '', v: 5 }, { game: 'doubles', opt: '4', v: 1.5 }];
@@ -139,7 +139,7 @@ try {
 
   // A phone: the table fits.
   const P = await mk('fmp', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  await P.p.click('.tabbar button:has-text("Apps")'); await P.p.click('.apps button[name=app-fame]'); await shown(P.p, 'chess', '');
+  await P.p.click('.tabbar button:has-text("Apps")'); await P.p.click('button[name=folder-games]'); await P.p.click('.apps button[name=app-fame]'); await shown(P.p, 'chess', '');
   await P.p.selectOption('.fame select[name=fame-game]', 'doubles'); await shown(P.p, 'doubles', '4');
   check('on a phone nothing sticks out of the window', await P.p.evaluate(() => { const m = document.querySelector('.fame').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth && m.bottom <= innerHeight && [...document.querySelectorAll('.fame .body > *')].every((e) => e.getBoundingClientRect().right <= m.right + 1); }));
   await P.p.screenshot({ path: `${SHOTS}/phone.png` }).catch(() => {});
@@ -172,7 +172,7 @@ try {
   };
   // Someone who is not listed and whose result stands among the first ten is offered the table right there.
   const D = await mk('fmd', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  await D.p.click('.tabbar button:has-text("Apps")');
+  await D.p.click('.tabbar button:has-text("Apps")'); await D.p.click('button[name=folder-games]');
   await playOut(D.p);
   await D.p.waitForSelector('.fameinvite[data-fame-invite=offer]');
   check('not listed, a result in the top ten: the end of the game offers the table with the place', /246 is place 1 in the hall of fame/.test(await D.p.textContent('.fameinvite')) && /are public: in CapeTown and on its web page/.test(await D.p.textContent('.fameinvite')));
@@ -206,7 +206,7 @@ try {
   await E.p.click('.fame button[aria-label="Close"]');
   await playOut(E.p);
   await E.p.waitForSelector('.fameinvite[data-fame-invite=in]');
-  check('listed: a finished game of Fives reaches the table by itself, and the note tells the place', (await rowsOf(E.id)).some((r) => r.game === 'fives' && r.v === 246) && /Place 2 in the hall of fame/.test(await E.p.textContent('.fameinvite')));
+  check('listed: a finished game of Lines reaches the table by itself, and the note tells the place', (await rowsOf(E.id)).some((r) => r.game === 'fives' && r.v === 246) && /Place 2 in the hall of fame/.test(await E.p.textContent('.fameinvite')));
   // A result outside the first ten: nothing is offered.
   for (let i = 0; i < 10; i++) {
     const id = (await db.query(`INSERT INTO users (google_sub, email, name, fame_name) VALUES ($1,$2,'x',$3) RETURNING id`, [`fame-fill-${s}-${i}`, `fill${i}-${s}@x.com`, `Fill ${i} ${s % 100000}`])).rows[0].id;

@@ -19,7 +19,7 @@ const failed = (e: unknown): { status?: number; code?: string } => { const x = e
  * This module knows nothing of the engine, so the public games pages (no account) can load the game windows:
  * there `fameStart` is never called and nothing here does anything.
  */
-export type FameGameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors';
+export type FameGameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors' | 'pit' | 'ahoy' | 'coconuts' | 'bomber' | 'hanoi' | 'volley' | 'homeguard' | 'kingdoms';
 export interface FameSpec {
   id: FameGameId; name: string;
   /** 'score': the higher number wins. 'time': seconds, fewer is better. 'wins': games won against another person. */
@@ -41,23 +41,31 @@ export const FAME_GAMES: FameSpec[] = [
   { id: 'chess', name: 'Chess', mode: 'wins', opts: ONE, what: WON },
   { id: 'checkers', name: 'Checkers', mode: 'wins', opts: ONE, what: WON },
   { id: 'reversi', name: 'Reversi', mode: 'wins', opts: ONE, what: WON },
-  { id: 'doubles', name: 'Doubles', mode: 'score', opts: [{ id: '4', name: '4×4' }, { id: '5', name: '5×5' }], what: 'Highest scores, a row for every game', runs: true },
+  { id: 'doubles', name: 'Numbers', mode: 'score', opts: [{ id: '4', name: '4×4' }, { id: '5', name: '5×5' }], what: 'Highest scores, a row for every game', runs: true },
   { id: 'mines', name: 'Mines', mode: 'time', opts: [{ id: 'small', name: 'Small' }, { id: 'medium', name: 'Medium' }, { id: 'large', name: 'Large' }], what: 'Fastest cleared fields, a row for every game', runs: true },
   { id: 'bricks', name: 'Bricks', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
   { id: 'sudoku', name: 'Sudoku', mode: 'time', opts: LEVELS, what: 'Fastest puzzles solved without hints, a row for every game', runs: true },
   { id: 'maze', name: 'Maze', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
   { id: 'blocks', name: 'Blocks', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
-  { id: 'claim', name: 'Claim', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
-  { id: 'skyguard', name: 'Sky Guard', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
-  { id: 'fives', name: 'Fives', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'claim', name: 'Honix', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'skyguard', name: 'Paratrooper', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'fives', name: 'Lines', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
   { id: 'solitaire', name: 'Solitaire', mode: 'time', opts: [{ id: '1', name: 'Turn 1' }, { id: '3', name: 'Turn 3' }], what: 'Fastest games solved, a row for every game', runs: true },
-  { id: 'python', name: 'Python', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
-  { id: 'rooftops', name: 'Rooftops', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
-  { id: 'cellars', name: 'Cellars', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
-  { id: 'crates', name: 'Crates', mode: 'score', opts: ONE, what: 'Most levels solved' },
-  { id: 'salvo', name: 'Salvo', mode: 'score', opts: LEVELS, what: 'Highest scores against the computer, a row for every battle', runs: true },
-  { id: 'buggies', name: 'Buggies', mode: 'score', opts: [{ id: 'meadow', name: 'Meadow' }, { id: 'orchard', name: 'Orchard' }, { id: 'pond', name: 'Pond' }], what: 'Highest scores of a race: the faster and the further in front, the more. A row for every race', runs: true },
-  { id: 'rotors', name: 'Rotors', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'python', name: 'Snake', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'rooftops', name: 'Runner', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'cellars', name: 'Dungeon', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'crates', name: 'Treasure', mode: 'score', opts: ONE, what: 'Most levels solved' },
+  { id: 'salvo', name: 'Artillery', mode: 'score', opts: LEVELS, what: 'Highest scores against the computer, a row for every battle', runs: true },
+  { id: 'buggies', name: 'Rally', mode: 'score', opts: [{ id: 'meadow', name: 'Meadow' }, { id: 'orchard', name: 'Orchard' }, { id: 'pond', name: 'Pond' }], what: 'Highest scores of a race: the faster and the further in front, the more. A row for every race', runs: true },
+  { id: 'rotors', name: 'Helicopter', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'pit', name: '3D Blocks', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'ahoy', name: 'Pirates', mode: 'score', opts: ONE, what: 'Highest scores: a win, how fast it came, and the ships you sank. A row for every battle', runs: true },
+  { id: 'coconuts', name: 'Coconuts', mode: 'score', opts: [{ id: '3', name: '3 palms' }, { id: '4', name: '4 palms' }], what: 'Most coconuts caught, a row for every game', runs: true },
+  { id: 'homeguard', name: 'Home Guard', mode: 'score', opts: [{ id: '', name: '' }], what: 'Most points, a row for every game', runs: true },
+  { id: 'hanoi', name: 'Hanoi', mode: 'time', opts: [4, 5, 6, 7, 8].map((n) => ({ id: String(n), name: `${n} discs` })), what: 'Fastest towers moved without hints, a row for every game', runs: true },
+  { id: 'bomber', name: 'Bomber', mode: 'score', opts: ONE, what: 'Highest scores: rounds won, miners knocked out, crates broken. A row for every game', runs: true },
+  { id: 'volley', name: 'Volleyball', mode: 'score', opts: LEVELS, what: 'Highest scores against the computer: a win, how clear and how fast. A row for every match', runs: true },
+  { id: 'kingdoms', name: 'Kingdoms', mode: 'score', opts: LEVELS, what: 'Won lands: the fewer days, the more points. A row for every won game', runs: true },
 ];
 export const fameSpec = (id: string): FameSpec | undefined => FAME_GAMES.find((g) => g.id === id);
 /** A game for two counts as won only when it had at least this many moves (a game given up at once is no win). */

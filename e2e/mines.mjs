@@ -30,7 +30,7 @@ const numbersRight = (c, w, h, m) => c.every((v, i) => typeof v !== 'number' || 
 const floodRight = (c, w, h) => c.every((v, i) => v !== 0 || nb(w, h, i).every((j) => typeof c[j] === 'number'));
 const cell = (i) => `.mfc[data-i="${i}"]`;
 const openGame = async (p, phone) => {
-  if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
+  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]'); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); }
   await p.click('.apps button[name=app-mines]'); await p.waitForSelector('.mines .mfc');
 };
 const close = async (p) => { await p.click('.mines button[aria-label="Close"]'); await p.waitForSelector('.mines', { state: 'detached' }); };
@@ -111,8 +111,8 @@ try {
   check('stored data: how a game ended is worked out again; odd times are corrected', rules.endsWorkedOut && rules.badSecs);
 
   // On a computer: the row in Apps, mouse.
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]');
-  check('Apps lists Mines next to Doubles', !!(await A.$('.apps button[name=app-mines]')) && !!(await A.$('.apps button[name=app-doubles]')));
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
+  check('Apps lists Mines next to Numbers', !!(await A.$('.apps button[name=app-mines]')) && !!(await A.$('.apps button[name=app-doubles]')));
   await A.click('.apps button[name=app-mines]'); await A.waitForSelector('.mines .mfc');
   let c = await cells(A);
   check('a new game: 9 by 9, all closed, 10 mines left, clock at 0:00, no best time', c.length === 81 && c.every((v) => v === 'c') && (await text(A, '[data-left]')) === '10' && (await text(A, '[data-time]')) === '0:00' && (await text(A, '[data-best]')) === '–');

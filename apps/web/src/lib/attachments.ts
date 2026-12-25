@@ -3,7 +3,7 @@
 
 import { api, ApiError } from './api';
 import { b64, unb64 } from './bytes';
-import { fileGet, filePut } from './storage';
+import { fileDelete, fileGet, filePut } from './storage';
 import type { FileRef } from './engine';
 
 /**
@@ -63,13 +63,15 @@ export const GONE = 'No longer available. The server keeps files for 30 days, an
 /**
  * Fetches and decrypts an attachment. With `keep` (the default) the ciphertext is also kept on this device, so
  * the file still opens after the server has removed it. Pass false for view-once messages, stories and
- * anything else that must not stay.
+ * anything else that must not stay. A text keeps the copy under a name of its own (`<text>:<id>`), so that
+ * deleting it can never touch the copy of a file from a chat.
  */
-export function downloadAndDecrypt(ref: FileRef, keep = true): Promise<Blob> {
-  let p = cache.get(ref.id);
+export function downloadAndDecrypt(ref: FileRef, keep: boolean | string = true): Promise<Blob> {
+  const name = typeof keep === 'string' ? `${keep}:${ref.id}` : ref.id;
+  let p = cache.get(name);
   if (!p) {
     p = (async () => {
-      let ct = (keep ? await fileGet(ref.id).catch(() => undefined) : undefined) as Uint8Array<ArrayBuffer> | undefined;
+      let ct = (keep ? await fileGet(name).catch(() => undefined) : undefined) as Uint8Array<ArrayBuffer> | undefined;
       if (ct && b64(await crypto.subtle.digest('SHA-256', ct as Uint8Array<ArrayBuffer>)) !== ref.sha256) ct = undefined;
       if (!ct) {
         const { downloadUrl } = await api('GET', `/attachments/${ref.id}`).catch((e) => {
@@ -80,21 +82,33 @@ export function downloadAndDecrypt(ref: FileRef, keep = true): Promise<Blob> {
         if (!res.ok) throw new Error(`download failed (${res.status})`);
         ct = new Uint8Array(await res.arrayBuffer());
         if (b64(await crypto.subtle.digest('SHA-256', ct as Uint8Array<ArrayBuffer>)) !== ref.sha256) throw new Error('attachment hash mismatch');
-        if (keep) filePut(ref.id, ct).catch(() => {});
+        if (keep) filePut(name, ct).catch(() => {});
       }
-      const key = await crypto.subtle.importKey('raw', unb64(ref.key), 'AES-GCM', false, ['decrypt']);
-      const base = unb64(ref.nonce);
-      const step = ref.chunk + TAG;
-      const chunks = Math.max(1, Math.ceil(ct.length / step));
-      const parts: Uint8Array<ArrayBuffer>[] = [];
-      for (let i = 0; i < chunks; i++) {
-        const c = ct.subarray(i * step, (i + 1) * step);
-        parts.push(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonceFor(base, i), additionalData: aad(i === chunks - 1) }, key, c)));
-      }
-      return new Blob(parts, { type: safeMime(ref.mime) });
+      return decryptFile(ref, ct);
     })();
-    cache.set(ref.id, p);
-    p.catch(() => cache.delete(ref.id));
+    cache.set(name, p);
+    p.catch(() => cache.delete(name));
   }
   return p;
+}
+
+/** Checks and decrypts the ciphertext of a file. */
+export async function decryptFile(ref: FileRef, ct: Uint8Array<ArrayBuffer>): Promise<Blob> {
+  if (b64(await crypto.subtle.digest('SHA-256', ct)) !== ref.sha256) throw new Error('attachment hash mismatch');
+  const key = await crypto.subtle.importKey('raw', unb64(ref.key), 'AES-GCM', false, ['decrypt']);
+  const base = unb64(ref.nonce);
+  const step = ref.chunk + TAG;
+  const chunks = Math.max(1, Math.ceil(ct.length / step));
+  const parts: Uint8Array<ArrayBuffer>[] = [];
+  for (let i = 0; i < chunks; i++) {
+    const c = ct.subarray(i * step, (i + 1) * step);
+    parts.push(new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonceFor(base, i), additionalData: aad(i === chunks - 1) }, key, c)));
+  }
+  return new Blob(parts, { type: safeMime(ref.mime) });
+}
+
+/** Removes this device's copy of a file that was kept under a name of its own (see downloadAndDecrypt). */
+export async function forgetFile(id: string, keep: string): Promise<void> {
+  cache.delete(`${keep}:${id}`);
+  await fileDelete(`${keep}:${id}`);
 }

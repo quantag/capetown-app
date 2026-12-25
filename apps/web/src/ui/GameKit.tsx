@@ -4,7 +4,6 @@
 import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { I, Icon } from './icons';
-import { KINDS, oddball } from './cast';
 import { onSfx, onSound, setSound, sfx, soundOn } from '../lib/gameSound';
 import { FAME_NAME_MAX, FAME_OFFER_TOP, fameFlush, fameJoin, fameMine, fameNoted, famePlace, fameRun, fameSpec, fameState, fameText, fameTop, onFame, onFameDone, type FameRun } from '../lib/fame';
 
@@ -16,7 +15,7 @@ const FameTable = lazy(() => import('./Fame'));
  * mark, its name, "How to play", Close) and the small signs on the buttons. The look itself is in styles.css under
  * "Game windows: the shared look"; each game's own colour is the CSS variable --game, set there per game.
  */
-export type GameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors';
+export type GameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors' | 'pit' | 'ahoy' | 'coconuts' | 'bomber' | 'hanoi' | 'volley' | 'homeguard' | 'kingdoms';
 
 /**
  * The head of a game window. `about` is the text that used to stand under the buttons: it opens from the (i) button.
@@ -214,30 +213,4 @@ export const G = {
 /** A button's sign and its word. */
 export function Lbl({ d, children }: { d: ReactNode; children: ReactNode }) {
   return <><span className="gbi" aria-hidden="true"><Icon d={d} size={18} stroke={2.2} /></span><span>{children}</span></>;
-}
-
-const CAST_ORDER: GameId[] = ['chess', 'checkers', 'reversi', 'doubles', 'mines', 'bricks', 'sudoku', 'maze', 'blocks', 'claim', 'skyguard', 'fives', 'solitaire', 'python', 'rooftops', 'cellars', 'crates', 'salvo', 'buggies', 'rotors'];
-const CAST_MOODS = ['smile', 'grin', 'smile', 'teeth', 'smile', 'oh'] as const;
-
-/**
- * The oddball that belongs to a game: one of the shared cast (ui/cast.ts) in the game's own colour. It stands on the
- * game's card in the list, so that the list already shows whose world this is. A picture only; it says nothing.
- */
-export function Mascot({ game, size = 56 }: { game: GameId; size?: number }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
-    const cv = ref.current, c = cv?.getContext('2d'); if (!cv || !c) return;
-    const paint = () => {
-      const dpr = Math.min(3, window.devicePixelRatio || 1), n = Math.max(0, CAST_ORDER.indexOf(game));
-      cv.width = cv.height = Math.round(size * dpr);
-      c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, size, size);
-      const tone = getComputedStyle(cv).getPropertyValue('--game').trim() || '#2f9e8f';
-      oddball(c, size / 2, size * 0.93, size * 0.62, n % KINDS, tone, { t: n * 0.9, shut: false, lx: -0.5, ly: 0.35, mood: CAST_MOODS[(n + Math.floor(n / KINDS)) % CAST_MOODS.length] });
-    };
-    paint();
-    const themed = new MutationObserver(paint);
-    themed.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    return () => themed.disconnect();
-  }, [game, size]);
-  return <canvas ref={ref} className="gmascot" style={{ width: size, height: size }} aria-hidden="true" />;
 }

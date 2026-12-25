@@ -43,6 +43,13 @@ const rules: Rule[] = [
   // The public page of the halls: read with no account, so counted per address. The answer is the same for everyone and kept ready.
   { name: 'fame-public', match: (m, p) => m === 'GET' && p === '/fame/public', max: 60, windowMs: MIN, byIp: true },
   { name: 'fame-web', match: (m, p) => m === 'POST' && p === '/fame/web', max: 20, windowMs: 60 * MIN },
+  // Finding a player: the list is read every few seconds while it is open; picking somebody is one press.
+  { name: 'seek-read', match: (m, p) => m === 'GET' && p === '/seek', max: 60, windowMs: MIN },
+  { name: 'seek-sit', match: (m, p) => m === 'POST' && (p === '/seek' || p === '/seek/done'), max: 40, windowMs: MIN },
+  { name: 'seek-take', match: (m, p) => m === 'POST' && /^\/seek\/[^/]+\/take$/.test(p), max: 20, windowMs: 10 * MIN },
+  { name: 'gallery', match: (m, p) => m !== 'GET' && p.startsWith('/me/gallery'), max: 60, windowMs: MIN },
+  { name: 'shared', match: (m, p) => m === 'GET' && p.startsWith('/shared/'), max: 120, windowMs: MIN, byIp: true },
+  { name: 'shares', match: (m, p) => m === 'POST' && p === '/me/shares', max: 30, windowMs: MIN },
   { name: 'services', match: (m, p) => m === 'POST' && p === '/me/services', max: 30, windowMs: 60 * MIN },
   { name: 'quiet-chats', match: (m, p) => m === 'PUT' && p === '/me/quiet-chats', max: 30, windowMs: 60 * MIN },
   { name: 'push-test', match: (m, p) => m === 'POST' && p === '/push/test', max: 10, windowMs: 10 * MIN },

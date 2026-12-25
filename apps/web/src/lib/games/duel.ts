@@ -16,7 +16,7 @@ import { secureGet, secureSet } from '../storage';
  * To add a game: give it an entry in DUEL_GAMES, make every random choice of its rules go through one
  * `rnd: () => number`, and let its component take a `DuelRun` (see ui/Duel.tsx for the three that do).
  */
-export type DuelGameId = 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo';
+export type DuelGameId = 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'pit' | 'coconuts' | 'hanoi' | 'homeguard';
 export interface DuelSpec {
   id: DuelGameId; name: string;
   /** 'score': the higher number wins. 'time': whoever finished wins, the fewer seconds the better; among those who did not finish, the higher number (how far they got) wins. */
@@ -29,21 +29,25 @@ export interface DuelSpec {
   unit?: string;
 }
 export const DUEL_GAMES: DuelSpec[] = [
-  { id: 'doubles', name: 'Doubles', mode: 'score', opts: [{ id: '4', name: '4×4' }, { id: '5', name: '5×5' }], max: 100_000_000 },
+  { id: 'doubles', name: 'Numbers', mode: 'score', opts: [{ id: '4', name: '4×4' }, { id: '5', name: '5×5' }], max: 100_000_000 },
   { id: 'mines', name: 'Mines', mode: 'time', opts: [{ id: 'small', name: 'Small' }, { id: 'medium', name: 'Medium' }, { id: 'large', name: 'Large' }], max: 5999, unit: 'cell' },
   { id: 'bricks', name: 'Bricks', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000_000 },
   { id: 'sudoku', name: 'Sudoku', mode: 'time', opts: [{ id: 'easy', name: 'Easy' }, { id: 'medium', name: 'Medium' }, { id: 'hard', name: 'Hard' }], max: 359_999, unit: 'cell' },
   { id: 'maze', name: 'Maze', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000_000 },
   { id: 'blocks', name: 'Blocks', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000_000 },
-  { id: 'claim', name: 'Claim', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000_000 },
-  { id: 'skyguard', name: 'Sky Guard', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000_000 },
-  { id: 'fives', name: 'Fives', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000_000 },
+  { id: 'pit', name: '3D Blocks', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000_000 },
+  { id: 'claim', name: 'Honix', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000_000 },
+  { id: 'skyguard', name: 'Paratrooper', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000_000 },
+  { id: 'fives', name: 'Lines', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000_000 },
   { id: 'solitaire', name: 'Solitaire', mode: 'time', opts: [{ id: '1', name: 'Turn 1' }, { id: '3', name: 'Turn 3' }], max: 359_999, unit: 'card' },
-  { id: 'python', name: 'Python', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
-  { id: 'rooftops', name: 'Rooftops', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
-  { id: 'cellars', name: 'Cellars', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
-  { id: 'crates', name: 'Crates', mode: 'time', opts: [{ id: 'easy', name: 'Easy' }, { id: 'medium', name: 'Medium' }, { id: 'hard', name: 'Hard' }], max: 5999, unit: 'chest' },
-  { id: 'salvo', name: 'Salvo', mode: 'score', opts: [{ id: 'medium', name: 'Medium' }, { id: 'easy', name: 'Easy' }, { id: 'hard', name: 'Hard' }], max: 1100 },
+  { id: 'python', name: 'Snake', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
+  { id: 'rooftops', name: 'Runner', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
+  { id: 'cellars', name: 'Dungeon', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
+  { id: 'crates', name: 'Treasure', mode: 'time', opts: [{ id: 'easy', name: 'Easy' }, { id: 'medium', name: 'Medium' }, { id: 'hard', name: 'Hard' }], max: 5999, unit: 'chest' },
+  { id: 'salvo', name: 'Artillery', mode: 'score', opts: [{ id: 'medium', name: 'Medium' }, { id: 'easy', name: 'Easy' }, { id: 'hard', name: 'Hard' }], max: 1100 },
+  { id: 'coconuts', name: 'Coconuts', mode: 'score', opts: [{ id: '3', name: '3 palms' }, { id: '4', name: '4 palms' }], max: 100_000 },
+  { id: 'homeguard', name: 'Home Guard', mode: 'score', opts: [{ id: '', name: '' }], max: 500_000 },
+  { id: 'hanoi', name: 'Hanoi', mode: 'time', opts: [4, 5, 6, 7, 8].map((n) => ({ id: String(n), name: `${n} discs` })), max: 5999, unit: 'disc' },
 ];
 export const duelSpec = (id: unknown): DuelSpec | undefined => DUEL_GAMES.find((g) => g.id === id);
 export const duelName = (id: DuelGameId) => duelSpec(id)?.name ?? 'Game';

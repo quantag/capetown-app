@@ -6,23 +6,22 @@ import { engine } from '../lib/engine';
 import { passkeysSupported } from '../lib/passkeys';
 import { otherAccounts, switchTo } from '../lib/accounts';
 import { nativeGoogle, nativeGoogleSignIn } from '../lib/nativeApp';
+import { loadGis } from '../lib/gis';
+import { newExchange, onBrowserAnswer, openInBrowser, viaBrowser, type Exchange } from '../lib/windowsSignIn';
 
-declare global {
-  interface Window {
-    google?: any;
-  }
-}
-
-export function loadGis(): Promise<void> {
-  if (window.google?.accounts) return Promise.resolve();
-  return new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = 'https://accounts.google.com/gsi/client';
-    s.async = true;
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error('Could not load Google sign-in'));
-    document.head.appendChild(s);
-  });
+/** Our own "Continue with Google", for our programs, where Google's button cannot be used. */
+function GoogleFace({ disabled, onClick }: { disabled?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" className="gnative" disabled={disabled} onClick={onClick}>
+      <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
+        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+      </svg>
+      <span>Continue with Google</span>
+    </button>
+  );
 }
 
 /**
@@ -44,15 +43,32 @@ export function NativeGoogleButton({ clientId, disabled, done, failed }: { clien
     }
   };
   return (
-    <button type="button" className="gnative" disabled={disabled || open} onClick={go}>
-      <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
-        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-      </svg>
-      <span>Continue with Google</span>
-    </button>
+    <GoogleFace disabled={disabled || open} onClick={go} />
+  );
+}
+
+/**
+ * Signing in inside the Windows program: both buttons open the person's own browser, where Google and passkeys work,
+ * and the program brings the session back (lib/windowsSignIn.ts). `done` gets the session's token. `here`: Google's
+ * page in a window of the program after all, for a computer where the browser way does not work.
+ */
+function BrowserSignIn({ passkey, disabled, done, failed, here }: { passkey: boolean; disabled: boolean; done: (token: string) => void; failed: (message: string | null) => void; here: () => void }) {
+  const [waiting, setWaiting] = useState(false);
+  // Made ahead: the window must be opened in the click itself. The key stays the same while the person tries again.
+  const [exchange, setExchange] = useState<Exchange | null>(null);
+  useEffect(() => { newExchange().then(setExchange).catch((e) => failed(e.message)); }, []);
+  useEffect(() => exchange ? onBrowserAnswer((m) => {
+    setWaiting(false);
+    exchange.open(m).then(done, () => failed('The browser\'s answer did not belong to this sign-in. Try again.'));
+  }) : undefined, [exchange]);
+  const go = () => { failed(null); setWaiting(true); openInBrowser(exchange!); };
+  return (
+    <>
+      <GoogleFace disabled={disabled || !exchange} onClick={go} />
+      {passkey && <button className="secondary passkeybtn" disabled={disabled || !exchange} onClick={go}>Use a passkey</button>}
+      <p className="muted small">{waiting ? 'Sign in on the page that opened in your browser. This window goes on by itself.' : 'Opens your browser to sign in.'}</p>
+      {waiting && <button className="link" name="signinhere" onClick={here}>The browser did not open? Sign in here</button>}
+    </>
   );
 }
 
@@ -69,8 +85,11 @@ export function Login({ bare }: { bare?: boolean } = {}) {
 
   // Inside the iPhone app the sign-in goes through the app; Google's own button is not loaded at all there.
   const viaApp = nativeGoogle(cfg.googleIosClientId);
+  // Inside the Windows program it goes through the person's browser, unless they choose to sign in right here.
+  const [here, setHere] = useState(false);
+  const browser = viaBrowser() && !here;
   useEffect(() => {
-    if (!cfg.googleClientId || viaApp) return;
+    if (!cfg.googleClientId || viaApp || browser) return;
     loadGis()
       .then(() => {
         window.google.accounts.id.initialize({
@@ -89,7 +108,7 @@ export function Login({ bare }: { bare?: boolean } = {}) {
         if (btn.current) window.google.accounts.id.renderButton(btn.current, { theme: 'filled_blue', size: 'large', shape: 'pill', text: 'continue_with', locale: 'en' });
       })
       .catch((e) => setError(e.message));
-  }, [cfg.googleClientId, viaApp]);
+  }, [cfg.googleClientId, viaApp, browser]);
 
   const [code, setCode] = useState('');
   // Kept from the moment the screen opened: the address is cleared before the code is sent.
@@ -179,9 +198,10 @@ export function Login({ bare }: { bare?: boolean } = {}) {
         </>}
         {bare && <h2>Open CapeTown</h2>}
         {bare && <p className="muted small">Free. Continue with your Google account, no phone number needed.</p>}
-        {viaApp ? <NativeGoogleButton clientId={cfg.googleIosClientId!} disabled={busy} failed={setError} done={(credential) => run(() => engine.loginGoogle(credential))} />
+        {browser && cfg.googleClientId ? <BrowserSignIn passkey={!!cfg.passkeys && passkeysSupported()} disabled={busy} failed={setError} here={() => setHere(true)} done={(token) => run(() => engine.loginToken(token))} />
+          : viaApp ? <NativeGoogleButton clientId={cfg.googleIosClientId!} disabled={busy} failed={setError} done={(credential) => run(() => engine.loginGoogle(credential))} />
           : cfg.googleClientId ? <div ref={btn} className="gbtn" /> : <p className="muted small">Google sign-in is not configured on this server.</p>}
-        {cfg.passkeys && passkeysSupported() && <button className="secondary passkeybtn" disabled={busy} onClick={() => run(() => engine.loginPasskey())}>Use a passkey</button>}
+        {!browser && cfg.passkeys && passkeysSupported() && <button className="secondary passkeybtn" disabled={busy} onClick={() => run(() => engine.loginPasskey())}>Use a passkey</button>}
         {cfg.devLogin && (
           <form onSubmit={dev} className="devlogin">
             <p className="small muted">Development login</p>

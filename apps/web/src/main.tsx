@@ -10,13 +10,14 @@ import './emoji-font.css';
 import { APPLE } from './lib/emoji';
 import { captureInvite } from './lib/invite';
 import { initPlace } from './lib/place';
+import { captureShare } from './lib/shareLink';
 
 import { activeSlot, isBackground } from './lib/accounts';
 import { runBackground } from './lib/background';
 import { startLockTimer } from './lib/applock';
 
 initPlace();
-if (!isBackground) captureInvite();
+if (!isBackground) { captureInvite(); captureShare(); }
 import { unlockAudioOnGesture } from './lib/tones';
 import { startAudioSession } from './lib/audioSession';
 import { startUpdateChecks } from './lib/update';
@@ -50,7 +51,10 @@ if (vv) {
   const fit = () => {
     fullHeight = Math.max(fullHeight, vv.height);
     root.style.setProperty('--app-height', `${Math.round(vv.height)}px`);
-    root.style.setProperty('--app-top', `${Math.round(vv.offsetTop)}px`);
+    // The visible part can start lower only by as much as it is smaller than the page. An iPhone sometimes keeps an
+    // old offset after its keyboard or its video player has closed, which pushed the whole app down.
+    const top = Math.max(0, Math.min(vv.offsetTop, root.clientHeight - vv.height));
+    root.style.setProperty('--app-top', `${Math.round(top)}px`);
     root.classList.toggle('kb-open', vv.height < fullHeight * 0.8);
     if (Math.abs(vv.height - lastHeight) > 1) {
       lastHeight = vv.height;
@@ -63,6 +67,14 @@ if (vv) {
   };
   vv.addEventListener('resize', fit);
   vv.addEventListener('scroll', fit);
+  // Coming back from the phone's own screens (video player, share sheet, photo picker) tells no viewport event.
+  const back = () => setTimeout(() => {
+    if (vv.height >= root.clientHeight - 1) window.scrollTo(0, 0);
+    fit();
+  }, 350);
+  for (const ev of ['webkitendfullscreen', 'fullscreenchange', 'visibilitychange', 'focusout']) document.addEventListener(ev, back, true);
+  window.addEventListener('focus', back);
+  window.addEventListener('pageshow', back);
   window.addEventListener('orientationchange', () => {
     fullHeight = 0;
     setTimeout(fit, 300);

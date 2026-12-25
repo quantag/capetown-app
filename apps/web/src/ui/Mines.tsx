@@ -7,6 +7,7 @@ import { fameBest, fameDone } from '../lib/fame';
 import { CLOSED, FLAG, LEVELS, MAX_SECS, OPEN, around, fieldFrom, loadMines, minesLeft, newField, open, openAround, saveMines, toggleFlag, type Field, type LevelId, type MinesState } from '../lib/games/mines';
 import { seeded, type DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { withRules } from './Rules';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 
@@ -14,8 +15,8 @@ import { I, Icon } from './icons';
 const HOLD = 380, SLACK = 10;
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 const Flag = () => <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21V3.500" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" /><path d="M8 4.500h10.500l-2.800 4 2.800 4H8z" fill="currentColor" /></svg>;
-// A mine is a spiky grump with a burning fuse; our own drawing, like every figure in the games.
-const Mine = () => <svg viewBox="0 0 24 24" aria-hidden="true" className="toonmine"><path d="M12 3.500v17M3.500 12.500h17M6 6.500l12 12M18 6.500l-12 12" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round" /><circle cx="12" cy="12.500" r="6.600" fill="currentColor" /><path d="M14.500 6.500c.6-2 2-2.800 3.600-2.600" fill="none" stroke="#c98a2b" strokeWidth="1.300" strokeLinecap="round" /><circle cx="18.600" cy="3.800" r="1.500" fill="#ffb02e" /><circle cx="9.500" cy="12" r="2.300" fill="#fff" /><circle cx="14.500" cy="12" r="2.300" fill="#fff" /><circle cx="10" cy="12.300" r="1.100" fill="#1b1410" /><circle cx="14" cy="12.300" r="1.100" fill="#1b1410" /><path d="M7 9l3.600 1.300M17 9l-3.600 1.300" fill="none" stroke="#fff" strokeWidth="1.100" strokeLinecap="round" /><path d="M10 16.300q2-1.400 4 0" fill="none" stroke="#fff" strokeWidth="1.100" strokeLinecap="round" /></svg>;
+// A mine: a spiked ball with a burning fuse; our own drawing.
+const Mine = () => <svg viewBox="0 0 24 24" aria-hidden="true" className="toonmine"><path d="M12 3.500v17M3.500 12.500h17M6 6.500l12 12M18 6.500l-12 12" fill="none" stroke="currentColor" strokeWidth="2.200" strokeLinecap="round" /><circle cx="12" cy="12.500" r="6.600" fill="currentColor" /><path d="M14.500 6.500c.6-2 2-2.800 3.600-2.600" fill="none" stroke="#c98a2b" strokeWidth="1.300" strokeLinecap="round" /><circle cx="18.600" cy="3.800" r="1.500" fill="#ffb02e" /><ellipse cx="9.600" cy="9.800" rx="1.900" ry="1.200" transform="rotate(-35 9.600 9.800)" fill="#fff" opacity=".55" /></svg>;
 
 /**
  * Mines, the mine-clearing game for one player (rules and storage in lib/games/mines.ts). A tap or click opens a
@@ -25,7 +26,7 @@ const Mine = () => <svg viewBox="0 0 24 24" aria-hidden="true" className="toonmi
  * from the same field with the same area open. The result is the time when the field is cleared, else the number
  * of cells opened.
  */
-export function Mines({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void }) {
+function MinesGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void }) {
   const [st, setSt] = useState<MinesState | null>(null);
   // The bests go to the hall of fame, if the player is in it (lib/fame.ts); never from a challenge.
   useEffect(() => { if (st && !duel) { for (const l of ['small', 'medium', 'large'] as const) fameBest('mines', l, st.best[l]); } }, [st, duel]);
@@ -206,3 +207,6 @@ export function Mines({ onClose, duel, onChallenge }: { onClose: () => void; due
     </div>
   );
 }
+
+/** The game, with its rules on a scroll before the first time (ui/Rules.tsx). */
+export const Mines = withRules('mines', MinesGame);

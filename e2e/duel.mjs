@@ -18,7 +18,7 @@ const mk = async (name) => { const p = await (await b.newContext({ viewport: { w
 const pick = async (p, names) => { for (const n of names) { await p.fill('.modal input[name=who]', `${n}${s}@x.com`); await p.click('.modal button:has-text("Add")'); await p.waitForSelector(`.modal .person:has-text("${n}${s}") input:checked`); } };
 const open = async (p, title) => { await p.click(`.convlist li:has-text("${title}")`); await p.waitForFunction((t) => document.querySelector('.chathead .title')?.textContent.includes(t), title); };
 const shot = (p, name) => p.screenshot({ path: `${SHOTS}/${name}.png` }).catch(() => {});
-const apps = async (p) => { if (await p.$('.apps')) return; await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.waitForSelector('.apps'); };
+const apps = async (p) => { if (await p.$('.apps')) return; await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); await p.waitForSelector('.apps'); };
 const raw = (p, title, wire) => p.evaluate(async ([t, wire]) => { const e = globalThis.capetown; const c = [...e.conversations.values()].find((x) => x.title === t); await e.sendWire(c.id, wire); }, [title, wire]);
 const board = (p) => p.evaluate(() => { const n = Number(document.querySelector('.doubles').dataset.doubles), c = Array(n * n).fill(0); for (const t of document.querySelectorAll('.dbltile[data-v]')) c[Number(t.dataset.p)] = Number(t.dataset.v); return c.join(); });
 const score = (p) => p.evaluate(() => Number(document.querySelector('.doubles [data-score]').textContent));
@@ -66,10 +66,11 @@ try {
 
   // Doubles: A challenges the group from the game and plays first.
   await apps(A);
-  check('the list holds the fifteen games that can be a challenge, Buggies and Rotors', /challenge/i.test(await A.textContent('.apps h3.sect:nth-of-type(2)')) && (await A.$$eval('.apps h3.sect:nth-of-type(2) + .gamegrid button', (els) => els.length)) === 17);
+  check('the list holds the nineteen games that can be a challenge, Rally, Helicopter, Pirates, Bomber, Volleyball and Kingdoms', /challenge/i.test(await A.textContent('.apps h3.sect:nth-of-type(2)')) && (await A.$$eval('.apps h3.sect:nth-of-type(2) + .gamegrid button', (els) => els.length)) === 25);
   await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile');
   // The move and the new tile must have settled before the board is read (60 ms was a race on a busy machine).
-  await A.keyboard.press('ArrowLeft'); await A.waitForTimeout(450);
+  // Left does nothing when both first tiles already stand at the left edge, and an unmoved board is not kept; right then moves for sure.
+  await A.keyboard.press('ArrowLeft'); await A.waitForTimeout(450); await A.keyboard.press('ArrowRight'); await A.waitForTimeout(450);
   const ownBoard = await board(A), ownScore = await score(A);
   await A.click('.doubles button[name=dbl-duel]'); await A.waitForSelector('[data-duelstart=doubles]');
   check('the chat picker offers the group', !!(await A.$(`[data-duelstart] .picklist li:has-text("${GR}")`)));
@@ -141,7 +142,7 @@ try {
   await A.waitForTimeout(600);
   await raw(B, GR, { t: 'prog', target: id, v: 50 });
   check('a second result and results out of range change nothing', (await rank(A, '.card2.duel')) === rA && (await rank(C, '.card2.duel')) === rC && (await C.$$('.card2.duel')).length === 1 && !(await C.$('.card2.duel [data-duellive] li')));
-  check('my own game of Doubles was not touched by the challenge', await (async () => { await apps(A); await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile'); const nb = await board(A), ns = await score(A); const r = nb === ownBoard && ns === ownScore; if (!r) console.log('DBG', ownBoard, ownScore, '|', nb, ns); await A.click('.doubles button[aria-label=Close]'); return r; })());
+  check('my own game of Numbers was not touched by the challenge', await (async () => { await apps(A); await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile'); const nb = await board(A), ns = await score(A); const r = nb === ownBoard && ns === ownScore; if (!r) console.log('DBG', ownBoard, ownScore, '|', nb, ns); await A.click('.doubles button[aria-label=Close]'); return r; })());
   check('Apps lists the challenge with my place', /place \d of 2/.test(await A.textContent('.apps [data-duelrow=doubles]').catch(() => '')));
   await A.click('.apps [data-duelrow=doubles]'); await A.waitForSelector('[data-dueltable=doubles] .duelrank li');
   check('its row opens the results', (await A.$$('[data-dueltable] .duelrank li')).length === 2 && !(await A.$('[data-dueltable] button[name=duelplay]')));
@@ -227,6 +228,63 @@ try {
   check('Blocks: after one piece each, the next pieces are the same too', (await pieces(A)) === (await pieces(B)) && (await pieces(A)) !== pA);
   for (const p of [A, B]) { await p.click('.blocks button[name=duel-finish]'); await p.click('.blocks button[name=duel-finish-yes]'); await p.waitForSelector('.blocks[data-duel=done]'); await p.click('.blocks button[name=duel-close]'); }
   check('Blocks: both results are on the card', await scores(C, 2, '.card2.duel[data-duel=blocks]'));
+  // Pit: the same pieces in the same order for both, and both results on the card.
+  await A.click('.apps button[name=app-pit]'); await A.waitForSelector('.pit canvas');
+  await A.click('.pit button[name=pit-duel]'); await A.click(`[data-duelstart=pit] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.pit[data-duel=play]');
+  const pitPieces = (p) => p.evaluate(() => { const g = window.__pit.current; return [g.cur.k, g.next].join(); });
+  const qA = await pitPieces(A);
+  await B.waitForSelector('.card2.duel[data-duel=pit] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=pit] button[name=duelplay]');
+  await B.waitForSelector('.pit[data-duel=play]');
+  check('3D Blocks: both start with the same piece and the same next one', (await pitPieces(B)) === qA);
+  for (const p of [A, B]) { await p.keyboard.press(' '); await p.waitForTimeout(150); await p.keyboard.press(' '); await p.waitForTimeout(150); await p.keyboard.press(' '); await p.waitForTimeout(250); }
+  check('3D Blocks: after two pieces each, the pieces are the same too', (await pitPieces(A)) === (await pitPieces(B)) && (await A.evaluate(() => window.__pit.current.score)) > 0);
+  for (const p of [A, B]) { await p.click('.pit button[name=duel-finish]'); await p.click('.pit button[name=duel-finish-yes]'); await p.waitForSelector('.pit[data-duel=done]'); await p.click('.pit button[name=duel-close]'); }
+  check('3D Blocks: both results are on the card', await scores(C, 2, '.card2.duel[data-duel=pit]'));
+  // Hanoi: the discs lie scattered the same way for both; a tower that stands ranks above giving up.
+  await A.click('.apps button[name=app-hanoi]'); await A.waitForSelector('.hanoi canvas'); await A.click('.hanoi button[name=hn-size-5]');
+  await A.click('.hanoi button[name=hn-duel]'); await A.click(`[data-duelstart=hanoi] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.hanoi[data-duel=play][data-size="5"]');
+  await B.waitForSelector('.card2.duel[data-duel=hanoi] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=hanoi] button[name=duelplay]');
+  await B.waitForSelector('.hanoi[data-duel=play][data-size="5"]');
+  const hnA = await A.getAttribute('.hanoi', 'data-pegs'), hnB = await B.getAttribute('.hanoi', 'data-pegs');
+  check(`Hanoi: both start with the same scattered discs (${hnA}), and there are no hints`, hnA === hnB && !(await B.$('.hanoi button[name=hn-hint]')));
+  for (let i = 0; i < 31 && (await B.getAttribute('.hanoi', 'data-hanoi')) === 'play'; i++) {
+    const m = await B.evaluate(async () => { const h = await import('/src/lib/games/hanoi.ts'); const x = h.best(window.__hanoi.current); return [x.a + 1, x.b + 1]; });
+    for (const k of m) await B.keyboard.press(String(k));
+  }
+  await B.waitForSelector('.hanoi[data-duel=done][data-hanoi=solved]'); await B.click('.hanoi button[name=duel-close]');
+  await A.click('.hanoi button[name=duel-finish]'); await A.click('.hanoi button[name=hn-ask-yes]'); await A.waitForSelector('.hanoi[data-duel=done]'); await A.click('.hanoi button[name=duel-close]');
+  check('Hanoi: both results are on the card', await scores(C, 2, '.card2.duel[data-duel=hanoi]'));
+  const rHan = await rank(C, '.card2.duel[data-duel=hanoi]');
+  check(`Hanoi: the tower that stands ranks first (${rHan})`, new RegExp(`^1 bea${s} \\d+:\\d\\d \\| 2 ann${s} not finished, \\d discs?$`).test(rHan || ''));
+  // Home Guard: the same things hidden in the same places and the same burglars for both, whatever they do.
+  await A.click('.apps button[name=app-homeguard]'); await A.waitForSelector('.homeguard canvas');
+  await A.click('.homeguard button[name=hg-duel]'); await A.click(`[data-duelstart=homeguard] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.homeguard[data-duel=play] canvas');
+  await B.waitForSelector('.card2.duel[data-duel=homeguard] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=homeguard] button[name=duelplay]');
+  await B.waitForSelector('.homeguard[data-duel=play] canvas');
+  const house = (p) => p.evaluate(() => { const g = window.__homeguard.current; return JSON.stringify([g.boxes.map((b) => b.item ?? ''), g.burglars.map((b) => [b.kind, b.entry, b.loot])]); });
+  check('Home Guard: both have the same house and the same burglars', (await house(A)) === (await house(B)));
+  for (const p of [A, B]) { await p.click('.homeguard button[name=duel-finish]'); await p.click('.homeguard button[name=duel-finish-yes]'); await p.waitForSelector('.homeguard[data-duel=done]'); await p.click('.homeguard button[name=duel-close]'); }
+  check('Home Guard: both results are on the card', await scores(C, 2, '.card2.duel[data-duel=homeguard]'));
+  // Coconuts: the same palms in the same order for both, also when one of them misses, and both results on the card.
+  await A.click('.apps button[name=app-coconuts]'); await A.waitForSelector('.coconuts canvas'); await A.click('.coconuts button[name=cn-mode-4]');
+  await A.click('.coconuts button[name=cn-duel]'); await A.click(`[data-duelstart=coconuts] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.coconuts[data-duel=play][data-mode="4"]');
+  await B.waitForSelector('.card2.duel[data-duel=coconuts] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=coconuts] button[name=duelplay]');
+  await B.waitForSelector('.coconuts[data-duel=play][data-mode="4"]');
+  const palms = (p, good) => p.evaluate(async (good) => {
+    const g = window.__coconuts.current, list = []; let n = 0;
+    document.querySelector('.coconuts canvas').focus(); window.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', code: 'KeyQ' }));
+    while (n < 6 && g.phase === 'play') { await new Promise(requestAnimationFrame); if (g.laid > n) { n = g.laid; list.push(g.last); } if (good) { const a = g.nuts.reduce((x, y) => (!x || y.p > x.p ? y : x), null); if (a) g.at = a.c; } }
+    while (good && !g.score) { await new Promise(requestAnimationFrame); const a = g.nuts[0]; if (a) g.at = a.c; }
+    return list.join();
+  }, good);
+  const [cA, cB] = await Promise.all([palms(A, true), palms(B, false)]);
+  check(`Coconuts: the palms drop in the same order for both (${cA})`, cA.split(',').length >= 3 && cA.startsWith(cB) && cB.split(',').length >= 3);
+  for (const p of [A, B]) { if (await p.$('.coconuts button[name=duel-finish]') && (await p.getAttribute('.coconuts', 'data-duel')) === 'play') { await p.click('.coconuts button[name=duel-finish]'); await p.click('.coconuts button[name=duel-finish-yes]'); } await p.waitForSelector('.coconuts[data-duel=done]'); await p.click('.coconuts button[name=duel-close]'); }
+  check('Coconuts: both results are on the card', await scores(C, 2, '.card2.duel[data-duel=coconuts]'));
   await A.click('.apps button[name=app-maze]'); await A.waitForSelector('.maze canvas');
   await A.click('.maze button[name=mz-duel]'); await A.click(`[data-duelstart=maze] .picklist li:has-text("${GR}")`);
   await A.waitForSelector('.maze[data-duel=play]');
@@ -257,28 +315,28 @@ try {
   const apA = await apple(A);
   await B.waitForSelector('.card2.duel[data-duel=python] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=python] button[name=duelplay]');
   await B.waitForSelector('.python[data-duel=play] canvas');
-  check('Python: both start with the same apple, and a challenge has no New game and no best score', (await apple(B)) === apA && apA >= 0 && !(await B.$('.python [data-best]')) && !(await B.$('.python button[name=py-new]')));
+  check('Snake: both start with the same apple, and a challenge has no New game and no best score', (await apple(B)) === apA && apA >= 0 && !(await B.$('.python [data-best]')) && !(await B.$('.python button[name=py-new]')));
   for (const p of [A, B]) { await p.click('.python button[name=duel-finish]'); await p.click('.python button[name=duel-finish-yes]'); await p.waitForSelector('.python[data-duel=done]'); await p.click('.python button[name=duel-close]'); }
-  check('Python: both results are on the card', await scores(C, 2, '.card2.duel[data-duel=python]'));
+  check('Snake: both results are on the card', await scores(C, 2, '.card2.duel[data-duel=python]'));
 
   // Rooftops: the levels are the same for everyone; the score at the finish lands on the card.
   await A.click('.apps button[name=app-rooftops]'); await A.waitForSelector('.rooftops canvas');
   await A.click('.rooftops button[name=rf-duel]'); await A.click(`[data-duelstart=rooftops] .picklist li:has-text("${GR}")`);
   await A.waitForSelector('.rooftops[data-duel=play] canvas');
-  check('Rooftops: a challenge has no New game and no best score', !(await A.$('.rooftops [data-best]')) && !(await A.$('.rooftops button[name=rf-new]')));
+  check('Runner: a challenge has no New game and no best score', !(await A.$('.rooftops [data-best]')) && !(await A.$('.rooftops button[name=rf-new]')));
   await A.evaluate(() => { window.__rooftops.current.score = 70; });
   await A.click('.rooftops button[name=duel-finish]'); await A.click('.rooftops button[name=duel-finish-yes]'); await A.waitForSelector('.rooftops[data-duel=done]');
   await A.click('.rooftops button[name=duel-close]');
-  check('Rooftops: the score at the finish lands on the card', (await scores(C, 1, '.card2.duel[data-duel=rooftops]')) && (await rank(C, '.card2.duel[data-duel=rooftops]')) === `1 ann${s} 70`);
+  check('Runner: the score at the finish lands on the card', (await scores(C, 1, '.card2.duel[data-duel=rooftops]')) && (await rank(C, '.card2.duel[data-duel=rooftops]')) === `1 ann${s} 70`);
   // Cellars: the cellars are the same for everyone; the score at the finish lands on the card.
   await A.click('.apps button[name=app-cellars]'); await A.waitForSelector('.cellars canvas');
   await A.click('.cellars button[name=cl-duel]'); await A.click(`[data-duelstart=cellars] .picklist li:has-text("${GR}")`);
   await A.waitForSelector('.cellars[data-duel=play] canvas');
-  check('Cellars: a challenge has no New game and no best score', !(await A.$('.cellars [data-best]')) && !(await A.$('.cellars button[name=cl-new]')));
+  check('Dungeon: a challenge has no New game and no best score', !(await A.$('.cellars [data-best]')) && !(await A.$('.cellars button[name=cl-new]')));
   await A.evaluate(() => { window.__cellars.current.score = 125; });
   await A.click('.cellars button[name=duel-finish]'); await A.click('.cellars button[name=duel-finish-yes]'); await A.waitForSelector('.cellars[data-duel=done]');
   await A.click('.cellars button[name=duel-close]');
-  check('Cellars: the score at the finish lands on the card', (await scores(C, 1, '.card2.duel[data-duel=cellars]')) && (await rank(C, '.card2.duel[data-duel=cellars]')) === `1 ann${s} 125`);
+  check('Dungeon: the score at the finish lands on the card', (await scores(C, 1, '.card2.duel[data-duel=cellars]')) && (await rank(C, '.card2.duel[data-duel=cellars]')) === `1 ann${s} 125`);
 
   // Crates: the same level for both; every crate home beats giving up.
   await A.click('.apps button[name=app-crates]'); await A.waitForSelector('.crates canvas');
@@ -287,7 +345,7 @@ try {
   const crLevel = await A.getAttribute('.crates', 'data-level');
   await B.waitForSelector('.card2.duel[data-duel=crates] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=crates] button[name=duelplay]');
   await B.waitForSelector('.crates[data-duel=play] canvas');
-  check('Crates: both get the same level, with no level to choose and no best result', (await B.getAttribute('.crates', 'data-level')) === crLevel && Number(crLevel) >= 4 && Number(crLevel) <= 12 && !(await B.$('.crates [data-best]')) && !(await B.$('.crates button[name=cr-prev]')));
+  check('Treasure: both get the same level, with no level to choose and no best result', (await B.getAttribute('.crates', 'data-level')) === crLevel && Number(crLevel) >= 4 && Number(crLevel) <= 12 && !(await B.$('.crates [data-best]')) && !(await B.$('.crates button[name=cr-prev]')));
   // A takes a way through the level (worked out by the tool that made the levels), B gives up.
   const crWay = solveCrates(await A.evaluate(async (lv) => (await import('/src/lib/games/crates.ts')).LEVELS[lv - 1], Number(crLevel)));
   await A.evaluate((way) => { window.__crates.todo.current = [...way].map((ch) => 'urdl'.indexOf(ch.toLowerCase()) + 1); }, crWay);
@@ -295,7 +353,7 @@ try {
   await A.click('.crates button[name=duel-close]');
   await B.click('.crates button[name=duel-finish]'); await B.click('.crates button[name=cr-ask-yes]'); await B.waitForSelector('.crates[data-duel=done]');
   await B.click('.crates button[name=duel-close]');
-  check('Crates: every crate home beats giving up', (await scores(C, 2, '.card2.duel[data-duel=crates]')) && new RegExp(`^1 ann${s} 0:\\d\\d \\| 2 bea${s} not finished, 0 chests$`).test(await rank(C, '.card2.duel[data-duel=crates]')));
+  check('Treasure: every crate home beats giving up', (await scores(C, 2, '.card2.duel[data-duel=crates]')) && new RegExp(`^1 ann${s} 0:\\d\\d \\| 2 bea${s} not finished, 0 chests$`).test(await rank(C, '.card2.duel[data-duel=crates]')));
 
   // Salvo: the same hill and the same wind for both; a win beats giving up.
   await A.click('.apps button[name=app-salvo]'); await A.waitForSelector('.salvo canvas');
@@ -305,7 +363,7 @@ try {
   const hA = await hill(A);
   await B.waitForSelector('.card2.duel[data-duel=salvo] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=salvo] button[name=duelplay]');
   await B.waitForSelector('.salvo[data-duel=play] canvas');
-  check('Salvo: both get the same hill, the same wind and the same places, with no opponent to choose and no best score', (await hill(B)) === hA && !(await B.$('.salvo [data-best]')) && !(await B.$('.salvo button[name=sv-new]')) && !(await B.$('.salvo button[name^=sv-mode]')));
+  check('Artillery: both get the same hill, the same wind and the same places, with no opponent to choose and no best score', (await hill(B)) === hA && !(await B.$('.salvo [data-best]')) && !(await B.$('.salvo button[name=sv-new]')) && !(await B.$('.salvo button[name^=sv-mode]')));
   await A.evaluate(() => { window.__salvo.current.dealt = 120; });
   await A.click('.salvo button[name=duel-finish]'); await A.click('.salvo button[name=duel-finish-yes]'); await A.waitForSelector('.salvo[data-duel=done]');
   await A.click('.salvo button[name=duel-close]');
@@ -319,7 +377,7 @@ try {
   }
   await B.waitForSelector('.salvo[data-duel=done][data-winner="0"]');
   await B.click('.salvo button[name=duel-close]');
-  check('Salvo: a win beats giving up', (await scores(C, 2, '.card2.duel[data-duel=salvo]')) && new RegExp(`^1 bea${s} [3-9]\\d\\d \\| 2 ann${s} 120$`).test(await rank(C, '.card2.duel[data-duel=salvo]')));
+  check('Artillery: a win beats giving up', (await scores(C, 2, '.card2.duel[data-duel=salvo]')) && new RegExp(`^1 bea${s} [3-9]\\d\\d \\| 2 ann${s} 120$`).test(await rank(C, '.card2.duel[data-duel=salvo]')));
 
   // Fives: the same beads at the start for both.
   await A.click('.apps button[name=app-fives]'); await A.waitForSelector('.fives .fvcell');
@@ -329,9 +387,9 @@ try {
   const bA = await beads(A);
   await B.waitForSelector('.card2.duel[data-duel=fives] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=fives] button[name=duelplay]');
   await B.waitForSelector('.fives[data-duel=play] .fvcell[data-c]');
-  check('Fives: both start with the same beads and the same ones to come', (await beads(B)) === bA && !(await B.$('.fives [data-best]')));
+  check('Lines: both start with the same beads and the same ones to come', (await beads(B)) === bA && !(await B.$('.fives [data-best]')));
   for (const p of [A, B]) { await p.click('.fives button[name=duel-finish]'); await p.click('.fives button[name=duel-finish-yes]'); await p.waitForSelector('.fives[data-duel=done]'); await p.click('.fives button[name=duel-close]'); }
-  check('Fives: both results are on the card', await scores(C, 2, '.card2.duel[data-duel=fives]'));
+  check('Lines: both results are on the card', await scores(C, 2, '.card2.duel[data-duel=fives]'));
 
   // Solitaire: the same deal for both; all cards home beats giving up; Start again keeps the clock.
   await A.click('.apps button[name=app-solitaire]'); await A.waitForSelector('.solitaire .solcard');
@@ -360,7 +418,7 @@ try {
   check(`Solitaire: all cards home ranks above giving up (${rSol})`, new RegExp(`^1 bea${s} \\d+:\\d\\d \\| 2 ann${s} not finished, 0 cards$`).test(rSol || ''));
 
   // With one person: the chat picker lists a 1:1 chat too.
-  await A.click('button[aria-label="Back to chats"]');
+  if (await A.isVisible('button[name=folderback]')) await A.click('button[name=folderback]'); await A.click('button[aria-label="Back to chats"]');
   await A.click('button[title="New chat"]');
   {
     await A.fill('.modal input[name=who]', `cal${s}@x.com`); await A.click('.modal button:has-text("Start")');

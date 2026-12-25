@@ -60,7 +60,7 @@ try {
   const moves = (p) => p.evaluate(() => Number([...document.querySelectorAll('.card2.game')].pop()?.dataset.moves ?? -1));
   const waitMoves = (p, n) => p.waitForFunction((n) => Number([...document.querySelectorAll('.card2.game')].pop()?.dataset.moves ?? -1) === n, n, { timeout: 20000 });
   const startFromApps = async (kind) => {
-    await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]');
+    await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
     await A.click(`button[name=app-${kind}]`); await A.click('button[name=colour-me]');
     await A.click(`.picklist li:has-text("tb${s}")`);
     await A.waitForSelector(`.gamemodal[data-gameboard=${kind}][data-turn=mine]`);

@@ -27,7 +27,7 @@ const kept = (p) => p.evaluate(async () => (await import('/src/lib/storage.ts'))
 const game = (p) => p.evaluate(() => JSON.parse(JSON.stringify(window.__skyguard.current)));
 const field = (p) => p.evaluate(() => { const r = document.querySelector('.skyguard .brkfield canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
 const openGame = async (p, phone) => {
-  if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
+  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]'); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); }
   await p.click('.apps button[name=app-skyguard]'); await p.waitForSelector('.skyguard canvas');
 };
 // Closing saves the game; the wait lets that write land before a test writes its own.
@@ -181,8 +181,8 @@ try {
   check('rules: a stored game is taken up, a broken one is refused; a game is plain data', rules.from && rules.bad && rules.json);
 
   // In the app, on a computer.
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]');
-  check('Apps lists Sky Guard next to the other games', !!(await A.$('.apps button[name=app-skyguard]')) && !!(await A.$('.apps button[name=app-doubles]')) && !!(await A.$('.apps button[name=app-chess]')));
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
+  check('Apps lists Paratrooper next to the other games', !!(await A.$('.apps button[name=app-skyguard]')) && !!(await A.$('.apps button[name=app-doubles]')) && !!(await A.$('.apps button[name=app-chess]')));
   await A.click('.apps button[name=app-skyguard]'); await A.waitForSelector('.skyguard canvas');
   check('a new game: waiting, wave 1, score 0, four lives', (await state(A)) === 'ready' && (await score(A)) === 0 && (await A.getAttribute('.skyguard', 'data-lives')) === '4' && (await A.getAttribute('.skyguard', 'data-wave')) === '1');
   await A.waitForTimeout(300);

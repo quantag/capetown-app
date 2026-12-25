@@ -4,16 +4,14 @@
 import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest, fameDone } from '../lib/fame';
-import { COLS, DOT, DX, DY, MAX_LIVES, ROWS, STAR, WALL, gameFrom, loadMaze, newGame, nothing, place, run, saveMaze, steer, type Dir, type Game } from '../lib/games/maze';
+import { COLS, MAX_LIVES, ROWS, gameFrom, loadMaze, newGame, nothing, place, run, saveMaze, steer, type Dir, type Game } from '../lib/games/maze';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { withRules } from './Rules';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
-import { alpha, darker, ground, halo, lighter, mix, readPal, type Pal } from './paint';
-import { MONSTERS, drawHero, drawMonster } from './mazeArt';
+import { GOLD, HERO, ICE, PIXEL_FONT, drawMaze, type Fx } from './mazeArt';
 
-/** The stars, and the ice a frozen monster breaks into. */
-const STAR_COLOUR = '#c8860f', ICE_LIGHT = '#cfe6f7';
 /** How far (in screen pixels) a finger must move to count as a swipe. */
 const SWIPE = 18;
 interface Hud { score: number; best: number; level: number; lives: number; phase: Game['phase']; paused: boolean; note: string; frozen: boolean }
@@ -22,7 +20,7 @@ interface Hud { score: number; best: number; level: number; lives: number; phase
  * Maze, the game for one player (rules, mazes and storage in lib/games/maze.ts). You steer with swipes, the
  * arrow keys or W A S D. Nothing leaves the device, so it also works with no connection.
  */
-export function Maze({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
+function MazeGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
   const [hud, setHud] = useState<Hud | null>(null);
   const [ask, setAsk] = useState(false);
   const game = useRef<Game | null>(null);
@@ -78,77 +76,10 @@ export function Maze({ onClose, duel, onChallenge }: { onClose: () => void; duel
     const cv = canvas.current, el = area.current; if (!cv || !el) return;
     const c = cv.getContext('2d'); if (!c) return;
     let raf = 0, last = 0, carry = 0;
-    let fx: { kind: 'ring' | 'bits' | 'text'; x: number; y: number; at: number; for: number; colour: string; text: string }[] = [];
-    let col: Pal = readPal(cv);
-    const readColours = () => { col = readPal(cv); };
-    const themed = new MutationObserver(readColours);
-    themed.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    let fx: Fx[] = [];
+    void document.fonts?.load(`600 20px "${PIXEL_FONT}"`).catch(() => {});
     const fit = () => { const dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.round(w * ROWS / COLS); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } };
     const sized = new ResizeObserver(fit); sized.observe(cv); fit();
-
-    // Everything is drawn in cells: the middle of cell x,y is at x + 0.5, y + 0.5.
-    const draw = (g: Game, now: number) => {
-      const k = cv.width / COLS;
-      c.setTransform(k, 0, 0, k, 0, 0);
-      c.globalAlpha = 1;
-      ground(c, COLS, ROWS, col);
-      // Walls: thick rounded lines from wall cell to wall cell, drawn three times: a soft light around, the wall, a shine on it.
-      const wall = col.dark ? mix(col.game, col.bg, 0.3) : darker(col.game, 0.4);
-      c.lineCap = 'round'; c.lineJoin = 'round';
-      c.beginPath();
-      for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) {
-        if (g.cells[y * COLS + x] !== WALL) continue;
-        const cx = x + 0.5, cy = y + 0.5;
-        c.moveTo(cx, cy); c.lineTo(cx, cy);
-        if (x + 1 < COLS && g.cells[y * COLS + x + 1] === WALL) { c.moveTo(cx, cy); c.lineTo(cx + 1, cy); }
-        if (y + 1 < ROWS && g.cells[(y + 1) * COLS + x] === WALL) { c.moveTo(cx, cy); c.lineTo(cx, cy + 1); }
-      }
-      c.strokeStyle = alpha(col.game, col.dark ? 0.2 : 0.16); c.lineWidth = 0.74; c.stroke();
-      c.strokeStyle = wall; c.lineWidth = 0.42; c.stroke();
-      c.strokeStyle = alpha(lighter(wall, 0.6), 0.55); c.lineWidth = 0.1; c.save(); c.translate(0, -0.09); c.stroke(); c.restore();
-      // Dots and stars.
-      const pulse = 1 + 0.12 * Math.sin(now / 160);
-      for (let i = 0; i < g.cells.length; i++) {
-        const v = g.cells[i]; if (v !== DOT && v !== STAR) continue;
-        const cx = (i % COLS) + 0.5, cy = Math.floor(i / COLS) + 0.5;
-        if (v === DOT) { c.beginPath(); c.arc(cx, cy, 0.105, 0, Math.PI * 2); c.fillStyle = alpha(col.text, 0.82); c.fill(); continue; }
-        halo(c, cx, cy, 0.85, STAR_COLOUR, 0.4);
-        const r = 0.34 * pulse;
-        c.beginPath();
-        for (let a = 0; a < 8; a++) { const rr = a % 2 ? r * 0.42 : r, an = a * Math.PI / 4 - Math.PI / 2; c[a ? 'lineTo' : 'moveTo'](cx + Math.cos(an) * rr, cy + Math.sin(an) * rr); }
-        c.closePath(); c.fillStyle = lighter(STAR_COLOUR, col.dark ? 0.25 : 0); c.fill();
-      }
-      // The monsters. Each looks at you; frozen ones turn to ice and flicker shortly before they move again.
-      const p = place(g.me), mx = p.x + 0.5, my = p.y + 0.5;
-      g.chasers.forEach((ch, i) => {
-        const q = place(ch), dx = p.x - q.x, dy = p.y - q.y, far = Math.hypot(dx, dy) || 1;
-        const frozen = g.frozen > 0 && ch.wait <= 0;
-        if (!frozen && ch.wait <= 0) halo(c, q.x + 0.5, q.y + 0.5, 0.8, MONSTERS[i % MONSTERS.length], col.dark ? 0.28 : 0.16);
-        c.save(); c.translate(q.x + 0.5, q.y + 0.5);
-        drawMonster(c, i, { now, lx: dx / far, ly: dy / far, walk: q.x + q.y, moving: ch.dir >= 0 && g.phase === 'play' && !paused.current, frozen, thaw: frozen && g.frozen < 1.5 && Math.floor(now / 150) % 2 === 1, asleep: ch.wait > 0 });
-        c.restore();
-      });
-      // You, in the skin's own colour.
-      const d = g.me.dir < 0 ? -1 : g.me.dir;
-      halo(c, mx, my, 0.95, col.accent, col.dark ? 0.35 : 0.2);
-      c.save(); c.translate(mx, my);
-      drawHero(c, col.accent, { now, lx: d < 0 ? 0 : DX[d], ly: d < 0 ? 0 : DY[d], walk: p.x + p.y, moving: d >= 0 && g.phase === 'play' && !paused.current }, g.frozen > 0);
-      c.restore();
-      // What just happened: rings, shards and the points won, fading out.
-      fx = fx.filter((f) => now - f.at < f.for);
-      for (const f of fx) {
-        const t = (now - f.at) / f.for;
-        if (f.kind === 'ring') { c.beginPath(); c.arc(f.x, f.y, 0.3 + 1.9 * t, 0, Math.PI * 2); c.strokeStyle = alpha(f.colour, 0.7 * (1 - t)); c.lineWidth = 0.12 * (1 - t) + 0.02; c.stroke(); }
-        else if (f.kind === 'bits') { c.fillStyle = alpha(f.colour, 1 - t); for (let i = 0; i < 9; i++) { const an = i * 0.7 + f.x * 3, r = 0.2 + (0.75 + 0.2 * (i % 3)) * t, sz = 0.11 * (1 - t) + 0.02; c.save(); c.translate(f.x + Math.cos(an) * r, f.y + Math.sin(an) * r + 0.4 * t * t); c.rotate(an + t * 4); c.fillRect(-sz / 2, -sz / 2, sz, sz); c.restore(); } }
-        else {
-          c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
-          c.font = `800 ${Math.round(k * 0.5)}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
-          const tx = Math.min(cv.width - k, Math.max(k, f.x * k)), ty = (f.y - 0.5 - 0.8 * t) * k;
-          c.globalAlpha = t < 0.7 ? 1 : (1 - t) / 0.3; c.lineWidth = k * 0.09; c.strokeStyle = col.bg; c.lineJoin = 'round'; c.strokeText(f.text, tx, ty); c.fillStyle = f.colour; c.fillText(f.text, tx, ty);
-          c.restore();
-        }
-      }
-    };
 
     const frame = (t: number) => {
       raf = requestAnimationFrame(frame);
@@ -159,9 +90,9 @@ export function Maze({ onClose, duel, onChallenge }: { onClose: () => void; duel
         const what = nothing(), was = place(g.me), had = g.score;
         carry = run(g, carry + dt, rnd, what);
         const here = what.lost || what.cleared ? was : place(g.me), fxAt = { x: here.x + 0.5, y: here.y + 0.5, at: t, text: '' };
-        if (what.star) fx.push({ ...fxAt, kind: 'ring', for: 600, colour: ICE_LIGHT });
-        if (what.caught) { fx.push({ ...fxAt, kind: 'bits', for: 550, colour: ICE_LIGHT }); fx.push({ ...fxAt, kind: 'text', for: 900, colour: '#ffd35a', text: `+${g.score - had - (what.ate ? 10 : 0)}` }); }
-        if (what.lost) fx.push({ ...fxAt, kind: 'bits', for: 700, colour: col.accent });
+        if (what.star) fx.push({ ...fxAt, kind: 'ring', for: 600, colour: ICE });
+        if (what.caught) { fx.push({ ...fxAt, kind: 'bits', for: 550, colour: ICE }); fx.push({ ...fxAt, kind: 'text', for: 900, colour: GOLD, text: `+${g.score - had - (what.ate ? 10 : 0)}` }); }
+        if (what.lost) fx.push({ ...fxAt, kind: 'bits', for: 700, colour: HERO });
         if (what.over && !duel) fameDone('maze', '', g.score);
         if (what.over) sfx('over'); else if (what.lost) sfx('hurt'); else if (what.cleared) sfx('level'); else if (what.life) sfx('life'); else if (what.caught) sfx('stomp'); else if (what.star) sfx('star'); else if (what.ate) sfx('dot');
         if (what.life) note.current = 'One more life';
@@ -171,7 +102,8 @@ export function Maze({ onClose, duel, onChallenge }: { onClose: () => void; duel
         if (what.over) end();
         show();
       } else carry = 0;
-      draw(g, t);
+      fx = fx.filter((f) => t - f.at < f.for);
+      drawMaze(c, cv.width, cv.height, g, t, g.phase === 'play' && !paused.current, fx);
     };
     raf = requestAnimationFrame(frame);
 
@@ -210,7 +142,7 @@ export function Maze({ onClose, duel, onChallenge }: { onClose: () => void; duel
     el.addEventListener('touchstart', stop, { passive: false }); el.addEventListener('touchmove', stop, { passive: false });
     cv.focus();
     return () => {
-      cancelAnimationFrame(raf); themed.disconnect(); sized.disconnect();
+      cancelAnimationFrame(raf); sized.disconnect();
       window.removeEventListener('keydown', onDown);
       window.removeEventListener('blur', away); document.removeEventListener('visibilitychange', hidden);
       el.removeEventListener('pointerdown', down); el.removeEventListener('pointermove', move);
@@ -238,7 +170,7 @@ export function Maze({ onClose, duel, onChallenge }: { onClose: () => void; duel
               <div className="mzfield gfield">
                 <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Maze, level ${hud.level}. Score ${hud.score}.`} />
                 {hud.note && !over && <div className="mznote gnote" data-mznote>{hud.note}</div>}
-                {!over && (hud.paused || hud.phase === 'ready') && <div className="mzhint ghint">{hud.paused ? 'Paused. Tap to go on' : `Level ${hud.level}. Swipe or press an arrow`}</div>}
+                {!over && (hud.paused || hud.phase === 'ready') && <div className="mzhint ghint">{hud.paused ? <><em>Paused.</em> Tap to go on</> : <><em>Level {hud.level}.</em> Swipe or press an arrow</>}</div>}
                 {over && (
                   <div className="mzover gover">
                     <b>{done && hud.lives > 0 ? 'Finished' : 'Game over'}</b>
@@ -265,3 +197,6 @@ export function Maze({ onClose, duel, onChallenge }: { onClose: () => void; duel
     </div>
   );
 }
+
+/** The game, with its rules on a scroll before the first time (ui/Rules.tsx). */
+export const Maze = withRules('maze', MazeGame);

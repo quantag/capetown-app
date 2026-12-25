@@ -7,10 +7,11 @@ import { fameBest, fameDone } from '../lib/fame';
 import { BH, BW, COLS, CRACKED, DROP, H, HARD, MAX_LIVES, PH, PRIZE, PY, R, SHOT_H, SOLID, TOP, W, barWidth, gameFrom, launch, loadBricks, newGame, run, saveBricks, setBar, type Bonus, type Game, type Happened } from '../lib/games/bricks';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { withRules } from './Rules';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 import { alpha, darker, ground, halo, mix, readPal, type Pal } from './paint';
-import { INK, blink, eye, mouth, toonBall, toonBox } from './cast';
+import { INK, toonBall, toonBox } from './cast';
 
 /** Our own brick colours, one per kind of plain brick. They are mid tones, so they show on a dark and on a light field. */
 const COLOURS = ['#2fa89a', '#3d8fd9', '#7d6be0', '#d15a9a', '#dc7330', '#bd8e16'];
@@ -32,7 +33,7 @@ interface Hud { score: number; best: number; level: number; lives: number; phase
  * As a challenge (`duel`): a game from level 1 with three lives; the first angle of the ball and the bonuses come
  * from the challenge's seed. The score at the end is the result.
  */
-export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
+function BricksGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
   const [hud, setHud] = useState<Hud | null>(null);
   const [ask, setAsk] = useState(false);
   const game = useRef<Game | null>(null);
@@ -100,9 +101,7 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
       const k = cv.width / W;
       c.setTransform(k, 0, 0, k, 0, 0);
       ground(c, W, H, col, BW / 2);
-      const ink = INK(col), clock = performance.now() / 1000, b0 = g.balls[0];
-      // Where a thing at (x, y) looks: at the first ball.
-      const at = (x: number, y: number): [number, number] => { if (!b0) return [0, 0]; const dx = b0.x - x, dy = b0.y - y, d = Math.hypot(dx, dy) || 1; return [dx / d, dy / d]; };
+      const ink = INK(col);
       for (let i = 0; i < g.cells.length; i++) {
         const v = g.cells[i]; if (!v) continue;
         const x = (i % COLS) * BW + 1.5, y = TOP + Math.floor(i / COLS) * BH + 1.5, w = BW - 3, h = BH - 3;
@@ -112,8 +111,6 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
           c.beginPath(); for (let d = 6; d < w; d += 7) { c.moveTo(x + d, y + 2.5); c.lineTo(x + d - 4, y + h - 2.5); } c.stroke();
         } else if (v === HARD || v === CRACKED) {
           toonBox(c, x, y, w, h, 4, '#6f8196', ink, 1.1);
-          // A hard brick frowns; cracked, it is worried.
-          { const [lx, ly] = at(x + 9, y + h / 2); eye(c, x + 6.4, y + h * 0.48, 2.3, lx, ly); eye(c, x + 11.6, y + h * 0.48, 2.3, lx, ly); if (v === HARD) { c.strokeStyle = ink; c.lineWidth = 1.1; c.beginPath(); c.moveTo(x + 3.8, y + 2.2); c.lineTo(x + 8, y + 4); c.moveTo(x + 14.2, y + 2.2); c.lineTo(x + 10, y + 4); c.stroke(); } }
           if (v === CRACKED) { c.strokeStyle = alpha(col.bg, 0.9); c.lineWidth = 1.5; c.beginPath(); c.moveTo(x + w * 0.3, y); c.lineTo(x + w * 0.45, y + h * 0.55); c.lineTo(x + w * 0.38, y + h * 0.6); c.lineTo(x + w * 0.6, y + h); c.stroke(); }
         } else if (v === PRIZE) {
           // A prize brick: red, with a white rim and two shots drawn on it.
@@ -121,10 +118,7 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
           toonBox(c, x, y, w, h, 4, BONUS.gun.colour, ink, 1.1); c.beginPath(); c.roundRect(x + 1.6, y + 1.6, w - 3.2, h - 3.2, 3); c.strokeStyle = '#fff'; c.lineWidth = 1; c.stroke();
           c.fillStyle = '#fff'; for (const dx of [-5, 5]) { c.beginPath(); c.moveTo(x + w / 2 + dx, y + 2.6); c.lineTo(x + w / 2 + dx + 3.2, y + h - 2.6); c.lineTo(x + w / 2 + dx - 3.2, y + h - 2.6); c.closePath(); c.fill(); }
         } else {
-          // An ordinary brick: a sleepy fellow that wakes when the ball is near.
           toonBox(c, x, y, w, h, 4, col.dark ? COLOURS[v - 1] : darker(COLOURS[v - 1], 0.12), ink, 1.1);
-          const near = !!b0 && Math.hypot(b0.x - (x + w / 2), b0.y - (y + h / 2)) < 70, [lx, ly] = at(x + 9, y + h / 2);
-          eye(c, x + 6.4, y + h * 0.5, 2.3, lx, ly, !near || blink(clock, i)); eye(c, x + 11.6, y + h * 0.5, 2.3, lx, ly, !near || blink(clock, i));
         }
       }
       c.font = '800 8.5px system-ui, sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle';
@@ -140,8 +134,6 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
       halo(c, g.px, PY + PH / 2, pw * 0.7, col.game, col.dark ? 0.3 : 0.18);
       c.beginPath(); c.roundRect(g.px - pw / 2 + 0.5, PY + 2.5, pw, PH, PH / 2); c.fillStyle = 'rgba(0,0,0,.3)'; c.fill();
       toonBox(c, g.px - pw / 2, PY, pw, PH, PH / 2, col.accent, ink, 1.2);
-      // The bar is a fellow too: two eyes that follow the ball, a little above its back.
-      { const [lx, ly] = at(g.px, PY); for (const side of [-1, 1]) eye(c, g.px + side * 11, PY + 1.2, 3.6, lx, ly, blink(clock, 5)); }
       const seen = new Set<object>(g.balls);
       for (const key of trail.keys()) if (!seen.has(key)) trail.delete(key);
       for (const b of g.balls) {
@@ -149,9 +141,7 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
         if (g.phase === 'play' && !paused.current) { t.push(b.x, b.y); if (t.length > 16) t.splice(0, 2); } else t.length = 0;
         for (let i = 0; i + 1 < t.length; i += 2) { c.beginPath(); c.arc(t[i], t[i + 1], R * (0.35 + 0.6 * i / t.length), 0, Math.PI * 2); c.fillStyle = alpha(col.text, 0.05 + 0.2 * i / t.length); c.fill(); }
         halo(c, b.x, b.y, R * 3.2, col.text, col.dark ? 0.28 : 0.12);
-        // The ball: a round fellow who looks where he flies and shouts on the way up.
         toonBall(c, b.x, b.y, R + 0.6, col.text, col.dark ? ink : INK(col), 1);
-        { const sp = Math.hypot(b.vx, b.vy) || 1, lx = b.vx / sp, ly = b.vy / sp; eye(c, b.x - 2.4 + lx * 0.5, b.y - 1.6 + ly * 0.5, 1.5, lx, ly); eye(c, b.x + 2.4 + lx * 0.5, b.y - 1.6 + ly * 0.5, 1.5, lx, ly); mouth(c, b.x + lx * 0.6, b.y + 2.9, 2.6, ly < 0 ? 'oh' : 'smile'); }
       }
     };
 
@@ -268,3 +258,6 @@ export function Bricks({ onClose, duel, onChallenge }: { onClose: () => void; du
     </div>
   );
 }
+
+/** The game, with its rules on a scroll before the first time (ui/Rules.tsx). */
+export const Bricks = withRules('bricks', BricksGame);

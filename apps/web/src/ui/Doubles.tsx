@@ -7,6 +7,7 @@ import { fameBest, fameDone } from '../lib/fame';
 import { GOAL, SIZES, boardFrom, canMove, cells, loadDoubles, newBoard, play, saveDoubles, type Board, type Dir, type DoublesState, type Size } from '../lib/games/doubles';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { withRules } from './Rules';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 
@@ -21,7 +22,7 @@ const SWIPE = 24;
  * As a challenge (`duel`): the board size and every new tile come from the challenge's seed, the game is kept
  * apart from the player's own one, there is no Undo, and the score at the end is the result.
  */
-export function Doubles({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void }) {
+function DoublesGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void }) {
   const [st, setSt] = useState<DoublesState | null>(null);
   // The bests go to the hall of fame, if the player is in it (lib/fame.ts); never from a challenge.
   useEffect(() => { if (st && !duel) { for (const n of [4, 5] as const) fameBest('doubles', n, st.best[n]); } }, [st, duel]);
@@ -128,7 +129,7 @@ export function Doubles({ onClose, duel, onChallenge }: { onClose: () => void; d
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal doubles" onClick={(e) => e.stopPropagation()} data-doubles={st?.size ?? ''} data-over={over ? '1' : '0'} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="doubles" duel={!!duel} fameOpt={duel ? duel.opt : st?.size} title={duel ? 'Doubles challenge' : 'Doubles'} about={<>{duel ? 'A challenge: everyone in the chat gets the same board and the same new tiles. You have one try; your score goes into the chat, end-to-end encrypted.' : 'The game and your best score stay on this device; nothing is sent, so it works with no connection too. With "Challenge" your friends play the same board and the chat ranks the scores.'}</>} onClose={onClose} />
+        <GameHead game="doubles" duel={!!duel} fameOpt={duel ? duel.opt : st?.size} title={duel ? 'Numbers challenge' : 'Numbers'} about={<>{duel ? 'A challenge: everyone in the chat gets the same board and the same new tiles. You have one try; your score goes into the chat, end-to-end encrypted.' : 'The game and your best score stay on this device; nothing is sent, so it works with no connection too. With "Challenge" your friends play the same board and the chat ranks the scores.'}</>} onClose={onClose} />
         <div className="body">
           {st && b && <>
             <div className="dbltop gstats">
@@ -172,3 +173,6 @@ export function Doubles({ onClose, duel, onChallenge }: { onClose: () => void; d
     </div>
   );
 }
+
+/** The game, with its rules on a scroll before the first time (ui/Rules.tsx). */
+export const Doubles = withRules('doubles', DoublesGame);

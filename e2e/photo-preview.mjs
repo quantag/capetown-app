@@ -45,6 +45,54 @@ try {
   check('ordinary photo: preview inside the message', !!small?.thumb && small.thumb.startsWith('data:image/jpeg;base64,') && small.thumb.length < 48000);
   console.log('  preview size', small?.thumb?.length);
 
+  // A press opens the photo full screen in the app; it used to be saved as a file, which an iPhone shows as a bare file icon.
+  let saved = 0; B.on('download', () => saved++);
+  const open = async () => { await B.click('.bubble img.photo:not(.preview)'); await B.waitForSelector('.photoview img', { timeout: 5000 }); };
+  const gone = () => B.waitForSelector('.photoview', { state: 'detached', timeout: 5000 }).then(() => true, () => false);
+  const scale = () => B.evaluate(() => { const i = document.querySelector('.photoview img'); return i.getBoundingClientRect().width / i.offsetWidth; });
+  await open();
+  await B.waitForTimeout(400);
+  check('press on a photo: full screen, nothing saved', saved === 0 && await B.evaluate(() => { const v = document.querySelector('.photoview').getBoundingClientRect(); return v.width === innerWidth && v.height === innerHeight && document.querySelector('.photoview img').naturalWidth === 400; }));
+  if (process.env.SHOTS) await B.screenshot({ path: `${process.env.SHOTS}/photo-open.png` });
+  await B.dblclick('.photoview img');
+  check('double press zooms in', Math.abs(await scale() - 2.5) < 0.01);
+  await B.dblclick('.photoview img');
+  check('and out again', Math.abs(await scale() - 1) < 0.01);
+  await B.mouse.wheel(0, -400);
+  check('the wheel zooms', await scale() > 1.5);
+  const [file] = await Promise.all([B.waitForEvent('download'), B.click('button[name=savephoto]')]);
+  check('the button saves it under its name', file.suggestedFilename() === 'small.png');
+  await B.keyboard.press('Escape'); check('Escape closes it', await gone());
+  await open(); await B.click('button[name=closephoto]'); check('the cross closes it', await gone());
+  await open(); await B.mouse.click(20, 700); check('a press beside it closes it', await gone());
+  // Fingers: two to zoom, one pulling down to close, and a long hold must not open the message menu underneath.
+  const cdp = await B.context().newCDPSession(B);
+  const touch = (type, ...pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
+  await open();
+  await touch('touchStart', [450, 380], [550, 380]);
+  for (let d = 10; d <= 100; d += 10) await touch('touchMove', [450 - d, 380], [550 + d, 380]);
+  await touch('touchEnd');
+  check('two fingers zoom', await scale() > 2.5 && !!(await B.$('.photoview')));
+  await B.dblclick('.photoview img');
+  await touch('touchStart', [500, 380]); await B.waitForTimeout(700); await touch('touchEnd');
+  check('a held finger does not open the menu', !(await B.$('.menu-backdrop')) && !!(await B.$('.photoview')));
+  await touch('touchStart', [500, 300]);
+  for (let y = 320; y <= 460; y += 20) await touch('touchMove', [500, y]);
+  await touch('touchEnd');
+  check('pulling it down closes it', await gone());
+  // An iPhone: saving goes through the share sheet.
+  const P = await (await b.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true })).newPage();
+  await P.addInitScript(() => { Object.defineProperty(navigator, 'platform', { get: () => 'iPhone' }); navigator.canShare = () => true; navigator.share = async (d) => { window.shared = d.files[0].name; }; });
+  P.on('pageerror', (e) => errors.push(e.message)); let pSaved = 0; P.on('download', () => pSaved++);
+  await P.goto(URL); await first(P, `ppc${s}@x.com`);
+  await P.click('button[title="New chat"]'); await P.fill('.modal input[name=who]', `ppa${s}@x.com`); await P.click('.modal button:has-text("Start")'); await P.waitForSelector('.composer textarea');
+  await paste(P, 'phone.png'); await send(P);
+  await P.tap('.bubble img.photo:not(.preview)'); await P.waitForSelector('.photoview img');
+  if (process.env.SHOTS) await P.screenshot({ path: `${process.env.SHOTS}/photo-open-phone.png` });
+  await P.tap('button[name=savephoto]'); await P.waitForFunction(() => window.shared === 'phone.png', null, { timeout: 5000 });
+  check('iPhone: opens in the app and saves through the share sheet', pSaved === 0);
+  await P.context().close();
+
   // 2. A photo over 10 MB: preview with a label, the full picture only on request.
   let blobs = 0; B.on('request', (r) => { if (/\/attachments\/[^/]+\/blob/.test(r.url()) && r.method() === 'GET') blobs++; });
   await paste(A, 'large.bmp', 10.5); await send(A);

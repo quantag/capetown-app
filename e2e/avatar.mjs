@@ -13,7 +13,7 @@ await A.click('button[title="New chat"]'); await A.fill('.modal input[name=who]'
 await A.waitForSelector('.chathead'); await A.fill('.composer textarea', 'hi'); await A.keyboard.press('Enter');
 await B.waitForSelector('.convlist li.swiperow', { timeout: 15000 });
 await settingsPage(A, 'My Profile');
-await A.setInputFiles('.settings input[type=file]', '/tmp/e2e/kb.png');
+await A.setInputFiles('.settings input[type=file]:not([name=galleryfiles])', '/tmp/e2e/kb.png');
 await A.click('.subhead button[aria-label="Back"]');
 await A.waitForSelector('.heroavatar img.avatar', { timeout: 5000 });
 await B.waitForSelector('.chatlist img.avatar, .sidebar li img.avatar, .chathead img.avatar', { timeout: 15000 });

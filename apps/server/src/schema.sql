@@ -337,3 +337,43 @@ WITH moved AS (
 )
 INSERT INTO fame_runs (user_id, game, opt, v, ref, at)
 SELECT user_id, game, opt, v, 'best-' || game || '-' || opt, at FROM moved ON CONFLICT DO NOTHING;
+
+-- Screen time: how long an account had the app open and in use, one number per day of the person's own calendar
+-- (screentime.ts). No times of day, no devices. Rows go after 90 days.
+CREATE TABLE IF NOT EXISTS screen_time (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day     date NOT NULL,
+  ms      integer NOT NULL,
+  PRIMARY KEY (user_id, day)
+);
+CREATE INDEX IF NOT EXISTS screen_time_day ON screen_time (day);
+
+-- The Public part of a profile's gallery (gallery.ts). `file` and `thumb` hold the keys of the files: public, not
+-- end-to-end encrypted. `removed`: a moderator took it down, for this reason; the files are gone, the owner sees the line.
+CREATE TABLE IF NOT EXISTS public_media (
+  id      uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  at      timestamptz NOT NULL DEFAULT clock_timestamp(),
+  caption text,
+  dur     real,
+  file    jsonb,
+  thumb   jsonb,
+  removed text
+);
+CREATE INDEX IF NOT EXISTS public_media_user ON public_media (user_id, at DESC);
+-- The entry a report is about, if it is about one.
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS media uuid;
+
+-- Links to single photos and videos of a private gallery (shares.ts). `for_user` has no foreign key on purpose: if
+-- that account is deleted the link must stay bound to it, and never become a link for everybody.
+CREATE TABLE IF NOT EXISTS gallery_shares (
+  id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  for_user   uuid,
+  item       uuid NOT NULL,
+  sealed     text NOT NULL,
+  box        text NOT NULL,
+  files      uuid[] NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS gallery_shares_item ON gallery_shares (user_id, item);

@@ -7,10 +7,11 @@ import { fameBest, fameDone } from '../lib/fame';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
 import { COLS, ROWS, boxSize, cellsOf, down, drop, gameFrom, levelOf, loadBlocks, move, newGame, nothing, pieceColour, pieceName, saveBlocks, shape, tick, turn, type Game, type Happened } from '../lib/games/blocks';
 import { G, GameHead, Lbl } from './GameKit';
+import { withRules } from './Rules';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 import { alpha, darker, ground, readPal, slab, type Pal } from './paint';
-import { INK, blink, face, toonBox } from './cast';
+import { INK, toonBox } from './cast';
 
 /** Our own colours for the pieces. They are mid tones, so they show on a dark and on a light field. */
 export const BLOCK_COLOURS = ['#2fa89a', '#3d8fd9', '#7d6be0', '#d15a9a', '#dc7330', '#bd8e16', '#5c9f3c'];
@@ -34,7 +35,7 @@ function Mini({ k, size }: { k: number; size: number }) {
  * Blocks, the game for one player (rules and storage in lib/games/blocks.ts). Keys on a computer, a finger on the
  * field or the buttons under it on a phone. Nothing leaves the device, so it also works with no connection.
  */
-export function Blocks({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
+function BlocksGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
   const [hud, setHud] = useState<Hud | null>(null);
   const [ask, setAsk] = useState(false);
   const game = useRef<Game | null>(null);
@@ -127,11 +128,7 @@ export function Blocks({ onClose, duel, onChallenge }: { onClose: () => void; du
       for (let i = 0; i < g.cells.length; i++) { const v = g.cells[i]; if (v) block(i % COLS, Math.floor(i / COLS), BLOCK_COLOURS[v - 1]); }
       if (!g.cur) return;
       const mine = BLOCK_COLOURS[pieceColour(g.cur.k) - 1];
-      const cells = cellsOf(g.cur);
-      for (const [x, y] of cells) if (y >= 0) block(x, y, mine);
-      // The falling piece is awake: its lowest block looks down at where it will land.
-      const low = cells.reduce((a, b) => (b[1] > a[1] || (b[1] === a[1] && b[0] < a[0]) ? b : a));
-      if (low[1] >= 0) face(c, low[0] * U + U / 2, low[1] * U + U / 2, U * 0.42, { ly: 0.9, shut: blink(performance.now() / 1000, 3), mood: 'oh' });
+      for (const [x, y] of cellsOf(g.cur)) if (y >= 0) block(x, y, mine);
     };
     const frame = (t: number) => {
       raf = requestAnimationFrame(frame);
@@ -269,3 +266,6 @@ export function Blocks({ onClose, duel, onChallenge }: { onClose: () => void; du
     </div>
   );
 }
+
+/** The game, with its rules on a scroll before the first time (ui/Rules.tsx). */
+export const Blocks = withRules('blocks', BlocksGame);

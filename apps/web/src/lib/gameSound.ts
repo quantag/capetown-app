@@ -140,6 +140,12 @@ const MAKE: Record<Sfx, (c: AudioContext, t: number, n: number) => void> = {
   take: (c, t) => { note(c, t, 200, 0.07, { to: 140, wave: 'sine', vol: 0.22 }); note(c, t, 520, 0.06, { at: 0.04, vol: 0.12 }); },
 };
 
+/**
+ * For a game that acts when the finger comes down: a phone lets sound start only from a finished touch, so the click
+ * after it calls this. It wakes the sounds if the phone held them back; otherwise it does nothing.
+ */
+export function wakeSound() { if (on && idle && ctx && ctx.state !== 'running') ctx.resume().catch(() => {}); }
+
 /** Plays one of the games' sounds, if the sounds are on. Safe to call from anywhere and as often as a game likes. */
 /** Told of every sound a game asks for, also while the sounds are off: 'over' and 'win' mark the end of a game. */
 const heard = new Set<(name: Sfx) => void>();

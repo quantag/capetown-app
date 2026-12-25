@@ -37,7 +37,7 @@ const put = (p, pos) => p.evaluate(async (q) => {
 }, pos);
 const field = (p) => p.evaluate(() => { const r = document.querySelector('.blkfield canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
 const openGame = async (p, phone) => {
-  if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
+  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]'); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); }
   await p.click('.apps button[name=app-blocks]'); await p.waitForSelector('.blocks canvas');
 };
 // Closing saves the game; the wait lets that write land before a test writes its own.

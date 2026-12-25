@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { engine } from './engine';
-import { CARS, SKILLS, hundredths, newGame, order, track, type Game, type Kind as CarKind } from './games/buggies';
+import { CARS, NAMES, SKILLS, hundredths, newGame, order, track, type Game, type Kind as CarKind } from './games/buggies';
+import type { TrackId } from './games/buggies';
 import { packMsg, packState, unpackMsg, unpackRoom, unpackState, type CarState, type Race, type RaceRow } from './games/race';
 import { GameRoom } from './gameRoom';
 import { joinRace, type Person, type RaceLink } from './raceLink';
@@ -40,7 +41,7 @@ export class RaceSession {
   private beat: ReturnType<typeof setInterval> | undefined;
   private off: { x: number; y: number }[] = Array.from({ length: CARS }, () => ({ x: 0, y: 0 }));
 
-  constructor(private convId: string, private msgId: string, private race: Race, private onChange: () => void) {
+  constructor(private convId: string, private msgId: string, private race: Race & { track: TrackId }, private onChange: () => void) {
     joinRace(convId, race.id, { packet: (from, kind, data) => this.packet(from, kind, data), change: () => this.people(), closed: () => { this.room?.close(); if (this.phase === 'race' && this.game?.phase === 'over') { this.settle(true); return; } if (this.phase === 'lobby' || this.phase === 'race' || this.phase === 'joining') { this.phase = 'lost'; this.onChange(); } } })
       .then((l) => { if (this.closed) { l.close(); return; } this.link = l; this.room = new GameRoom(convId, race.id, { me: l.me, people: () => l.people(), send: (d) => l.send(1, d) }); this.mine = Date.now(); this.since.set(l.me, this.mine); this.phase = 'lobby'; this.people(); this.beat = setInterval(() => { if (this.phase === 'lobby') this.link?.send(1, packMsg({ k: 'hello', at: this.mine })); else clearInterval(this.beat); }, 2000); })
       .catch((e) => { this.phase = 'error'; this.error = e instanceof Error ? e.message : 'The race could not be joined.'; this.onChange(); });
@@ -56,8 +57,8 @@ export class RaceSession {
   host(): boolean { return this.roster()[0]?.id === this.me && !!this.link && this.link.people().every((p) => this.since.has(p.id)); }
   mySlot(): number { return this.slots.indexOf(this.me); }
   nameOf(id: string): string { const u = id.split(':')[0]; return u === engine.me?.id ? 'You' : engine.nameOf(u); }
-  /** The names to write over the cars of the others. */
-  names(): (string | undefined)[] { return this.slots.map((s) => (s && s !== this.me ? this.nameOf(s) : undefined)); }
+  /** The names to write over the cars: every driver's, my own too, and the computer's cars by their colour names. */
+  names(): (string | undefined)[] { return this.slots.map((s, i) => (!s ? NAMES[i] : s.split(':')[0] === engine.me?.id ? engine.me.name || 'You' : this.nameOf(s))); }
 
   private people() {
     if (!this.link || this.closed) return;

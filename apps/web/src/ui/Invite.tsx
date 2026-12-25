@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { engine } from '../lib/engine';
-import { INVITE_GAMES, gameInviteText, inviteLink, inviteText, type InviteGame } from '../lib/invite';
+import { INVITE_GAMES, LIVE_INVITES, gameInviteText, inviteLink, inviteText, type InviteGame } from '../lib/invite';
 import { Modal } from './Modal';
 import { I, Icon } from './icons';
 
@@ -26,13 +26,13 @@ export function Invite({ onClose, game }: { onClose: () => void; game?: InviteGa
     { name: 'Telegram', color: '#2aabee', href: `https://t.me/share/url?url=${enc(link)}&text=${enc(text)}` },
     { name: 'WhatsApp', color: '#25d366', href: `https://wa.me/?text=${enc(both)}` },
     { name: 'Viber', color: '#7360f2', href: `viber://forward?text=${enc(both)}` },
-    { name: 'Email', color: '#e5484d', href: `mailto:?subject=${enc(game ? (game === 'buggies' ? 'A toy car race?' : `A game of ${INVITE_GAMES[game]}?`) : 'Join me on CapeTown')}&body=${enc(both)}` },
+    { name: 'Email', color: '#e5484d', href: `mailto:?subject=${enc(game ? (LIVE_INVITES[game]?.ask ?? `A game of ${INVITE_GAMES[game]}?`) : 'Join me on CapeTown')}&body=${enc(both)}` },
   ];
   const canShare = typeof navigator.share === 'function';
   return (
-    <Modal title={game ? (game === 'buggies' ? 'Invite to a race' : `Invite to a game of ${INVITE_GAMES[game]}`) : 'Invite to CapeTown'} onClose={onClose}>
+    <Modal title={game ? (LIVE_INVITES[game]?.title ?? `Invite to a game of ${INVITE_GAMES[game]}`) : 'Invite to CapeTown'} onClose={onClose}>
       {game
-        ? <p className="muted small" style={{ margin: 0 }} data-gameinvitelink={game}>Send this link to the person you want to play with. They need no account yet: they see your invitation, sign in with Google, and {game === 'buggies' ? 'a race card appears in a chat with you: press Join on it and you race each other.' : 'the game starts in a chat with you. Who moves first is drawn when they join.'} The link doesn't contain your email.<br /><b>Whoever opens this link first can start the game and a chat with you without a message request, once, within 7 days.</b> Send it only to the person you mean.</p>
+        ? <p className="muted small" style={{ margin: 0 }} data-gameinvitelink={game}>Send this link to the person you want to play with. They need no account yet: they see your invitation, sign in with Google, and {game === 'buggies' ? 'a race card appears in a chat with you: press Join on it and you race each other.' : game === 'ahoy' ? 'a card of the battle appears in a chat with you: press Join on it and you are at sea together.' : game === 'bomber' ? 'a card of the match appears in a chat with you: press Join on it and you are in the maze together.' : game === 'volley' ? 'a card of the match appears in a chat with you: press Join on it and you are on the beach together.' : 'the game starts in a chat with you. Who moves first is drawn when they join.'} The link doesn't contain your email.<br /><b>Whoever opens this link first can start the game and a chat with you without a message request, once, within 7 days.</b> Send it only to the person you mean.</p>
         : <p className="muted small" style={{ margin: 0 }}>Send your personal link. It opens your profile in CapeTown so you can start a chat. It doesn't contain your email, and it works for a private profile too.</p>}
       {code !== undefined && <><div className="invitelink">
         <span>{link}</span>

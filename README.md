@@ -52,6 +52,14 @@ See `docs/DEVELOPMENT.md` for running locally and `deploy/README.md` for product
   profile if the owner made one (public photo, services offered and needed), the list of devices with their public
   keys and last-seen time, which devices are members of which conversation (needed to route ciphertext), passkey
   public keys, hashed recovery codes, sessions, push subscriptions, and a hash that lets contacts see "online".
+- Screen time, only if the operator switched it on (`SCREEN_TIME`, off by default): for each account and day, how long the app was open and in use, kept for 90 days. No times of day, no
+  devices, nothing about what was done. Each person sees their own in Settings; an admin sees everyone's, also of
+  people who hide when they are online. That an admin looked is kept in the staff log.
+- The Public part of a profile's gallery, if the owner put something there: those photos, videos and captions are not
+  end-to-end encrypted. The files lie encrypted on the disk, but the server holds their keys and gives them to whoever
+  may open the profile. The operator can read them, and moderators see the ones that are reported.
+- Links to single private photos (Share): which account made a link, when, for which account if it is for one person,
+  and an encrypted copy of the photo. Its key is only in the link, after the #, which browsers do not send.
 - One exception with readable text: a report. When someone reports an account they may add a note and up to five
   messages they choose to disclose, and the app says before sending that the moderators will be able to read them.
   Moderators see only that, the reported account's public details and the reasons, never who reported. The note and

@@ -94,6 +94,9 @@ export async function secureGet<T>(name: string): Promise<T | undefined> {
 export async function secureSet(name: string, value: unknown): Promise<void> {
   await secureSetBytes(name, enc.encode(JSON.stringify(value)));
 }
+export async function secureDelete(name: string): Promise<void> {
+  await (await db()).delete('secure', name);
+}
 
 export async function putMessage<T extends { id: string; conv: string }>(msg: T): Promise<void> {
   const sealed = await seal(enc.encode(JSON.stringify(msg)), `msg:${msg.id}`);

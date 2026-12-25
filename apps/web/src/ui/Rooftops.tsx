@@ -4,26 +4,21 @@
 import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest, fameDone } from '../lib/fame';
-import { COIN, DOOR, FLAG, H, HEART, LEVELS, MAX_LIVES, PLANK, PLANK_TIME, ROOF, ROWS, SH, SPIKE, SW, TOP, VIEW, begin, gameFrom, kept, loadRooftops, newGame, nothing, run, saveRooftops, setInput, type Game } from '../lib/games/rooftops';
+import { LEVELS, MAX_LIVES, ROWS, TOP, VIEW, begin, gameFrom, kept, loadRooftops, newGame, nothing, run, saveRooftops, setInput, type Game } from '../lib/games/rooftops';
 import type { DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { withRules } from './Rules';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
-import { alpha, ball, darker, ground, halo, lighter, readPal, slab, type Pal } from './paint';
-import { INK, blink, eye, face, oddball, toonBall, toonBox } from './cast';
+import { Stage } from './runnerArt';
 
-/** Our own colours for what stands on the roofs. They are mid tones, so they show on a dark and on a light sky. */
-const GOLD = '#c8860f', RED = '#d0604e', WOOD = '#b07a3c', SWEEPER = '#7d6be0', SKIN = '#eebf8f', DARK = '#1c2530';
 interface Hud { score: number; best: number; level: number; lives: number; coins: number; coinsAll: number; phase: Game['phase']; paused: boolean; note: string; won: boolean }
-/** A number from two whole numbers that looks like chance but is always the same: which windows are lit, how high a far house is. */
-const mix = (a: number, b: number) => { let h = Math.imul(a + 374761393, 668265263) ^ Math.imul(b + 1274126177, 2246822519); h = Math.imul(h ^ (h >>> 13), 1274126177); return (h ^ (h >>> 16)) >>> 0; };
-
 /**
  * Rooftops, the run-and-jump game for one player (rules, levels and storage in lib/games/rooftops.ts). On a
  * computer you run with the arrow keys or A and D and jump with Space, the up arrow or W; on a phone there are
  * three buttons under the field. Nothing leaves the device, so it also works with no connection.
  */
-export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
+function RooftopsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
   const [hud, setHud] = useState<Hud | null>(null);
   const [ask, setAsk] = useState(false);
   const game = useRef<Game | null>(null);
@@ -83,117 +78,12 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
   // The game runs with the screen: each frame moves it on by the time that passed, then draws it.
   useEffect(() => {
     const cv = canvas.current, el = area.current; if (!cv || !el) return;
-    const c = cv.getContext('2d'); if (!c) return;
-    let raf = 0, last = 0, carry = 0, cam = -1, stride = 0;
-    let col: Pal = readPal(cv);
-    const readColours = () => { col = readPal(cv); };
-    const themed = new MutationObserver(readColours);
-    themed.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
-    const fit = () => { const dpr = Math.min(3, window.devicePixelRatio || 1), w = Math.max(1, Math.round(cv.clientWidth * dpr)), h = Math.round(w * (ROWS - TOP) / VIEW); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } };
+    const c = cv.getContext('2d', { alpha: false }); if (!c) return;
+    let raf = 0, last = 0, carry = 0;
+    const fit = () => { const dpr = Math.min(2, window.devicePixelRatio || 1), w = Math.max(1, Math.min(1680, Math.round(cv.clientWidth * dpr))), h = Math.round(w * (ROWS - TOP) / VIEW); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } };
     const sized = new ResizeObserver(fit); sized.observe(cv); fit();
 
-    // Everything is drawn in cells. The picture follows the runner, a little ahead of where it looks.
-    const draw = (g: Game, now: number, dt: number) => {
-      const k = cv.width / VIEW;
-      const want = Math.max(0, Math.min(g.w - VIEW, g.x - VIEW / 2 + g.face * 1.5));
-      cam = cam < 0 || Math.abs(want - cam) > VIEW ? want : cam + (want - cam) * Math.min(1, dt * 5);
-      c.setTransform(k, 0, 0, k, 0, 0);
-      c.globalAlpha = 1; c.lineJoin = 'round'; c.lineCap = 'round';
-      // The evening sky: warm light along the horizon, the low sun, and two rows of far houses that pass more
-      // slowly than the roofs in front.
-      ground(c, VIEW, ROWS, col);
-      const dusk = c.createLinearGradient(0, ROWS * 0.25, 0, ROWS - TOP); dusk.addColorStop(0, alpha(col.game, 0)); dusk.addColorStop(1, alpha(col.game, col.dark ? 0.42 : 0.3));
-      c.fillStyle = dusk; c.fillRect(0, 0, VIEW, ROWS);
-      halo(c, VIEW * 0.76, 1.9, 3.6, GOLD, col.dark ? 0.3 : 0.4);
-      c.globalAlpha = col.dark ? 0.8 : 0.92; toonBall(c, VIEW * 0.76, 1.9, 1.05, GOLD, darker(GOLD, 0.5), 0.07); face(c, VIEW * 0.76, 1.95, 0.8, { shut: true, mood: 'smile' });
-      for (const [slow, wide, faint, low] of [[0.25, 2.6, 0.13, 3], [0.5, 1.9, 0.2, 1.5]] as const) {
-        c.globalAlpha = faint; c.fillStyle = col.muted;
-        const off = cam * slow;
-        for (let i = Math.floor(off / wide) - 1; (i - 1) * wide - off < VIEW; i++) {
-          const h = low + (mix(i, slow * 100) % 30) / 10, x = i * wide - off, w = wide * (0.7 + (mix(i, 7) % 3) / 10);
-          c.fillRect(x, ROWS - TOP - h, w, h);
-          if (mix(i, 3) % 3 === 0) c.fillRect(x + w * 0.3, ROWS - TOP - h - 0.35, w * 0.4, 0.35);
-        }
-      }
-      c.globalAlpha = 1;
-      c.translate(-cam, -TOP);
-      const c0 = Math.max(0, Math.floor(cam)), c1 = Math.min(g.w - 1, Math.ceil(cam + VIEW));
-      const at = (x: number, y: number) => (x < 0 || x >= g.w || y < 0 || y >= ROWS ? 0 : g.cells[y * g.w + x]);
-      // The houses: walls with windows, and a light edge where a roof is open to the sky.
-      c.beginPath();
-      for (let y = 0; y < ROWS; y++) for (let x = c0; x <= c1; x++) if (at(x, y) === ROOF) c.rect(x, y, 1.02, 1.02);
-      c.fillStyle = col.bg; c.fill();
-      c.globalAlpha = 0.42; c.fillStyle = col.muted; c.fill(); c.globalAlpha = 1;
-      for (let y = 0; y < ROWS; y++) for (let x = c0; x <= c1; x++) {
-        if (at(x, y) !== ROOF) continue;
-        if (at(x, y - 1) === ROOF && at(x - 1, y) === ROOF && at(x + 1, y) === ROOF) {
-          const m = mix(x, y) % 5;
-          if (m < 2) { if (!m) halo(c, x + 0.5, y + 0.47, 0.75, GOLD, 0.22); c.globalAlpha = m ? 0.3 : 0.85; c.fillStyle = m ? col.bg : GOLD; c.beginPath(); c.roundRect(x + 0.3, y + 0.2, 0.4, 0.55, 0.05); c.fill(); c.globalAlpha = 1; }
-        }
-      }
-      // The roof's edge: a strip of tiles in the game's own colour with a light line on top.
-      const tiles = col.dark ? lighter(col.game, 0.25) : darker(col.game, 0.1);
-      for (let y = 0; y < ROWS; y++) for (let x = c0; x <= c1; x++) if (at(x, y) === ROOF && at(x, y - 1) !== ROOF) { const l = at(x - 1, y) === ROOF ? 0 : 0.1, r = at(x + 1, y) === ROOF ? 0 : 0.1; c.fillStyle = tiles; c.fillRect(x - l, y, 1.02 + l + r, 0.24); c.fillStyle = alpha(col.text, 0.85); c.fillRect(x - l, y, 1.02 + l + r, 0.06); c.fillStyle = 'rgba(0,0,0,.22)'; c.fillRect(x, y + 0.24, 1.02, 0.1); }
-      // What lies and stands on them.
-      for (let y = 0; y < ROWS; y++) for (let x = c0; x <= c1; x++) {
-        const i = y * g.w + x, v = g.cells[i];
-        if (v === PLANK) {
-          const left = g.planks[i], shake = left === undefined ? 0 : Math.sin(now / 22 + x) * 0.05;
-          c.globalAlpha = left === undefined ? 1 : 0.45 + 0.55 * Math.max(0, left / PLANK_TIME);
-          c.fillStyle = WOOD; c.fillRect(x + 0.02, y + shake, 0.96, 0.3);
-          c.fillStyle = DARK; c.globalAlpha *= 0.35; c.fillRect(x + 0.14, y + shake + 0.1, 0.08, 0.1); c.fillRect(x + 0.78, y + shake + 0.1, 0.08, 0.1);
-          c.globalAlpha = 1;
-        } else if (v === SPIKE) {
-          c.fillStyle = RED; c.beginPath();
-          for (let n = 0; n < 3; n++) { const sx = x + 0.08 + n * 0.28; c.moveTo(sx, y + 1); c.lineTo(sx + 0.14, y + 0.42); c.lineTo(sx + 0.28, y + 1); }
-          c.fill();
-        } else if (v === COIN) {
-          const turn = Math.max(0.25, Math.abs(Math.cos(now / 320 + x * 0.7)));
-          halo(c, x + 0.5, y + 0.5, 0.6, GOLD, 0.35);
-          c.fillStyle = GOLD; c.beginPath(); c.ellipse(x + 0.5, y + 0.5, 0.24 * turn, 0.24, 0, 0, Math.PI * 2); c.fill();
-          c.fillStyle = 'rgba(255,255,255,.55)'; c.beginPath(); c.ellipse(x + 0.5 - 0.07 * turn, y + 0.42, 0.06 * turn, 0.09, 0, 0, Math.PI * 2); c.fill();
-          c.strokeStyle = col.bg; c.globalAlpha = 0.6; c.lineWidth = 0.045; c.beginPath(); c.ellipse(x + 0.5, y + 0.5, 0.11 * turn, 0.11, 0, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
-        } else if (v === HEART) {
-          const cx = x + 0.5, cy = y + 0.5 + Math.sin(now / 260) * 0.05;
-          c.fillStyle = RED; c.beginPath(); c.moveTo(cx, cy + 0.27); c.bezierCurveTo(cx - 0.5, cy - 0.05, cx - 0.2, cy - 0.42, cx, cy - 0.14); c.bezierCurveTo(cx + 0.2, cy - 0.42, cx + 0.5, cy - 0.05, cx, cy + 0.27); c.fill();
-        } else if (v === FLAG) {
-          const up = g.flag === i;
-          c.strokeStyle = col.text; c.lineWidth = 0.07; c.beginPath(); c.moveTo(x + 0.3, y + 1); c.lineTo(x + 0.3, y + 0.05); c.stroke();
-          c.fillStyle = up ? col.accent : col.muted; c.beginPath(); c.moveTo(x + 0.34, y + 0.08); c.lineTo(x + 0.92, y + 0.26 + (up ? Math.sin(now / 200) * 0.03 : 0)); c.lineTo(x + 0.34, y + 0.46); c.closePath(); c.fill();
-        } else if (v === DOOR) {
-          c.beginPath(); c.moveTo(x + 0.1, y + 1); c.lineTo(x + 0.1, y + 0.4); c.arc(x + 0.5, y + 0.4, 0.4, Math.PI, 0); c.lineTo(x + 0.9, y + 1); c.closePath();
-          c.fillStyle = col.accent; c.globalAlpha = 0.3; c.fill(); c.globalAlpha = 1;
-          c.strokeStyle = col.accent; c.lineWidth = 0.09; c.stroke();
-          c.fillStyle = GOLD; c.beginPath(); c.arc(x + 0.7, y + 0.62, 0.06, 0, Math.PI * 2); c.fill();
-        }
-      }
-      // The sweepers: small machines on two wheels with one eye.
-      for (const s of g.sweepers) {
-        if (!s.alive || s.x < cam - 1 || s.x > cam + VIEW + 1) continue;
-        const sink = INK(col);
-        c.strokeStyle = sink; c.lineWidth = 0.06; c.beginPath(); c.moveTo(s.x, s.y - SH); c.lineTo(s.x - s.dir * 0.1, s.y - SH - 0.2); c.stroke();
-        c.fillStyle = '#f2c230'; c.beginPath(); c.arc(s.x - s.dir * 0.1, s.y - SH - 0.22, 0.07, 0, Math.PI * 2); c.fill(); c.stroke();
-        toonBox(c, s.x - SW, s.y - SH, SW * 2, SH - 0.12, 0.18, SWEEPER, sink, 0.055);
-        c.fillStyle = sink; for (const e of [-1, 1]) { c.beginPath(); c.arc(s.x + e * 0.2, s.y - 0.1, 0.11, 0, Math.PI * 2); c.fill(); }
-        // One big cross eye under a brow.
-        eye(c, s.x + s.dir * 0.1, s.y - SH * 0.6, 0.17, s.dir, 0.2, blink(now / 1000, s.x));
-        c.strokeStyle = sink; c.lineWidth = 0.06; c.beginPath(); c.moveTo(s.x + s.dir * 0.1 - s.dir * 0.2, s.y - SH * 0.6 - 0.24); c.lineTo(s.x + s.dir * 0.1 + s.dir * 0.2, s.y - SH * 0.6 - 0.13); c.stroke();
-      }
-      // The runner: body in the skin's own colour, a red scarf that flies behind.
-      if (g.phase !== 'over' || g.won) {
-        const x = g.x, y = g.y, f = g.face, moving = Math.abs(g.vx) > 0.4;
-        if (g.ground && moving && g.phase === 'play') stride += dt * Math.abs(g.vx) * 2.6;
-        const swing = !g.ground ? 0.16 : moving ? Math.sin(stride) * 0.2 : 0;
-        // The runner is an oddball of the town, in the skin's own colour.
-        void swing;
-        oddball(c, x, y, H * 0.92, 5, col.accent, { t: now / 1000, dir: f, ly: g.ground ? 0 : g.vy < 0 ? -0.6 : 0.6, air: !g.ground, walk: g.ground && moving ? stride / (Math.PI * 2) : undefined, mood: g.ground ? 'smile' : 'oh' });
-        const wave = Math.sin(now / 90) * 0.05, back = -f * (0.3 + Math.min(0.25, Math.abs(g.vx) * 0.05));
-        c.strokeStyle = RED; c.lineWidth = 0.1;
-        c.beginPath(); c.moveTo(x - 0.17, y - 0.66); c.lineTo(x + 0.17, y - 0.66); c.stroke();
-        c.lineWidth = 0.08; c.beginPath(); c.moveTo(x - f * 0.15, y - 0.66); c.quadraticCurveTo(x + back * 0.6, y - 0.72 + wave, x + back, y - 0.6 - wave + Math.max(-0.2, Math.min(0.2, -g.vy * 0.012))); c.stroke();
-      }
-    };
-
+    const stage = new Stage();
     const frame = (t: number) => {
       raf = requestAnimationFrame(frame);
       const g = game.current; if (!g) { last = t; return; }
@@ -212,7 +102,7 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
         if (what.over) end();
         show();
       } else carry = 0;
-      draw(g, t, dt);
+      stage.draw(c, g, t, dt);
     };
     raf = requestAnimationFrame(frame);
 
@@ -242,7 +132,7 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
     el.addEventListener('touchstart', stop, { passive: false }); el.addEventListener('touchmove', stop, { passive: false });
     cv.focus();
     return () => {
-      cancelAnimationFrame(raf); themed.disconnect(); sized.disconnect();
+      cancelAnimationFrame(raf); sized.disconnect();
       window.removeEventListener('keydown', onDown); window.removeEventListener('keyup', onUp);
       window.removeEventListener('blur', away); document.removeEventListener('visibilitychange', hidden);
       el.removeEventListener('pointerup', tap);
@@ -265,7 +155,7 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal rooftops" onClick={(e) => e.stopPropagation()} data-rooftops={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-won={hud?.won ? '' : undefined} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="rooftops" duel={!!duel} title={duel ? 'Rooftops challenge' : 'Rooftops'} about={<>{duel ? 'A challenge: everyone in the chat runs the same five levels from the first roof. You have one try; your score goes into the chat, end-to-end encrypted.' : 'Arrow keys or A and D run, Space jumps: the longer you hold, the higher. Coins, switched-off sweepers and a fast run bring points. The game and your best score stay on this device; nothing is sent, so it works with no connection too.'}</>} onClose={onClose} />
+        <GameHead game="rooftops" duel={!!duel} title={duel ? 'Runner challenge' : 'Runner'} about={<>{duel ? 'A challenge: everyone in the chat runs the same five levels from the first roof. You have one try; your score goes into the chat, end-to-end encrypted.' : 'Arrow keys or A and D run, Space jumps: the longer you hold, the higher. Coins, switched-off sweepers and a fast run bring points. The game and your best score stay on this device; nothing is sent, so it works with no connection too.'}</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             <div className="mztop gstats">
@@ -278,7 +168,7 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
             </div>
             <div className="rfarea" ref={area}>
               <div className="garea"><div className="rffield gfield">
-                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Rooftops, level ${hud.level}: ${name}. Score ${hud.score}.`} />
+                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Runner, level ${hud.level}: ${name}. Score ${hud.score}.`} />
                 {hud.note && !over && <div className="mznote gnote" data-rfnote>{hud.note}</div>}
                 {!over && (hud.paused || hud.phase === 'ready') && <div className="mzhint ghint">{hud.paused ? 'Paused. Tap or press a key to go on' : `Level ${hud.level}: ${name}`}</div>}
                 {over && (
@@ -313,3 +203,6 @@ export function Rooftops({ onClose, duel, onChallenge }: { onClose: () => void; 
     </div>
   );
 }
+
+/** The game, with its rules on a scroll before the first time (ui/Rules.tsx). */
+export const Rooftops = withRules('rooftops', RooftopsGame);

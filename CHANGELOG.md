@@ -3,10 +3,249 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.134.0 (2026-12-24)
+- The gallery on your profile holds videos too: up to a minute and 50 MB each, with the length on the square. What the camera wrote into the file, such as the place and the time, is removed. MP4 and MOV files work.
+- It has two parts now. Private is for you alone, on all your devices, end-to-end encrypted. Photos added before are there, and contacts do not see them any more.
+- Public is for everybody who can open your profile: all of CapeTown if your profile is public, otherwise anyone who has a chat or a group with you. Public photos and videos are not end-to-end encrypted, and the app says so before you add one. Anyone can report them, and a moderator can take one down; the owner is told.
+- One press moves a photo or video from one part to the other.
+- Share makes a link to one private photo or video. A link for everyone opens without an account; a link for one person opens only in the CapeTown account you picked. The key is in the link itself, so the server cannot see what it shows, and nothing else of your gallery opens with it.
+- You see all links to a photo, on each of your devices, and can switch each one off at any time. Deleting the photo, making it public or blocking the person ends them as well.
+- A new device that asks to be let in is shown in front of an open photo.
+- Public and Share need the server update; until it is applied the gallery has only the Private part.
+
+## 1.133.1 (2026-12-24)
+- A video in a chat shows a play button, and a press plays it full screen inside the app, with pause, a bar to move in it, and a button to save it. View-once videos play the same way, without the save button.
+- iPhone: the chat no longer stays pushed down, with the message field cut off, after watching a video.
+- No server update needed.
+
+## 1.133.0 (2026-12-24)
+- A new game in Apps: Kingdoms, a strategy game in turns. Three kingdoms, twelve castles and one land in fine pixel style: mountains, a river with bridges, forests, villages and old ruins, on a new map every time.
+- You are the Stag; the computer plays the Lion and the Sun. Take castles, train spearmen, archers, knights and riders, and lead your hero. A kingdom without a castle is out.
+- Tap an army and the place it should go: coins on the map show the way for today, and whoever does not arrive goes on tomorrow. Before an attack the game tells you your chances; the battle is played out before your eyes, and a tap skips it.
+- Three levels, sounds, full screen, rules on a scroll, a phone held upright or sideways, and keys on any keyboard layout. The game is kept on your device after every march.
+- Its own page on the site with no account, at /games/kingdoms/, and a hall of fame: the fewer days, the more points.
+- The hall of fame of Kingdoms needs the server update; until it is applied the game plays as usual and its results are not entered.
+
+## 1.132.0 (2026-12-24)
+- A new game in Apps: Home Guard. You are home alone and burglars are on their way. Search the rooms, work out traps from what you find, and be ready before they climb in.
+- Twelve things are hidden around the house, and three fit in your bag. Put one or two of them down at one of eleven places. There are 24 pairs that make a real trap, some of them only in a doorway: a bucket over the door, a pan on a rope, glue and a pillow. A notebook keeps the ones you have found and has a hint for each of the others.
+- Tracks in the snow show which way each burglar will come, and a bubble what he is after. Block the front door with the chair, lock the kitchen window and call the police if there is time.
+- Then they come. Lead them over your traps and keep away from them: a burglar who touches you or gets away with his sack costs a heart. Every night brings more of them; the big one breaks through what is blocked, and the masked one steps over simple traps.
+- Tap or click what you want done. On a computer the arrow keys or W A S D run, E or Space acts, and 1, 2, 3 pick from the bag.
+- Like the other games: sounds, full screen, rules at the first start, a challenge for a chat (the same house and burglars for everyone), and its own page on the site with no account, at /games/homeguard/.
+- The hall of fame of Home Guard needs the server update; until it is applied the game plays as usual and its results are not entered.
+
+## 1.131.0 (2026-12-24)
+- Pocket Synth, a new tool in Apps, Tools: a small synthesizer with a screen, four coloured knobs and two octaves of keys. Eight sounds (bells, electric piano, strings, organ, plucked strings, bass, chip, and your own microphone: record a word or a clap and play it on the keys), each with eight settings.
+- Drums: eight pads, three kits and eight patterns of 16 steps. A tape with four tracks of up to 32 bars that runs round and round while you add to it; Record counts one bar in, and Undo takes back the last recording. A mixer with level, left and right, echo and room for every track.
+- Send your track to a chat, where it plays like a voice message with the name of the track, or save it as a sound file. Tapes are kept encrypted on this device only.
+- Works with several fingers on a phone, held either way, and with the keys of a computer.
+- No server update needed.
+
+## 1.130.0 (2026-12-24)
+- A new game in Apps: Volleyball, one against one on the beach, in pixel art. Two round pirates, a net and a ball: run, jump and play the ball with your head. Three touches a side at most, eleven points win.
+- Against the computer at three levels, each with its own best score and hall of fame, or against a friend: "Play a friend" puts a card with a Join button into a chat, and you play at the same time, each on your own device. The result lands on the card. There is a chat and a voice call for the two of you under the court.
+- "Find a player" and the invitation link work for it too, and it is on the public games pages with no account.
+- On a phone the left thumb runs and the right thumb jumps, held upright or sideways. On a computer: A and D or the arrows, and W, the up arrow or Space.
+- What passes between the two devices is end-to-end encrypted, like the races.
+- The hall of fame and "Find a player" for this game need the server update.
+
+## 1.129.3 (2026-12-24)
+- Pirates shows a picture and a progress bar at once when it is opened; before, the screen could stay dark for long on the first start.
+- It also starts faster: the sky comes as a small ready picture instead of being painted on the phone, and the scene is made piece by piece.
+- No server update needed.
+
+## 1.129.2 (2026-12-24)
+- iPhone: the message menu is no longer cut off at the message field. All of its items can be seen, down to Delete and Select, also under the newest message.
+
+## 1.129.1 (2026-12-24)
+- A press on a photo in a chat opens it full screen. Before, it was saved as a file, and an iPhone then showed a page with a file icon instead of the photo.
+- Zoom with two fingers, a double tap or the mouse wheel. Close it with the cross, by pulling the photo down, or with Escape.
+- The button at the top right saves the photo. On an iPhone it opens the share sheet, where "Save Image" puts it into Photos.
+- No server update needed.
+
+## 1.129.0 (2026-12-24)
+- A new game in Apps: Hanoi, the Tower of Hanoi. Three brass pegs stand on a carved table over a river at sunset. Bring the whole tower to peg III, one disc at a time, never a larger one onto a smaller one.
+- Towers of 4 to 8 discs, each with its own running game and best time. The pegs a disc may go to light up while you hold it.
+- Tap a peg and then another, or drag the disc. On a computer the keys 1, 2 and 3 are the pegs, the arrow keys work too, Z takes a move back, on any keyboard layout.
+- Hint makes the best next move for you; a game with hints gets no best time and no place in the hall of fame.
+- As a challenge the discs start scattered, the same way for everyone in the chat, and the clock decides.
+- Like the other games: sounds, full screen, rules on a scroll, and its own page on the site with no account, at /games/hanoi/.
+- The hall of fame of Hanoi needs the server update; until it is applied the game plays as usual and its results are not entered.
+
+## 1.128.1 (2026-12-24)
+- Bomber with friends takes less on trust from the other devices: the outer wall can never open, and a find can only be taken by a miner who stands near it.
+- No server update needed.
+
+## 1.128.0 (2026-12-24)
+- Bomber, a new game in Apps in bright pixel style: four little miners in a maze of steel blocks and crates. Lay a bomb and run around the corner; its fire breaks crates, sets off other bombs and knocks out everybody it reaches, you too. Crates hide one more bomb, longer fire, quicker feet or a shield. The last one standing wins the round, and after a while the roof comes down from the edges.
+- Alone: three lives against three miners of the computer, who get better from round to round, in five different mines. The game goes on at its round when you come back.
+- With friends: up to four people at the same time, each on their own device, from a card in the chat or an invitation link. Whoever wins two rounds first wins the match; the computer plays the empty places. Moves are end-to-end encrypted, and the game has its own chat and voice call.
+- On a phone the left thumb walks and the right thumb lays the bomb, whichever way the phone is held. Also on the public games page, with no account.
+- "Players" (looking for somebody to play with) and the hall of fame of Bomber need the server update.
+
+## 1.127.1 (2026-12-24)
+- Land Grab is called Honix now. Running games, best scores and the hall of fame stay as they are.
+- No server update needed.
+
+## 1.127.0 (2026-12-24)
+- A new game in Apps: Coconuts. Four palms stand on a beach, coconuts roll down their bamboo chutes, and a monkey with a basket has to be under the right one in time. Every coconut caught is a point, and they come faster and faster.
+- A miss costs one of three hearts. While the crab is out it carries the coconut off, and that costs only half a heart. At 200, 500 and every 500 after that all hearts come back.
+- Two ways to play: with three palms (one of the four takes a rest) or with all four. Each has its own running game, best score and hall of fame.
+- With every hundred the beach changes: morning, midday, evening, night.
+- On a phone tap the corner a coconut comes from, or use the four big buttons; held sideways the beach fills the screen. On a computer the arrow keys or W A S D move the basket, and Q, E, Z, C jump straight to a corner, on any keyboard layout.
+- Like the other games: sounds, full screen, a challenge for a chat (the same coconuts for everyone), and its own page on the site with no account, at /games/coconuts/.
+- The hall of fame of Coconuts needs the server update; until it is applied the game plays as usual and its results are not entered.
+
+## 1.126.1 (2026-12-24)
+- Maze has a new look: a neon arcade at night, drawn in real pixels. The walls are glowing tubes, blue to violet on level 1 and another pair of colours on each of the next levels; the stars shine, and the signs on the field have pixel letters.
+- You and the four monsters are the same figures as before, now as bright pixel figures: Burr, Slug, Imp and Flap still watch you, blink, walk and freeze to ice.
+- The field stays dark in the light look too. The rules, the mazes, the controls and the best scores are unchanged. New picture of Maze on the home page.
+- No server update needed.
+
+## 1.126.0 (2026-12-24)
+- Land Grab has a new look: the land is a raised violet plate with rounded edges, a light rim and a shadow on dark water; the balls glow, the player is a white key with a violet mark, and the crawlers are gold. The words over the field stand on a dark plate.
+- The scene is the same in Night Mode and in the light look. The rules, the controls and challenges are the same.
+- No server update needed.
+
+## 1.125.0 (2026-12-24)
+- Photos on your profile: My Profile has a gallery now, a grid of squares. Add up to 10 photos at a time and 200 in all, each with a caption, and draw on them first if you like. Press a photo to see it in full, then swipe or use the arrows.
+- Only your contacts see them, in your profile. Somebody who becomes a contact later sees the earlier photos too. People you hide your stories from do not get your photos either ("Hide My Stories and Photos From" in Privacy and Security); whoever you hide, block or remove from your contacts loses them.
+- The photos, the captions and the list of them are end-to-end encrypted, and the place where a photo was taken is removed before it is sent. A photo you delete is deleted from the server and from your contacts' devices when they are next online. Your other devices show the same gallery.
+- Whom you hide stories and photos from is now one list for all your devices.
+- Nobody gets a notification for a new photo. The photos share their storage on the server with the files in Saved Messages.
+- No server update needed.
+
+## 1.124.0 (2026-12-24)
+- The first time you open a game, a paper scroll tells its rules in three short lines: the goal, how to play, and one thing good to know. On a phone it speaks of touch, on a computer of keys. It comes once per game on each device; "How to play" in the head of a game has the full text as before.
+- The game starts only when you press Play, so no clock and no chaser runs while you read, in challenges too.
+- No server update needed.
+
+## 1.123.0 (2026-12-24)
+- Spreadsheet, the first app in the Tools folder: tables with sums, formulas and about 40 functions, currencies, percent, days, colours, Undo, and rows and columns put in or taken out. While you write a formula, press a cell to put it in.
+- Tables can be copied to and from other programs, and opened from and saved as CSV files. Numbers and days are read the way your device writes them.
+- Spreadsheets are kept encrypted on the device they were made on. They do not go to the server or to your other devices.
+- No server update needed.
+
+## 1.122.0 (2026-12-24)
+- Screen Time in Settings: how long you had CapeTown open and in use, today, day by day for a week, and in sums for 7, 30 and 90 days, over all your devices. A window in the background or left alone for a few minutes does not count.
+- The home page says more exactly what our server cannot read: your messages, files and calls.
+- Needs the server update and is off until it is switched on there (deploy/README.md, "Screen time"). Time is counted from then on.
+
+## 1.121.0 (2026-12-24)
+- Apps has two folders now: Games, with all the games and the halls of fame, and Tools, for the apps that are not games. The Games folder says when games with other people are going on.
+- The arrow at the top, or pressing Apps again, leads back to the folders.
+- No server update needed.
+
+## 1.120.0 (2026-12-24)
+- Artillery has a new picture: a jungle at night with a moon, the Milky Way, big glowing flowers and fireflies; a hill with thick moss along every edge, also inside the craters, and with roots, stones, crystals, mushrooms, fossils, gems and other finds in the earth; shiny round fighters; new rockets, bombs and blasts; water with light on it; a golden frame and a "Your turn" sign.
+- The scene is a night in the light look too. The rules, the controls and battles with friends are the same, and both players see the same hill.
+- The heavy parts are painted once and kept, so a frame is quick; a phone that cannot keep up gets a slightly plainer picture by itself.
+- No server update needed.
+
+## 1.119.0 (2026-12-24)
+- The message menu (hold a message on a phone, right-click on a computer) has a new look and order: Reply, Copy, Edit, Pin, Forward, Save, Delete, and below them Select. The reactions stay on top.
+- Select: tick several messages, then copy, forward or delete all of them at once. Your own messages can be deleted for you, or for you and the other person; as soon as someone else's message is among them, only for you.
+- iPhone: holding a message no longer selects the whole page. The menu also opens when the finger moves a little, and stays open when the finger is lifted late.
+
+## 1.118.1 (2026-12-24)
+- Two games have new names: Paratrooper (was Air Defence, and Sky Guard before that) and Lines (was Five Balls, and Fives before that). Only the names changed: best scores, halls of fame and the addresses of their pages stay.
+- No server update needed.
+
+## 1.118.0 (2026-12-24)
+- Runner is the new name of Roof Run, and it has a new picture: a town at night in flat, angular shapes. A castle on a cliff, a bridge on tall piers, mountains and roofs that pass at different speeds, a large orange moon with thin clouds, birds, and a thin line of light along the roofs you run on. The runner is a person now, who runs, leaps, lands and stoops under low roofs, with a long red scarf in the wind.
+- Each of the five levels has its own scene: the castle, windmills, a minster, a mountain castle, and the last light of the day. Coins, hearts, flags, spikes, planks, the gate and the sweepers are drawn in the same style.
+- The scene looks the same in every skin. What lies far away is drawn once per level and then only moved, so it is light work for an older phone. Levels, rules, points and saved games are unchanged.
+
+## 1.117.0 (2026-12-24)
+- Pirates has a new picture, in real 3D with light and shadow: a sea with waves, foam, glints and fish under the surface, wooden ships with cloth sails, ropes and brass, four pirates made anew, green islands with palms, flowers, a cottage and a stone tower, painted clouds, fire, smoke and spray, and a map in a brass frame. In the storm the sky and the sea go dark.
+- The game lowers the detail by itself on a phone that cannot keep up. Where a browser cannot draw 3D, the picture is the flat one from before. The rules, the controls and battles with friends are the same.
+- The new picture is loaded when the game is opened, not with the app. All of it is drawn by the app itself; nothing comes from anywhere else.
+
+## 1.116.1 (2026-12-24)
+- CapeTown for Windows (from its version 1.1.0): "Continue with Google" opens your own browser to sign in, where passkeys and the Google account you already use work. The CapeTown window then goes on by itself. The sign-in is passed to it on the same computer, encrypted for that window only. "Sign in here" is still there if the browser does not open.
+- No server update needed.
+
+## 1.116.0 (2026-12-24)
+- The games have names that say what they are: Pirates (was Ahoy), Rally (Buggies), Helicopter (Rotors), Artillery (Salvo), Snake (Python), 3D Blocks (Pit), Dungeon (Cellars), Air Defence (Sky Guard), Five Balls (Fives), Land Grab (Claim), Roof Run (Rooftops), Treasure (Crates) and Numbers (Doubles).
+- Only the names changed. Games you have begun, best scores, halls of fame, invitations and the addresses of the games pages stay as they were.
+
+## 1.115.0 (2026-12-24)
+- Rotors has a new picture. The guns, tanks, drones, radars and fuel depots on the ground are solid things now, drawn from every side: towers with twin guns, sandbags, a ladder and a slit that turns red when it has you in sight; tanks with running tracks, exhaust smoke and a gun that kicks back; drones with four rotors and a camera; radar huts with a turning dish; fuel tanks with pipes and barrels. What you hit burns, smokes and leaves its own wreck.
+- The bases look lived in: tents, crates, sandbags, a flag in the wind, dirt paths and tank tracks. Your pad has a hut, lamps, a wind sock and barrels.
+- Trees, palms, rocks, grass and flowers near you are drawn one by one instead of as blocks, and your helicopter has skids, rocket pods, a glass nose and spinning blades.
+- A slow phone gets a slightly coarser picture by itself, so that the flight stays smooth.
+
+## 1.114.0 (2026-12-24)
+- Games: things have no eyes or faces any more. Blocks, Pit, Fives, Bricks, Doubles, Claim, Mines, Python's apple and stones, chess pieces, the discs of Checkers and Reversi, Sudoku's digit keys, the moon over Rooftops, and the sun, houses and ships of Ahoy are plain again, with the cartoon colours and the dark line kept. The small helpers in Sudoku and Solitaire are gone, and the cards have our mountain on the back again.
+- Living figures keep their eyes: the pirates, the fighters of Salvo, the people of Sky Guard, the slimes of Cellars, the monsters of Maze, the python, the runner of Rooftops, the animals in Ahoy's sea and the toy cars.
+
+## 1.113.0 (2026-12-24)
+- Fives answers faster on weaker phones (reported from a Samsung Galaxy A27). A ball is chosen, and sent, the moment the finger touches the screen, not when it is lifted. A touch while a ball is still on its way is no longer lost: the ball lands at once and the touch counts.
+- Fives draws only what changed. Before, a bouncing ball made the phone keep a large part of the board in graphics memory a second time, and a ball on its way had the board worked out anew at every step.
+- All games on a phone: the window no longer draws a wide shadow that nobody could see.
+- No server update needed.
+
+## 1.112.0 (2026-12-24)
+- Find a player: open Chess, Checkers, Reversi, Salvo, Buggies or Ahoy and press "Look for a player". Everyone who opens that game sees you waiting, and you see who else waits; "Play" next to a name starts the game at once, on both sides.
+- The list of games says how many people are looking for a player in each. The search goes on while you do something else in the app, with a small sign that also stops it; it ends by itself after half an hour, or when you close the app.
+- While you look, others see your name (and your photo, if your profile is public and shows it to everyone) and that you are here. Nobody is listed without pressing the button. The server keeps the waiting list in memory only and introduces the two; the game itself is end-to-end encrypted as always.
+- Whoever you find this way does not become your contact, and needs no message request. People you blocked are not on your list and cannot start a game with you, but they can see you waiting.
+- Races and battles found this way are for two people; the computer takes the two other places.
+- Needs the server update. Until then the button does not show.
+
+## 1.111.0 (2026-12-24)
+- Apps: the figure on a game's card now shows what the game is about, in place of an oddball that said nothing about it: a knight for Chess, a crowned disc for Checkers, a snake with its apple for Python, a jump between two roofs for Rooftops, a slime in an archway and a key for Cellars, a chest of gold for Crates, a cannon and its rocket for Salvo, a car, a helicopter, a pirate ship, and so on for all twenty-two games.
+
+## 1.110.0 (2026-12-24)
+- Ahoy looks richer: ships with railings, lanterns, ropes, a crow's nest, windows, barrels and a chest of gold, sails that show the holes of the balls they took; four pirates with a face of their own, one of them with a parrot.
+- The sea is alive: it swells and the ships ride on it, with foam at the bow and a wake behind, gulls, dolphins that jump and shy octopuses that dive when you come close.
+- The water of a harbour stands out: a coloured pool between buoys with an anchor on it, an arrow over every harbour that is not yours, and words that say how many seconds are left or that its owner is in it.
+- Every harbour has a cannon beside the house. It fires by itself at strangers who come near, for whoever owns the harbour now; a red ring shows where the ball will come down, and a hit silences the cannon for twelve seconds.
+
+## 1.109.0 (2026-12-24)
+- Buggies: every car carries its driver's name on a small plate in the car's colour. In a race with friends these are the names of the people, yours too; the computer's cars have their own. Plates of cars that drive side by side move apart.
+- No server update needed.
+
+## 1.108.0 (2026-12-24)
+- Ahoy with friends: up to four people sail at the same time, each on their own device. In the game press "With friends" and pick a chat: it gets a card with a Join button; whoever came first starts the battle, the computer sails the ships that stay empty. The result stands on the card.
+- The people in a battle have the game's chat and voice call, as in a Buggies race. Somebody with no account can be invited to a battle by a link.
+- If somebody leaves or puts the app in the background, the computer takes their helm; back again within the battle they have it back.
+- Where the ships are goes from device to device end-to-end encrypted, under a key of the battle's own; the server sees who is in the battle, not the battle. Hits are what each device reports.
+- An older app shows the card as a line of text. No server update needed beyond the one for Buggies races.
+
+## 1.107.0 (2026-12-24)
+- New game: Ahoy, little pirate ships in 3D, seen from just behind your own ship. Four funny pirates, four harbours with a house and a flag. The gun at the bow fires straight ahead: the longer you hold it, the further the ball flies. Sink the others, sail into their harbours and make all four yours. Against three pirates of the computer; a battle takes two to five minutes.
+- Made for a phone held in two hands, upright or on its side: the stick comes to wherever the left thumb lands, the right thumb has the gun, and the ship sails by itself. On a computer A and D steer, W and S set the sail, Space is the gun.
+- It has a hall of fame and a page of its own among the public games. Battles between people come next.
+- The hall of fame of Ahoy needs the server update; the game itself does not.
+
+## 1.106.0 (2026-12-24)
+- Buggies on a phone: a thumb stick in place of the left and right buttons. Hold the phone in two hands and push the stick under your left thumb to where the car should go on the screen: the car turns that way and drives by itself. Under your right thumb are a big Gas and a Brake.
+- The buttons are bigger and sit under the thumbs at the two edges.
+- Turn the phone sideways and the road fills the screen, with the stick and the buttons lying on it under your two thumbs.
+- The computer's cars are slower, and a car that is far ahead of you waits much more, so it hardly ever gets a whole lap ahead.
+- No server update needed.
+
+## 1.105.0 (2026-12-24)
+- A new game in Apps: Pit, falling pieces in three dimensions. You look straight down into a pit, and see-through pieces sink away from you towards the floor. Move them in four directions, turn them around all three axes, and fill a whole layer from wall to wall: it vanishes, and what lay above comes down. The game ends when a new piece has no room at the top.
+- The falling piece is made of glass, so what lies under it stays in sight. It has eyes that look down into the pit. Its marks on the four walls show how deep it is, and the colour of a landed cube tells how high it lies.
+- Twelve pieces of one to four cubes; three of them do not lie flat. The pieces fall faster with every three layers.
+- On a computer: arrows or W A S D move the piece, Q turns it flat, E tips it sideways, R tips it over (with Shift the other way), F sinks it one layer, Space lets it fall, P pauses. The keys work on any keyboard layout. On a phone: drag to move, tap to turn, and four buttons under the pit (Turn, Tip side, Tip over, Drop).
+- Like the other games: the sounds, full screen, a hall of fame, a challenge for a chat (everyone gets the same pieces in the same order), and its own page on the site with no account, at /games/pit/. The game and the best score stay on the device.
+- The hall of fame of Pit needs the server update; until it is applied the game plays as usual and its results are not entered.
+
+## 1.104.0 (2026-12-24)
+- Games, the cartoon world, part three: Sudoku, Solitaire and Cellars. With them every game has the same cast.
+- Cellars: the slimes are the oddballs gone wild: a small green one with feelers, a purple one with one big eye that opens its mouth before it spits, and a wide orange one with horns and teeth. The walls are cartoon stones and bricks with a dark line, and here and there hangs a framed portrait of somebody from the town.
+- Sudoku: an oddball stands beside the words under the board, gasps when a digit stands twice and is glad when the puzzle is solved. The digit keys look out with two eyes, and sleep once all nine of a digit are placed.
+- Solitaire: an oddball deals: it stands at the free place of the table, is sad when no useful move is in sight and glad when the game comes out. It also looks out from the back of the cards. The faces of the cards are as they were.
+
 ## 1.103.0 (2026-12-24)
 - Games, the cartoon world, part two. Every game has its own oddball, one of the shared cast in the game's colour: it stands on the game's card in the list and hops when the card is touched.
 - Chess: the pieces have eyes. Checkers and Reversi: every disc is a round fellow with a face; a king keeps its golden ring, and a disc that is turned over gasps.
 - The pictures of these games on the home page are new.
+
 ## 1.102.0 (2026-12-24)
 - Salvo over the network, a stricter check of what a shot did (asked for by the security review). The receiving device now takes a loss of health only for a fighter next to the hole of that shot, and by no more than the weapon does unless the fighter is out; a turn that puts out a whole team from anywhere is refused.
 - A fighter that walks off the land into the water before it fires now passes the turn to the other person (before, the battle stood still).

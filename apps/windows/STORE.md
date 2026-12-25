@@ -29,6 +29,9 @@ linked pages again before a submission.
   in the notification area; it needs no administrator rights and installs no drivers or services."
 - **Privacy policy address** (policy 10.5.1; always required for a desktop program). The site needs a
   privacy policy page first.
+- **Data the app collects**: wherever the submission asks, declare screen time as usage data linked to the
+  person. The server can record it per account and day, keeps it for 90 days, and the administrators see it by
+  name. The privacy policy names it too.
 - **Rules for users** (policy 11.12, because people post their own content): terms or content rules that
   can be read in the app and on the site, and a way to report content inside the app. Report exists in the
   app; the rules page is still to be written.

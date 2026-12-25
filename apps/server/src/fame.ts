@@ -54,6 +54,20 @@ export const FAME_GAMES: Record<string, Spec> = {
   buggies: { mode: 'score', opts: ['meadow', 'orchard', 'pond'], max: 2400, runs: true },
   // Rotors: targets, guards, and what is left of time and armour (lib/games/rotors.ts, SCORE_MAX).
   rotors: { mode: 'score', opts: [''], max: 100_000, runs: true },
+  pit: { mode: 'score', opts: [''], max: SCORE, runs: true },
+  // Ahoy: a win and how fast it came, ships sunk and harbours taken (lib/games/ahoy.ts, SCORE_MAX).
+  ahoy: { mode: 'score', opts: [''], max: 4900, runs: true },
+  // Coconuts: every coconut caught is a point, with three or four palms (lib/games/coconuts.ts, SCORE_MAX).
+  coconuts: { mode: 'score', opts: ['3', '4'], max: 100_000, runs: true },
+  homeguard: { mode: 'score', opts: [''], max: 500_000, runs: true },
+  // Hanoi: the seconds a tower of 4 to 8 discs took (lib/games/hanoi.ts, MAX_SECS).
+  hanoi: { mode: 'time', opts: ['4', '5', '6', '7', '8'], max: 5999, runs: true },
+  // Bomber: rounds won, miners knocked out, crates broken (lib/games/bomber.ts, SCORE_MAX).
+  bomber: { mode: 'score', opts: [''], max: 500_000, runs: true },
+  // Volley: a win, how clear and how fast it was (lib/games/volley.ts, SCORE_MAX).
+  volley: { mode: 'score', opts: ['easy', 'medium', 'hard'], max: 1400, runs: true },
+  // Kingdoms: points for a won land, the fewer days the more (lib/games/kingdoms.ts, SCORE_MAX).
+  kingdoms: { mode: 'score', opts: ['easy', 'medium', 'hard'], max: 2000, runs: true },
 };
 const TOP = 50;
 /** A hall of single games shows this many rows, and a game enters only when it stands among them. */

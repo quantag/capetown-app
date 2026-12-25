@@ -18,7 +18,8 @@ import { Invite } from './Invite';
 import { InlinePage } from './Modal';
 import { DuelPicker, DuelPlay, DuelTable, duelStatus } from './Duel';
 import { GameBoard, colourName, gameStatus } from './GameBoard';
-import { G, GameHead, type GameId, Mascot } from './GameKit';
+import { CardArt } from './cardArt';
+import { G, GameHead, type GameId } from './GameKit';
 import { fameWin } from '../lib/fame';
 import { Suspense, lazy } from 'react';
 
@@ -31,8 +32,18 @@ import { Rooftops } from './Rooftops';
 import { Salvo } from './Salvo';
 import { Buggies } from './Buggies';
 import { RacePicker, RacePlay } from './Race';
-import type { TrackId } from '../lib/games/buggies';
+import { liveGame, type LiveGame, type RaceTrack } from '../lib/games/race';
 import { Rotors } from './Rotors';
+import { Coconuts } from './Coconuts';
+import { HomeGuard } from './HomeGuard';
+import { Hanoi } from './Hanoi';
+import { Kingdoms } from './Kingdoms';
+import { Pit } from './Pit';
+import { Ahoy } from './Ahoy';
+import { Bomber } from './Bomber';
+import { Volley } from './Volley';
+import { SeekPanel, SeekWindow, useSeek } from './Seek';
+import { waitingCounts, type SeekGame } from '../lib/seek';
 import { Cellars } from './Cellars';
 import { SkyGuard } from './SkyGuard';
 import { Solitaire } from './Solitaire';
@@ -40,7 +51,7 @@ import { Sudoku } from './Sudoku';
 
 const TWO_HINT: Record<GameKind, string> = { chess: 'The classic game, all rules', checkers: 'You must capture, kings fly', reversi: 'Catch discs and turn them yours', salvo: 'Artillery in turns, each on their own device' };
 
-/** The Apps tab: CapeTown's own built-in apps. For now the Games section: Chess, Checkers and Reversi for two, Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, Sky Guard, Fives, Solitaire, Python, Rooftops, Cellars, Crates, Salvo, Buggies and Rotors for one. */
+/** The Games folder of the Apps tab (the folders are in AppFolders.tsx, the other apps in Tools.tsx): Chess, Checkers and Reversi for two, Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Pit, Claim, Sky Guard, Fives, Solitaire, Python, Rooftops, Cellars, Crates, Salvo, Buggies, Rotors, Ahoy, Coconuts, Bomber and Hanoi for one. */
 export function Apps({ title, photo }: { title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined }) {
   const version = useEngine();
   const [start, setStart] = useState<GameKind | null>(null);
@@ -65,7 +76,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const challenge = (c: Conversation) => {
     const a = duelAsk!;
     setDuelAsk(null); setErr(null);
-    engine.startDuel(c.id, a.game, a.opt).then((id) => { setSolo(false); setMines(false); setBricks(false); setSudoku(false); setMaze(false); setBlocks(false); setClaim(false); setSky(false); setFives(false); setSolitaire(false); setPython(false); setRooftops(false); setCellars(false); setCrates(false); setSalvo(false); setDuelPlay(id); }).catch((e) => setErr(e.message));
+    engine.startDuel(c.id, a.game, a.opt).then((id) => { setSolo(false); setMines(false); setBricks(false); setSudoku(false); setMaze(false); setBlocks(false); setClaim(false); setSky(false); setFives(false); setSolitaire(false); setPython(false); setRooftops(false); setCellars(false); setCrates(false); setSalvo(false); setPit(false); setCoconuts(false); setHomeGuard(false); setHanoi(false); setDuelPlay(id); }).catch((e) => setErr(e.message));
   };
   const [sudoku, setSudoku] = useState(false);
   const [maze, setMaze] = useState(false);
@@ -81,10 +92,18 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const [salvo, setSalvo] = useState(false);
   const [buggies, setBuggies] = useState(false);
   // A race between people: which track asks for a chat, and which card is being raced.
-  const [raceAsk, setRaceAsk] = useState<TrackId | null>(null);
+  const [raceAsk, setRaceAsk] = useState<RaceTrack | null>(null);
   const [racePlay, setRacePlay] = useState<string | null>(null);
-  const raceIn = (c: Conversation) => { const t = raceAsk!; setRaceAsk(null); setErr(null); engine.startRace(c.id, t).then((id) => { setBuggies(false); setRacePlay(id); }).catch((e) => setErr(e.message)); };
+  const raceIn = (c: Conversation) => { const t = raceAsk!; setRaceAsk(null); setErr(null); engine.startRace(c.id, t).then((id) => { setBuggies(false); setAhoy(false); setBomber(false); setVolley(false); setRacePlay(id); }).catch((e) => setErr(e.message)); };
   const [rotors, setRotors] = useState(false);
+  const [pit, setPit] = useState(false);
+  const [coconuts, setCoconuts] = useState(false);
+  const [homeGuard, setHomeGuard] = useState(false);
+  const [hanoi, setHanoi] = useState(false);
+  const [ahoy, setAhoy] = useState(false);
+  const [bomber, setBomber] = useState(false);
+  const [volley, setVolley] = useState(false);
+  const [kingdoms, setKingdoms] = useState(false);
   useEffect(() => {
     let live = true;
     Promise.all(engine.games.map((g) => getMessage<Message>(g.id).catch(() => undefined))).then((ms) => { if (live) setGames(ms.filter((x): x is Message => !!x?.game && !!engine.conversations.get(x.conv))); });
@@ -92,9 +111,21 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   }, [version]);
   // Games for two that I won count in their halls of fame (also the ones finished before I joined).
   useEffect(() => { for (const m of games) { const g = m.game!; if (g.over?.winner && g.over.winner === engine.me?.id) fameWin(g.kind, m.id, g.moves.length); } }, [games]);
+  // Finding a player: which game's waiting room is open in a window of its own, and how many wait in each game.
+  const [seekIn, setSeekIn] = useState<{ game: SeekGame; opt?: string } | null>(null);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  const seekOn = !!engine.config.seek, seekPhase = useSeek().phase;
+  useEffect(() => {
+    if (!seekOn) return;
+    let live = true;
+    const read = () => { if (!document.hidden) waitingCounts().then((c) => { if (live) setCounts(c); }).catch(() => {}); };
+    read();
+    const t = setInterval(read, 15_000);
+    return () => { live = false; clearInterval(t); };
+  }, [seekOn, seekPhase]);
   const [hall, setHall] = useState(false);
   /** The game somebody outside CapeTown is being invited to (the link window). */
-  const [outside, setOutside] = useState<Exclude<GameKind, 'salvo'> | 'buggies' | null>(null);
+  const [outside, setOutside] = useState<Exclude<GameKind, 'salvo'> | LiveGame | null>(null);
   const people = [...engine.conversations.values()]
     .filter((c) => c.kind === 'direct' && !c.saved && !c.hidden && !c.left && !c.request && c.userIds.length === 2 && title(c).toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => b.lastAt - a.lastAt);
@@ -121,9 +152,10 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const card = (id: GameId, name: string, hint: string, open: () => void) => (
     <button key={id} className={`gamecard g-${id}`} name={`app-${id}`} onClick={open}>
       <span className="gmark" aria-hidden="true"><Icon d={I[id]} size={26} stroke={1.9} /></span>
-      <Mascot game={id} />
+      <CardArt game={id} />
       <span className="rowtitle">{name}</span>
       <span className="small">{hint}</span>
+      {counts[id] > 0 && <span className="gwaiting" data-waiting={counts[id]}><span className="seekdot" />{counts[id] === 1 ? '1 person is' : `${counts[id]} people are`} looking for a player</span>}
     </button>
   );
   return (
@@ -140,23 +172,31 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
       </div>
       <h3 className="sect">Alone, or as a challenge</h3>
       <div className="gamegrid">
-        {card('doubles', 'Doubles', 'Join equal tiles up to 2048', () => setSolo(true))}
+        {card('doubles', 'Numbers', 'Join equal tiles up to 2048', () => setSolo(true))}
         {card('mines', 'Mines', 'Clear the field, touch no mine', () => setMines(true))}
         {card('bricks', 'Bricks', 'A ball, a bar and a wall of bricks', () => setBricks(true))}
         {card('sudoku', 'Sudoku', 'The number puzzle, three levels', () => setSudoku(true))}
         {card('maze', 'Maze', 'Pick up every dot, dodge the chasers', () => setMaze(true))}
         {card('blocks', 'Blocks', 'Turn the falling pieces, fill the rows', () => setBlocks(true))}
-        {card('claim', 'Claim', 'Cut off the water, away from the balls', () => setClaim(true))}
-        {card('skyguard', 'Sky Guard', 'Guard your tower against the sky', () => setSky(true))}
-        {card('fives', 'Fives', 'Line up five balls of one colour', () => setFives(true))}
+        {card('pit', '3D Blocks', 'Falling pieces in 3D, seen from above', () => setPit(true))}
+        {card('coconuts', 'Coconuts', 'Catch what the palms drop, in time', () => setCoconuts(true))}
+        {card('homeguard', 'Home Guard', 'Set your traps before the burglars get in', () => setHomeGuard(true))}
+        {card('hanoi', 'Hanoi', 'Move the tower, disc by disc', () => setHanoi(true))}
+        {card('claim', 'Honix', 'Cut off the water, away from the balls', () => setClaim(true))}
+        {card('skyguard', 'Paratrooper', 'Stop the jumpers before they land', () => setSky(true))}
+        {card('fives', 'Lines', 'Line up five balls of one colour', () => setFives(true))}
         {card('solitaire', 'Solitaire', 'The classic card patience', () => setSolitaire(true))}
-        {card('python', 'Python', 'The snake game: eat, grow, mind your tail', () => setPython(true))}
-        {card('rooftops', 'Rooftops', 'Run and jump across the roofs', () => setRooftops(true))}
-        {card('cellars', 'Cellars', 'First person: find the key, pop the slimes', () => setCellars(true))}
-        {card('crates', 'Crates', 'A pirate, chests of gold, and where to push them', () => setCrates(true))}
-        {card('salvo', 'Salvo', 'Artillery in turns: two teams, one hill', () => setSalvo(true))}
-        {card('buggies', 'Buggies', 'Toy cars: race the computer or friends', () => setBuggies(true))}
-        {card('rotors', 'Rotors', 'A helicopter in 3D: five islands to free', () => setRotors(true))}
+        {card('python', 'Snake', 'Eat, grow and mind your tail', () => setPython(true))}
+        {card('rooftops', 'Runner', 'Run and jump across the roofs', () => setRooftops(true))}
+        {card('cellars', 'Dungeon', 'First person: find the key, pop the slimes', () => setCellars(true))}
+        {card('crates', 'Treasure', 'A pirate, chests of gold, and where to push them', () => setCrates(true))}
+        {card('salvo', 'Artillery', 'A battle in turns: two teams, one hill', () => setSalvo(true))}
+        {card('buggies', 'Rally', 'Toy cars: race the computer or friends', () => setBuggies(true))}
+        {card('rotors', 'Helicopter', 'Fly in 3D: five islands to free', () => setRotors(true))}
+        {card('ahoy', 'Pirates', 'Pirate ships in 3D: take all four harbours', () => setAhoy(true))}
+        {card('bomber', 'Bomber', 'Lay a bomb and run: the last one standing wins', () => setBomber(true))}
+        {card('volley', 'Volleyball', 'Beach volleyball: beat the computer or a friend', () => setVolley(true))}
+        {card('kingdoms', 'Kingdoms', 'Castles, armies and a hero: win the land in turns', () => setKingdoms(true))}
       </div>
       <p className="small muted">Chess, Checkers and Reversi you play with one person, inside your chat with them. The other games you play alone, or you challenge a chat: a friend or a whole group plays the same game and the chat ranks the results. Moves and results are end-to-end encrypted like every message; the server sees no board, no move and no score{engine.config.fame ? ', unless you join the halls of fame: then it keeps your results under the name you chose, and the tables are public' : ''}.</p>
       {err && <p className="error small">{err}</p>}
@@ -176,6 +216,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
           <div className={`modal gamemodal gamedialog g-${start}`} onClick={(e) => e.stopPropagation()} data-gamestart={start}>
             <GameHead game={start} title={`New game of ${gameName(start)}`} onClose={() => setStart(null)} />
             <div className="body">
+              {seekOn && <><SeekPanel game={start} /><b className="seekhead">Or play with somebody you know</b></>}
               <div className="seg" role="radiogroup" aria-label="Your colour">
                 {([['any', 'Random'], ['me', `I play ${colourName(start, firstColour(start))}`], ['them', `I play ${colourName(start, firstColour(start) === 'w' ? 'b' : 'w')}`]] as const).map(([v, t]) => <button key={v} type="button" role="radio" aria-checked={colour === v} name={`colour-${v}`} className={colour === v ? 'on' : ''} onClick={() => setColour(v)}>{t}</button>)}
               </div>
@@ -211,10 +252,19 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
       {cellars && <Cellars onClose={() => setCellars(false)} onChallenge={() => setDuelAsk({ game: 'cellars', opt: '' })} />}
       {crates && <Crates onClose={() => setCrates(false)} onChallenge={(opt) => setDuelAsk({ game: 'crates', opt })} />}
       {salvo && <Salvo onClose={() => setSalvo(false)} onChallenge={(opt) => setDuelAsk({ game: 'salvo', opt })} onFriend={() => { setSalvo(false); setStart('salvo'); setColour('any'); setQ(''); }} />}
-      {buggies && <Buggies onClose={() => setBuggies(false)} onRace={(t) => setRaceAsk(t)} />}
-      {raceAsk && <RacePicker track={raceAsk} title={title} photo={photo} onPick={raceIn} onOutside={() => { setRaceAsk(null); setBuggies(false); setOutside('buggies'); }} onClose={() => setRaceAsk(null)} />}
+      {buggies && <Buggies onClose={() => setBuggies(false)} onRace={(t) => setRaceAsk(t)} onSeek={seekOn ? (t) => setSeekIn({ game: 'buggies', opt: t }) : undefined} />}
+      {ahoy && <Ahoy onClose={() => setAhoy(false)} onBattle={() => setRaceAsk('ahoy')} onSeek={seekOn ? () => setSeekIn({ game: 'ahoy' }) : undefined} />}
+      {kingdoms && <Kingdoms onClose={() => setKingdoms(false)} />}
+      {bomber && <Bomber onClose={() => setBomber(false)} onMatch={() => setRaceAsk('bomber')} onSeek={seekOn ? () => setSeekIn({ game: 'bomber' }) : undefined} />}
+      {volley && <Volley onClose={() => setVolley(false)} onMatch={() => setRaceAsk('volley')} onSeek={seekOn ? () => setSeekIn({ game: 'volley' }) : undefined} />}
+      {seekIn && <SeekWindow game={seekIn.game} opt={seekIn.opt} onClose={() => setSeekIn(null)} />}
+      {raceAsk && <RacePicker track={raceAsk} title={title} photo={photo} onPick={raceIn} onOutside={() => { const g = liveGame(raceAsk); setRaceAsk(null); setBuggies(false); setAhoy(false); setBomber(false); setVolley(false); setOutside(g); }} onClose={() => setRaceAsk(null)} />}
       {racePlay && <RacePlay msgId={racePlay} onClose={() => setRacePlay(null)} />}
       {rotors && <Rotors onClose={() => setRotors(false)} />}
+      {pit && <Pit onClose={() => setPit(false)} onChallenge={() => setDuelAsk({ game: 'pit', opt: '' })} />}
+      {coconuts && <Coconuts onClose={() => setCoconuts(false)} onChallenge={(opt) => setDuelAsk({ game: 'coconuts', opt })} />}
+      {homeGuard && <HomeGuard onClose={() => setHomeGuard(false)} onChallenge={() => setDuelAsk({ game: 'homeguard', opt: '' })} />}
+      {hanoi && <Hanoi onClose={() => setHanoi(false)} onChallenge={(opt) => setDuelAsk({ game: 'hanoi', opt })} />}
       {duelAsk && <DuelPicker game={duelAsk.game} opt={duelAsk.opt} title={title} photo={photo} onPick={challenge} onClose={() => setDuelAsk(null)} />}
       {duelPlay && <DuelPlay msgId={duelPlay} onClose={() => setDuelPlay(null)} />}
       {duelOpen && <DuelTable msgId={duelOpen} title={title} onClose={() => setDuelOpen(null)} />}

@@ -17,7 +17,9 @@ namespace CapeTown.Desktop;
 ///  - It shows one site only (Program.Origin). Any other address opens in the person's own browser.
 ///  - The page gets no bridge into this program: no messages, no host objects. It can do in here exactly
 ///    what it can do in a browser, nothing more. What this program learns from the page is what a browser
-///    shows on a tab: its title (the unread number) and its notifications.
+///    shows on a tab: its title (the unread number) and its notifications, and the addresses it wants to open.
+///    One of those, /windows-signin/, starts the sign-in in the browser (BrowserSignIn.cs); its encrypted
+///    answer is the one thing this program hands to the page, besides its name and version.
 ///  - Only the site itself is ever granted a permission; frames from elsewhere are refused.
 /// </summary>
 internal sealed partial class MainForm : Form
@@ -35,6 +37,7 @@ internal sealed partial class MainForm : Form
     private readonly ShellSettings _settings = ShellSettings.Load();
     private readonly string? _selfTestDir;
     private SignInWindow? _signIn;
+    private BrowserSignIn? _browserSignIn;
     private bool _mayShow;
     private bool _shown;
     private bool _quiet;
@@ -55,9 +58,9 @@ internal sealed partial class MainForm : Form
         Text = "CapeTown";
         Icon = Icons.App(32);
         BackColor = Backdrop;
-        MinimumSize = new Size(380, 560);
         StartPosition = FormStartPosition.Manual;
         Bounds = _settings.WindowOrDefault();
+        MinimumSize = Sizes.MainMinimum(Display.Dpi(Bounds), Screen.FromRectangle(Bounds).WorkingArea);
         if (_settings.Maximized) WindowState = FormWindowState.Maximized;
         Controls.Add(_web);
 
@@ -113,6 +116,15 @@ internal sealed partial class MainForm : Form
         FlashWindow(Handle, true);
     }
 
+    // Moved to a display with another scale, or the scale was changed: Windows Forms resizes the window by
+    // itself, the smallest allowed size has to follow.
+    protected override void OnDpiChanged(DpiChangedEventArgs e)
+    {
+        MinimumSize = Size.Empty;
+        base.OnDpiChanged(e);
+        MinimumSize = Sizes.MainMinimum(e.DeviceDpiNew, Screen.FromRectangle(e.SuggestedRectangle).WorkingArea);
+    }
+
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
@@ -151,6 +163,7 @@ internal sealed partial class MainForm : Form
         {
             _tray.Dispose();
             _signIn?.Dispose();
+            _browserSignIn?.Dispose();
             _web.Dispose();
         }
         base.Dispose(disposing);
@@ -300,6 +313,10 @@ internal sealed partial class MainForm : Form
             catch (Exception) { }
         };
 
+        // The page is told which program it is in, so that it signs in through the browser. A name, not a channel.
+        await core.AddScriptToExecuteOnDocumentCreatedAsync(
+            $"if (window.top === window && location.origin === '{Program.Origin}') Object.defineProperty(window, 'capetownApp', {{ value: Object.freeze({{ platform: 'windows', version: '{Application.ProductVersion.Split('+')[0]}' }}) }});");
+
         core.Navigate(Program.Start);
         if (_selfTestDir != null) _ = SelfTest(_selfTestDir);
     }
@@ -315,6 +332,11 @@ internal sealed partial class MainForm : Form
     {
         _newWindows.Add(e.Uri);
         e.Handled = true;
+        if (BrowserSignIn.KeyIn(e.Uri) is { } key)
+        {
+            if (e.IsUserInitiated) _ = SignInThroughBrowser(key);
+            return;
+        }
         if (!IsGoogleSignIn(e.Uri) || !e.IsUserInitiated)
         {
             // Links in messages and on our pages: the person's own browser is the right place for them.
@@ -323,6 +345,35 @@ internal sealed partial class MainForm : Form
         }
         var wait = e.GetDeferral();
         _ = OpenSignIn(e, wait);
+    }
+
+    private async Task SignInThroughBrowser(string key)
+    {
+        try
+        {
+            // Only from the sign-in form: a link in a message must not start this with somebody else's key.
+            if (await _web.CoreWebView2.ExecuteScriptAsync("!!document.querySelector('.card.login .gnative')") != "true") return;
+            _browserSignIn?.Dispose();
+            _browserSignIn = new BrowserSignIn(key, answer =>
+            {
+                try { BeginInvoke(() => GiveToPage(answer)); } catch (InvalidOperationException) { /* closing */ }
+            });
+            // The self test must not leave a browser open on the build machine.
+            if (_selfTestDir == null) OpenOutside(_browserSignIn.Address);
+        }
+        catch (Exception e) { Note("sign-in through the browser did not start: " + e.Message); }
+    }
+
+    private async void GiveToPage(string answer)
+    {
+        try
+        {
+            if (!IsApp(_web.CoreWebView2.Source)) return;
+            // Safe to put into the script as it is: BrowserSignIn lets only letters, digits, "-" and "_" through.
+            await _web.CoreWebView2.ExecuteScriptAsync($"window.dispatchEvent(new CustomEvent('capetown-signin', {{ detail: '{answer}' }})); 0");
+            ShowWindow();
+        }
+        catch (Exception) { /* the page is gone; the person presses the button again */ }
     }
 
     private async Task OpenSignIn(CoreWebView2NewWindowRequestedEventArgs e, CoreWebView2Deferral wait)

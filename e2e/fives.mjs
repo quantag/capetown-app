@@ -41,7 +41,7 @@ const play = async (p, from, to) => { await cell(p, from); await cell(p, to); aw
 const empty = () => Array(N * N).fill(0);
 const put = (pairs) => { const c = empty(); for (const [p, v] of pairs) c[p] = v; return c; };
 const openGame = async (p, phone) => {
-  if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
+  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]'); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); }
   await p.click('.apps button[name=app-fives]'); await p.waitForSelector('.fives .fvbead');
 };
 const close = async (p) => { await p.click('.fives button[aria-label="Close"]'); await p.waitForSelector('.fives', { state: 'detached' }); await p.waitForTimeout(150); };
@@ -130,8 +130,8 @@ try {
   check('stored data that is no real game is dropped', rules.kept && rules.keptScore?.score === 0 && rules.keptScore?.moves === 0);
 
   // On a computer: the row in Apps, the mouse.
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]');
-  check('Apps lists Fives next to the other games', !!(await A.$('.apps button[name=app-fives]')) && !!(await A.$('.apps button[name=app-doubles]')));
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
+  check('Apps lists Lines next to the other games', !!(await A.$('.apps button[name=app-fives]')) && !!(await A.$('.apps button[name=app-doubles]')));
   await A.click('.apps button[name=app-fives]'); await A.waitForSelector('.fives .fvbead');
   let c = await board(A), sn = await soon(A);
   check('a new game: 9 by 9, five beads, three shown to come, score 0', c.length === 81 && count(c) === 5 && sn.length === 3 && sn.every(([p]) => !c[p]) && (await score(A)) === 0);
@@ -296,6 +296,23 @@ try {
   check(`phone: ${made} moves by taps`, good && made === 8);
   await shot(P, 'fives-phone');
 
+  // Quick to answer: a ball is chosen when the finger comes down, and a touch while a ball is on its way counts.
+  const cdp = await ctx.newCDPSession(P);
+  const mid = async (i) => { const r = await P.locator(`.fvcell[data-p="${i}"]`).boundingBox(); return [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }]; };
+  const q0 = await board(P), one = q0.findIndex(Boolean);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: await mid(one) });
+  await P.waitForSelector(`.fvcell.sel[data-p="${one}"]`, { timeout: 2000 });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await P.waitForTimeout(400);
+  check('phone: the finger coming down chooses the ball, and lifting it does not undo that', !!(await P.$(`.fvcell.sel[data-p="${one}"]`)));
+  await P.tap(`.fvcell[data-p="${one}"]`);
+  const qs = new Set((await soon(P)).map(([p]) => p)), qm = anyMove(q0, qs), stay = q0.findIndex((v, i) => v && i !== qm[0]);
+  const early = await P.evaluate(([f, t, o]) => { const hit = (i) => document.querySelector(`.fvcell[data-p="${i}"]`).click(); hit(f); hit(t); const on = document.querySelector('.fives').dataset.busy; hit(o); return on; }, [qm[0], qm[1], stay]);
+  await settled(P);
+  const q1 = await board(P);
+  check('phone: a touch while a ball is on its way is not lost', !q1[qm[0]] && (!q1[stay] || !!(await P.$(`.fvcell.sel[data-p="${stay}"]`))) && early !== undefined);
+  if (await P.$('.fvcell.sel')) await P.tap('.fvcell.sel');
+  check('cells are closed off for the browser, so that the bouncing ball does not make it draw the whole board again', (await P.evaluate(() => getComputedStyle(document.querySelector('.fvcell')).contain)).includes('paint'));
+
   // No connection: the game goes on, and is kept.
   await ctx.setOffline(true);
   const off = await board(P), offSoon = await soon(P), mvo = anyMove(off, new Set(offSoon.map(([p]) => p)));
@@ -310,7 +327,7 @@ try {
 
   // Without animations (the system setting): a move is done at once.
   const R = await mk(`fr${s}@x.com`, { viewport: { width: 1000, height: 760 }, reducedMotion: 'reduce' });
-  await R.click('button[title="Menu"]'); await R.click('.menu button[name=menuapps]');
+  await R.click('button[title="Menu"]'); await R.click('.menu button[name=menuapps]'); await R.click('button[name=folder-games]');
   await start(R, { best: 0, game: { c: put([[0, 1], [1, 1], [2, 1], [3, 1], [76, 1]]).map((v, i) => (i === 40 ? 2 : v)), n: [[80, 2], [79, 3], [78, 4]], score: 0, moves: 0 } });
   await cell(R, 76);
   check('with animations switched off the chosen ball does not bounce (its cell is marked)', (await R.evaluate(() => getComputedStyle(document.querySelector('.fvcell.sel .fvball')).animationName)) === 'none');

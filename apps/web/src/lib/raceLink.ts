@@ -10,7 +10,7 @@ import { MAX_PACKET } from './games/race';
  * packets only: no microphone, no camera. The call server only carries the packets. Each one is encrypted here,
  * before it leaves, with AES-256-GCM under a key that only the chat's members can make:
  *
- *   secret = the chat's MLS exporter (label "capetown-race", context: the race's id), per MLS epoch
+ *   secret = the chat's MLS exporter (label "capetown-race", "capetown-ahoy" for a battle of ships, "capetown-bomber" for a match of Bomber, "capetown-volley" for volleyball; context: the race's id), per MLS epoch
  *   key    = HKDF(secret, salt: a random value the sender chose when it joined, info: the sender's user:device)
  *   nonce  = the kind of packet and a counter that only grows
  *
@@ -29,6 +29,7 @@ const HEAD = 1 + 4 + 16 + 8 + 8;
 const LATE_MS = 4000, OLD_KEY_MS = 5000, CLOCKS_MS = 5 * 60_000;
 const te = new TextEncoder();
 
+export type RaceLabel = 'capetown-race' | 'capetown-ahoy' | 'capetown-bomber' | 'capetown-volley';
 export interface Person { id: string; user: string; at: number }
 export interface RaceLink {
   me: string;
@@ -39,13 +40,13 @@ export interface RaceLink {
 }
 interface Peer { join: string; keys: Map<number, Promise<CryptoKey>>; last: [number, number]; time: number; lead: number }
 
-export async function joinRace(convId: string, raceId: string, on: { packet: (from: string, kind: Kind, data: Uint8Array) => void; change: () => void; closed: () => void }): Promise<RaceLink> {
+export async function joinRace(convId: string, raceId: string, on: { packet: (from: string, kind: Kind, data: Uint8Array) => void; change: () => void; closed: () => void }, label: RaceLabel = 'capetown-race'): Promise<RaceLink> {
   const me = engine.myIdentity;
   // The secret of each epoch this device holds; an older one is forgotten a few seconds after a newer one came.
   const secrets = new Map<number, Promise<CryptoKey>>();
   let epoch = -1;
   const learn = () => {
-    const s = engine.raceSecret(convId, raceId);
+    const s = engine.raceSecret(convId, raceId, label);
     if (s.epoch === epoch) return;
     const old = epoch; epoch = s.epoch;
     secrets.set(epoch, crypto.subtle.importKey('raw', s.secret as Uint8Array<ArrayBuffer>, 'HKDF', false, ['deriveKey']));
@@ -53,7 +54,7 @@ export async function joinRace(convId: string, raceId: string, on: { packet: (fr
   };
   const keyFor = async (ep: number, who: string, join: Uint8Array): Promise<CryptoKey> => {
     const base = secrets.get(ep); if (!base) throw new Error('no key for this epoch');
-    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: join as Uint8Array<ArrayBuffer>, info: te.encode(`capetown-race-key|${who}`) }, await base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: join as Uint8Array<ArrayBuffer>, info: te.encode(`${label}-key|${who}`) }, await base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
   };
   const peers = new Map<string, Peer>();
   const join = crypto.getRandomValues(new Uint8Array(16)), mine = new Map<number, Promise<CryptoKey>>();

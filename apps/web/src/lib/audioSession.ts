@@ -39,8 +39,10 @@ export function startAudioSession() {
     const el = e.target as HTMLMediaElement;
     if (!(el instanceof HTMLMediaElement) || el.muted || el.volume === 0 || playing.has(el) || (el as HTMLVideoElement).srcObject) return;
     playing.set(el, claimAudio('playback'));
+    // A video taken off the page tells only itself that it stopped.
+    for (const ev of ['pause', 'ended', 'emptied']) el.addEventListener(ev, off);
   };
-  const off = (e: Event) => { playing.get(e.target!)?.(); playing.delete(e.target!); };
+  const off = (e: Event) => { playing.get(e.target!)?.(); playing.delete(e.target!); for (const ev of ['pause', 'ended', 'emptied']) e.target!.removeEventListener(ev, off); };
   document.addEventListener('play', on, true);
   document.addEventListener('pause', off, true);
   document.addEventListener('ended', off, true);

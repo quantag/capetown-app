@@ -111,7 +111,7 @@ const wrap = (a: number) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 
 /** The skills of the computer's three cars. A skill scales the engine and the speed taken through a bend. */
-export const SKILLS = [0.9, 0.86, 0.81];
+export const SKILLS = [0.85, 0.8, 0.75];
 /**
  * A new race on a track. `kinds` says who drives each of the four cars (by default the player and three cars of
  * the computer); the cars stand two by two behind the line in the order `grid` (by default the player last).
@@ -148,6 +148,9 @@ export function order(g: Game): number[] {
 }
 export const placeOf = (g: Game, i: number) => order(g).indexOf(i) + 1;
 
+/** The wheel for a thumb stick: the stick shows where on the ground the car should go, and the wheel turns the car that way. */
+export const toward = (c: Car, way: number) => clamp(wrap(way - c.h) * 2.4, -1, 1);
+
 /** What the computer does with a car this step. */
 export function drive(g: Game, tr: Track, c: Car, rnd: () => number): Input {
   const fx = Math.cos(c.h), fy = Math.sin(c.h), vf = c.vx * fx + c.vy * fy;
@@ -161,7 +164,7 @@ export function drive(g: Game, tr: Track, c: Car, rnd: () => number): Input {
   const ax = tr.x[j] - tr.ty[j] * lane, ay = tr.y[j] + tr.tx[j] * lane;
   const steer = clamp(wrap(Math.atan2(ay - c.y, ax - c.x) - c.h) * 2.6, -1, 1);
   // The speed it may have now, so that it can still slow down for every bend ahead.
-  const me = g.cars[g.me], lead = c.kind === 'bot' && !g.net && me && me.done === undefined ? clamp((me.prog - c.prog) / 350, -0.1, 0.035) : 0;
+  const me = g.cars[g.me], lead = c.kind === 'bot' && !g.net && me && me.done === undefined ? clamp((me.prog - c.prog) / 300, -0.45, 0.035) : 0;
   const skill = (c.done !== undefined ? 0.6 : c.skill) + lead;
   let may = TOP * 2;
   for (let s = 1; s <= 34; s++) { const q = (c.idx + s) % tr.n, bend = Math.abs(tr.k[q]); if (bend < 0.0012) continue; const v = 1.62 * skill / bend; may = Math.min(may, Math.sqrt(v * v + 2 * BRAKE * 0.55 * s * tr.step)); }

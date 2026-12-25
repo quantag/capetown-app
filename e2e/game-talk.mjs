@@ -18,7 +18,7 @@ const mk = async (name, size = { width: 1000, height: 900 }) => { const p = awai
 const pick = async (p, names) => { for (const n of names) { await p.fill('.modal input[name=who]', `${n}${s}@x.com`); await p.click('.modal button:has-text("Add")'); await p.waitForSelector(`.modal .person:has-text("${n}${s}") input:checked`); } };
 const open = async (p, title) => { await p.click(`.convlist li:has-text("${title}")`); await p.waitForFunction((t) => document.querySelector('.chathead .title')?.textContent.includes(t), title); };
 const shot = (p, name) => p.screenshot({ path: `${SHOTS}/${name}.png` }).catch(() => {});
-const apps = async (p) => { if (await p.$('.apps')) return; await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.waitForSelector('.apps'); };
+const apps = async (p) => { if (await p.$('.apps')) return; await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); await p.waitForSelector('.apps'); };
 const net = (p, st, timeout = 20000) => p.waitForFunction((x) => document.querySelector('.buggies')?.dataset.net === x, st, { timeout }).then(() => true, () => false);
 const talk = (p, key, v, timeout = 20000) => p.waitForFunction(([k, x]) => document.querySelector('.gtalk')?.dataset[k] === x, [key, String(v)], { timeout }).then(() => true, () => false);
 const lines = (p) => p.$$eval('.gtalk .gtlist p:not(.muted)', (els) => els.map((e) => e.textContent));
@@ -143,7 +143,7 @@ try {
   check('closing the window ends my call', await A.evaluate(() => window.__buggiesRace.room.closed && !window.__buggiesRace.room.voice));
 
   // A board for two: chess between A and B.
-  await A.click('button[aria-label="Back to chats"]').catch(() => {});
+  if (await A.isVisible('button[name=folderback]')) await A.click('button[name=folderback]'); await A.click('button[aria-label="Back to chats"]').catch(() => {});
   await A.click('button[title="New chat"]'); await A.fill('.modal input[name=who]', `bea${s}@x.com`); await A.click('.modal button:has-text("Start")');
   await A.waitForFunction((n) => document.querySelector('.chathead .title')?.textContent.includes(n), `bea${s}`);
   const cA = await A.evaluate((n) => [...globalThis.capetown.conversations.values()].find((x) => x.kind === 'direct' && x.userIds.length === 2 && globalThis.capetown.nameOf(x.userIds.find((u) => u !== globalThis.capetown.me.id)).includes(n))?.id, `bea${s}`);
@@ -182,7 +182,7 @@ try {
   await A.evaluate((c) => globalThis.capetown.startGame(c, 'salvo', 'me'), cA);
   for (const p of [A, B]) { await p.waitForSelector('.card2.game[data-game=salvo] button[name=gameopen]', { timeout: 15000 }); await p.click('.card2.game[data-game=salvo] button[name=gameopen]'); await p.waitForSelector('.salvo canvas'); }
   for (const p of [A, B]) { await p.waitForSelector('.salvo .gtalk', { timeout: 15000 }); if (await p.$('.gtalk button[name=talk-open]')) await p.click('.gtalk button[name=talk-open]'); }
-  check('in a Salvo battle both see each other', (await talk(A, 'people', 2)) && (await talk(B, 'people', 2)));
+  check('in an Artillery battle both see each other', (await talk(A, 'people', 2)) && (await talk(B, 'people', 2)));
   await say(B, 'fire at will');
   await A.waitForSelector('.gtalk [data-talkflash]', { timeout: 10000 }).catch(() => {});
   check('a line in the battle arrives, and typing it fires nothing', new RegExp(`bea${s}: fire at will`).test((await A.textContent('.gtalk [data-talkflash]').catch(() => '')) ?? '') && (await A.getAttribute('.salvo', 'data-moves')) === '0');

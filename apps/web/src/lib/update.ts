@@ -29,6 +29,7 @@ export function onUpdateChange(l: () => void): () => void {
 export function setCallCheck(fn: () => boolean) {
   inCall = fn;
 }
+export const inCallNow = (): boolean => inCall();
 export function applyUpdate() {
   location.reload();
 }

@@ -57,6 +57,14 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
 export interface ServerConfig {
   /** The server keeps halls of fame for the games (older servers don't send this). */
   fame?: boolean;
+  /** The server has waiting rooms for the games: finding somebody to play with (older servers don't send this). */
+  seek?: boolean;
+  /** The server adds up screen time (older servers don't send this). */
+  screenTime?: boolean;
+  /** The server keeps the Public part of profile galleries (older servers don't send this). */
+  publicGallery?: boolean;
+  /** The server keeps links to single private photos and videos (older servers don't send this). */
+  galleryShares?: boolean;
   /** The server can skip push for chats the person silenced (older servers don't send this). */
   quietChats?: boolean;
   /** The server takes `quiet` on a message: delivered as usual, but no push to closed apps. */

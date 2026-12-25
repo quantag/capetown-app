@@ -5,16 +5,19 @@ import { dateTime } from '../lib/time';
 import { useEffect, useState } from 'react';
 import { engine } from '../lib/engine';
 import {
-  REASONS, reasonLabel, modMe, answerInvite, listReports, closeChannel, closeReports, listSuspended, liftSuspension, listTeam, inviteModerator, removeFromTeam, listLog, totals,
+  REASONS, reasonLabel, modMe, answerInvite, listReports, closeChannel, removeMedia, closeReports, listSuspended, liftSuspension, listTeam, inviteModerator, removeFromTeam, listLog, totals,
   type ModMe, type ReportedAccount, type SuspendedAccount, type TeamMember, type LogRow, type Totals,
 } from '../lib/moderation';
 import { Avatar } from './Avatar';
+import { GalleryMedia } from './Gallery';
+import { AllScreenTime } from './ScreenTime';
 
 const when = (iso: string | number) => dateTime(iso);
 const ACTIONS: Record<string, string> = {
   dismiss: 'Dismissed reports about', unlist: 'Removed from Browse:', suspend: 'Suspended', lift: 'Lifted the suspension of', 'lift-and-relist': 'Lifted and listed again:',
   'moderator-invited': 'Invited as moderator:', 'moderator-accepted': 'Became a moderator:', 'moderator-declined': 'Declined the invitation:', 'moderator-removed': 'Removed moderator',
   'invite-withdrawn': 'Withdrew the invitation of', 'admin-granted': 'Made admin:', 'role-removed': 'Removed the role of',
+  'screentime-viewed': 'Looked at the screen time of everyone',
 };
 
 /**
@@ -23,7 +26,7 @@ const ACTIONS: Record<string, string> = {
  */
 export function Moderation() {
   const [me, setMe] = useState<ModMe | null>(null);
-  const [tab, setTab] = useState<'reports' | 'suspended' | 'team' | 'log'>('reports');
+  const [tab, setTab] = useState<'reports' | 'suspended' | 'team' | 'time' | 'log'>('reports');
   const [error, setError] = useState('');
   const load = () => modMe().then(setMe).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
@@ -45,12 +48,13 @@ export function Moderation() {
     <div className="moderation">
       {me.role === 'admin' && (
         <div className="modtabs">
-          {(['reports', 'suspended', 'team', 'log'] as const).map((t) => <button key={t} name={`tab-${t}`} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t === 'log' ? 'Log' : t[0].toUpperCase() + t.slice(1)}</button>)}
+          {(['reports', 'suspended', 'team', ...(engine.config.screenTime ? ['time' as const] : []), 'log'] as const).map((t) => <button key={t} name={`tab-${t}`} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>{t === 'time' ? 'Screen time' : t[0].toUpperCase() + t.slice(1)}</button>)}
         </div>
       )}
       {tab === 'reports' && <Reports />}
       {tab === 'suspended' && <SuspendedList />}
       {tab === 'team' && <Team />}
+      {tab === 'time' && <AllScreenTime />}
       {tab === 'log' && <Log />}
     </div>
   );
@@ -62,6 +66,24 @@ function useLoad<T>(f: () => Promise<T>): [T | null, string, () => void, (e: str
   const load = () => { f().then((x) => { setV(x); setError(''); }).catch((e) => setError(e.message)); };
   useEffect(load, []);
   return [v, error, load, setError];
+}
+
+/** A reported public photo or video. It is loaded only on a press: nobody should have to see it by surprise. */
+function ReportedMedia({ media, onRemove }: { media: NonNullable<ReportedAccount['reports'][number]['media']>; onRemove: () => void }) {
+  const [show, setShow] = useState(false);
+  const video = media.file?.mime.startsWith('video/');
+  if (!media.file) return <p className="muted small" data-modmedia={media.id}>About a public photo or video that is not there any more.</p>;
+  return (
+    <div className="modmedia" data-modmedia={media.id}>
+      <span className="muted small">About this public {video ? 'video' : 'photo'}{media.caption ? ':' : '.'}</span>
+      {media.caption && <blockquote>{media.caption}</blockquote>}
+      {show && <GalleryMedia photo={{ id: media.id, at: 0, file: media.file, thumb: media.thumb!, dur: media.dur }} />}
+      <div className="row">
+        {!show && <button className="secondary" name="showmedia" onClick={() => setShow(true)}>Show the {video ? 'video' : 'photo'}</button>}
+        <button className="danger" name="removemedia" onClick={onRemove}>Take it down</button>
+      </div>
+    </div>
+  );
 }
 
 function Reports() {
@@ -105,6 +127,7 @@ function Reports() {
                   </div>
                 </div>
               )}
+              {x.media && <ReportedMedia media={x.media} onRemove={() => confirm('Take this down? The files are deleted. The owner sees that a moderator removed it, and the reason.') && act(removeMedia(r.target.id, r.reports.filter((y) => y.media?.id === x.media!.id).map((y) => y.id), x.media!.id, x.reason))} />}
               {x.note && <p>{x.note}</p>}
               {x.evidence.length > 0 && (
                 <div className="modevidence">

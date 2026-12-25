@@ -48,9 +48,13 @@ internal sealed class ShellSettings
     public Rectangle WindowOrDefault()
     {
         var w = Window;
-        if (w.Width >= 380 && w.Height >= 560 && Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(w))) return w;
+        if (Screen.AllScreens.Any(s => s.WorkingArea.IntersectsWith(w)))
+        {
+            // Smaller than the window may be: remembered by 1.0.1 and older, which did not know the scale.
+            var least = Sizes.MainMinimum(Display.Dpi(w), Screen.FromRectangle(w).WorkingArea);
+            if (w.Width >= least.Width && w.Height >= least.Height) return w;
+        }
         var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 800);
-        var size = new Size(Math.Min(1100, area.Width - 40), Math.Min(760, area.Height - 40));
-        return new Rectangle(area.Left + (area.Width - size.Width) / 2, area.Top + (area.Height - size.Height) / 2, size.Width, size.Height);
+        return Sizes.MainPlace(Display.Dpi(area), area);
     }
 }

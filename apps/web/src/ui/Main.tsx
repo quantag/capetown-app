@@ -20,16 +20,19 @@ import { Channels } from './Channels';
 import { Contacts } from './Contacts';
 import { Calls } from './Calls';
 import { I, Icon } from './icons';
-import { Apps } from './Apps';
+import { APP_FOLDERS, AppFolders, type AppFolder } from './AppFolders';
 import { fameStart } from '../lib/fame';
 import { InlinePage } from './Modal';
 import { Settings } from './Settings';
 import { Profile } from './Profile';
-import { onBackground, onProfile, onReport, onForward, FORWARD_DRAG } from './profileBus';
+import { onBackground, onProfile, onReport, onForward, FORWARD_DRAG, type ReportAsk } from './profileBus';
 import { ReportDialog } from './Report';
+import { SharedToMe } from './ShareLinks';
 import { MAX_ACCOUNTS, accounts, addAccount, answerOn, otherAccounts, otherUnread, rememberActive, switchTo, takeAnswer, type BackgroundCall } from '../lib/accounts';
-import { INVITE_GAMES, takeInvite, type InviteGame } from '../lib/invite';
+import { INVITE_GAMES, LIVE_INVITES, takeInvite, type InviteGame } from '../lib/invite';
 import { RacePlay } from './Race';
+import { SeekSign } from './Seek';
+import { onFound } from '../lib/seek';
 import { GameBoard } from './GameBoard';
 import { GameHead } from './GameKit';
 import { applyUpdate, onUpdateChange, setCallCheck, updateAvailable } from '../lib/update';
@@ -41,6 +44,7 @@ import { ChatBackgroundPicker } from './ChatBackground';
 import { setLockBusyCheck } from '../lib/applock';
 import { joinCall, leaveCall, refreshPeople, type CallState } from '../lib/call';
 import { playTone, stopTone } from '../lib/tones';
+import { isLive, liveTrack } from '../lib/games/race';
 
 const RING_MS = 45_000;
 
@@ -80,7 +84,10 @@ export function Main() {
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   /** The call that last rang here, to say what became of it when another device of mine dealt with it. */
   const rang = useRef<string | null>(null);
-  const [tab, setTab] = useState<Tab>('chats');
+  const [tab, setTabOnly] = useState<Tab>('chats');
+  // The folder open in the Apps tab. Pressing Apps, also while in a folder, always shows the folders.
+  const [appFolder, setAppFolder] = useState<AppFolder | null>(null);
+  const setTab = (t: Tab) => { setAppFolder(null); setTabOnly(t); };
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState('');
   const [found, setFound] = useState<Message[]>([]);
@@ -107,21 +114,21 @@ export function Main() {
   const [installHidden, setInstallHidden] = useState(() => { try { return localStorage.getItem('capetown.install.hide') === '1'; } catch { return false; } });
   const [bgChat, setBgChat] = useState<string | null>(null);
   useEffect(() => onBackground(setBgChat), []);
-  const [reporting, setReporting] = useState<{ userId: string; messageId?: string } | null>(null);
+  const [reporting, setReporting] = useState<ReportAsk | null>(null);
   useEffect(() => onReport(setReporting), []);
   // Forward: chosen in the picker or dropped on a chat row. Nothing is sent for a few seconds, so a wrong drop can be undone.
-  const [forwarding, setForwarding] = useState<string | null>(null);
+  const [forwarding, setForwarding] = useState<string[] | null>(null);
   const [fwdQ, setFwdQ] = useState('');
-  const [fwdWait, setFwdWait] = useState<{ msg: string; to: string; timer: ReturnType<typeof setTimeout> } | null>(null);
+  const [fwdWait, setFwdWait] = useState<{ msgs: string[]; to: string; timer: ReturnType<typeof setTimeout> } | null>(null);
   const [dropOn, setDropOn] = useState<string | null>(null);
   useEffect(() => onForward(setForwarding), []);
   const fwdRef = useRef<typeof fwdWait>(null);
-  const forwardTo = (msg: string, to: string) => {
+  const forwardTo = (msgs: string[], to: string) => {
     // A second forward while the first still waits: the first one goes now.
     const w = fwdRef.current;
-    if (w) { clearTimeout(w.timer); engine.forwardMessage(w.msg, w.to).catch((e) => setCallError(e.message)); }
-    const timer = setTimeout(() => { fwdRef.current = null; setFwdWait(null); engine.forwardMessage(msg, to).catch((e) => setCallError(e.message)); }, 4000);
-    fwdRef.current = { msg, to, timer };
+    if (w) { clearTimeout(w.timer); engine.forwardMessages(w.msgs, w.to).catch((e) => setCallError(e.message)); }
+    const timer = setTimeout(() => { fwdRef.current = null; setFwdWait(null); engine.forwardMessages(msgs, to).catch((e) => setCallError(e.message)); }, 4000);
+    fwdRef.current = { msgs, to, timer };
     setFwdWait(fwdRef.current);
   };
   const dragsMessage = (e: React.DragEvent) => [...e.dataTransfer.types].includes(FORWARD_DRAG);
@@ -149,6 +156,11 @@ export function Main() {
     if (!inv || inv.from === engine.me?.id) return;
     engine.directory([inv.from]).then((d) => { if (!d.has(inv.from)) return; if (inv.game) setGameAsk({ from: inv.from, game: inv.game, code: inv.code }); else setProfile(inv.from); }).catch(() => {});
   }, []);
+  // A player was found in a game's waiting room: the chat with them opens, and the game in it.
+  useEffect(() => onFound((f) => {
+    setGameAsk(null); setTab('chats'); setOpen(f.conv);
+    if (f.race) { setInvBoard(null); setInvRace(f.msgId); } else { setInvRace(null); setInvBoard(f.msgId); }
+  }), []);
   /** "Play" on a game invitation: a chat with the inviter, and the game in it (or the one the two already play). */
   const playInvited = async () => {
     const a = gameAsk!;
@@ -156,7 +168,7 @@ export function Main() {
     try {
       const convId = await engine.createConversation('direct', [a.from]);
       // A race: the newcomer's device sends the race card and waits at the line; the inviter joins from the card.
-      if (a.game === 'buggies') { const rid = await engine.startRace(convId, 'meadow', a.code); setGameAsk(null); setTab('chats'); setOpen(convId); setInvRace(rid); return; }
+      if (isLive(a.game)) { const rid = await engine.startRace(convId, liveTrack(a.game), a.code); setGameAsk(null); setTab('chats'); setOpen(convId); setInvRace(rid); return; }
       const running = await engine.runningGame(convId);
       const id = running?.id ?? await engine.startGame(convId, a.game, crypto.getRandomValues(new Uint8Array(1))[0] & 1 ? 'me' : 'them', a.code);
       setGameAsk(null); setTab('chats'); setOpen(convId); setInvBoard(id);
@@ -478,8 +490,10 @@ export function Main() {
           </header>
         ) : (
           <header className="sidehead tabhead">
-            <button className="round flat desktop-only" onClick={() => setTab('chats')} aria-label="Back to chats"><Icon d={I.back} /></button>
-            <h1>{TAB_TITLES[tab]}</h1>
+            {tab === 'apps' && appFolder
+              ? <button className="round flat" name="folderback" onClick={() => setAppFolder(null)} aria-label="Back to Apps"><Icon d={I.back} /></button>
+              : <button className="round flat desktop-only" onClick={() => setTab('chats')} aria-label="Back to chats"><Icon d={I.back} /></button>}
+            <h1>{tab === 'apps' && appFolder ? APP_FOLDERS[appFolder] : TAB_TITLES[tab]}</h1>
             {tab === 'contacts' && <button className="round flat" title="Browse people" onClick={() => setModal('browse')}><Icon d={I.search} /></button>}
           </header>
         )}
@@ -533,7 +547,7 @@ export function Main() {
                   drop={c.id !== open && engine.canForwardTo(c) ? {
                     over: (e) => { if (!dragsMessage(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (dropOn !== c.id) setDropOn(c.id); },
                     leave: () => setDropOn((d) => (d === c.id ? null : d)),
-                    drop: (e) => { if (!dragsMessage(e)) return; e.preventDefault(); setDropOn(null); const id = e.dataTransfer.getData(FORWARD_DRAG); if (id) forwardTo(id, c.id); },
+                    drop: (e) => { if (!dragsMessage(e)) return; e.preventDefault(); setDropOn(null); const id = e.dataTransfer.getData(FORWARD_DRAG); if (id) forwardTo([id], c.id); },
                   } : undefined}
                   onClick={() => setOpen(c.id)} actions={rowActions(c)}
                   onMenu={(x, y) => setRowMenu({ id: c.id, x, y })}>
@@ -564,7 +578,7 @@ export function Main() {
                 <li className={`savedrow ${dropOn === 'saved' ? 'droptarget' : ''}`}
                   onDragOver={(e) => { if (!dragsMessage(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (dropOn !== 'saved') setDropOn('saved'); }}
                   onDragLeave={() => setDropOn((d) => (d === 'saved' ? null : d))}
-                  onDrop={(e) => { if (!dragsMessage(e)) return; e.preventDefault(); setDropOn(null); const id = e.dataTransfer.getData(FORWARD_DRAG); if (id) engine.openSaved().then((to) => forwardTo(id, to)).catch((x) => setCallError(x.message)); }}
+                  onDrop={(e) => { if (!dragsMessage(e)) return; e.preventDefault(); setDropOn(null); const id = e.dataTransfer.getData(FORWARD_DRAG); if (id) engine.openSaved().then((to) => forwardTo([id], to)).catch((x) => setCallError(x.message)); }}
                   onClick={() => engine.openSaved().then((id) => setOpen(id)).catch((e) => setCallError(e.message))}>
                   <span className="archicon savedicon"><Icon d={I.bookmark} size={24} /></span>
                   <div className="meta">
@@ -596,7 +610,7 @@ export function Main() {
           )}
           <InlinePage.Provider value={true}>
             {tab === 'contacts' && <Contacts onClose={() => setTab('chats')} onOpen={(id) => { setTab('chats'); setOpen(id); }} onCall={(id, video) => { setOpen(id); startCall(id, video); }} />}
-            {tab === 'apps' && <Apps title={convTitle} photo={convAvatar} />}
+            {tab === 'apps' && <AppFolders folder={appFolder} onFolder={setAppFolder} title={convTitle} photo={convAvatar} />}
             {tab === 'calls' && <Calls onCall={(id, video) => { setOpen(id); startCall(id, video, engine.conversations.get(id)?.activeCall?.callId); }} onOpen={(id, msg) => { setTab('chats'); setOpen(id); setJumpTo({ id: msg, n: Date.now() }); }} />}
             {tab === 'settings' && <Settings key={settingsStart ?? 'home'} start={settingsStart} onTab={setTab} />}
           </InlinePage.Provider>
@@ -663,7 +677,7 @@ export function Main() {
           </div>
         </div>
       )}
-      {reporting && <ReportDialog userId={reporting.userId} messageId={reporting.messageId} onClose={() => setReporting(null)} />}
+      {reporting && <ReportDialog userId={reporting.userId} messageId={reporting.messageId} mediaId={reporting.mediaId} onClose={() => setReporting(null)} />}
       {bgChat && engine.conversations.get(bgChat) && (
         <div className="backdrop" onClick={() => setBgChat(null)}>
           <div className="modal bgmodal" onClick={(e) => e.stopPropagation()}>
@@ -687,7 +701,7 @@ export function Main() {
       {forwarding && (
         <div className="backdrop" onClick={() => setForwarding(null)}>
           <div className="modal sharepick forwardpick" onClick={(e) => e.stopPropagation()}>
-            <header><b>Forward to…</b><button className="round flat" aria-label="Close" onClick={() => setForwarding(null)}><Icon d={I.close} /></button></header>
+            <header><b>{forwarding.length > 1 ? `Forward ${forwarding.length} messages to…` : 'Forward to…'}</b><button className="round flat" aria-label="Close" onClick={() => setForwarding(null)}><Icon d={I.close} /></button></header>
             <label className="search"><Icon d={I.search} size={18} /><input name="forwardsearch" placeholder="Search chats" autoFocus value={fwdQ} onChange={(e) => setFwdQ(e.target.value)} /></label>
             <ul className="convlist body">
               {convs.filter((c) => engine.canForwardTo(c) && convTitle(c).toLowerCase().includes(fwdQ.trim().toLowerCase())).map((c) => (
@@ -702,7 +716,7 @@ export function Main() {
       )}
       {fwdWait && (
         <div className="toast undo" role="status">
-          <span>Forwarding to {engine.conversations.get(fwdWait.to) ? convTitle(engine.conversations.get(fwdWait.to)!) : 'chat'}…</span>
+          <span>Forwarding {fwdWait.msgs.length > 1 ? `${fwdWait.msgs.length} messages ` : ''}to {engine.conversations.get(fwdWait.to) ? convTitle(engine.conversations.get(fwdWait.to)!) : 'chat'}…</span>
           <button name="undoforward" onClick={() => { clearTimeout(fwdWait.timer); fwdRef.current = null; setFwdWait(null); }}>Undo</button>
         </div>
       )}
@@ -800,8 +814,8 @@ export function Main() {
             <GameHead game={gameAsk.game} title="Invitation" fame={false} onClose={() => setGameAsk(null)} />
             <div className="body gameinvite">
               <Avatar name={engine.nameOf(gameAsk.from)} src={engine.avatarOf(gameAsk.from)} size={72} />
-              <p><b>{engine.nameOf(gameAsk.from)}</b> invites you to {gameAsk.game === 'buggies' ? 'a toy car race, Buggies' : `a game of ${INVITE_GAMES[gameAsk.game]}`}.</p>
-              <p className="small muted">{gameAsk.game === 'buggies' ? 'Play opens a chat with them, puts the race in it and takes you to the starting line. They join from the chat; until then you can start against the computer.' : 'Play opens a chat with them and puts the board in it. If they are not here right now, the game waits for them: they get it as soon as they open CapeTown.'}</p>
+              <p><b>{engine.nameOf(gameAsk.from)}</b> invites you to {LIVE_INVITES[gameAsk.game]?.a ?? `a game of ${INVITE_GAMES[gameAsk.game]}`}.</p>
+              <p className="small muted">{gameAsk.game === 'buggies' ? 'Play opens a chat with them, puts the race in it and takes you to the starting line. They join from the chat; until then you can start against the computer.' : gameAsk.game === 'ahoy' ? 'Play opens a chat with them, puts the battle in it and takes you to the harbour. They join from the chat; until then you can start against the computer.' : gameAsk.game === 'bomber' ? 'Play opens a chat with them, puts the match in it and takes you to the maze. They join from the chat; until then you can start against the computer.' : gameAsk.game === 'volley' ? 'Play opens a chat with them, puts the match in it and takes you to the beach. They join from the chat, and then you start.' : 'Play opens a chat with them and puts the board in it. If they are not here right now, the game waits for them: they get it as soon as they open CapeTown.'}</p>
               {gameAsk.error && <p className="error small">{gameAsk.error}</p>}
               <div className="gameacts">
                 <button name="invite-play" disabled={gameAsk.busy} onClick={playInvited}>{gameAsk.busy ? 'Starting…' : 'Play'}</button>
@@ -811,6 +825,8 @@ export function Main() {
           </div>
         </div>
       )}
+      <SeekSign />
+      <SharedToMe />
       {invBoard && <GameBoard msgId={invBoard} onClose={() => setInvBoard(null)} />}
       {invRace && <RacePlay msgId={invRace} onClose={() => setInvRace(null)} />}
       {profile && (

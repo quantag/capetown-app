@@ -5,6 +5,9 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 
 It bundles the following third-party material, which stays under its own licence:
 
+- Pixelify Sans font, Latin subset (apps/web/src/assets/pixel/*.woff2)
+  Copyright The Pixelify Sans Project Authors. SIL Open Font License 1.1, see apps/web/src/assets/pixel/OFL.txt.
+
 - Noto Color Emoji font subsets (apps/web/src/assets/emoji/*.woff2)
   Copyright Google LLC. SIL Open Font License 1.1, see apps/web/src/assets/emoji/OFL.txt.
   The files are subsets of the original font.

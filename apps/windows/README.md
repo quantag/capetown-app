@@ -29,7 +29,12 @@ one place where the encryption lives.
 - Only the site itself is given permissions. Notifications are on from the start (Windows has its own
   switch for them). For the camera, the microphone and the rest the person is asked once, as in a browser.
   Frames from other sites are refused everything.
-- "Continue with Google" opens Google's page in a small window that always shows the address of the page
+- "Continue with Google" opens the person's own browser at /windows-signin/ (`src/BrowserSignIn.cs`, page side
+  `apps/web/src/lib/windowsSignIn.ts`): passkeys fail inside a program's window, and Google asks programs to use
+  the browser. The browser leaves the new session at a random path on 127.0.0.1, encrypted to a key that only the
+  page in this program holds; the program passes it on and cannot read it. One answer, ten minutes at most.
+- "Sign in here", for a computer where that does not work, is the older way:
+  Google's page in a small window that always shows the address of the page
   in it and gives that page no permissions.
 - Developer tools, saved passwords and form autofill are off.
 - The keys and messages live in the page's storage inside the app's own folder. Uninstalling the app

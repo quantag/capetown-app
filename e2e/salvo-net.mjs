@@ -71,7 +71,7 @@ try {
   check('the wind changes from turn to turn', new Set(rules.wind).size > 2 && rules.wind.every((w) => w >= -1 && w <= 1));
 
   // A starts a battle from the Salvo window and plays blue, which fires first.
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]');
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
   await A.click('.apps button[name=app-salvo]'); await A.waitForSelector('.salvo canvas');
   await A.click('.salvo button[name=sv-friend]');
   await A.waitForSelector('[data-gamestart=salvo]');
@@ -80,7 +80,7 @@ try {
   await A.waitForSelector('.salvo[data-net="0"] canvas'); await rest(A, 0);
   check('A plays blue and has the first turn, with no computer, no score and no way to start over', (await attr(A, 'mine')) === 'true' && /You/.test(await A.textContent('.salvo .svstats')) && !(await A.$('.salvo [data-score]')) && !(await A.$('.salvo button[name=sv-new]')) && !(await A.$('.salvo button[name^=sv-mode]')) && !!(await A.$('.salvo button[name=sv-resign]')));
   await card(B).waitFor({ timeout: 20000 });
-  check('B gets a card in the chat', /Salvo/.test(await card(B).textContent()) && /Waiting for|move/i.test(await card(B).textContent()));
+  check('B gets a card in the chat', /Artillery/.test(await card(B).textContent()) && /Waiting for|move/i.test(await card(B).textContent()));
   await card(B).locator('button[name=gameopen]').click();
   await B.waitForSelector('.salvo[data-net="1"] canvas'); await rest(B, 0);
   const a0 = await battle(A), b0 = await battle(B);
@@ -140,7 +140,7 @@ try {
   await A.click('.salvo button[name=duel-close]');
 
   // A second battle, started by B this time; A gives up.
-  await B.click('.chathead button[aria-label="Back"]'); await B.click('.tabbar button:has-text("Apps")');
+  await B.click('.chathead button[aria-label="Back"]'); await B.click('.tabbar button:has-text("Apps")'); await B.click('button[name=folder-games]');
   await B.click('.apps button[name=app-salvo]'); await B.waitForSelector('.salvo canvas');
   await B.click('.salvo button[name=sv-friend]'); await B.click('[data-gamestart=salvo] button[name=colour-them]'); await B.click(`[data-gamestart=salvo] .picklist li:has-text("sa${s}")`);
   await B.waitForSelector('.salvo[data-net="1"] canvas'); await rest(B, 0);

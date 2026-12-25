@@ -11,7 +11,7 @@ import { fmtTime } from './Main';
  * Report a person to CapeTown's moderators. The server can't read chats, so the moderators see only what is
  * sent from here: the reason, a note, and the messages the reporter ticks. The dialog says so before sending.
  */
-export function ReportDialog({ userId, messageId, onClose }: { userId: string; messageId?: string; onClose: () => void }) {
+export function ReportDialog({ userId, messageId, mediaId, onClose }: { userId: string; messageId?: string; mediaId?: string; onClose: () => void }) {
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
   const [recent, setRecent] = useState<Message[]>([]);
@@ -23,6 +23,7 @@ export function ReportDialog({ userId, messageId, onClose }: { userId: string; m
   const blocked = engine.blocked.has(userId);
 
   useEffect(() => {
+    if (mediaId) return; // about a public photo or video: no messages belong to it
     // Their latest text messages in our 1:1 chat (and the one this was opened from), newest first.
     (async () => {
       const direct = [...engine.conversations.values()].find((c) => c.kind === 'direct' && !c.saved && !c.hidden && c.userIds.includes(userId));
@@ -37,7 +38,7 @@ export function ReportDialog({ userId, messageId, onClose }: { userId: string; m
 
   const send = async () => {
     setBusy(true); setError('');
-    try { await engine.report(userId, reason, note, picked); setDone(true); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+    try { await engine.report(userId, reason, note, picked, mediaId); setDone(true); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
 
   if (done) return (
@@ -49,7 +50,7 @@ export function ReportDialog({ userId, messageId, onClose }: { userId: string; m
     </Modal>
   );
   return (
-    <Modal title={`Report ${name}`} onClose={onClose}>
+    <Modal title={mediaId ? `Report this post of ${name}` : `Report ${name}`} onClose={onClose}>
       <div className="reportform">
         <b>What is wrong?</b>
         {REASONS.map((r) => (
@@ -71,7 +72,7 @@ export function ReportDialog({ userId, messageId, onClose }: { userId: string; m
           </>
         )}
         <p className="muted small reportnote">
-          CapeTown can't read your chats. The moderators see only what you send here: the reason, your note{picked.length ? `, and the ${picked.length} message${picked.length === 1 ? '' : 's'} you ticked, which ${picked.length === 1 ? 'is' : 'are'} ${name}'s own words, sent readable` : ''}.
+          {mediaId ? 'The moderators see this public photo or video, the reason and your note.' : <>CapeTown can't read your chats. The moderators see only what you send here: the reason, your note{picked.length ? `, and the ${picked.length} message${picked.length === 1 ? '' : 's'} you ticked, which ${picked.length === 1 ? 'is' : 'are'} ${name}'s own words, sent readable` : ''}.</>}
           They are not told who reported.
         </p>
         <button name="sendreport" disabled={!reason || busy} onClick={send}>{busy ? 'Sending…' : 'Send report'}</button>

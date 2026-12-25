@@ -3,6 +3,7 @@
 # which a small fix can break quietly (audit):
 landing
 native-app
+windows-signin
 chat
 call
 compose
@@ -24,3 +25,8 @@ install
 group-icon
 channel
 group-info-fit
+message-menu
+maze
+games-site
+photo-preview
+chat-video

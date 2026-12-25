@@ -27,7 +27,7 @@ const kept = (p) => p.evaluate(async () => (await import('/src/lib/storage.ts'))
 const game = (p) => p.evaluate(() => { const g = window.__maze.current; return { phase: g.phase, lives: g.lives, score: g.score, level: g.level, left: g.left, frozen: g.frozen, me: { ...g.me }, chasers: g.chasers.map((x) => ({ ...x })) }; });
 const field = (p) => p.evaluate(() => { const r = document.querySelector('.mzfield canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
 const openGame = async (p, phone) => {
-  if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
+  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]'); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); }
   await p.click('.apps button[name=app-maze]'); await p.waitForSelector('.maze canvas');
 };
 // Closing saves the game; the wait lets that write land before a test writes its own.
@@ -46,9 +46,8 @@ const drawn = (p) => p.evaluate(async () => {
   const dot = g.cells.findIndex((v) => v === m.DOT), star = g.cells.findIndex((v) => v === m.STAR);
   const art = await import('/src/ui/mazeArt.ts');
   const chasers = g.chasers.map((ch, i) => px(ch.x + art.MONSTER_SPOT[i][0], ch.y + art.MONSTER_SPOT[i][1]));
-  const want = getComputedStyle(cv).getPropertyValue('--bg').trim();
-  const t = document.createElement('canvas').getContext('2d'); t.fillStyle = want; t.fillRect(0, 0, 1, 1);
-  return { bg: bg.join(), want: [...t.getImageData(0, 0, 1, 1).data].slice(0, 3).join(), wall: ratio(px(0, 0)), me: ratio(px(g.me.x + art.HERO_SPOT[0], g.me.y + art.HERO_SPOT[1])), dot: ratio(px(dot % m.COLS, Math.floor(dot / m.COLS))), star: ratio(px(star % m.COLS, Math.floor(star / m.COLS))), chaser: Math.min(...chasers.map(ratio)), colours: new Set(chasers.map((x) => x.join())).size };
+  const [wr, wg, wb] = [1, 3, 5].map((n) => parseInt(art.FIELD.slice(n, n + 2), 16));
+  return { bg: bg.join(), want: [wr, wg, wb].join(), wall: ratio(px(0, 0)), me: ratio(px(g.me.x + art.HERO_SPOT[0], g.me.y + art.HERO_SPOT[1])), dot: ratio(px(dot % m.COLS, Math.floor(dot / m.COLS))), star: ratio(px(star % m.COLS, Math.floor(star / m.COLS))), chaser: Math.min(...chasers.map(ratio)), colours: new Set(chasers.map((x) => x.join())).size };
 });
 try {
   const A = await mk(`za${s}@x.com`, { viewport: { width: 1000, height: 760 } });
@@ -183,8 +182,8 @@ try {
   check(`stored data: a real game is taken (${rules.goodIs}), anything else is dropped`, rules.good && rules.bad);
 
   // On a computer: the row in Apps, the keys, pause.
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]');
-  check('Apps lists Maze next to Bricks, Doubles and Chess', !!(await A.$('.apps button[name=app-maze]')) && !!(await A.$('.apps button[name=app-bricks]')) && !!(await A.$('.apps button[name=app-doubles]')) && !!(await A.$('.apps button[name=app-chess]')));
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
+  check('Apps lists Maze next to Bricks, Numbers and Chess', !!(await A.$('.apps button[name=app-maze]')) && !!(await A.$('.apps button[name=app-bricks]')) && !!(await A.$('.apps button[name=app-doubles]')) && !!(await A.$('.apps button[name=app-chess]')));
   await A.click('.apps button[name=app-maze]'); await A.waitForSelector('.maze canvas');
   check('a new game: waiting, level 1, score 0, three lives', (await state(A)) === 'ready' && (await score(A)) === 0 && (await A.getAttribute('.maze', 'data-lives')) === '3' && (await A.getAttribute('.maze', 'data-level')) === '1');
   await A.waitForTimeout(300);
@@ -270,14 +269,14 @@ try {
   check('a broken stored game is replaced by a new one', (await state(A)) === 'ready' && (await score(A)) === 0 && (await best(A)) === 0 && (await game(A)).level === 1);
   await close(A);
 
-  // Every skin, Night Mode on and off: the field takes the skin's colours, and the walls, the dots, the stars, you and the chasers show on it.
+  // Every skin, Night Mode on and off: the field stays the same dark neon picture, and the walls, the dots, the stars, you and the chasers show on it.
   for (const light of [false, true]) for (const skin of ['classic', 'meadow', 'modern']) {
     await A.evaluate(([l, k]) => { l ? localStorage.setItem('capetown.theme', 'light') : localStorage.removeItem('capetown.theme'); k === 'classic' ? localStorage.removeItem('capetown.skin') : localStorage.setItem('capetown.skin', k); }, [light, skin]);
     await A.reload(); await A.waitForSelector('.sidebar'); await openGame(A); await A.waitForTimeout(250);
     await A.evaluate(() => { for (const c of window.__maze.current.chasers) c.wait = 0; }); await A.waitForTimeout(80);
     const d = await drawn(A);
-    check(`${skin} ${light ? 'light' : 'dark'}: the field follows the skin's background`, near(d.bg, d.want));
-    check(`${skin} ${light ? 'light' : 'dark'}: all shows on the field (walls ${d.wall.toFixed(1)}, dots ${d.dot.toFixed(1)}, star ${d.star.toFixed(1)}, you ${d.me.toFixed(1)}, chasers from ${d.chaser.toFixed(1)})`, d.wall >= 2 && d.dot >= 4.5 && d.star >= 2.2 && d.me >= 2.4 && d.chaser >= 2.2);
+    check(`${skin} ${light ? 'light' : 'dark'}: the field is the same neon night`, near(d.bg, d.want));
+    check(`${skin} ${light ? 'light' : 'dark'}: all shows on the field (walls ${d.wall.toFixed(1)}, dots ${d.dot.toFixed(1)}, star ${d.star.toFixed(1)}, you ${d.me.toFixed(1)}, chasers from ${d.chaser.toFixed(1)})`, d.wall >= 4.5 && d.dot >= 4.5 && d.star >= 4.5 && d.me >= 4.5 && d.chaser >= 4.5);
     check(`${skin} ${light ? 'light' : 'dark'}: the chasers have different colours`, d.colours === 3);
     await shot(A, `maze-${skin}-${light ? 'light' : 'dark'}`);
   }

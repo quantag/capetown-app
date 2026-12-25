@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { CARS, isTrack, type TrackId } from './buggies';
+import { LAST } from './volley';
 
 /**
  * A race between people (Buggies, up to four, each on their own device). The card is an ordinary encrypted
@@ -18,7 +19,20 @@ export interface RaceRow {
   /** The race time in hundredths of a second; 0 for a car that did not finish. */
   t: number;
 }
-export interface Race { id: string; track: TrackId; res?: RaceRow[]; by?: string }
+/** A battle of Ahoy (lib/games/ahoyNet.ts) travels on the same kind of card: it is the track that is a sea. An app that does not know it shows the message's text. */
+export const SEA = 'ahoy';
+/** And so does a match of Bomber (lib/games/bomberNet.ts). */
+export const MAZE = 'bomber';
+/** A volleyball match (lib/games/volleyNet.ts) does too: two people, and `t` in its result is the points of each. */
+export const BEACH = 'volley';
+export type RaceTrack = TrackId | typeof SEA | typeof MAZE | typeof BEACH;
+export const isRaceTrack = (x: unknown): x is RaceTrack => x === SEA || x === MAZE || x === BEACH || isTrack(x);
+/** The games whose card is joined, not a board: which one a track belongs to, and the track a new one starts with. */
+export type LiveGame = 'buggies' | 'ahoy' | 'bomber' | 'volley';
+export const isLive = (g: unknown): g is LiveGame => g === 'buggies' || g === 'ahoy' || g === 'bomber' || g === 'volley';
+export const liveGame = (t: RaceTrack): LiveGame => (t === SEA ? 'ahoy' : t === MAZE ? 'bomber' : t === BEACH ? 'volley' : 'buggies');
+export const liveTrack = (g: LiveGame, track: TrackId = 'meadow'): RaceTrack => (g === 'ahoy' ? SEA : g === 'bomber' ? MAZE : g === 'volley' ? BEACH : track);
+export interface Race { id: string; track: RaceTrack; res?: RaceRow[]; by?: string }
 /** A card can be joined this long after it was sent. */
 export const RACE_OPEN_MS = 30 * 60_000;
 export const T_MAX = 360_000;
@@ -26,7 +40,7 @@ export const T_MAX = 360_000;
 export const newRaceId = (): string => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
 export function raceFrom(x: unknown): Race | undefined {
   const r = x as { id?: unknown; track?: unknown } | undefined;
-  return r && typeof r.id === 'string' && /^[0-9a-f]{16}$/.test(r.id) && isTrack(r.track) ? { id: r.id, track: r.track } : undefined;
+  return r && typeof r.id === 'string' && /^[0-9a-f]{16}$/.test(r.id) && isRaceTrack(r.track) ? { id: r.id, track: r.track } : undefined;
 }
 /**
  * The result of a race as it came over the chat: the cars from first to last. Taken only when it is whole: every
@@ -48,6 +62,14 @@ export function rowsFrom(x: unknown, members: string[], sender: string): RaceRow
   }
   for (let i = 1; i < rows.length; i++) if (rows[i].t && rows[i].t < rows[i - 1].t) return undefined;
   return users.has(sender) ? rows : undefined;
+}
+
+/** The result of a volleyball match: the winner first, both of them members of the chat, the sender one of them, and the points. */
+export function matchRowsFrom(x: unknown, members: string[], sender: string): RaceRow[] | undefined {
+  if (!Array.isArray(x) || x.length !== 2) return undefined;
+  const [a, b] = x as { u?: unknown; c?: unknown; t?: unknown }[], ok = (r: typeof a) => !!r && typeof r.u === 'string' && members.includes(r.u) && (r.c === 0 || r.c === 1) && Number.isInteger(r.t) && (r.t as number) >= 0 && (r.t as number) <= LAST;
+  if (!ok(a) || !ok(b) || a.u === b.u || a.c === b.c || (a.u !== sender && b.u !== sender)) return undefined;
+  return [a, b].map((r) => ({ u: r.u as string, c: r.c as number, t: r.t as number }));
 }
 
 /** What a device tells about a car it drives, about fifteen times a second. */

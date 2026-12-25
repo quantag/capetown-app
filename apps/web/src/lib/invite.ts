@@ -24,12 +24,19 @@ const forget = () => { localStorage.removeItem(KEY); localStorage.removeItem(GAM
 const fresh = () => { const at = Number(localStorage.getItem(AT_KEY)); return !at || (Date.now() - at < KEEP_MS && at <= Date.now() + 60_000); };
 const stored = () => { const i = localStorage.getItem(KEY); if (i && !fresh()) { forget(); return null; } return i; };
 /** The games a link can invite to, with their names. A link with any other id is a plain invitation. */
-export const INVITE_GAMES = { chess: 'Chess', checkers: 'Checkers', reversi: 'Reversi', buggies: 'Buggies' } as const;
+export const INVITE_GAMES = { chess: 'Chess', checkers: 'Checkers', reversi: 'Reversi', buggies: 'Rally', ahoy: 'Pirates', bomber: 'Bomber', volley: 'Volleyball' } as const;
 export type InviteGame = keyof typeof INVITE_GAMES;
+/** The games several people play at the same time: their card in the chat is joined, there is no board. */
+export const LIVE_INVITES: Partial<Record<InviteGame, { a: string; the: string; ask: string; title: string }>> = {
+  buggies: { a: 'a toy car race, Rally', the: 'the race', ask: 'A toy car race?', title: 'Invite to a race' },
+  ahoy: { a: 'a battle at sea, Pirates', the: 'the battle', ask: 'A battle at sea?', title: 'Invite to a battle' },
+  bomber: { a: 'a game with bombs, Bomber', the: 'the match', ask: 'A game of Bomber?', title: 'Invite to a game of Bomber' },
+  volley: { a: 'a match of beach volleyball', the: 'the match', ask: 'A match of beach volleyball?', title: 'Invite to a match' },
+};
 const isGame = (g: string | null): g is InviteGame => !!g && Object.prototype.hasOwnProperty.call(INVITE_GAMES, g);
 
 export const inviteLink = (userId: string, game?: InviteGame, code?: string) => `${location.origin}/?i=${userId}${game ? `&g=${game}` : ''}${game && code ? `#k=${code}` : ''}`;
-export const gameInviteText = (name: string, game: InviteGame) => (game === 'buggies' ? `${name} invites you to a toy car race (Buggies) on CapeTown. Open the link, sign in, and you are at the starting line.` : `${name} invites you to a game of ${INVITE_GAMES[game]} on CapeTown. Open the link, sign in, and the board opens.`);
+export const gameInviteText = (name: string, game: InviteGame) => (game === 'buggies' ? `${name} invites you to a toy car race (Rally) on CapeTown. Open the link, sign in, and you are at the starting line.` : game === 'ahoy' ? `${name} invites you to a battle at sea (Pirates) on CapeTown. Open the link, sign in, and you are in the harbour.` : game === 'bomber' ? `${name} invites you to a game of Bomber on CapeTown. Open the link, sign in, and you are in the maze.` : game === 'volley' ? `${name} invites you to a match of beach volleyball on CapeTown. Open the link, sign in, and you are on the beach.` : `${name} invites you to a game of ${INVITE_GAMES[game]} on CapeTown. Open the link, sign in, and the board opens.`);
 export const inviteText = (name: string) => `${name} invites you to CapeTown, an end-to-end encrypted messenger for chats and calls.`;
 
 /** Called at start-up: remembers an invite from the address bar (it must survive sign-in) and cleans the URL. */

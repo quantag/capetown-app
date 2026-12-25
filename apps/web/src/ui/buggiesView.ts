@@ -52,7 +52,7 @@ function scene(tr: Track): Scene {
 }
 
 export interface View {
-  /** Draw the race as it stands; `dt` is the time since the last picture. `names` are written over the cars of other people. */
+  /** Draw the race as it stands; `dt` is the time since the last picture. `names` (by car) are written on plates over the cars. */
   draw(g: Game, dt: number, names?: (string | undefined)[]): void;
   /** A bump of the player's car, for stars and a word. */
   bump(g: Game, hard: number): void;
@@ -75,7 +75,7 @@ export function makeView(cv: HTMLCanvasElement): View {
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     u = w / Math.max(1, cv.clientWidth);
     // A narrow field (a phone) looks closer, so the cars stay large enough.
-    const css = cv.clientWidth, across = Math.max(340, Math.min(470, 340 + (css - 360) * 0.6));
+    const css = cv.clientWidth, across = Math.max(340, Math.min(470, 340 + (css - 360) * 0.6), 260 * css / Math.max(1, cv.clientHeight)); // a low, wide field (a phone held sideways) must still show enough road above and below
     k = w / across;
   };
   const X = (x: number) => (x - camX) * k + cv.width / 2;
@@ -102,7 +102,7 @@ export function makeView(cv: HTMLCanvasElement): View {
     c.closePath(); c.fill(); c.stroke();
   };
 
-  const drawCar = (car: Car, i: number, mine: boolean, name?: string) => {
+  const drawCar = (car: Car, i: number, mine: boolean) => {
     const co = Math.cos(car.h), si = Math.sin(car.h), speed = Math.hypot(car.vx, car.vy);
     const shake = car.bump > 0 ? Math.sin(car.bump * 46) * car.bump * 5 : 0;
     const bob = Math.sin(clock * 24 + i * 2) * 0.5 * Math.min(1, speed / 100) + Math.abs(shake) * 0.8;
@@ -153,14 +153,33 @@ export function makeView(cv: HTMLCanvasElement): View {
       c.fillStyle = '#16181c'; c.beginPath(); c.arc(px + ox, py + oy, r * (wide > 1 ? 0.34 : 0.48), 0, Math.PI * 2); c.fill();
       c.fillStyle = '#fff'; c.beginPath(); c.arc(px + ox - r * 0.15, py + oy - r * 0.18, r * 0.14, 0, Math.PI * 2); c.fill();
     }
-    if (mine || name) {
-      const px = X(car.x), py = Y(car.y, 40 + (mine ? Math.sin(clock * 5) * 2.5 : 0));
-      if (name) {
-        c.font = `800 ${11 * u}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'alphabetic';
-        c.lineWidth = 3 * u; c.strokeStyle = 'rgba(0,0,0,.6)'; c.lineJoin = 'round'; c.strokeText(name, px, py - 2 * u); c.fillStyle = '#fff'; c.fillText(name, px, py - 2 * u);
-      } else {
-        c.fillStyle = '#fff'; c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 1.5 * u; c.lineJoin = 'round';
-        c.beginPath(); c.moveTo(px, py + 7 * u); c.lineTo(px - 6 * u, py - 2 * u); c.lineTo(px + 6 * u, py - 2 * u); c.closePath(); c.fill(); c.stroke();
+  };
+
+  // The driver's name on a plate over the car, in the car's colour; mine has a white edge and a tip that points at my car.
+  // Plates that would cover each other are moved up, softly, the car in front (lower on the screen) keeps its place.
+  const lifts: number[] = [];
+  const short = (s: string) => { const a = Array.from(s); return a.length > 14 ? `${a.slice(0, 13).join('')}\u2026` : s; };
+  const plates = (g: Game, dt: number, seen: number[], names?: (string | undefined)[]) => {
+    const put: { x: number; y: number; w: number }[] = [], h = 17 * u;
+    c.font = `800 ${11.5 * u}px system-ui, sans-serif`; c.textAlign = 'center'; c.textBaseline = 'middle';
+    for (const i of [...seen].sort((a, b) => g.cars[b].y - g.cars[a].y)) {
+      const car = g.cars[i], mine = i === g.me, text = names?.[i] ? short(names[i]!) : '';
+      if (!mine && !text) continue;
+      const w = text ? c.measureText(text).width + 14 * u : 0, px = X(car.x), base = Y(car.y, 40) - 6 * u;
+      let want = 0;
+      for (let q = 0; q < put.length; q++) for (const o of put) if (Math.abs(o.x - px) < (o.w + w) / 2 + 2 * u && Math.abs(o.y - (base - want)) < h + 1 * u) want = base - (o.y - h - 2 * u);
+      put.push({ x: px, y: base - want, w });
+      lifts[i] = (lifts[i] ?? want) + (want - (lifts[i] ?? want)) * Math.min(1, dt * 12);
+      const y = base - lifts[i], colr = COLOURS[i % COLOURS.length];
+      if (text) {
+        c.fillStyle = darker(colr, 0.42); c.globalAlpha = 0.9; c.beginPath(); c.roundRect(px - w / 2, y - h / 2, w, h, h / 2); c.fill(); c.globalAlpha = 1;
+        c.strokeStyle = mine ? '#fff' : colr; c.lineWidth = (mine ? 1.8 : 1.2) * u; c.stroke();
+        c.fillStyle = '#fff'; c.fillText(text, px, y + 0.5 * u);
+      }
+      if (mine) {
+        const ty = y + (text ? h / 2 + 2 * u : 0) + Math.sin(clock * 5) * 1.2 * u;
+        c.fillStyle = '#fff'; c.strokeStyle = 'rgba(0,0,0,.55)'; c.lineWidth = 1.2 * u; c.lineJoin = 'round';
+        c.beginPath(); c.moveTo(px, ty + 6 * u); c.lineTo(px - 5 * u, ty); c.lineTo(px + 5 * u, ty); c.closePath(); c.fill(); c.stroke();
       }
     }
   };
@@ -249,7 +268,8 @@ export function makeView(cv: HTMLCanvasElement): View {
     const things: { y: number; f: () => void }[] = [];
     for (let q = 0; q < sc.tyres.length; q += 3) { const x = sc.tyres[q], y = sc.tyres[q + 1]; if (x < vx0 - 12 || x > vx1 + 12 || y < vy0 - 12 || y > vy1 + 20) continue; const tone = sc.tyres[q + 2]; things.push({ y, f: () => drawTyre(x, y, tone) }); }
     for (const p of sc.props) if (p.kind !== 2 && p.x > vx0 - 40 && p.x < vx1 + 40 && p.y > vy0 - 20 && p.y < vy1 + 110) things.push({ y: p.y, f: () => drawProp(p) });
-    for (let i = 0; i < g.cars.length; i++) { const car = g.cars[i]; if (car.x < vx0 - 40 || car.x > vx1 + 40 || car.y < vy0 - 40 || car.y > vy1 + 70) continue; things.push({ y: car.y, f: () => drawCar(car, i, i === g.me, i === g.me ? undefined : names?.[i]) }); }
+    const seen: number[] = [];
+    for (let i = 0; i < g.cars.length; i++) { const car = g.cars[i]; if (car.x < vx0 - 40 || car.x > vx1 + 40 || car.y < vy0 - 40 || car.y > vy1 + 70) continue; things.push({ y: car.y, f: () => drawCar(car, i, i === g.me) }); seen.push(i); }
     // The arch over the line: two posts and a banner.
     {
       const nx = -tr.ty[0], ny = tr.tx[0], ax = tr.x[0] + nx * (ROAD + 12), ay = tr.y[0] + ny * (ROAD + 12), bx = tr.x[0] - nx * (ROAD + 12), by = tr.y[0] - ny * (ROAD + 12);
@@ -264,6 +284,7 @@ export function makeView(cv: HTMLCanvasElement): View {
     }
     things.sort((a, b) => a.y - b.y);
     for (const t of things) t.f();
+    plates(g, dt, seen, names);
 
     for (let q = puffs.length - 1; q >= 0; q--) {
       const p = puffs[q]; p.t += dt;

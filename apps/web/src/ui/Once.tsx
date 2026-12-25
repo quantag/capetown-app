@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { downloadAndDecrypt } from '../lib/attachments';
 import { engine, type Message } from '../lib/engine';
 import { I, Icon } from './icons';
+import { VideoPlayer } from './VideoView';
 
 const LABEL = { message: 'message', photo: 'photo', video: 'video', file: 'file' } as const;
 
@@ -57,7 +58,7 @@ export function OnceViewer({ m, onClose }: { m: Message; onClose: () => void }) 
       <div className="content" onContextMenu={(e) => e.preventDefault()}>
         {error ? <p className="muted">{error}</p> : f && !url ? <span className="spinner" /> : null}
         {f && url && (f.mime.startsWith('image/') ? <img src={url} alt="" draggable={false} />
-          : f.mime.startsWith('video/') ? <video src={url} controls autoPlay playsInline controlsList="nodownload" />
+          : f.mime.startsWith('video/') ? <VideoPlayer url={url} onError={() => setError("This device can't play this video.")} />
           : <a className="filelink" href={url} download={f.name}>⬇ {f.name}</a>)}
         {snap.text && <div className="oncetext">{snap.text}</div>}
       </div>

@@ -18,7 +18,10 @@ internal sealed class SignInWindow : Form
     {
         Dock = DockStyle.Top, ReadOnly = true, BorderStyle = BorderStyle.FixedSingle, TabStop = false,
     };
+    private const string Blank = "about:blank";
     private readonly CoreWebView2Environment _env;
+    private bool _leaving;
+    private bool _emptied;
 
     public SignInWindow(Form owner, CoreWebView2Environment env)
     {
@@ -28,8 +31,8 @@ internal sealed class SignInWindow : Form
         ShowInTaskbar = false;
         MinimizeBox = false;
         StartPosition = FormStartPosition.Manual;
-        Size = new Size(Math.Min(520, owner.Width), Math.Min(680, owner.Height));
-        Location = new Point(owner.Left + (owner.Width - Width) / 2, owner.Top + (owner.Height - Height) / 2);
+        var area = Screen.FromControl(owner).WorkingArea;
+        Bounds = Sizes.SignInOver(owner.Bounds, Display.Dpi(owner.Bounds), area);
         Controls.Add(_web);
         Controls.Add(_address);
     }
@@ -51,6 +54,7 @@ internal sealed class SignInWindow : Form
         // Sign-in pages are https and nothing else.
         core.NavigationStarting += (_, e) =>
         {
+            if (_leaving && e.Uri == Blank) return;
             if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps) e.Cancel = true;
         };
         core.NewWindowRequested += (_, e) => { e.Handled = true; MainForm.OpenOutside(e.Uri); };
@@ -58,6 +62,38 @@ internal sealed class SignInWindow : Form
         // Not from inside the page's own event: the page is taken apart when the window closes.
         core.WindowCloseRequested += (_, _) => BeginInvoke(Close);
         return core;
+    }
+
+    // Taking the window apart while Google's page is still in it can bring down the whole engine, the main
+    // window's page included (seen with WebView2 158: an access violation within two seconds). So the window
+    // disappears at once, but its page is unloaded first and only then let go.
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        // The program itself is ending: no time for this, and nothing left to protect.
+        if (_emptied || _web.CoreWebView2 == null || e.CloseReason is not (CloseReason.UserClosing or CloseReason.None)) return;
+        e.Cancel = true;
+        if (_leaving) return;
+        _leaving = true;
+        Hide();
+        Owner?.Activate();
+        _ = LetPageGo();
+    }
+
+    private async Task LetPageGo()
+    {
+        try
+        {
+            var core = _web.CoreWebView2;
+            var gone = new TaskCompletionSource();
+            core.NavigationCompleted += (_, _) => { if (core.Source == Blank) gone.TrySetResult(); };
+            core.Navigate(Blank);
+            await Task.WhenAny(gone.Task, Task.Delay(3000));
+            await Task.Delay(1000);
+        }
+        catch (Exception) { /* the page closed itself already */ }
+        _emptied = true;
+        if (!IsDisposed) Close();
     }
 
     public CoreWebView2? Page => _web.CoreWebView2;

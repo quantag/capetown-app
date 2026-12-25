@@ -9,7 +9,6 @@ import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
 const SHOTS = '/mnt/project-files/capetown/redesign';
-const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 56);
 const b = await chromium.launch();
 const errors = [];
 let ok = true;
@@ -33,9 +32,10 @@ try {
   let g = await game(p);
   check('a new game: your turn, three against three, 100 each', (await attr(p, 'salvo')) === 'aim' && (await attr(p, 'mine')) === 'true' && g.team === 0 && g.turn === 1 && g.hp.length === 6 && g.hp.every((h) => h === 100) && (await num(p, 'hp0')) === 300 && (await num(p, 'hp1')) === 300 && (await attr(p, 'mode')) === 'medium');
   check('the page says how to play', /slingshot/.test(await p.textContent('.salvo [data-svstatus]')));
-  // The sky is the skin's background with a breath of the game's colour; the hill is drawn below it.
-  const colours = await p.evaluate(() => { const cv = document.querySelector('.salvo .gfield canvas'), c = cv.getContext('2d'), g = window.__salvo.current, k = cv.width / 600; const px = (x, y) => [...c.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data].slice(0, 3); const probe = document.createElement('i'); probe.style.color = getComputedStyle(cv).getPropertyValue('--bg'); cv.parentElement.append(probe); const bg = getComputedStyle(probe).color.match(/\d+/g).slice(0, 3).map(Number); probe.remove(); return { sky: px(8, 40), soil: px(300, g.top[300] + 30), bg }; });
-  check('the sky is close to the skin\'s background and the hill is not the sky', near(colours.sky, colours.bg) && colours.soil.some((v, i) => Math.abs(v - colours.sky[i]) > 30));
+  // The scene is a painted night in both looks: a blue-violet sky, and the hill is not the sky.
+  const colours = await p.evaluate(() => { const cv = document.querySelector('.salvo .gfield canvas'), c = cv.getContext('2d'), g = window.__salvo.current, k = cv.width / 600; const px = (x, y) => [...c.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data].slice(0, 3); return { sky: px(8, 40), soil: px(300, g.top[300] + 30) }; });
+  const night = ([r, , b]) => b > r + 30 && r < 90;
+  check('the sky is a blue-violet night and the hill is not the sky', night(colours.sky) && colours.soil.some((v, i) => Math.abs(v - colours.sky[i]) > 30));
   await shot(p, 'salvo-desktop');
 
   // Walking with the keys, as far as the turn allows.
@@ -158,7 +158,14 @@ try {
   // The light look repaints the hill.
   await p.evaluate(() => document.documentElement.classList.add('light')); await p.waitForTimeout(300);
   const light = await p.evaluate(() => { const cv = document.querySelector('.salvo .gfield canvas'), c = cv.getContext('2d'); return [...c.getImageData(Math.round(8 * cv.width / 600), Math.round(40 * cv.width / 600), 1, 1).data].slice(0, 3); });
-  check('the light look has a light sky', light.every((v) => v > 170));
+  check('the light look keeps the painted night', night(light));
+  // The land comes from its number and its craters alone: painted hole by hole or all at once it is the same, so two people see one hill.
+  const same = await p.evaluate(async () => {
+    const m = await import('/src/ui/salvoView.ts'), r = await import('/src/lib/games/salvo.ts'), g = r.newGame('two', r.numbers(4242)), holes = [200, 300, 30, 226, 318, 22, 420, 330, 44];
+    const make = (steps) => { const cv = document.createElement('canvas'); cv.style.cssText = 'position:fixed;left:0;top:0;width:600px;height:440px;opacity:0'; document.body.append(cv); const v = m.salvoView(cv); v.fit(); for (const n of steps) { const h = r.cloneGame(g); h.craters = holes.slice(0, n); h.fx = []; h.pops = []; v.draw(h, 0, null); } const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; cv.remove(); return d; };
+    const a = make([0, 3, 6, 9]), b = make([9]); let far = 0; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > 24) far++; return far / a.length;
+  });
+  check('a hill painted hole by hole looks the same as one painted at once', same < 0.0005, String(same));
   await shot(p, 'salvo-light');
 
   // A phone held upright: more sky over the hill, the walk buttons under the field, and a pull does not scroll.

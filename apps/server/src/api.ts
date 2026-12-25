@@ -25,6 +25,10 @@ import { kickUntilGone } from './calls.js';
 import { cancelReset, pendingReset, resetGate } from './resets.js';
 import { STAFF_MESSAGE_MAX, staffMessageAllowed, channelRoutes, joinsServed, keptOut, mayChangeMembers, resetJoinLimits } from './channels.js';
 import { fameRoutes } from './fame.js';
+import { galleryRoutes } from './gallery.js';
+import { shareRoutes } from './shares.js';
+import { screenTimeRoutes } from './screentime.js';
+import { justMet, resetSeats, seekRoutes } from './seek.js';
 import { notOfficial, officialMessageAllowed, officialRoutes, reservedUsername } from './official.js';
 
 const B64 = z.string().max(4 * 1024 * 1024);
@@ -39,7 +43,7 @@ const SUITE = z.enum(['c', 'pq']).default('c');
 
 // Attachments are opaque ciphertext stored on disk, reached through short-lived signed URLs.
 const urlKey = randomBytes(32);
-function signAttachment(method: 'PUT' | 'GET', id: string, size = 0): string {
+export function signAttachment(method: 'PUT' | 'GET', id: string, size = 0): string {
   const exp = Math.floor(Date.now() / 1000) + 900;
   const sig = createHmac('sha256', urlKey).update(`${method}:${id}:${size}:${exp}`).digest('base64url');
   return `${config.publicUrl}/attachments/${id}/blob?exp=${exp}&size=${size}&sig=${sig}`;
@@ -217,7 +221,7 @@ export async function api(app: FastifyInstance) {
   if (config.devLogin) {
     app.log.warn('DEV_LOGIN is enabled: anyone can log in as any email');
     // The browser tests all come from one address and would use up each other's limits (e2e/run-all.sh).
-    app.post('/dev/reset-limits', async () => { resetRateLimits(); resetJoinLimits(); return { ok: true }; });
+    app.post('/dev/reset-limits', async () => { resetRateLimits(); resetJoinLimits(); resetSeats(); return { ok: true }; });
     // e2e/wake.mjs: which devices the server decided to wake by push since the last look (nothing is sent in a test).
     app.post('/dev/woken', async () => ({ woken: woken.splice(0) }));
     app.post('/auth/dev', async (req) => {
@@ -237,7 +241,7 @@ export async function api(app: FastifyInstance) {
     vapidPublicKey: vapidPublicKey(),
     livekitUrl: config.livekit.url,
     passkeys: true,
-    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, softSend: true, staffSend: true, fame: true,
+    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, softSend: true, staffSend: true, fame: true, seek: true, screenTime: config.screenTime, publicGallery: config.publicGallery, galleryShares: true,
     // This server keeps post-quantum key packages apart from classical ones. An app must see this before it
     // uploads any: an older server would hand them out to apps that cannot use them.
     pq: config.pq,
@@ -247,6 +251,10 @@ export async function api(app: FastifyInstance) {
   await modRoutes(app);
   channelRoutes(app);
   fameRoutes(app);
+  screenTimeRoutes(app);
+  galleryRoutes(app);
+  shareRoutes(app);
+  seekRoutes(app);
   officialRoutes(app, userInfo, createSession, requireDevice);
 
   app.post('/auth/logout', { preHandler: requireUser }, async (req) => {
@@ -689,7 +697,7 @@ export async function api(app: FastifyInstance) {
 
   // ---------- conversations ----------
   app.post('/conversations', { preHandler: requireDevice }, async (req, reply) => {
-    const { id, kind, peer, channel } = z.object({ id: UUID, kind: z.enum(['direct', 'group']), peer: UUID.optional(), channel: z.boolean().optional() }).parse(req.body);
+    const { id, kind, peer, channel, met } = z.object({ id: UUID, kind: z.enum(['direct', 'group']), peer: UUID.optional(), channel: z.boolean().optional(), met: z.boolean().optional() }).parse(req.body);
     const isChannel = kind === 'group' && channel === true;
     const s = req.session!;
     if (kind === 'direct' && (!peer || peer === s.userId)) return reply.code(400).send({ error: 'direct chat needs another user' });
@@ -697,11 +705,15 @@ export async function api(app: FastifyInstance) {
     const directKey = kind === 'direct' ? [s.userId, peer!].sort().join(':') : null;
     return tx(async (c) => {
       // A direct chat this user has left (none of their devices remain in it) no longer blocks a new one.
+      // Two who have just found each other in a game's waiting room (seek.ts) may also start anew when it was the
+      // other one who had deleted their old chat: picking somebody there is their wish to be in touch.
       if (directKey) {
+        const outs = met && justMet(s.userId, peer!) ? [s.userId, peer!] : [s.userId];
         await c.query(
           `UPDATE conversations SET direct_key=NULL WHERE direct_key=$1 AND created_at < now() - interval '2 minutes'
-           AND NOT EXISTS (SELECT 1 FROM conversation_devices cd WHERE cd.conversation_id=conversations.id AND cd.user_id=$2)`,
-          [directKey, s.userId],
+           AND EXISTS (SELECT 1 FROM unnest($2::uuid[]) AS o(u)
+                        WHERE NOT EXISTS (SELECT 1 FROM conversation_devices cd WHERE cd.conversation_id=conversations.id AND cd.user_id=o.u))`,
+          [directKey, outs],
         );
       }
       const ins = await c.query(

@@ -14,18 +14,14 @@ import { sfx } from '../lib/gameSound';
  * Chess pieces are our own drawings (plain shapes on a 40 by 40 grid), the same on every device, filled in our two
  * colours; checkers and reversi pieces are CSS discs.
  */
-/** A pair of round eyes for a piece, so that the chess set is of the same folk as the other games. */
-const eyes = (x1: number, x2: number, y: number, r = 1.9) => (
-  <g className="pceyes">{[x1, x2].map((x, i) => <g key={i}><circle cx={x} cy={y} r={r} style={{ fill: '#fff', stroke: '#1b1410', strokeWidth: 0.7 }} /><circle cx={x} cy={y + r * 0.2} r={r * 0.5} style={{ fill: '#1b1410', stroke: 'none' }} /></g>)}</g>
-);
 const BASE = <path d="M9.500 35.500h21v-3.200a1.500 1.500 0 0 0-1.500-1.500h-18a1.500 1.500 0 0 0-1.500 1.500z" />;
 const SHAPE: Record<string, ReactNode> = {
-  p: <><path d="M14 30.800c.3-6.300 3-8.800 4-12.300h4c1 3.500 3.700 6 4 12.300z" /><circle cx="20" cy="13" r="5.300" />{eyes(17.7, 22.3, 12.6)}{BASE}</>,
-  r: <><path d="M11.500 7h4v3.200h2.800V7h3.400v3.200h2.800V7h4v7.500l-3 2.800v9.200l2.500 4.300h-16l2.500-4.300v-9.200l-3-2.800z" />{eyes(17.4, 22.6, 13.8)}{BASE}</>,
-  b: <><path d="M20 7c4.300 3.900 6.300 7.400 6.300 10.300 0 2.600-1.500 4.400-2.800 5.400l2 8.100h-11l2-8.100c-1.300-1-2.800-2.800-2.800-5.400C13.700 14.400 15.700 10.900 20 7z" /><circle cx="20" cy="5.200" r="2.100" /><path d="M23.200 10.500l-2 2.600" fill="none" />{eyes(17.7, 22.3, 16.8)}{BASE}</>,
-  n: <><path d="M12.500 30.800c-.2-7.200 1.800-10.400 5.700-13.300l-4.900 1.200-2.100-3 6.600-6.900 1.300-4 2.700 3.400c5.300 2 8 6.900 8 13.600v9z" />{eyes(18.3, 18.3, 12, 2.3)}{BASE}</>,
-  q: <><path d="M9 11.500l4.200 13.300-.9 6h15.400l-.9-6L31 11.500l-5.300 6.600L24 8.500l-4 8.700-4-8.700-1.700 9.600z" /><circle cx="9" cy="10.300" r="2" /><circle cx="15.800" cy="7.300" r="2" /><circle cx="24.200" cy="7.300" r="2" /><circle cx="31" cy="10.300" r="2" />{eyes(17.3, 22.7, 22.5, 2.1)}{BASE}</>,
-  k: <><path d="M20 3.500v7.200M17 6.500h6" fill="none" /><path d="M12.700 30.800c-3.300-5.600-5-10.300-1.700-13.500 3-2.900 7.100-1.200 9 2 1.900-3.200 6-4.900 9-2 3.300 3.200 1.600 7.900-1.700 13.500z" />{eyes(16.6, 23.4, 22.3, 2.1)}{BASE}</>,
+  p: <><path d="M14 30.800c.3-6.300 3-8.800 4-12.300h4c1 3.500 3.700 6 4 12.300z" /><circle cx="20" cy="13" r="5.300" />{BASE}</>,
+  r: <><path d="M11.500 7h4v3.200h2.800V7h3.400v3.200h2.800V7h4v7.500l-3 2.800v9.200l2.500 4.300h-16l2.500-4.300v-9.200l-3-2.800z" />{BASE}</>,
+  b: <><path d="M20 7c4.300 3.900 6.300 7.400 6.300 10.300 0 2.600-1.500 4.400-2.800 5.400l2 8.100h-11l2-8.100c-1.300-1-2.800-2.800-2.800-5.400C13.700 14.400 15.700 10.900 20 7z" /><circle cx="20" cy="5.200" r="2.100" /><path d="M23.200 10.500l-2 2.600" fill="none" />{BASE}</>,
+  n: <><path d="M12.500 30.800c-.2-7.200 1.800-10.400 5.700-13.300l-4.900 1.200-2.100-3 6.600-6.900 1.300-4 2.700 3.400c5.300 2 8 6.900 8 13.600v9z" /><circle cx="18.300" cy="11.800" r="1" />{BASE}</>,
+  q: <><path d="M9 11.500l4.200 13.300-.9 6h15.400l-.9-6L31 11.500l-5.300 6.600L24 8.500l-4 8.700-4-8.700-1.700 9.600z" /><circle cx="9" cy="10.300" r="2" /><circle cx="15.800" cy="7.300" r="2" /><circle cx="24.200" cy="7.300" r="2" /><circle cx="31" cy="10.300" r="2" />{BASE}</>,
+  k: <><path d="M20 3.500v7.200M17 6.500h6" fill="none" /><path d="M12.700 30.800c-3.300-5.600-5-10.300-1.700-13.500 3-2.900 7.100-1.200 9 2 1.900-3.200 6-4.900 9-2 3.300 3.200 1.600 7.900-1.700 13.500z" />{BASE}</>,
 };
 /** One chess piece: `p` is its letter (k q r b n p), `white` its colour. */
 export function Piece({ p, white }: { p: string; white: boolean }) {

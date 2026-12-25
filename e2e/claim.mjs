@@ -9,7 +9,6 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
 const SHOTS = '/mnt/project-files/capetown/redesign';
 // The ground of a field is the skin's background with a breath of the game's colour: close to it, not equal.
-const near = (a, b) => { const x = a.split(',').map(Number), y = b.split(',').map(Number); return x.every((v, i) => Math.abs(v - y[i]) <= 56); };
 const b = await chromium.launch();
 const errors = [];
 let ok = true;
@@ -28,7 +27,7 @@ const game = (p) => p.evaluate(() => { const g = window.__claim.current; return 
 const park = (p) => p.evaluate(() => { for (const x of window.__claim.current.balls) { x.x = 36.5; x.y = 48.5; x.vx = 0.01; x.vy = 0.01; } });
 const field = (p) => p.evaluate(() => { const r = document.querySelector('.clmfield canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
 const openGame = async (p, phone) => {
-  if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
+  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]'); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); }
   await p.click('.apps button[name=app-claim]'); await p.waitForSelector('.claim canvas');
 };
 // Closing saves the game; the wait lets that write land before a test writes its own.
@@ -143,8 +142,8 @@ try {
   check('stored data: a real game is taken, anything else is dropped', rules.good && rules.bad);
 
   // On a computer: the row in Apps, the keys, pause.
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]');
-  check('Apps lists Claim next to Bricks, Doubles and Chess', !!(await A.$('.apps button[name=app-claim]')) && !!(await A.$('.apps button[name=app-bricks]')) && !!(await A.$('.apps button[name=app-doubles]')) && !!(await A.$('.apps button[name=app-chess]')));
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
+  check('Apps lists Honix next to Bricks, Numbers and Chess', !!(await A.$('.apps button[name=app-claim]')) && !!(await A.$('.apps button[name=app-bricks]')) && !!(await A.$('.apps button[name=app-doubles]')) && !!(await A.$('.apps button[name=app-chess]')));
   await A.click('.apps button[name=app-claim]'); await A.waitForSelector('.claim canvas');
   check('a new game: waiting, level 1, score 0, 0% claimed, three lives', (await state(A)) === 'ready' && (await num(A, 'score')) === 0 && (await num(A, 'percent')) === 0 && (await A.getAttribute('.claim', 'data-lives')) === '3' && (await A.getAttribute('.claim', 'data-level')) === '1');
   await A.waitForTimeout(300);
@@ -251,7 +250,7 @@ try {
     await A.evaluate(() => { const g = window.__claim.current; g.balls.forEach((q, i) => { q.x = 20.5 + 4 * i; q.y = 30.5 + 3 * i; }); g.x = g.fromX = 25; g.y = g.fromY = 12; g.cells[12 * 40 + 25] = 2; });
     await A.waitForTimeout(250);
     const d = await drawn(A);
-    check(`${skin} ${light ? 'light' : 'dark'}: the water follows the skin's background`, near(d.bg, d.want));
+    check(`${skin} ${light ? 'light' : 'dark'}: the water is dark in every skin and look`, d.bg.split(',').every((v) => Number(v) < 60));
     check(`${skin} ${light ? 'light' : 'dark'}: all shows on the water (land ${d.land.toFixed(1)}, ball ${d.ball.toFixed(1)}, crawler ${d.crawler.toFixed(1)}, player ${d.player.toFixed(1)})`, d.land >= 2.4 && d.ball >= 2.4 && d.crawler >= 2.4 && d.player >= 2.4);
     await shot(A, `claim-${skin}-${light ? 'light' : 'dark'}`);
     await A.evaluate(() => { const g = window.__claim.current; g.cells[12 * 40 + 25] = 0; g.x = g.fromX = 20; g.y = g.fromY = 0; });

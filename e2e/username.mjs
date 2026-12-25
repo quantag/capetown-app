@@ -22,7 +22,7 @@ try {
   await A.click('form:has(input[placeholder="@username"]) button');
   await A.waitForSelector('.settings .error');
   console.log('duplicate refused:', await A.textContent('.settings .error'));
-  await B.setInputFiles('.settings input[type=file]', '/tmp/e2e/kb.png');
+  await B.setInputFiles('.settings input[type=file]:not([name=galleryfiles])', '/tmp/e2e/kb.png');
   await B.click('.subhead button[aria-label="Back"]');
   await B.waitForSelector('.heroavatar img.avatar');
   await B.click('.settings .rowbtn:has-text("Privacy")');

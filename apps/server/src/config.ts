@@ -41,6 +41,13 @@ export const config = {
   googleIosClientId: googleClient(process.env.GOOGLE_IOS_CLIENT_ID),
   /** Allows POST /auth/dev with just an email. Never enable in production. */
   devLogin: env('DEV_LOGIN', '0') === '1',
+  /**
+   * Screen time (screentime.ts): count how long each account has the app in use and show everybody's sums to the
+   * admin. Off unless set to 1: people must be able to read about it in the privacy policy before it starts.
+   */
+  /** The Public part of the profile gallery (gallery.ts). PUBLIC_GALLERY=0 switches it off: nothing is shown or taken. */
+  publicGallery: env('PUBLIC_GALLERY', '1') === '1',
+  screenTime: env('SCREEN_TIME', '0') === '1',
   sessionDays: Number(env('SESSION_DAYS', '30')),
   livekit: {
     url: env('LIVEKIT_URL', 'ws://localhost:7880'),

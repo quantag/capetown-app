@@ -10,6 +10,7 @@ import { reversiCount, reversiMoves, reversiParse, reversiText, type Reversi } f
 import { moveSheet, saveText } from '../lib/games/sheet';
 import { OnBoard, PIECE_NAME, PromoPick, Taken, between, colourName, useBoardSound, useMoveAnim, useTaken } from './boardParts';
 import { G, GameHead, Lbl } from './GameKit';
+import { RulesFirst } from './Rules';
 
 /**
  * Chess, Checkers or Reversi for two people at one device, for the public games pages: no account, no chat, nothing
@@ -38,6 +39,9 @@ function gameFrom(kind: GameKind, v: unknown): Game {
 }
 
 export function LocalBoard({ kind, onClose }: { kind: GameKind; onClose: () => void }) {
+  return <RulesFirst game={kind}>{() => <Table kind={kind} onClose={onClose} />}</RulesFirst>;
+}
+function Table({ kind, onClose }: { kind: GameKind; onClose: () => void }) {
   const [g, setG] = useState<Game | null>(null);
   const [sel, setSel] = useState<number[]>([]);
   const [promo, setPromo] = useState<ChessMove[] | null>(null);

@@ -24,7 +24,7 @@ export const GAME_KINDS: { id: GameKind; name: string; hint: string }[] = [
   { id: 'checkers', name: 'Checkers', hint: 'Captures are mandatory, kings move any distance' },
   { id: 'reversi', name: 'Reversi', hint: 'Catch discs between yours to turn them to your colour' },
 ];
-export const gameName = (k: GameKind) => (k === 'salvo' ? 'Salvo' : GAME_KINDS.find((g) => g.id === k)?.name ?? 'Game');
+export const gameName = (k: GameKind) => (k === 'salvo' ? 'Artillery' : GAME_KINDS.find((g) => g.id === k)?.name ?? 'Game');
 export interface GameOver { why: 'out' | 'double' | 'left' | 'count' | 'mate' | 'stalemate' | 'material' | 'fifty' | 'repeat' | 'stuck' | 'quiet' | 'resign' | 'agreed' | 'limit'; winner?: string }
 export interface Game {
   kind: GameKind;
@@ -66,7 +66,7 @@ export const firstColour = (k: GameKind): 'w' | 'b' => (k === 'reversi' ? 'b' : 
 
 export type Position = { kind: 'chess'; s: Chess } | { kind: 'checkers'; s: Checkers } | { kind: 'reversi'; s: Reversi };
 export function replay(kind: GameKind, moves: string[]): Position {
-  if (kind === 'salvo') throw new Error('Salvo keeps no board');
+  if (kind === 'salvo') throw new Error('Artillery keeps no board');
   if (kind === 'chess') { let s = chessStart(); for (const t of moves) s = chessApply(s, chessParse(t)!); return { kind, s }; }
   if (kind === 'reversi') { let s = reversiStart(); for (const t of moves) s = reversiApply(s, reversiParse(t)!); return { kind, s }; }
   let s = checkersStart(); for (const t of moves) s = checkersApply(s, checkersParse(t)!); return { kind, s };

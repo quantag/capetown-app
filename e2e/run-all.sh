@@ -23,7 +23,7 @@ mkdir -p "$SHOTS" 2>/dev/null || { sudo -n mkdir -p "$SHOTS" && sudo -n chown -R
 export DATABASE_URL=${DATABASE_URL:-postgres://capetown:capetown@localhost:5432/capetown}
 export REDIS_URL=${REDIS_URL:-redis://localhost:6379}
 export LIVEKIT_API_KEY=${LIVEKIT_API_KEY:-devkey} LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET:-secret}
-export DEV_LOGIN=1 NODE_ENV=test PQ_KEY_PACKAGES=1
+export DEV_LOGIN=1 NODE_ENV=test PQ_KEY_PACKAGES=1 SCREEN_TIME=1
 # The identity reset waits 24 hours in production; reset-delay.mjs needs it short.
 export RESET_DELAY_SECONDS=${RESET_DELAY_SECONDS:-15}
 # One account's hourly budget for filling other devices' queues is 1 GB in production; limits.mjs needs to reach it.

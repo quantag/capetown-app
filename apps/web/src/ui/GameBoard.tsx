@@ -15,6 +15,7 @@ import { useEngine } from './App';
 import { SalvoNet } from './SalvoNet';
 import { OnBoard, PIECE_NAME, PromoPick, Taken, between, colourName, useBoardSound, useMoveAnim, useTaken } from './boardParts';
 import { G, GameHead, Lbl } from './GameKit';
+import { RulesFirst } from './Rules';
 import { BoardTalk } from './BoardTalk';
 import { I, Icon } from './icons';
 
@@ -71,7 +72,7 @@ export function GameBoard({ msgId, onClose }: { msgId: string; onClose: () => vo
   const [kind, setKind] = useState<GameKind | null>(() => engine.games.find((x) => x.id === msgId)?.kind ?? null);
   useEffect(() => { if (!kind) getMessage<Message>(msgId).then((x) => setKind(x?.game?.kind ?? null)).catch(() => {}); }, [msgId]);
   if (!kind) return null;
-  return kind === 'salvo' ? <SalvoNet msgId={msgId} onClose={onClose} /> : <Board msgId={msgId} onClose={onClose} />;
+  return kind === 'salvo' ? <SalvoNet msgId={msgId} onClose={onClose} /> : <RulesFirst game={kind}>{() => <Board msgId={msgId} onClose={onClose} />}</RulesFirst>;
 }
 function Board({ msgId, onClose }: { msgId: string; onClose: () => void }) {
   const version = useEngine();

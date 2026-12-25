@@ -7,6 +7,7 @@ import { fameBest, fameDone } from '../lib/fame';
 import { LEVELS, LEVEL_NAMES, conflicts, digitCounts, gameTime, hint, loadSudoku, newPuzzle, puzzleFrom, saveSudoku, setCell, solved, started, toggleNote, withWin, type Level, type Puzzle, type SudokuState } from '../lib/games/sudoku';
 import { seeded, type DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
+import { withRules } from './Rules';
 import { sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 
@@ -24,7 +25,7 @@ const BOXES = Array.from({ length: 9 }, (_, b) => Array.from({ length: 9 }, (_, 
  * As a challenge (`duel`): the puzzle is made from the challenge's seed, so everyone gets the same one. There are
  * no hints. The result is the time when it is solved, else the number of cells filled in rightly.
  */
-export function Sudoku({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void }) {
+function SudokuGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: (opt: string) => void }) {
   const [st, setSt] = useState<SudokuState | null>(null);
   // The bests go to the hall of fame, if the player is in it (lib/fame.ts); never from a challenge.
   useEffect(() => { if (st && !duel) { for (const l of ['easy', 'medium', 'hard'] as const) fameBest('sudoku', l, st.best[l]); } }, [st, duel]);
@@ -218,3 +219,6 @@ export function Sudoku({ onClose, duel, onChallenge }: { onClose: () => void; du
     </div>
   );
 }
+
+/** The game, with its rules on a scroll before the first time (ui/Rules.tsx). */
+export const Sudoku = withRules('sudoku', SudokuGame);

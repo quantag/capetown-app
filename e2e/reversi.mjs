@@ -70,7 +70,7 @@ try {
     return words;
   };
   // ---- A game in which dark is skipped ----
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]');
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
   const words = await start();
   check('the start window speaks of dark and light, dark first', /I play dark/.test(words) && /I play light/.test(words) && /Dark moves first/.test(words) && !/white|black/i.test(words));
   check('dark sees the four squares it can play', (await A.$$eval('.gamemodal .sq.target', (e) => e.map((x) => x.dataset.sq).join())) === '20,29,34,43' && (await count(A)) === '2-2');

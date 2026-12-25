@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { openShareHere } from '../lib/shareLink';
 import { PublicMark } from './Channels';
 import { clock, dateTime } from '../lib/time';
 import { DuelCard } from './Duel';
@@ -17,6 +18,8 @@ import { Modal } from './Modal';
 import { EmojiPicker } from './EmojiPicker';
 import { RecordButton } from './Recorder';
 import { RoundNote, VoiceNote } from './MediaNotes';
+import { PhotoView } from './PhotoView';
+import { VideoView } from './VideoView';
 import { OnceBubble, OnceViewer } from './Once';
 import { SendFiles, filesFrom, onlyLocalLinks } from './SendFiles';
 import { APPLE, isOnlyEmoji } from '../lib/emoji';
@@ -39,6 +42,10 @@ function hideKeyboard() {
   const el = document.activeElement as HTMLElement | null;
   if (el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT')) el.blur();
 }
+
+/** The most messages that can be selected at a time. */
+const SELECT_MAX = 100;
+const copyable = (m: Message) => !!m.text && !m.once;
 
 const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥'];
 
@@ -73,7 +80,14 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
     );
   };
-  const [deleting, setDeleting] = useState<Message | null>(null);
+  const [deleting, setDeleting] = useState<Message[] | null>(null);
+  /** The messages ticked after Select in the message menu; null when nothing is being selected. */
+  const [selection, setSelection] = useState<Set<string> | null>(null);
+  const tickMessage = (id: string) => setSelection((old) => {
+    const next = new Set(old);
+    if (!next.delete(id) && next.size < SELECT_MAX) next.add(id);
+    return next;
+  });
   const [find, setFind] = useState<string | null>(null);
   const [hits, setHits] = useState<string[]>([]);
   const [hitAt, setHitAt] = useState(0);
@@ -295,6 +309,8 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
   // A message being answered that has since disappeared or been deleted is no longer quoted.
   const replyGone = !!replyTo && msgs.length > 0 && !byId.has(replyTo.id);
   useEffect(() => { if (replyGone) setReplyTo(null); }, [replyGone]);
+  // In the order of the chat; what has been deleted or has disappeared meanwhile is not counted any more.
+  const selected = selection ? msgs.filter((m) => selection.has(m.id)) : [];
   const others = conv.userIds.filter((u) => u !== engine.me?.id);
 
   const otherContact = conv.kind === 'direct' ? engine.contacts.get(conv.userIds.find((u) => u !== engine.me?.id) ?? '') : undefined;
@@ -402,9 +418,10 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
       }}>
         {msgs.map((m) => (
           <MessageBubble key={m.id} m={m} conv={conv} onJoinSched={(v) => onCall(v, conv.activeCall?.callId)} reply={m.replyTo ? byId.get(m.replyTo) : undefined}
-            onReply={() => { setPicker(null); setReplyTo(m); inputRef.current?.focus(); }} onMenu={() => setPicker(picker === m.id ? null : m.id)} onOpenOnce={() => setViewOnce(m)} flash={flash === m.id} onSave={() => { setPicker(null); engine.saveMessage(m.id).catch((e) => setError(e.message)); }} onJump={onJump}
+            onReply={() => { setPicker(null); setReplyTo(m); inputRef.current?.focus(); }} onMenu={() => setPicker(m.id)} onOpenOnce={() => setViewOnce(m)} flash={flash === m.id} onSave={() => { setPicker(null); engine.saveMessage(m.id).catch((e) => setError(e.message)); }} onJump={onJump}
             onEdit={() => { setPicker(null); setReplyTo(null); setEditing(m); setText(m.text ?? ''); inputRef.current?.focus(); }}
-            onDelete={() => { setPicker(null); setDeleting(m); }}
+            onDelete={() => { setPicker(null); setDeleting([m]); }}
+            onSelect={() => { setPicker(null); setEmojiOpen(false); setSelection(new Set([m.id])); }} ticked={selection ? selection.has(m.id) : undefined} onTick={() => tickMessage(m.id)}
             menu={picker === m.id} onCloseMenu={() => setPicker(null)} pick={(emoji) => react(m, emoji)} onToggle={(emoji) => react(m, emoji)} />
         ))}
         <div ref={endRef} />
@@ -420,6 +437,18 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
       {engine.laterFor(conv.id).length > 0 && (() => {
         const l = engine.laterFor(conv.id);
         return <button type="button" className={`laterbar ${l.some((x) => x.missed) ? 'missed' : ''}`} name="laterbar" onClick={() => setLater('list')}><Icon d={I.clock} size={16} /> {l.length === 1 ? '1 scheduled message' : `${l.length} scheduled messages`}{l.some((x) => x.missed) ? ' · one was not sent' : ''}</button>;
+      })()}
+      {selection && (() => {
+        const n = selected.length, stay = selected.filter((m) => !engine.canForward(m)).length;
+        return (
+          <div className="selbar" role="toolbar" aria-label="Selected messages">
+            <button type="button" className="icon" name="selclose" title="Cancel" aria-label="Cancel selection" onClick={() => setSelection(null)}><Icon d={I.close} /></button>
+            <span className="grow" role="status"><b>{n ? `${n} selected` : 'Select messages'}</b>{stay > 0 && <small className="muted">{stay === n ? "Can't be forwarded" : `${stay} can't be forwarded`}</small>}</span>
+            <button type="button" className="icon" name="selcopy" title="Copy" aria-label="Copy" disabled={!selected.some(copyable)} onClick={() => { navigator.clipboard?.writeText(selected.filter(copyable).map((m) => m.text).join('\n')).catch(() => {}); setSelection(null); }}><Icon d={I.menuCopy} /></button>
+            <button type="button" className="icon" name="selforward" title="Forward" aria-label="Forward" disabled={!n || stay > 0} onClick={() => { openForward(selected.map((m) => m.id)); setSelection(null); }}><Icon d={I.menuForward} /></button>
+            <button type="button" className="icon dangertext" name="seldelete" title="Delete" aria-label="Delete" disabled={!n} onClick={() => setDeleting(selected)}><Icon d={I.menuDelete} /></button>
+          </div>
+        );
       })()}
       {conv.request && !conv.left ? (
         <div className="request">
@@ -578,17 +607,25 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
           </div>
         </div>
       )}
-      {deleting && (
-        <div className="backdrop" onClick={() => setDeleting(null)}>
-          <div className="modal confirm" onClick={(e) => e.stopPropagation()}>
-            <b>Delete this message?</b>
-            {deleting.mine && <button className="dangerbtn" name="delall" onClick={() => { const m = deleting; setDeleting(null); engine.deleteMessageFor(m.id, true).catch((e) => setError(e.message)); }}>{otherContact && !conv.saved ? `Delete for me and ${otherContact.name}` : 'Delete for everyone'}</button>}
-            <button className="secondary" name="delme" onClick={() => { const m = deleting; setDeleting(null); engine.deleteMessageFor(m.id, false).catch((e) => setError(e.message)); }}>Delete for me</button>
-            <button className="link" onClick={() => setDeleting(null)}>Cancel</button>
-            <p className="muted small">{!deleting.mine ? (otherContact && !conv.saved ? `It stays for ${otherContact.name}. Only your own messages can be deleted for both of you.` : 'It stays for the other people in this chat.') : otherContact && !conv.saved ? `"For me and ${otherContact.name}" removes it from their devices too, once they are online.` : '"For everyone" removes it from all devices in this chat that are online or come back online.'}</p>
+      {deleting && (() => {
+        const many = deleting.length > 1, mine = deleting.every((m) => m.mine);
+        const person = otherContact && !conv.saved ? otherContact.name : undefined;
+        const remove = (everyone: boolean) => { const ids = deleting.map((m) => m.id); setDeleting(null); setSelection(null); engine.deleteMessagesFor(ids, everyone).catch((e) => setError(e.message)); };
+        return (
+          <div className="backdrop" onClick={() => setDeleting(null)}>
+            <div className="modal confirm" onClick={(e) => e.stopPropagation()}>
+              <b>{many ? `Delete ${deleting.length} messages?` : 'Delete this message?'}</b>
+              <button className="secondary" name="delme" onClick={() => remove(false)}>Delete for me</button>
+              {mine && <button className="dangerbtn" name="delall" onClick={() => remove(true)}>{person ? `Delete for me and ${person}` : 'Delete for everyone'}</button>}
+              <button className="link" onClick={() => setDeleting(null)}>Cancel</button>
+              <p className="muted small">{!mine
+                ? `${many ? 'They stay' : 'It stays'} for ${person ?? 'the other people in this chat'}.${person ? ' Only your own messages can be deleted for both of you.' : many ? ' Only your own messages can be deleted for everyone.' : ''}`
+                : person ? `"For me and ${person}" removes ${many ? 'them' : 'it'} from their devices too, once they are online.`
+                  : `"For everyone" removes ${many ? 'them' : 'it'} from all devices in this chat that are online or come back online.`}</p>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
       {viewOnce && <OnceViewer m={viewOnce} onClose={() => setViewOnce(null)} />}
       {pending.length > 0 && <SendFiles convId={conv.id} files={pending} onClose={() => setPending([])} onAdd={(f) => setPending((p) => [...p, ...f])} />}
       {later === 'form' && <LaterForm conv={conv} text={inputRef.current?.value ?? text} onClose={() => setLater(null)} onDone={() => setText('')} />}
@@ -630,8 +667,8 @@ function Views({ m, viewers, onClose }: { m: Message; viewers: string[]; onClose
   );
 }
 
-function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnce, onEdit, onDelete, onSave, onJump, flash, menu, onCloseMenu, pick, onToggle }: { onJoinSched?: (video: boolean) => void; onSave: () => void; onJump?: (convId: string, msgId: string) => void;
-  m: Message; conv: Conversation; reply?: Message; onReply: () => void; onMenu: () => void; onOpenOnce: () => void; onEdit: () => void; onDelete: () => void; flash: boolean; menu: boolean; onCloseMenu: () => void; pick: (e: string) => void; onToggle: (e: string) => void;
+function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnce, onEdit, onDelete, onSelect, ticked, onTick, onSave, onJump, flash, menu, onCloseMenu, pick, onToggle }: { onJoinSched?: (video: boolean) => void; onSave: () => void; onJump?: (convId: string, msgId: string) => void;
+  m: Message; conv: Conversation; reply?: Message; onReply: () => void; onMenu: () => void; onOpenOnce: () => void; onEdit: () => void; onDelete: () => void; onSelect: () => void; /** Set while messages are being selected. */ ticked?: boolean; onTick: () => void; flash: boolean; menu: boolean; onCloseMenu: () => void; pick: (e: string) => void; onToggle: (e: string) => void;
 }) {
   const press = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [more, setMore] = useState(false);
@@ -657,31 +694,52 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
     const b = (e.currentTarget as HTMLElement).closest('.bubble');
     if (b) e.dataTransfer.setDragImage(b, 20, 20);
   };
-  // Long press (touch) or right click opens the reaction bar and actions.
+  // Long press (touch) or right click opens the reaction bar and actions. A finger never lies quite still, so a
+  // few pixels do not end the press; scrolling does (the browser then cancels the pointer).
+  const pressAt = useRef({ x: 0, y: 0 });
+  // The finger that opened the menu is still down (or was lifted just now): what it does then is not a press on the menu.
+  const held = useRef(false);
   const touchStart = (e: React.PointerEvent) => {
     if (e.pointerType !== 'touch') return;
+    pressAt.current = { x: e.clientX, y: e.clientY };
+    held.current = true;
+    const up = () => { window.removeEventListener('touchend', up, true); window.removeEventListener('touchcancel', up, true); setTimeout(() => { held.current = false; }, 80); };
+    window.addEventListener('touchend', up, true);
+    window.addEventListener('touchcancel', up, true);
+    clearTimeout(press.current);
     press.current = setTimeout(() => { navigator.vibrate?.(10); onMenu(); }, 450);
   };
+  const touchMove = (e: React.PointerEvent) => { if (Math.hypot(e.clientX - pressAt.current.x, e.clientY - pressAt.current.y) > 10) clearTimeout(press.current); };
   const touchEnd = () => clearTimeout(press.current);
+  useEffect(() => touchEnd, []);
   // The menu always fits on screen: under the bubble when there is room, otherwise moved up (a tall photo at
   // the bottom of the chat), never behind the message field, and scrolling inside itself on very small windows.
+  // It is drawn at the top of the page, not inside the message list: an iPhone cuts off whatever reaches out of a
+  // list that scrolls, and the lower items were lost behind the message field.
   const menuRef = useRef<HTMLDivElement>(null);
-  // The menu opens under the finger after a long press: lifting the finger must not press the item below it,
-  // and the phone must not start selecting the menu's text.
-  const menuOpenedAt = useRef(0);
+  const rowRef = useRef<HTMLDivElement>(null);
+  // The phone must not select text while the menu is open. An iPhone starts its own selection a moment after the
+  // menu, and where the message itself can't be selected it takes the whole page.
   useLayoutEffect(() => {
     if (!menu) return;
-    menuOpenedAt.current = Date.now();
+    const clear = () => { const sel = window.getSelection(); if (sel && !sel.isCollapsed && !(document.activeElement instanceof HTMLInputElement || document.activeElement instanceof HTMLTextAreaElement)) sel.removeAllRanges(); };
     window.getSelection()?.removeAllRanges();
+    document.addEventListener('selectionchange', clear);
+    return () => document.removeEventListener('selectionchange', clear);
   }, [menu]);
   useLayoutEffect(() => {
     const el = menuRef.current;
-    const bubble = el?.parentElement?.querySelector('.bubble');
+    const bubble = rowRef.current?.querySelector('.bubble');
     if (!menu || !el || !bubble) return;
     const place = () => {
       const b = bubble.getBoundingClientRect();
-      const h = el.offsetHeight, w = el.offsetWidth, pad = 8;
-      const top = Math.max(pad, Math.min(b.bottom + 6, innerHeight - h - pad));
+      const pad = 8, vv = window.visualViewport, safe = getComputedStyle(el);
+      // What can really be seen: without the keyboard, the notch and the home indicator.
+      const from = (vv?.offsetTop ?? 0) + pad + (parseFloat(safe.scrollMarginTop) || 0);
+      const to = (vv ? vv.offsetTop + vv.height : innerHeight) - pad - (parseFloat(safe.scrollMarginBottom) || 0);
+      el.style.maxHeight = `${to - from}px`;
+      const h = el.offsetHeight, w = el.offsetWidth;
+      const top = Math.max(from, Math.min(b.bottom + 6, to - h));
       const left = Math.max(pad, Math.min(m.mine ? b.right - w : b.left, innerWidth - w - pad));
       el.style.top = `${top}px`;
       el.style.left = `${left}px`;
@@ -691,14 +749,18 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
     const ro = new ResizeObserver(place);
     ro.observe(el);
     window.addEventListener('resize', place);
-    return () => { ro.disconnect(); window.removeEventListener('resize', place); };
+    window.visualViewport?.addEventListener('resize', place);
+    window.visualViewport?.addEventListener('scroll', place);
+    return () => { ro.disconnect(); window.removeEventListener('resize', place); window.visualViewport?.removeEventListener('resize', place); window.visualViewport?.removeEventListener('scroll', place); };
   }, [menu, more]);
   return (
-    <div className={`msg ${m.mine ? 'mine' : ''} ${menu ? 'menu-open' : ''} ${flash ? 'flash' : ''}`} data-mid={m.id}>
+    <div ref={rowRef} className={`msg ${m.mine ? 'mine' : ''} ${menu ? 'menu-open' : ''} ${flash ? 'flash' : ''} ${ticked === undefined ? '' : ticked ? 'selecting ticked' : 'selecting'}`} data-mid={m.id}
+      {...(ticked === undefined ? {} : { role: 'checkbox', 'aria-checked': ticked, tabIndex: 0, onClick: onTick, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onTick(); } } })}>
+      {ticked !== undefined && <span className="tickbox" aria-hidden="true">{ticked && <Icon d={I.tick} size={16} stroke={3} />}</span>}
       <div className={`bubble ${big ? 'bigemoji' : ''} ${m.round && !m.once ? 'roundbubble' : ''}`}
-        onContextMenu={(e) => { e.preventDefault(); onMenu(); }}
-        draggable={canDrag && !m.text && !m.loc && !m.card ? true : undefined} onDragStart={canDrag ? startDrag : undefined}
-        onPointerDown={touchStart} onPointerUp={touchEnd} onPointerMove={touchEnd} onPointerCancel={touchEnd}>
+        onContextMenu={(e) => { e.preventDefault(); clearTimeout(press.current); onMenu(); }}
+        draggable={canDrag && !m.text && !m.loc && !m.card && matchMedia('(pointer: fine)').matches ? true : undefined} onDragStart={canDrag ? startDrag : undefined}
+        onPointerDown={touchStart} onPointerUp={touchEnd} onPointerMove={touchMove} onPointerCancel={touchEnd}>
         {canDrag && <span className="draggrip" draggable title="Drag onto a chat to forward" aria-hidden="true"><Icon d={I.grip} size={16} /></span>}
         {conv.kind === 'group' && !m.mine && <div className="author" onClick={() => openProfile(m.from)}>{engine.nameOf(m.from)}</div>}
         {m.fwdFrom && !m.fwd && <div className="fwdfrom">Forwarded from {m.fwdFrom}</div>}
@@ -721,10 +783,10 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
         </div>
       </div>
       {viewers && showViews && createPortal(<Views m={m} viewers={viewers} onClose={() => setShowViews(false)} />, document.body)}
-      {menu && (
+      {menu && createPortal(
         <>
-          <div className="menu-backdrop" onClick={onCloseMenu} onContextMenu={(e) => { e.preventDefault(); onCloseMenu(); }} />
-          <div className="msgmenu" ref={menuRef} onClickCapture={(e) => { if (matchMedia('(pointer: coarse)').matches && Date.now() - menuOpenedAt.current < 450) { e.stopPropagation(); e.preventDefault(); } }}>
+          <div className="menu-backdrop" onClick={() => { if (!held.current) onCloseMenu(); }} onContextMenu={(e) => { e.preventDefault(); if (!held.current) onCloseMenu(); }} />
+          <div className="msgmenu" ref={menuRef} onClickCapture={(e) => { if (held.current) { e.stopPropagation(); e.preventDefault(); } }}>
             {more ? <EmojiPicker onPick={pick} /> : (
               <div className="reactbar">
                 {REACTIONS.map((r) => (
@@ -734,18 +796,19 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
               </div>
             )}
             <div className="menuactions">
-              <button onClick={onReply}><Icon d={I.reply} size={18} /> Reply</button>
-              {!m.mine && !conv.saved && engine.config.reports && <button name="report" onClick={() => { onCloseMenu(); openReport(m.from, m.type === 'text' ? m.id : undefined); }}><Icon d={I.flag} size={18} /> Report</button>}
-              {m.mine && !m.once && !m.voice && !m.round && !m.loc && !m.card && !m.sched && !m.game && !m.duel && !m.race && <button onClick={onEdit}><Icon d={I.edit} size={18} /> Edit</button>}
-              {!m.once && (!m.expires || conv.pins?.some((x) => x.id === m.id)) && !conv.left && engine.canPost(conv) && <button name="pin" onClick={() => { engine.pinMessage(conv.id, m.id, !conv.pins?.some((x) => x.id === m.id)).catch(console.error); onCloseMenu(); }}><Icon d={I.pushpin} size={18} /> {conv.pins?.some((x) => x.id === m.id) ? 'Unpin' : 'Pin'}</button>}
-              {engine.canForward(m) && <button name="forward" onClick={() => { onCloseMenu(); openForward(m.id); }}><Icon d={I.forward} size={18} /> Forward</button>}
-              {!m.once && !m.expires && !conv.saved && <button onClick={onSave}><Icon d={I.bookmark} size={18} /> Save</button>}
-              <button className="dangertext" onClick={onDelete}><Icon d={I.trash} size={18} /> Delete</button>
-              {m.text && !m.once && <button onClick={() => { navigator.clipboard?.writeText(m.text!).catch(() => {}); onCloseMenu(); }}><Icon d={I.copy} size={18} /> Copy</button>}
+              <button onClick={onReply}><Icon d={I.menuReply} size={22} /> Reply</button>
+              {copyable(m) && <button name="copy" onClick={() => { navigator.clipboard?.writeText(m.text!).catch(() => {}); onCloseMenu(); }}><Icon d={I.menuCopy} size={22} /> Copy</button>}
+              {m.mine && !m.once && !m.voice && !m.round && !m.loc && !m.card && !m.sched && !m.game && !m.duel && !m.race && <button onClick={onEdit}><Icon d={I.menuEdit} size={22} /> Edit</button>}
+              {!m.once && (!m.expires || conv.pins?.some((x) => x.id === m.id)) && !conv.left && engine.canPost(conv) && <button name="pin" onClick={() => { engine.pinMessage(conv.id, m.id, !conv.pins?.some((x) => x.id === m.id)).catch(console.error); onCloseMenu(); }}><Icon d={I.menuPin} size={22} /> {conv.pins?.some((x) => x.id === m.id) ? 'Unpin' : 'Pin'}</button>}
+              {engine.canForward(m) && <button name="forward" onClick={() => { onCloseMenu(); openForward([m.id]); }}><Icon d={I.menuForward} size={22} /> Forward</button>}
+              {!m.once && !m.expires && !conv.saved && <button onClick={onSave}><Icon d={I.bookmark} size={22} /> Save</button>}
+              {!m.mine && !conv.saved && engine.config.reports && <button name="report" onClick={() => { onCloseMenu(); openReport(m.from, m.type === 'text' ? m.id : undefined); }}><Icon d={I.flag} size={22} /> Report</button>}
+              <button className="dangertext" onClick={onDelete}><Icon d={I.menuDelete} size={22} /> Delete</button>
+              <div className="menusep" />
+              <button name="select" onClick={onSelect}><Icon d={I.select} size={22} /> Select</button>
             </div>
           </div>
-        </>
-      )}
+        </>, document.body)}
       {Object.keys(m.reactions).length > 0 && (
         <div className="reactions">
           {Object.entries(m.reactions).map(([emoji, users]) => (
@@ -777,6 +840,9 @@ function videoCodec(bytes: Uint8Array): 'hevc' | 'h264' | 'other' {
 function FileView({ m }: { m: Message }) {
   const f = m.file!;
   const [url, setUrl] = useState<string | null>(null);
+  const blobRef = useRef<Blob | null>(null);
+  const [full, setFull] = useState(false);
+  const [len, setLen] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [videoErr, setVideoErr] = useState<string | null>(null);
   const [codec, setCodec] = useState<string>('');
@@ -803,6 +869,7 @@ function FileView({ m }: { m: Message }) {
           const type = f.mime === 'video/quicktime' || /\.mov$/i.test(f.name) ? 'video/mp4' : f.mime || 'video/mp4';
           blob = new Blob([bytes], { type });
         }
+        blobRef.current = b; // as it was sent
         setUrl((u = URL.createObjectURL(blob)));
       })
       .catch((e) => setErr(e.message));
@@ -822,7 +889,15 @@ function FileView({ m }: { m: Message }) {
       setErr(e.message);
     }
   };
-  if (isImage && url) return <img className="photo" src={url} alt={f.name} onClick={save} />;
+  if (isImage && url) {
+    return (
+      <>
+        {/* Lifting the finger that has just opened the message menu is not a press on the photo. */}
+        <img className="photo" src={url} alt={f.name} onClick={() => { if (!document.querySelector('.menu-backdrop')) setFull(true); }} />
+        {full && <PhotoView url={url} blob={blobRef.current!} name={f.name} onClose={() => setFull(false)} />}
+      </>
+    );
+  }
   // The preview that came inside the message, until the full picture is here (or instead of it, for a large one).
   if (isImage && !ask && f.thumb) {
     const waiting = bigImage && !wantBig;
@@ -833,14 +908,19 @@ function FileView({ m }: { m: Message }) {
       </div>
     );
   }
+  const cantPlay = () => setVideoErr(codec === 'hevc'
+    ? "This video is in HEVC (H.265), which this browser can't play. Download it, or on iPhone set Settings → Camera → Formats → Most Compatible."
+    : "This browser can't play this video. Download it to watch.");
   if (isVideo && url && !videoErr) {
     return (
       <div className="videowrap">
-        <video className="photo" src={url} controls playsInline preload="metadata"
-          onError={() => setVideoErr(codec === 'hevc'
-            ? "This video is in HEVC (H.265), which this browser can't play. Download it, or on iPhone set Settings → Camera → Formats → Most Compatible."
-            : "This browser can't play this video. Download it to watch.")} />
-        <button className="link small" onClick={save}>Download {fmtSize(f.size)}</button>
+        {/* The time in the address makes an iPhone show the first picture before anything plays. */}
+        <video className="photo" src={`${url}#t=0.001`} muted playsInline preload="metadata" onLoadedMetadata={(e) => setLen(e.currentTarget.duration)} onError={cantPlay} />
+        <button className="videoopen" name="openvideo" aria-label={`Play ${f.name}`} onClick={() => { if (!document.querySelector('.menu-backdrop')) setFull(true); }}>
+          <span className="videoplay"><Icon d={I.play} size={30} /></span>
+          <span className="videoinfo">{len && Number.isFinite(len) ? `${Math.floor(len / 60)}:${String(Math.floor(len % 60)).padStart(2, '0')} · ` : ''}{fmtSize(f.size)}</span>
+        </button>
+        {full && <VideoView url={url} file={blobRef.current!} name={f.name} onClose={() => setFull(false)} onError={() => { setFull(false); cantPlay(); }} />}
       </div>
     );
   }
@@ -869,7 +949,7 @@ function fmtSize(n: number) {
 
 function linkify(t: string) {
   const parts = t.split(/(https?:\/\/[^\s]+)/g);
-  return parts.map((p, i) => (/^https?:\/\//.test(p) ? <a key={i} href={p} target="_blank" rel="noopener noreferrer">{p}</a> : p));
+  return parts.map((p, i) => (/^https?:\/\//.test(p) ? <a key={i} href={p} target="_blank" rel="noopener noreferrer" onClick={(e) => { if (openShareHere(p)) e.preventDefault(); }}>{p}</a> : p));
 }
 
 /** A shared place. No map picture is loaded, so no outside service learns the location until the person opens it. */

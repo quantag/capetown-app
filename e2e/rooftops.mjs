@@ -3,13 +3,12 @@
 
 // Apps tab: Rooftops, the run-and-jump game for one player. The rules and the levels (each one can be finished),
 // keys on a computer, the three buttons on a phone (two thumbs at once, and the page must not scroll), pause,
-// what is kept on the device, and the field in the skin's colours.
+// what is kept on the device, and the night scene, the same in every skin.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
 const SHOTS = '/mnt/project-files/capetown/redesign';
 // The ground of a field is the skin's background with a breath of the game's colour: close to it, not equal.
-const near = (a, b) => { const x = a.split(',').map(Number), y = b.split(',').map(Number); return x.every((v, i) => Math.abs(v - y[i]) <= 56); };
 const b = await chromium.launch();
 const errors = [];
 let ok = true;
@@ -33,7 +32,7 @@ const stand = (p, level, x) => p.evaluate(async ([level, x]) => {
   g.x = x; g.y = y; g.vx = 0; g.vy = 0; g.ground = true; g.sweepers = [];
 }, [level, x]);
 const openGame = async (p, phone) => {
-  if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
+  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]'); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); }
   await p.click('.apps button[name=app-rooftops]'); await p.waitForSelector('.rooftops canvas');
 };
 // Closing saves the game; the wait lets that write land before a test writes its own.
@@ -150,8 +149,8 @@ try {
   check('a game put away keeps its level, the score it entered the level with, and the lives; nonsense is not taken', rules.keeps && rules.nonsense);
 
   // On a computer: the row in Apps, the first picture, keys.
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]');
-  check('Apps lists Rooftops', (await A.textContent('.apps button[name=app-rooftops]')).includes('Rooftops'));
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
+  check('Apps lists Runner', (await A.textContent('.apps button[name=app-rooftops]')).includes('Runner'));
   await A.click('.apps button[name=app-rooftops]'); await A.waitForSelector('.rooftops canvas');
   check('a new game waits at level 1 with three lives', (await state(A)) === 'ready' && (await A.getAttribute('.rooftops', 'data-level')) === '1' && (await A.getAttribute('.rooftops', 'data-lives')) === '3' && (await A.textContent('.rooftops .mzhint')).includes('First roofs'));
   await A.waitForTimeout(300); await shot(A, 'rooftops-desktop');
@@ -231,25 +230,29 @@ try {
   await A.click('.apps button[name=app-rooftops]'); await A.waitForSelector('.rooftops canvas');
   check('a stored game that cannot be one gives a new game; the best score stays', (await A.getAttribute('.rooftops', 'data-level')) === '1' && (await score(A)) === 0 && (await best(A)) === 120);
 
-  // The field is drawn in the skin's colours, dark and light, and the runner shows on it.
+  // The field is a night scene with its own colours, the same in every skin, and the runner shows on it.
   const drawn = (p) => p.evaluate(async () => {
     const m = await import('/src/lib/games/rooftops.ts');
     const cv = document.querySelector('.rffield canvas'), g = window.__rooftops.current, k = cv.width / m.VIEW, c = cv.getContext('2d');
     const px = (x, y) => [...c.getImageData(Math.round(x * k), Math.round((y - m.TOP) * k), 1, 1).data].slice(0, 3);
     const lum = (rgb) => { const [r, gr, bl] = rgb.map((x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * gr + 0.0722 * bl; };
-    const bg = px(1, 1.5), lb = lum(bg), ratio = (rgb) => { const l = lum(rgb); return (Math.max(l, lb) + 0.05) / (Math.min(l, lb) + 0.05); };
-    const t = document.createElement('canvas').getContext('2d'); t.fillStyle = getComputedStyle(cv).getPropertyValue('--bg').trim(); t.fillRect(0, 0, 1, 1);
-    return { bg: bg.join(), want: [...t.getImageData(0, 0, 1, 1).data].slice(0, 3).join(), me: Math.max(ratio(px(g.x, g.y - 0.62)), ratio(px(g.x, g.y - 0.09))), edge: ratio(px(g.x + 1.5, g.y + 0.08)), wall: ratio(px(0.1, g.y + 0.6)) };
+    const bg = px(6, 1.5), lb = lum(bg), ratio = (rgb) => { const l = lum(rgb); return (Math.max(l, lb) + 0.05) / (Math.min(l, lb) + 0.05); };
+    return { bg: bg.join(), dark: lb < 0.03, me: Math.max(ratio(px(g.x, g.y - 0.62)), ratio(px(g.x, g.y - 0.09))), edge: ratio(px(g.x + 1.5, g.y + 0.04)) };
   });
+  let night;
   for (const light of [false, true]) for (const skin of ['classic', 'meadow', 'modern']) {
     await A.evaluate(([l, k]) => { l ? localStorage.setItem('capetown.theme', 'light') : localStorage.removeItem('capetown.theme'); k === 'classic' ? localStorage.removeItem('capetown.skin') : localStorage.setItem('capetown.skin', k); }, [light, skin]);
     await A.reload(); await A.waitForSelector('.sidebar'); await openGame(A, false); await A.waitForTimeout(300);
     const d = await drawn(A);
-    check(`${skin} ${light ? 'light' : 'dark'}: the sky follows the skin's background`, near(d.bg, d.want));
-    check(`${skin} ${light ? 'light' : 'dark'}: runner, roof edge and wall show on it (${d.me.toFixed(1)}, ${d.edge.toFixed(1)}, ${d.wall.toFixed(1)})`, d.me >= 2.4 && d.edge >= 3 && d.wall >= 1.25);
+    check(`${skin} ${light ? 'light' : 'dark'}: the same night sky in every skin`, d.bg === (night ??= d.bg) && d.dark);
+    check(`${skin} ${light ? 'light' : 'dark'}: runner and roof edge show on it (${d.me.toFixed(1)}, ${d.edge.toFixed(1)})`, d.me >= 2.4 && d.edge >= 3);
     await shot(A, `rooftops-${skin}-${light ? 'light' : 'dark'}`);
   }
   await A.evaluate(() => { localStorage.removeItem('capetown.theme'); localStorage.removeItem('capetown.skin'); });
+  // Every level has its own scene, drawn from what is made once per level.
+  const skies = [];
+  for (let lv = 1; lv <= 5; lv++) { await A.evaluate(async (l) => { const m = await import('/src/lib/games/rooftops.ts'); m.startLevel(window.__rooftops.current, l); }, lv); await A.waitForTimeout(200); const d = await drawn(A); skies.push(d.bg); check(`level ${lv}: runner and roof edge show on the scene (${d.me.toFixed(1)}, ${d.edge.toFixed(1)})`, d.me >= 2.4 && d.edge >= 3); }
+  check('five levels, five skies', new Set(skies).size === 5);
 
   // On a phone: three buttons under the field, for two thumbs.
   const ctx = await b.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });

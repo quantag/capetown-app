@@ -36,7 +36,7 @@ const dragMouse = async (p, fromSel, toSel) => {
   await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move((x + u) / 2, (y + v) / 2, { steps: 4 }); await p.mouse.move(u, v + 30, { steps: 4 }); await p.mouse.up(); await p.waitForTimeout(60);
 };
 const openGame = async (p, phone) => {
-  if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
+  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]'); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); }
   await p.click('.apps button[name=app-solitaire]'); await p.waitForSelector('.solitaire .solcard');
 };
 const close = async (p) => { await p.click('.solitaire button[aria-label="Close"]'); await p.waitForSelector('.solitaire', { state: 'detached' }); await p.waitForTimeout(200); };
