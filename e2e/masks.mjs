@@ -37,7 +37,7 @@ try {
   check('a photo without a face says so', true);
   await p.click('.photofx button[name=fxdone]');
   await p.waitForSelector('.photofx', { state: 'detached' });
-  const name = await p.textContent('.sendfiles .name');
+  const name = await p.getAttribute('.sendfiles .sfstage img', 'alt');
   check('the changed photo takes the place of the picked one', /\.jpg$/.test(name));
   await p.click('.sendfiles button:has-text("Send")');
   await p.waitForSelector('.sendfiles', { state: 'detached', timeout: 20000 });

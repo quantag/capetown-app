@@ -69,6 +69,8 @@ export interface Deal {
   contract?: number;
   says: { s: Seat; v: Say }[];
   whisters: Seat[];
+  /** The two cards put away were not seen here, so the declarer's hand still holds them and cannot be judged. */
+  blind?: boolean;
   /** The defenders' cards lie open. */
   open: boolean;
   tricks: Trick[];
@@ -95,7 +97,18 @@ function dealt(deck: number[], dealer: Seat): Deal {
     for (let k = 0; k < 3; k++) hands[(first + k) % 3].push(...d.splice(0, 2));
     if (round === 0) talon.push(...d.splice(0, 2));
   }
-  return { deck: [...deck], dealer, first, hands, talon, dropped: [], phase: 'bid', turn: first, words: [], high: PASS, says: [], whisters: [], open: false, tricks: [], taken: [0, 0, 0], notes: [] };
+  return { ...dealOf(hands, talon, dealer), deck: [...deck] };
+}
+/**
+ * At a table over the network (preferansTable.ts) a card this device may not see stands in a hand as HIDDEN plus its
+ * place in the deck. What a hidden hand plays cannot be judged at once; the table plays the deal again at its end.
+ */
+export const HIDDEN = 100;
+const veiled = (h: number[]) => h.some((c) => c >= HIDDEN);
+/** A deal whose cards have been given out already. */
+export function dealOf(hands: number[][], talon: number[], dealer: Seat): Deal {
+  const first = next(dealer);
+  return { deck: [], dealer, first, hands: hands.map((h) => [...h]), talon: [...talon], dropped: [], phase: 'bid', turn: first, words: [], high: PASS, says: [], whisters: [], open: false, tricks: [], taken: [0, 0, 0], notes: [] };
 }
 export function newGame(size: number, rng: () => number): Game {
   const dealer = Math.min(2, Math.floor(rng() * 3)) as Seat;
@@ -135,6 +148,7 @@ export function ledSuit(d: Deal): number | undefined {
 export function playable(d: Deal, s: Seat = d.turn): number[] {
   if (d.phase !== 'play' || d.turn !== s) return [];
   const h = d.hands[s], led = ledSuit(d);
+  if (veiled(h) || (d.blind && s === d.declarer)) return [...h];
   if (led === undefined) return [...h];
   const same = h.filter((c) => suitOf(c) === led);
   if (same.length) return same;
@@ -225,7 +239,7 @@ export function totals(sh: Sheet): number[] {
 }
 
 // ---- moves ----
-/** Words: b<bid>, d<card>.<card>, g<contract>, w<w|p|h>, o<0|1> (closed or open), c<card>. Returns false when the rules do not allow it. */
+/** Words: b<bid>, d<card>.<card> (d? when they were not seen), g<contract>, w<w|p|h>, o<0|1> (closed or open), c<card>. Returns false when the rules do not allow it. */
 export function act(g: Game, a: string): boolean {
   if (!step(g, a)) return false;
   g.acts.push(a);
@@ -251,9 +265,10 @@ function step(g: Game, a: string): boolean {
     return true;
   }
   if (k === 'd' && d.phase === 'drop') {
-    const two = arg.split('.').map(Number), h = d.hands[d.turn];
-    if (two.length !== 2 || two[0] === two[1] || !two.every((c) => h.includes(c))) return false;
-    d.dropped = two; d.hands[d.turn] = h.filter((c) => !two.includes(c));
+    const h = d.hands[d.turn], unseen = arg === '?', two = unseen ? [] : arg.split('.').map(Number);
+    // Somebody else put two cards away and nobody saw which: their hand keeps twelve places, two of them never played.
+    if (unseen ? !veiled(h) : two.length !== 2 || two[0] === two[1] || !two.every((c) => h.includes(c))) return false;
+    d.blind = unseen || undefined; d.dropped = two; d.hands[d.turn] = h.filter((c) => !two.includes(c));
     if (d.high === MISERE) { d.contract = MISERE; play(d); } else d.phase = 'game';
     return true;
   }

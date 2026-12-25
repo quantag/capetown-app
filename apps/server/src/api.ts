@@ -19,8 +19,9 @@ import { notify, isOnline } from './hub.js';
 import { hasPasskeys, passkeyRoutes, passkeyTicket, requireFresh } from './passkeys.js';
 import { activeRole, logAction, modRoutes } from './mod.js';
 import { sha256 } from './crypto.js';
-import { isPushEndpoint, pushWake, vapidPublicKey, woken } from './push.js';
-import { devicesToPush } from './wakeup.js';
+import { isPushEndpoint, nativePushOn, pushWake, vapidPublicKey, woken } from './push.js';
+import { APNS_TOKEN } from './apns.js';
+import { devicesToPush, mayRing, phoneCallId } from './wakeup.js';
 import { kickUntilGone } from './calls.js';
 import { cancelReset, pendingReset, resetGate } from './resets.js';
 import { STAFF_MESSAGE_MAX, staffMessageAllowed, channelRoutes, joinsServed, keptOut, mayChangeMembers, resetJoinLimits } from './channels.js';
@@ -118,6 +119,7 @@ function takeUploadQuota(userId: string, size: number): boolean {
 async function cutOffDevices(c: { query: typeof pool.query }, deviceIds: string[]) {
   if (!deviceIds.length) return;
   await c.query('DELETE FROM push_subscriptions WHERE device_id = ANY($1)', [deviceIds]);
+  await c.query('DELETE FROM native_push WHERE device_id = ANY($1)', [deviceIds]);
   await c.query('DELETE FROM wakeups WHERE device_id = ANY($1)', [deviceIds]);
   await c.query('DELETE FROM conversation_devices WHERE device_id = ANY($1)', [deviceIds]);
   await c.query('DELETE FROM inbox WHERE device_id = ANY($1)', [deviceIds]);
@@ -136,15 +138,36 @@ const SHARES_SQL = (me: string) =>
             WHERE a.user_id=${me} AND b.user_id=u.id)`;
 
 /** Tells devices that something waits for them. A closed app is woken by push, unless its owner silenced that chat. */
-async function wakeDevices(deviceIds: string[], conversationId?: string, noPush = false, pushOnly?: ReadonlySet<string>) {
+/**
+ * The people in a chat whose phones a call may ring: they wrote in this chat or opened it, take calls at all, and
+ * this caller has not rung them too often. For everybody else a call is a notice like any message.
+ */
+async function ringable(userIds: string[], conversationId: string, callerId: string): Promise<Set<string>> {
+  const { rows } = await pool.query(
+    `SELECT u.id FROM users u WHERE u.id = ANY($1::uuid[]) AND COALESCE(u.privacy->>'calls', 'everyone') <> 'nobody'
+        AND (EXISTS (SELECT 1 FROM ring_ok r WHERE r.conversation_id=$2 AND r.user_id=u.id)
+          OR EXISTS (SELECT 1 FROM conversations c WHERE c.id=$2 AND c.created_by=u.id))`, [userIds, conversationId]);
+  return new Set(rows.map((r) => r.id as string).filter((u) => mayRing(callerId, u)));
+}
+
+async function wakeDevices(deviceIds: string[], conversationId?: string, noPush = false, pushOnly?: ReadonlySet<string>, ring?: { call: string; devices: ReadonlySet<string> }) {
   let quiet = new Set<string>();
   if (conversationId && deviceIds.length && !noPush) {
     const { rows } = await pool.query('SELECT d.id FROM devices d JOIN quiet_chats q ON q.user_id=d.user_id AND q.conversation_id=$2 WHERE d.id = ANY($1::uuid[])', [deviceIds, conversationId]);
     quiet = new Set(rows.map((r) => r.id as string));
   }
+  let nativeOnly = new Set<string>();
+  if (ring?.devices.size && nativePushOn()) {
+    const { rows } = await pool.query('SELECT device_id FROM native_push WHERE voip IS NOT NULL AND device_id = ANY($1::uuid[])', [[...ring.devices]]);
+    nativeOnly = new Set(rows.map((r) => r.device_id as string));
+  }
   for (const d of deviceIds) {
     notify(d, { t: 'inbox' });
-    if (!noPush && !quiet.has(d) && (!pushOnly || pushOnly.has(d)) && !(await isOnline(d))) pushWake(d).catch(() => {});
+    if (noPush || quiet.has(d) || (pushOnly && !pushOnly.has(d))) continue;
+    // A call is pushed to the iPhone app even when it seems connected: iOS stops an app that was put away without
+    // telling the server, and a call that comes a minute later is lost. The app shows one ring for one call id.
+    const rings = !!ring?.devices.has(d);
+    if (!(await isOnline(d)) || (rings && nativeOnly.has(d))) pushWake(d, rings ? 'call' : 'activity', rings ? phoneCallId(ring!.call, d) : undefined).catch(() => {});
   }
 }
 
@@ -243,6 +266,8 @@ export async function api(app: FastifyInstance) {
     vapidPublicKey: vapidPublicKey(),
     livekitUrl: config.livekit.url,
     passkeys: true,
+    // The server can reach the iPhone app through Apple, and takes `ring` on a message.
+    nativePush: nativePushOn() || undefined, ring: true,
     channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, softSend: true, staffSend: true, fame: true, seek: true, screenTime: config.screenTime, publicGallery: config.publicGallery, galleryShares: true, qrLink: true,
     // This server keeps post-quantum key packages apart from classical ones. An app must see this before it
     // uploads any: an older server would hand them out to apps that cannot use them.
@@ -810,30 +835,40 @@ export async function api(app: FastifyInstance) {
       for (const r of recipients) {
         await c.query('INSERT INTO inbox (device_id, conversation_id, kind, sender_device, epoch, payload) VALUES ($1,$2,$3,$4,$5,$6)', [r.device_id, id, 'commit', s.deviceId, epoch, commit]);
       }
+      // Who has a device in the chat before this commit, also one that this very commit replaces.
+      const here = new Set((await c.query('SELECT DISTINCT user_id FROM conversation_devices WHERE conversation_id=$1', [id])).rows.map((r) => r.user_id as string));
       let left: string[] = [];
       if (body.removeDevices.length) {
         const gone = await c.query('SELECT device_id, user_id FROM conversation_devices WHERE conversation_id=$1 AND device_id = ANY($2)', [id, body.removeDevices]);
         left = gone.rows.map((r) => `${r.user_id}:${r.device_id}`);
         await c.query('DELETE FROM conversation_devices WHERE conversation_id=$1 AND device_id = ANY($2)', [id, body.removeDevices]);
       }
-      const added: string[] = [];
+      const added: string[] = [], invited = new Set<string>();
       if (body.addDevices.length) {
         const { rows: devs } = await c.query('SELECT id, user_id FROM devices WHERE id = ANY($1) AND cert IS NOT NULL AND revoked_at IS NULL', [body.addDevices]);
         if (conv.rows[0].channel) await joinsServed(c, id, [...new Set(devs.map((d) => d.user_id as string))], s.userId);
+        // Somebody who left and is brought back by another person has not written in the chat since.
+        await c.query(
+          `DELETE FROM ring_ok r WHERE r.conversation_id=$1 AND r.user_id = ANY($2::uuid[])
+             AND NOT EXISTS (SELECT 1 FROM conversation_devices x WHERE x.conversation_id=$1 AND x.user_id=r.user_id)`, [id, devs.map((d) => d.user_id)]);
         const welcome = unb64(body.welcome!);
         for (const d of devs) {
           await c.query('INSERT INTO conversation_devices (conversation_id, device_id, user_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [id, d.id, d.user_id]);
           await c.query('INSERT INTO inbox (device_id, conversation_id, kind, sender_device, epoch, payload) VALUES ($1,$2,$3,$4,$5,$6)', [d.id, id, 'welcome', s.deviceId, epoch + 1, welcome]);
           added.push(d.id);
+          if (d.user_id !== s.userId && !here.has(d.user_id)) invited.add(d.id);
         }
       }
       await c.query('UPDATE conversations SET epoch=epoch+1 WHERE id=$1', [id]);
-      return { code: 200, epoch: epoch + 1, wake: [...recipients.map((r) => r.device_id as string), ...added], left: left.filter((i) => !added.includes(i.split(':')[1])) };
+      return { code: 200, epoch: epoch + 1, wake: [...recipients.map((r) => r.device_id as string), ...added], invited, left: left.filter((i) => !added.includes(i.split(':')[1])) };
     });
     if (result.code !== 200) return reply.code(result.code).send('errorCode' in result ? { error: result.error, code: result.errorCode } : result);
     // Devices taken out of the chat also leave its running call.
     if (result.left?.length) leaveCalls(result.left, id);
-    await wakeDevices(result.wake!, id);
+    // A commit is the apps' own business (a new device of somebody, new keys): it goes out to those who are connected
+    // and waits for the rest. A push only for people who were not in the chat until now. Linking one new device makes
+    // a commit in every chat, and each of them used to show "New activity" on every closed app in that chat.
+    await wakeDevices(result.wake!, id, false, result.invited);
     return { epoch: result.epoch };
   });
 
@@ -857,7 +892,10 @@ export async function api(app: FastifyInstance) {
     // message never wakes a closed app, and it is small.
     // `soft` and `own`: see wakeup.ts. The sender's own other devices are not woken unless `own` says so, and a
     // `soft` message (a move in a game) wakes only people who have no device connected.
-    const { payload, epoch, quiet, staff, soft, own } = z.object({ payload: B64, epoch: z.number().int().nonnegative(), quiet: z.boolean().optional(), staff: z.boolean().optional(), soft: z.boolean().optional(), own: z.boolean().optional() }).parse(req.body);
+    // `ring`: this message is a call that rings, with the call's random id. The iPhone app needs a push of its own kind
+    // for that. The server learns nothing it does not know a moment later, when the caller asks to join that call
+    // (/calls/token).
+    const { payload, epoch, quiet, staff, soft, own, ring } = z.object({ ring: UUID.optional(), payload: B64, epoch: z.number().int().nonnegative(), quiet: z.boolean().optional(), staff: z.boolean().optional(), soft: z.boolean().optional(), own: z.boolean().optional() }).parse(req.body);
     const s = req.session!;
     const data = unb64(payload);
     const { rows } = await pool.query(
@@ -888,7 +926,14 @@ export async function api(app: FastifyInstance) {
     const noPush = quiet === true || staff === true;
     const people = reached.map((r) => ({ device: r.device_id as string, user: r.user_id as string }));
     const usersOnline = soft && !noPush ? await usersConnected([...new Set(people.map((p) => p.user).filter((u) => u !== s.userId))]) : undefined;
-    await wakeDevices(targets, id, noPush, new Set(devicesToPush(people, { sender: s.userId, own: own === true, soft: soft === true, usersOnline })));
+    // Something a person did in this chat, not what an app sends by itself: from now on calls here may ring them.
+    if (!noPush && !soft && !own && !rows[0].channel) await pool.query('INSERT INTO ring_ok (conversation_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [id, s.userId]);
+    let rings: { call: string; devices: Set<string> } | undefined;
+    if (ring && !noPush && !rows[0].channel) {
+      const who = await ringable([...new Set(people.map((p) => p.user).filter((u) => u !== s.userId))], id, s.userId);
+      rings = { call: ring, devices: new Set(people.filter((p) => who.has(p.user)).map((p) => p.device)) };
+    }
+    await wakeDevices(targets, id, noPush, new Set(devicesToPush(people, { sender: s.userId, own: own === true, soft: soft === true, usersOnline })), rings);
     return { ok: true };
   });
 
@@ -1040,6 +1085,19 @@ export async function api(app: FastifyInstance) {
       `INSERT INTO push_subscriptions (device_id, endpoint, p256dh, auth) VALUES ($1,$2,$3,$4)
        ON CONFLICT (device_id) DO UPDATE SET endpoint=EXCLUDED.endpoint, p256dh=EXCLUDED.p256dh, auth=EXCLUDED.auth`,
       [req.session!.deviceId, sub.endpoint, sub.keys.p256dh, sub.keys.auth],
+    );
+    return { ok: true };
+  });
+
+  // The iPhone app's push addresses (apns.ts). `null`: the person allows no notices; calls may still ring.
+  app.post('/push/native', { preHandler: requireDevice }, async (req, reply) => {
+    if (!nativePushOn()) return reply.code(404).send({ error: 'not set up on this server' });
+    const token = z.string().regex(APNS_TOKEN).nullable();
+    const { alert, voip } = z.object({ alert: token, voip: token }).parse(req.body);
+    await pool.query(
+      `INSERT INTO native_push (device_id, alert, voip) VALUES ($1,$2,$3)
+       ON CONFLICT (device_id) DO UPDATE SET alert=EXCLUDED.alert, voip=EXCLUDED.voip`,
+      [req.session!.deviceId, alert, voip],
     );
     return { ok: true };
   });

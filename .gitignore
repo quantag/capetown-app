@@ -9,3 +9,4 @@ deploy/livekit.generated.yaml
 deploy/turn-tls/
 dump.rdb
 apps/web/public/mediapipe/wasm/
+dist-info/

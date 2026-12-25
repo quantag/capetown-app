@@ -29,7 +29,7 @@ const games = (p) => p.sent.map((x) => JSON.parse(x.body).game).join();
 try {
   // The server: a number per game, no account needed, only games it knows.
   const before = await all();
-  check('the server has a number for every game', Object.keys(before).length === 31 && Object.values(before).every((n) => Number.isInteger(n) && n >= 0));
+  check('the server has a number for every game', Object.keys(before).length === 32 && Object.values(before).every((n) => Number.isInteger(n) && n >= 0));
   const r = await add({ game: 'claim' });
   check('a game adds one and the answer is the new number', r.status === 200 && (await r.json()).n === before.claim + 1 && (await all()).claim === before.claim + 1);
   check('two at the same moment both count', (await Promise.all([add({ game: 'claim' }), add({ game: 'claim' })])).every((x) => x.ok) && (await all()).claim === before.claim + 3);

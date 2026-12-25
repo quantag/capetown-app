@@ -23,8 +23,9 @@ function nonceFor(base: Uint8Array, i: number): Uint8Array<ArrayBuffer> {
 const aad = (last: boolean) => new Uint8Array([last ? 1 : 0]);
 
 /** ttl (seconds): the server deletes the blob after it (stories). */
+/** `onLost`: told the id when the upload broke off; the file may still have reached the server, and nobody will use it. */
 /** `keep`: a file for Saved Messages, which the server does not remove after 30 days (limited per account). */
-export async function encryptAndUpload(file: File, onProgress?: (p: number) => void, ttl?: number, keep?: boolean): Promise<FileRef> {
+export async function encryptAndUpload(file: File, onProgress?: (p: number) => void, ttl?: number, keep?: boolean, onLost?: (id: string) => void): Promise<FileRef> {
   const raw = crypto.getRandomValues(new Uint8Array(32));
   const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
   const base = crypto.getRandomValues(new Uint8Array(8));
@@ -39,7 +40,7 @@ export async function encryptAndUpload(file: File, onProgress?: (p: number) => v
   }
   const hash = b64(await crypto.subtle.digest('SHA-256', out));
   const { id, uploadUrl } = await api('POST', '/attachments', { size: out.length, ttl, keep: keep || undefined });
-  const res = await fetch(uploadUrl, { method: 'PUT', body: out, headers: { 'content-type': 'application/octet-stream' } });
+  const res = await fetch(uploadUrl, { method: 'PUT', body: out, headers: { 'content-type': 'application/octet-stream' } }).catch((e) => { onLost?.(id); throw e; });
   if (!res.ok) throw new Error(`upload failed (${res.status})`);
   onProgress?.(1);
   return { id, name: file.name.slice(0, 200), mime: file.type || 'application/octet-stream', size: file.size, key: b64(raw), nonce: b64(base), chunk: CHUNK, sha256: hash };

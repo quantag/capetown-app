@@ -19,7 +19,7 @@ const failed = (e: unknown): { status?: number; code?: string } => { const x = e
  * This module knows nothing of the engine, so the public games pages (no account) can load the game windows:
  * there `fameStart` is never called and nothing here does anything.
  */
-export type FameGameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors' | 'pit' | 'ahoy' | 'coconuts' | 'bomber' | 'hanoi' | 'volley' | 'homeguard' | 'kingdoms' | 'preferans' | 'trains' | 'builder';
+export type FameGameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors' | 'pit' | 'ahoy' | 'coconuts' | 'bomber' | 'hanoi' | 'volley' | 'homeguard' | 'kingdoms' | 'preferans' | 'trains' | 'builder' | 'pizza';
 export interface FameSpec {
   id: FameGameId; name: string;
   /** 'score': the higher number wins. 'time': seconds, fewer is better. 'wins': games won against another person. */

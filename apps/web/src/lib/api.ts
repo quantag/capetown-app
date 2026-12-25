@@ -81,6 +81,10 @@ export interface ServerConfig {
   devLogin: boolean;
   /** The server supports passkeys (older servers don't send this). */
   passkeys?: boolean;
+  /** The server can reach the iPhone app through Apple's push service. */
+  nativePush?: boolean;
+  /** The server takes `ring` on a message that is a ringing call (older servers don't send this). */
+  ring?: boolean;
   vapidPublicKey: string;
   livekitUrl: string;
   /** The server can mark a group as a channel (older servers don't send this). */

@@ -8,6 +8,11 @@ It bundles the following third-party material, which stays under its own licence
 - Pixelify Sans font, Latin subset (apps/web/src/assets/pixel/*.woff2)
   Copyright The Pixelify Sans Project Authors. SIL Open Font License 1.1, see apps/web/src/assets/pixel/OFL.txt.
 
+- Fonts of the skins, Latin and Cyrillic subsets (apps/web/src/skins/fonts/*.woff2)
+  Handjet: Copyright 2018 The Handjet Project Authors. IBM Plex Mono: Copyright 2017 IBM Corp.
+  Onest: Copyright 2021 The Onest Project Authors. PT Sans Caption: Copyright 2009 ParaType Ltd.
+  All SIL Open Font License 1.1, see apps/web/src/skins/fonts/OFL.txt. The files are subsets, named CapeTown in the app.
+
 - Noto Color Emoji font subsets (apps/web/src/assets/emoji/*.woff2)
   Copyright Google LLC. SIL Open Font License 1.1, see apps/web/src/assets/emoji/OFL.txt.
   The files are subsets of the original font.

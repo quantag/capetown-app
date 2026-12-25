@@ -104,7 +104,7 @@ export function rememberUnread(unread: number) {
 }
 
 /** A call ringing on another account, reported by its hidden frame. */
-export interface BackgroundCall { slot: number; convId: string; callId: string; video: boolean; mode?: 'urgent' | 'quiet'; from: string; group?: string }
+export interface BackgroundCall { slot: number; convId: string; callId: string; video: boolean; mode?: 'urgent' | 'quiet'; from: string; group?: string; /** Its id on the iPhone's call screen (lib/nativeApp.ts). */ phoneId?: string }
 const ANSWER = 'capetown.answer';
 /** Answering a call of another account: remember it, switch, and the account joins the call when it opens. */
 export function answerOn(c: BackgroundCall) {

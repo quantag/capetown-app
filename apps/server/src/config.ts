@@ -14,6 +14,17 @@ function googleClient(v: string | undefined): string {
   return id;
 }
 
+/** Every entry must be a full https address (localhost apart): a mistake here must stop the server, not weaken sign-in. */
+function passkeyOrigins(v: string): string[] {
+  const list = v.split(',').map((s) => s.trim()).filter(Boolean);
+  for (const o of list) {
+    const u = URL.canParse(o) ? new URL(o) : null;
+    if (!u || u.origin !== o || (u.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(u.hostname))) throw new Error(`PASSKEY_ORIGINS: ${o} is not an https origin`);
+  }
+  if (!list.length) throw new Error('PASSKEY_ORIGINS is empty');
+  return list;
+}
+
 export const config = {
   port: Number(env('PORT', '8080')),
   /**
@@ -24,6 +35,11 @@ export const config = {
   host: env('HOST', '0.0.0.0'),
   databaseUrl: env('DATABASE_URL', 'postgres://capetown:capetown@localhost:5432/capetown'),
   redisUrl: process.env.REDIS_URL || '',
+  /**
+   * The information site (getcapetown.com). It has no accounts; it may call the two routes the public games pages
+   * need (app.ts, INFO_ROUTES). It is on purpose not one of corsOrigins, and never one of the passkey origins.
+   */
+  infoOrigin: (process.env.INFO_ORIGIN ?? '').trim(),
   corsOrigins: env('CORS_ORIGINS', 'http://localhost:5173').split(',').map((s) => s.trim()),
   /**
    * Passkeys are bound to this domain for good: changing it later makes every stored passkey unusable.
@@ -32,13 +48,22 @@ export const config = {
   /** Files kept for Saved Messages (no 30-day cleanup): limit per account and for the whole server. */
   keepBytesPerUser: Number(env('KEEP_BYTES_PER_USER', String(1024 ** 3))),
   keepBytesTotal: Number(env('KEEP_BYTES_TOTAL', String(10 * 1024 ** 3))),
-  webauthn: { rpId: process.env.WEBAUTHN_RP_ID || new URL(env('CORS_ORIGINS', 'http://localhost:5173').split(',')[0].trim()).hostname },
+  webauthn: {
+    /** The pages that may use the passkeys. Default: the allowed web origins. */
+    origins: passkeyOrigins(process.env.PASSKEY_ORIGINS ?? env('CORS_ORIGINS', 'http://localhost:5173')),
+    rpId: process.env.WEBAUTHN_RP_ID || new URL(env('CORS_ORIGINS', 'http://localhost:5173').split(',')[0].trim()).hostname,
+  },
   googleClientId: env('GOOGLE_CLIENT_ID', '22941756719-ubgt39t5odj6v83n5gkpuh53vrvgmgio.apps.googleusercontent.com'),
   /**
    * Google's client of the type "iOS" for the iPhone app (apps/ios), from the same Google Cloud project. With it
    * set, sign-ins made in the app are accepted too. Empty: the app cannot sign in with Google.
    */
   googleIosClientId: googleClient(process.env.GOOGLE_IOS_CLIENT_ID),
+  /**
+   * Apple's push service for the iPhone app (apns.ts): the .p8 key file of the developer account in base64, its key
+   * id, the team id and the app's bundle id. `server-setup.sh apns` writes them. Without them the app gets no push.
+   */
+  apns: { key: Buffer.from(process.env.APNS_KEY || '', 'base64').toString('utf8'), keyId: process.env.APNS_KEY_ID || '', teamId: process.env.APNS_TEAM_ID || '', topic: process.env.APNS_TOPIC || 'app.getcapetown', host: process.env.APNS_HOST || undefined },
   /** Allows POST /auth/dev with just an email. Never enable in production. */
   devLogin: env('DEV_LOGIN', '0') === '1',
   /**
@@ -48,7 +73,13 @@ export const config = {
   /** The Public part of the profile gallery (gallery.ts). PUBLIC_GALLERY=0 switches it off: nothing is shown or taken. */
   publicGallery: env('PUBLIC_GALLERY', '1') === '1',
   screenTime: env('SCREEN_TIME', '0') === '1',
+  /** A sign-in that has no approved device behind it ends after this many days. */
   sessionDays: Number(env('SESSION_DAYS', '30')),
+  /**
+   * An approved device stays signed in for this many days after it was last used (auth.ts, keepDeviceSessions). Not a
+   * small number: a device whose session has ended erases its chats. Removing the device ends its session at once.
+   */
+  deviceSessionDays: Number(env('DEVICE_SESSION_DAYS', '365')),
   livekit: {
     url: env('LIVEKIT_URL', 'ws://localhost:7880'),
     /** Where the API reaches LiveKit's room API; empty = LIVEKIT_URL with http(s). */

@@ -24,12 +24,19 @@ export DATABASE_URL=${DATABASE_URL:-postgres://capetown:capetown@localhost:5432/
 export REDIS_URL=${REDIS_URL:-redis://localhost:6379}
 export LIVEKIT_API_KEY=${LIVEKIT_API_KEY:-devkey} LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET:-secret}
 export DEV_LOGIN=1 NODE_ENV=test PQ_KEY_PACKAGES=1 SCREEN_TIME=1
+# The messenger's second address and the information site, as in deploy/docker-compose.yml (new-address.mjs).
+export CORS_ORIGINS=http://localhost:5173,https://capetown-app.site,https://getcapetown.app PASSKEY_ORIGINS=http://localhost:5173,https://capetown-app.site,https://getcapetown.app
+export WEBAUTHN_RP_ID=localhost INFO_ORIGIN=https://getcapetown.com
 # The identity reset waits 24 hours in production; reset-delay.mjs needs it short.
 export RESET_DELAY_SECONDS=${RESET_DELAY_SECONDS:-15}
 # One account's hourly budget for filling other devices' queues is 1 GB in production; limits.mjs needs to reach it.
 export RELAY_BYTES_PER_HOUR=${RELAY_BYTES_PER_HOUR:-67108864}
 # The iPhone app signs in with a Google client of its own; native-app.mjs needs the server to name one.
 export GOOGLE_IOS_CLIENT_ID=${GOOGLE_IOS_CLIENT_ID:-100000000000-e2etestclient0000000000000000000.apps.googleusercontent.com}
+
+# Apple's push service, played by native-calls.mjs on this port; the key is made up for each run.
+export APNS_KEY=${APNS_KEY:-$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 2>/dev/null | base64 -w0)}
+export APNS_KEY_ID=${APNS_KEY_ID:-E2ETESTKEY} APNS_TEAM_ID=${APNS_TEAM_ID:-E2ETESTTEA} APNS_HOST=${APNS_HOST:-http://localhost:9443}
 
 # Small fixtures the tests upload.
 node -e '
@@ -47,7 +54,7 @@ trap cleanup EXIT
 
 (cd apps/server && exec node --import tsx src/index.ts) > "$LOGS/api.log" 2>&1 &
 pids+=($!)
-(cd apps/web && exec npx vite --port 5173 --strictPort) > "$LOGS/web.log" 2>&1 &
+(cd apps/web && VITE_API_URL=http://localhost:8080 exec npx vite --port 5173 --strictPort) > "$LOGS/web.log" 2>&1 &
 pids+=($!)
 
 wait_for() { for _ in $(seq 1 60); do curl -fsS -m 2 "$1" >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }

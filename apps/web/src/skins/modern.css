@@ -1,0 +1,31 @@
+/* Copyright 2026 Quantag IT Solutions GmbH
+   SPDX-License-Identifier: Apache-2.0 */
+
+@font-face { font-family: 'CapeTown Onest'; font-weight: 100 900; font-display: swap; src: url('./fonts/onest-latin-wght-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212; }
+@font-face { font-family: 'CapeTown Onest'; font-weight: 100 900; font-display: swap; src: url('./fonts/onest-cyrillic-wght-normal.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+/* Modern: floating panels over a soft aurora, large type, bubbles that glow, rounded-square pictures. */
+html.skin-modern { --bar-top: #17132c; --accent: #8b7cf6; --accent-2: #9d8cff; --bg: #0c0b14; --panel: #12111c; --card: #1d1b2b; --mine: #6d4df0; --border: #29263b; --chatbg: #0c0b14; --hover: #211f31; --active: #2c2650; --line: #1c1a29; --bubble: #232134; --mine-muted: #e6dcff; --mine-tick: #ffd9f4; --muted: #9291a8; --minefill: linear-gradient(120deg, #6a4cf0, #a34be0 70%, #d1499f) #8d4be8; --aurora: radial-gradient(60% 45% at 8% 8%, rgba(94, 66, 230, .55), transparent), radial-gradient(55% 42% at 100% 38%, rgba(205, 60, 150, .36), transparent), radial-gradient(70% 45% at 30% 105%, rgba(20, 150, 175, .42), transparent), #0c0b14; --glass: rgba(25, 23, 40, .86); --row: rgba(255, 255, 255, .045);
+  font-family: 'CapeTown Onest', system-ui, sans-serif;
+  &.light { --bar-top: #dcd4fd; --accent: #6a5af0; --accent-2: #6a4cf0; --bg: #f1effa; --panel: #f7f6fd; --card: #ffffff; --mine: #6d4df0; --border: #e4e0f3; --chatbg: #f1effa; --hover: #ebe7fb; --line: #e4e0f3; --active: #e2dcff; --bubble: #ffffff; --muted: #75728c; --aurora: radial-gradient(60% 45% at 8% 8%, #cfc4ff, transparent), radial-gradient(55% 42% at 100% 38%, #ffd0e6, transparent), radial-gradient(70% 45% at 30% 105%, #bdeef2, transparent), #f3f1fb; --glass: rgba(255, 255, 255, .88); --row: #fff; }
+  & .layout { background: var(--aurora); } & .sidebar, & .chat, & .msgwrap { background: none; border-color: transparent; }
+  & svg { stroke-width: 2.100; }
+  & .chathead { margin: 10px 10px 0; border-radius: 22px; border: 1px solid var(--border); background: var(--glass); box-shadow: 0 8px 26px rgba(20, 10, 60, .18); }
+  @media (max-width: 760px) { & .chathead { margin: calc(8px + env(safe-area-inset-top)) 8px 0; padding: 7px 8px; } }
+  & .chathead .title { font-weight: 700; font-size: 17px; letter-spacing: -.2px; }
+  & .composer { margin: 0 10px calc(10px + env(safe-area-inset-bottom)); padding: 6px; border-radius: 28px; background: var(--glass); border: 1px solid var(--border); box-shadow: 0 8px 26px rgba(20, 10, 60, .18); } & .composer textarea { background: transparent !important; box-shadow: none !important; }
+  & .composer .send, & .composer .recbtn { background: var(--minefill); }
+  & .avatar, & .archicon { border-radius: 34%; }
+  & .convlist { padding: 4px 10px; display: flex; flex-direction: column; gap: 6px; } & .convlist li.swiperow { border-radius: 20px; background: var(--row); } & .convlist li.swiperow .swipebody { padding: 11px 12px; } & .convlist .title { font-weight: 700; letter-spacing: -.2px; }
+  &.light .convlist li.active :is(.title, .preview, .time) { color: var(--text); }
+  & .badge { background: var(--minefill); font-weight: 700; } & .search { border-radius: 18px; background: var(--row); }
+  & .messages { gap: 6px; padding-top: 16px; }
+  & .bubble { border-radius: 22px; padding: 10px 15px 7px; line-height: 1.38; } & .msg.mine .bubble:not(.bigemoji) { background: var(--minefill); color: #fff; box-shadow: 0 6px 18px rgba(125, 60, 220, .32); } & .msg:not(.mine) .bubble:not(.bigemoji) { box-shadow: 0 3px 12px rgba(20, 10, 60, .1); }
+  & .msg.mine .bubble { border-bottom-right-radius: 7px; } & .msg:not(.mine) .bubble { border-bottom-left-radius: 7px; } & .msg.mine .foot { color: var(--mine-muted); }
+  & .msg:last-of-type .bubble { animation: modernin .32s cubic-bezier(.2, 1.400, .4, 1); }
+  & button:not(.incoming *, .callscreen *, .gamemodal *, .round, .circle) { border-radius: 14px; }
+  & .gamemodal { font-family: system-ui, sans-serif; }
+  & .callscreen:not(.vid), & .incoming.full { background: radial-gradient(60% 45% at 8% 8%, #4a35b8, transparent), radial-gradient(55% 42% at 100% 38%, #7a2560, transparent), radial-gradient(70% 45% at 30% 105%, #0f5a68, transparent), #0c0b14; } & .modal { border-radius: 26px; }
+  & .msg.mine .bubble .muted { color: var(--mine-muted); }
+  & .tabbar { background: var(--glass); border: 1px solid var(--border); border-radius: 26px; } & .tabbar button { border-radius: 20px; } & .tabbar button.on { background: var(--minefill); color: #fff; }
+}
+@keyframes modernin { from { transform: translateY(14px) scale(.94); opacity: 0; } }

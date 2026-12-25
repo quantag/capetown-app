@@ -102,3 +102,4 @@ export const Builder = later('builder', () => import('./Builder').then((m) => m.
 export const Kingdoms = later('kingdoms', () => import('./Kingdoms').then((m) => m.Kingdoms));
 export const Preferans = later('preferans', () => import('./Preferans').then((m) => m.Preferans));
 export const Trains = later('trains', () => import('./Trains').then((m) => m.Trains));
+export const Pizza = later('pizza', () => import('./Pizza').then((m) => m.Pizza));

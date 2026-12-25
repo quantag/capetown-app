@@ -8,8 +8,8 @@ import { I, Icon } from './icons';
 
 const MAX_ZOOM = 6;
 
-/** A photo from a chat, full screen: pinch, double tap or wheel to zoom, pull down or press beside it to close. */
-export function PhotoView({ url, blob, name, onClose }: { url: string; blob: Blob; name: string; onClose: () => void }) {
+/** A photo from a chat, full screen: pinch, double tap or wheel to zoom, pull down or press beside it to close. In an album, a swipe or an arrow key goes on. */
+export function PhotoView({ url, blob, name, onClose, place, onStep }: { url: string; blob: Blob; name: string; onClose: () => void; place?: string; onStep?: (d: number) => void }) {
   const back = useRef<HTMLDivElement>(null), stage = useRef<HTMLDivElement>(null), img = useRef<HTMLImageElement>(null);
   const at = useRef({ s: 1, x: 0, y: 0 });
   const fingers = useRef(new Map<number, { x: number; y: number }>());
@@ -67,7 +67,8 @@ export function PhotoView({ url, blob, name, onClose }: { url: string; blob: Blo
       v.y += e.clientY - was.y;
       settle();
     } else if (!g.pinched && g.moved) {
-      v.y = Math.max(0, e.clientY - g.y);
+      const dx = e.clientX - g.x, dy = e.clientY - g.y;
+      if (onStep && Math.abs(dx) > Math.abs(dy)) { v.x = dx; v.y = 0; } else { v.x = 0; v.y = Math.max(0, dy); }
       draw();
     }
   };
@@ -75,6 +76,7 @@ export function PhotoView({ url, blob, name, onClose }: { url: string; blob: Blo
     if (!fingers.current.delete(e.pointerId) || fingers.current.size) return;
     const g = gesture.current;
     if (e.type === 'pointerup' && !g.pinched && at.current.s === 1 && at.current.y > 90) return onClose();
+    if (e.type === 'pointerup' && onStep && !g.pinched && at.current.s === 1 && Math.abs(at.current.x) > 60) { const d = at.current.x < 0 ? 1 : -1; settle(); return onStep(d); }
     settle();
     if (e.type !== 'pointerup' || g.moved || g.pinched || e.target !== img.current) return;
     const l = lastTap.current;
@@ -90,6 +92,7 @@ export function PhotoView({ url, blob, name, onClose }: { url: string; blob: Blo
   const stop = (e: React.SyntheticEvent) => e.stopPropagation();
   return createPortal(
     <div ref={back} className="backdrop photoview" role="dialog" aria-modal="true" aria-label="Photo" tabIndex={-1}
+      onKeyDown={(e) => { if (onStep && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); onStep(e.key === 'ArrowRight' ? 1 : -1); } }}
       onClick={(e) => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }}
       onPointerDown={stop} onPointerMove={stop} onPointerUp={stop} onPointerCancel={stop} onContextMenu={stop}
       onTouchStart={stop} onTouchMove={stop} onTouchEnd={stop} onTouchCancel={stop}>
@@ -99,8 +102,10 @@ export function PhotoView({ url, blob, name, onClose }: { url: string; blob: Blo
       </div>
       <div className="pvbar">
         <button className="round" name="closephoto" onClick={onClose} aria-label="Close" title="Close"><Icon d={I.close} /></button>
+        {place && <span className="pvplace">{place}</span>}
         <button className="round" name="savephoto" onClick={save} aria-label="Save photo" title="Save photo"><Icon d={I.download} /></button>
       </div>
+      {onStep && <><button className="round pvstep prev" name="prevphoto" aria-label="Previous photo" onClick={() => onStep(-1)}><Icon d={I.back} /></button><button className="round pvstep next" name="nextphoto" aria-label="Next photo" onClick={() => onStep(1)}><span className="flip"><Icon d={I.back} /></span></button></>}
       {error && <p className="pverror" role="alert">{error}</p>}
     </div>, document.body);
 }

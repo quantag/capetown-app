@@ -28,10 +28,23 @@ services:
       DATABASE_URL: postgres://${DB_APP_USER:-capetown}:${DB_APP_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/capetown
       REQUIRE_LIMITED_DB: ${DB_APP_USER:+1}
       REDIS_URL: redis://redis:6379
-      CORS_ORIGINS: https://${DOMAIN},https://www.${DOMAIN}
+      # The addresses of the messenger. The monitor watches the first one. EXTRA_ORIGINS and INFO_ORIGIN are set to
+      # nothing in .env.example, so a server of your own trusts only your own domain.
+      CORS_ORIGINS: https://${DOMAIN},https://www.${DOMAIN}${EXTRA_ORIGINS-}
+      # Passkeys belong to this name for good, whatever addresses are added. PASSKEY_ORIGINS are the pages that may use
+      # them; https://${DOMAIN}/.well-known/webauthn tells browsers the same.
+      WEBAUTHN_RP_ID: ${DOMAIN}
+      PASSKEY_ORIGINS: https://${DOMAIN},https://www.${DOMAIN}${EXTRA_ORIGINS-}
+      # The information site: may read the public tables of the games and count plays, nothing else.
+      INFO_ORIGIN: ${INFO_ORIGIN-}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
       # Google's client of the type "iOS", for the iPhone app. Empty until there is one.
       GOOGLE_IOS_CLIENT_ID: ${GOOGLE_IOS_CLIENT_ID:-}
+      # Apple's push service, for the iPhone app. Written by: server-setup.sh apns
+      APNS_KEY: ${APNS_KEY:-}
+      APNS_KEY_ID: ${APNS_KEY_ID:-}
+      APNS_TEAM_ID: ${APNS_TEAM_ID:-}
+      APNS_TOPIC: ${APNS_TOPIC:-app.getcapetown}
       LIVEKIT_URL: wss://livekit.${DOMAIN}
       # Post-quantum key packages (docs/POST-QUANTUM.md). Set PQ_KEY_PACKAGES=0 in .env only before any chat has moved.
       PQ_KEY_PACKAGES: ${PQ_KEY_PACKAGES:-1}

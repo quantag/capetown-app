@@ -1,0 +1,32 @@
+/* Copyright 2026 Quantag IT Solutions GmbH
+   SPDX-License-Identifier: Apache-2.0 */
+
+/* Meadow: green, warm paper with meadow doodles, tight squarer bubbles with a corner tail on the first of a row. */
+html.skin-meadow { --bar-top: #111b20; --accent: #19a884; --accent-2: #1fb48d; --bg: #0c1519; --panel: #111b20; --card: #1f2b31; --mine: #0a5a49; --border: #1f2b31; --chatbg: #0b1418; --hover: #1a262c; --active: #27363d; --bubble: #1e2a31; --mine-muted: #a9d3c5; --mine-tick: #6fc3ee; --muted: #8696a0; --line: #1f2b31; --doodle: rgba(170, 205, 190, .075);
+  &.light { --bar-top: #ffffff; --accent: #0b8069; --accent-2: #0b8f6f; --bg: #f0f2f1; --panel: #ffffff; --card: #ffffff; --mine: #d8f7cf; --border: #e6e8e4; --chatbg: #f1eadd; --hover: #f3f5f3; --active: #e6efe9; --bubble: #ffffff; --mine-muted: #5f7f6a; --mine-tick: #3a9bd6; --muted: #667781; --line: #e2e2dc; --doodle: rgba(120, 95, 50, .13); }
+  & .msgwrap { background: var(--chatbg); }
+  & .msgwrap::before { content: ''; position: absolute; inset: 0; background: var(--doodle); -webkit-mask: url('./meadow.svg') 0 0 / 300px; mask: url('./meadow.svg') 0 0 / 300px; }
+  & .messages { gap: 2px; padding-left: max(14px, 6%); padding-right: max(14px, 6%); }
+  & .bubble { border-radius: 8px; padding: 6px 9px 7px; display: flow-root; }
+  & .bubble:not(.bigemoji, .roundbubble) { box-shadow: 0 1px .500px rgba(11, 20, 26, .16); }
+  & .bubble > .text { display: inline; line-height: 1.32; }
+  & .bubble > .text + .foot { float: right; margin: 6px -2px -4px 10px; }
+  & .bubble.bigemoji { display: block; } & .bubble.bigemoji > .text { display: block; } & .bubble.bigemoji > .text + .foot { float: none; margin: 0; }
+  & .msg.mine .foot { color: var(--mine-muted); }
+  & .msg:not(.mine) + .msg.mine, & .msg.mine + .msg:not(.mine), & .system + .msg { margin-top: 9px; }
+  & .msg.mine:not(.mine + .msg) .bubble { border-top-right-radius: 0; }
+  & .msg:not(.mine):not(.msg:not(.mine) + .msg) .bubble { border-top-left-radius: 0; }
+  & .msg.mine:not(.mine + .msg) .bubble:not(.bigemoji, .roundbubble)::after { content: ''; position: absolute; top: 0; right: -8px; width: 9px; height: 12px; background: var(--mine); clip-path: polygon(0 0, 100% 0, 0 100%); }
+  & .msg:not(.mine):not(.msg:not(.mine) + .msg) .bubble:not(.bigemoji, .roundbubble)::after { content: ''; position: absolute; top: 0; left: -8px; width: 9px; height: 12px; background: var(--bubble); clip-path: polygon(0 0, 100% 0, 100% 100%); }
+  & .system { background: var(--card); color: var(--muted); border-radius: 8px; box-shadow: 0 1px .500px rgba(11, 20, 26, .16); }
+  & .composer { background: var(--chatbg); } & .composer textarea { border-radius: 24px; } &.light .composer textarea { background: #fff; }
+  & .composer .send, & .composer .recbtn { background: var(--accent-2); }
+  & .convlist li.swiperow { border-bottom: 0; } & .convlist .preview { font-size: 14px; }
+  &.light .convlist li.active, &.light .convlist li.active .muted, &.light .convlist li.active .preview, &.light .convlist li.active .time { color: var(--text); }
+  & .callscreen:not(.vid), & .incoming.full { background: radial-gradient(120% 80% at 50% 0%, #14604f, #0b2a24 50%, #071613); }
+  & .msg.mine .bubble .muted { color: var(--mine-muted); }
+  & .badge { background: var(--accent-2); }
+  & .tabbar { left: 0; right: 0; bottom: 0; border-radius: 0; background: var(--panel); border: 0; border-top: 1px solid var(--border); box-shadow: none; padding-bottom: calc(6px + env(safe-area-inset-bottom)); backdrop-filter: none; -webkit-backdrop-filter: none; }
+  & .tabbar button.on { background: none; color: var(--accent-2); } & .tabbar button.on svg { background: color-mix(in srgb, var(--accent) 24%, transparent); border-radius: 16px; padding: 3px 14px; width: 54px; height: 30px; margin: -3px 0; }
+  @media (max-width: 760px) { &:not(.light) { --bg: #0b1014; --panel: #0b1014; } }
+}

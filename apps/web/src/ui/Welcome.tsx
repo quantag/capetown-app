@@ -1,14 +1,16 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { engine } from '../lib/engine';
+import { newcomerSkin } from '../lib/theme';
 import { Avatar } from './Avatar';
 import { I, Icon } from './icons';
 
 /** First sign-in of a new account: choose a private or public profile and, for public, a @username. */
 export function Welcome() {
   const me = engine.me!;
+  useEffect(newcomerSkin, []);
   const [kind, setKind] = useState<'private' | 'public'>('private');
   const [nick, setNick] = useState(me.username ?? '');
   const [busy, setBusy] = useState(false);

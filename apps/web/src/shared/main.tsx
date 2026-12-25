@@ -28,7 +28,7 @@ function Page() {
   }, []);
   return (
     <div className="sharedpage"><div className="post">
-      <div className="posthead"><a className="sharedbrand" href="/"><img src="/icon-192.png" width="28" height="28" alt="" /> <b>CapeTown</b></a></div>
+      <div className="posthead"><a className="sharedbrand" href="/"><img src="/icon.svg" width="28" height="28" alt="" /> <b>CapeTown</b></a></div>
       {!address ? <div className="postmedia"><p className="sharedmsg" data-sharederror>This link is not complete. Ask for it again.</p></div>
         : person ? (
           <div className="postmedia"><div className="sharedmsg">

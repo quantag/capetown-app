@@ -10,12 +10,17 @@ import { applyTheme } from '../lib/theme';
 import { installEscape } from '../lib/escape';
 import { createRoot } from 'react-dom/client';
 import { GamesSite } from '../ui/GamesSite';
+import { leaveOldGames } from '../lib/place';
 import '../styles.css';
 
-// Saved games and best scores of a visitor live in their own database, apart from any account on this device.
-guestStore();
-fameGuest();
-applyTheme();
-installEscape();
-window.matchMedia('(max-width: 760px)').addEventListener('change', applyTheme);
-createRoot(document.getElementById('root')!).render(<GamesSite />);
+function start() {
+  // Saved games and best scores of a visitor live in their own database, apart from any account on this device.
+  guestStore();
+  fameGuest();
+  applyTheme();
+  installEscape();
+  window.matchMedia('(max-width: 760px)').addEventListener('change', applyTheme);
+  createRoot(document.getElementById('root')!).render(<GamesSite />);
+}
+// At the old address: on to the same page of getcapetown.com, unless games are saved in this browser.
+void leaveOldGames().then((left) => { if (!left) start(); });

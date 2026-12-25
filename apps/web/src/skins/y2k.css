@@ -1,0 +1,49 @@
+/* Copyright 2026 Quantag IT Solutions GmbH
+   SPDX-License-Identifier: Apache-2.0 */
+
+@font-face { font-family: 'CapeTown Caption'; font-weight: 400; font-display: swap; src: url('./fonts/pt-sans-caption-latin-400-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212; }
+@font-face { font-family: 'CapeTown Caption'; font-weight: 400; font-display: swap; src: url('./fonts/pt-sans-caption-cyrillic-400-normal.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'CapeTown Caption'; font-weight: 700; font-display: swap; src: url('./fonts/pt-sans-caption-latin-700-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212; }
+@font-face { font-family: 'CapeTown Caption'; font-weight: 700; font-display: swap; src: url('./fonts/pt-sans-caption-cyrillic-700-normal.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+/* Y2K: a desktop window of about the year 2000. Raised grey edges, a blue title bar, a tight contact list with a
+   small letter for unread chats, and the chat as a log with coloured names. */
+html.skin-y2k { --bar-top: #14338c; --accent: #3d6fd6; --accent-2: #7fa8f5; --bg: #33363d; --panel: #41454e; --card: #2a2d33; --text: #eef0f4; --muted: #a8adb8; --mine: #2c3a55; --border: #23252a; --chatbg: #202227; --hover: #353941; --active: #2a55b0; --line: #23252a; --bubble: #353941; --mine-muted: #a8adb8; --mine-tick: #7fd67f; --tab-text: #eef0f4; --tint: #2f3239; --hi: #6b707c; --lo: #1a1b1f; --well: #202227; --bar: linear-gradient(90deg, #14338c, #3d78d8 70%, #5b93e6) #2a5fc0; --nick: #ff8a7a; --me: #8ab4ff;
+  font-family: Tahoma, Verdana, 'CapeTown Caption', sans-serif; font-size: 14px;
+  --up: inset 1px 1px 0 var(--hi), inset -1px -1px 0 var(--lo); --down: inset 1px 1px 0 var(--lo), inset -1px -1px 0 var(--hi);
+  &.light { --accent: #1f4fb8; --accent-2: #1a4bb5; --bg: #d6d3cb; --panel: #d6d3cb; --card: #ffffff; --text: #111; --muted: #5f5d57; --border: #a5a29a; --chatbg: #fff; --hover: #e6eefb; --active: #1f4fb8; --line: #a5a29a; --mine-muted: #5f5d57; --mine-tick: #238a23; --tab-text: #111; --tint: #c5c2ba; --mine: #dfe9fb; --bubble: #f1efe9; --hi: #fff; --lo: #85827a; --well: #fff; --nick: #c0170f; --me: #1238b0; }
+  & :is(button:not(.incoming *, .callscreen *, .gamemodal *), input:not([type=range]), textarea, .modal, .menu, .msgmenu, .card, .search, .badge, .tabbar, .avatar, .system, .group, .reactions button, .convlist li, .swipebody, .archicon, .actions) { border-radius: 0 !important; }
+  & :is(button:not([class]), button.secondary, button.danger:not(.rowbtn, .link), button.wide, .bgmodal .plus):not(.incoming *, .callscreen *, .gamemodal *, .photofx *, .menu *, .msgmenu *, .tabbar *, .skinpick *, .installbar *, .syncnote *, .livebar *, .reactbar *, .tiles *, .emojipicker *, .actions3 *), & .sidehead .round { background: var(--panel); color: var(--text); box-shadow: var(--up); } & :is(button:not([class]), button.secondary, button.danger:not(.rowbtn, .link), button.wide, .bgmodal .plus):not(.incoming *, .callscreen *, .gamemodal *, .photofx *, .menu *, .msgmenu *, .tabbar *, .skinpick *, .installbar *, .syncnote *, .livebar *, .reactbar *, .tiles *, .emojipicker *, .actions3 *):active { box-shadow: var(--down); } & button.danger:not(.rowbtn, .link, .callscreen *, .gamemodal *, .photofx *, .menu *, .msgmenu *, .tabbar *, .skinpick *, .installbar *, .syncnote *, .livebar *, .reactbar *, .tiles *, .emojipicker *, .actions3 *) { color: var(--nick); }
+  & .sidehead .menu, & .chathead .menu { color: var(--text); }
+  & .gamemodal { font-family: system-ui, sans-serif; }
+  & .callscreen, & .incoming.full { background: linear-gradient(#1c4f8f, #0f2e63); } & .callscreen.vid { background: #000; } & .callscreen .panel { border-radius: 0; box-shadow: var(--up); }
+  & .sidehead, & .chathead, & .modal:not(.gamemodal) header { background: var(--bar); border: 0; color: #fff; margin: 3px 3px 0; padding: 4px 5px !important; min-height: 40px; }
+  @media (max-width: 760px) { & .sidehead, & .chathead { margin: 3px 3px 0; } & .chathead { margin-top: calc(3px + env(safe-area-inset-top)); } }
+  & .chathead .title { font-size: 14px; font-weight: 700; } & .chathead .sub, & .chathead .sub * { color: #d6e6ff !important; font-size: 11px; } & .chathead .avatar { width: 28px !important; height: 28px !important; font-size: 12px !important; }
+  & .chathead .icon:not(.back) { background: var(--panel); color: var(--text); box-shadow: var(--up); padding: 4px 6px; margin-left: 2px; } & .chathead .icon svg { width: 18px; height: 18px; } & .chathead .icon.back { color: #fff; }
+  & .sidehead .round { width: 30px; height: 28px; } & .search { background: var(--well); box-shadow: var(--down); color: var(--muted); height: 28px; } & .search input { font-size: 14px; }
+  & .sidebar, & .chat { box-shadow: var(--up); background: var(--panel); } & .sidescroll { background: var(--well); margin: 3px; box-shadow: var(--down); padding-top: 1px; }
+  & .convlist li.swiperow .swipebody, & .convlist li { padding: 3px 8px; gap: 8px; background: none; } & .convlist li.swiperow { padding: 0; }
+  & .convlist .avatar { width: 26px !important; height: 26px !important; font-size: 11px !important; } & .convlist .archicon { width: 26px !important; height: 26px !important; } & .convlist .archicon svg { width: 16px; height: 16px; } & .convlist li:has(> .archicon) { padding: 3px 8px; }
+  & .convlist .title { font-size: 14px; font-weight: 700; color: var(--me); } & .convlist li:has(.badge) .title { color: var(--nick); } & .convlist .preview, & .convlist .time { font-size: 11px; } & .convlist .meta .row + .row { margin-top: 0; }
+  & .convlist li.active .swipebody { background: var(--active); outline: 1px dotted #ffd76a; outline-offset: -2px; } & .convlist li.active :is(.title, .preview, .time) { color: #fff; }
+  & .convlist .badge { position: relative; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 14' shape-rendering='crispEdges'%3E%3Cpath fill='%23333' d='M0 0h20v14H0z'/%3E%3Cpath fill='%23ffe27a' d='M1 1h18v12H1z'/%3E%3Cpath fill='none' stroke='%23333' stroke-width='1.200' d='M1 1l9 7 9-7'/%3E%3C/svg%3E") left center / 20px 14px no-repeat; color: var(--nick); font-weight: 700; padding: 0 0 0 25px; min-width: 20px; animation: y2kblink 1s steps(1) 6; }
+  & .convlist li.active .badge { background-color: transparent; color: #fff; }
+  & .msgwrap { background: var(--well); margin: 3px; box-shadow: var(--down); }
+  & .messages { gap: 0; padding: 6px 10px; }
+  & .msg, & .msg.mine { align-items: stretch; }
+  & .bubble, & .msg.mine .bubble { background: none; }
+  & .bubble { max-width: 100%; padding: 3px 84px 3px 0; border-radius: 0; font-size: 14px; line-height: 1.4; }
+  & .bubble::before { content: attr(data-who) ': '; font-weight: 700; color: var(--nick); } & .msg.mine .bubble::before { color: var(--me); }
+  & .bubble.albumbubble { width: 100%; } & .album { max-width: 300px; }
+  & .bubble > .author { display: none; } & .bubble > .text { display: inline; } & .bubble.bigemoji .text { font-size: 26px; vertical-align: -5px; }
+  & .px-y { fill: #ffd84a; } & .px-r { fill: #e8503a; } & .px-g { fill: #4bb543; } & .px-b { fill: #5b9cf0; } & .px-w { fill: #fff; }
+  & .foot { position: absolute; top: 5px; right: 0; font-size: 10.500px; }
+  & .reactions { margin: 0 0 3px; } & .reactions button { padding: 1px 6px; }
+  & .system { background: none; color: var(--muted); font-style: italic; align-self: flex-start; padding: 2px 0; margin: 2px 0; }
+  & .composer { background: var(--panel); padding-left: 6px; padding-right: 6px; } & .composer textarea { background: var(--well) !important; box-shadow: var(--down) !important; } & .composer .icon { background: var(--panel); box-shadow: var(--up); color: var(--text); } & .composer .send, & .composer .recbtn { background: var(--panel); color: var(--me) !important; }
+  @media (max-width: 760px) { & .composer .field > .icon { background: none; box-shadow: none; } }
+  & .tabbar { left: 0; right: 0; bottom: 0; background: var(--panel); border: 0; box-shadow: var(--up); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); gap: 3px; backdrop-filter: none; -webkit-backdrop-filter: none; } & .tabbar button { font-size: 10px; } & .tabbar button.on { background: var(--tint); box-shadow: var(--down); color: var(--me); }
+  & .tabbar .badge { background: var(--nick); }
+  & .modal, & .menu, & .msgmenu { box-shadow: var(--up), 4px 4px 0 rgba(0, 0, 0, .35); border: 0; }
+}
+@keyframes y2kblink { 50% { opacity: .15; } }

@@ -195,23 +195,25 @@ function BuilderGame({ onClose }: { onClose: () => void }) {
     // Fingers on the picture: moving looks round, lying still digs what is under the finger, a short tap builds there.
     const fingers = new Map<number, { x: number; y: number; x0: number; y0: number; t: number; moved: boolean; timer?: ReturnType<typeof setTimeout> }>();
     const spot = (e: PointerEvent): [number, number] => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    /** Asked of the browser itself: its event comes only with the next picture, which can be late on a slow machine. */
+    const holds = () => document.pointerLockElement === cv;
     const press = (e: PointerEvent) => {
       const g = game.current; if (!g || g.phase !== 'play') return; cv.focus({ preventScroll: true });
       if (paused.current) { pause(false); lock(); return; }
       if (e.pointerType !== 'mouse') {
         try { cv.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
-        const f = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: performance.now(), moved: false, timer: undefined as ReturnType<typeof setTimeout> | undefined }, at = spot(e);
+        const f = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t: e.timeStamp, moved: false, timer: undefined as ReturnType<typeof setTimeout> | undefined }, at = spot(e);
         f.timer = setTimeout(() => { if (!f.moved && fingers.has(e.pointerId) && !dig.current.on) dig.current = { on: true, at }; }, 230); fingers.set(e.pointerId, f); return;
       }
-      if (!locked.current && !noLock.current) { lock(); return; }
-      if (!locked.current) lock();
-      if (e.button === 2) { place(locked.current ? undefined : spot(e)); return; }
-      if (e.button === 0) { if (locked.current) dig.current = { on: true, at: null }; else { from = { x: e.clientX, y: e.clientY, far: 0 }; const at = spot(e); slow = setTimeout(() => { if (from && from.far < 6) dig.current = { on: true, at }; }, 120); } }
+      if (!holds() && !noLock.current) { lock(); return; }
+      if (!holds()) lock();
+      if (e.button === 2) { place(holds() ? undefined : spot(e)); return; }
+      if (e.button === 0) { if (holds()) dig.current = { on: true, at: null }; else { from = { x: e.clientX, y: e.clientY, far: 0 }; const at = spot(e); slow = setTimeout(() => { if (from && from.far < 6) dig.current = { on: true, at }; }, 120); } }
     };
     const slide = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') {
         // With one button down, the browser tells of the other one as a move.
-        if (locked.current) { turn(e.movementX, e.movementY, 0.0023); return; }
+        if (holds()) { turn(e.movementX, e.movementY, 0.0023); return; }
         if (from) { from.far += Math.abs(e.clientX - from.x) + Math.abs(e.clientY - from.y); if (!dig.current.on) turn(e.clientX - from.x, e.clientY - from.y, 0.005); else dig.current.at = spot(e); from.x = e.clientX; from.y = e.clientY; } return;
       }
       const f = fingers.get(e.pointerId); if (!f) return;
@@ -221,11 +223,13 @@ function BuilderGame({ onClose }: { onClose: () => void }) {
     const lift = (e: PointerEvent) => {
       if (e.pointerType === 'mouse') { if (e.button === 2 || !(e.buttons & 2)) laying.current = 0; if (e.button === 0) { from = null; clearTimeout(slow); if (dig.current.on) dig.current = { on: false, at: null }; } return; }
       const f = fingers.get(e.pointerId); if (!f) return; fingers.delete(e.pointerId); clearTimeout(f.timer);
-      if (dig.current.at) { dig.current = { on: false, at: null }; return; }
-      if (e.type === 'pointerup' && !f.moved && performance.now() - f.t < 230) { const g = game.current, v = view.current; if (!g || !v) return; const d = v.ray(...spot(e)); const m = lookMob(g, d); if (m && MOBS[m.kind].bad && hold(g) !== SLING) poke.current = d; else if (m || look(g, d) || hold(g) === SLING || FOOD[hold(g)]) place(spot(e)); }
+      // How long the finger really lay there: on a slow phone the timer may have gone off before the lifting was heard of.
+      const tap = e.type === 'pointerup' && !f.moved && e.timeStamp - f.t < 230;
+      if (dig.current.at) { dig.current = { on: false, at: null }; if (!tap) return; }
+      if (tap) { const g = game.current, v = view.current; if (!g || !v) return; const d = v.ray(...spot(e)); const m = lookMob(g, d); if (m && MOBS[m.kind].bad && hold(g) !== SLING) poke.current = d; else if (m || look(g, d) || hold(g) === SLING || FOOD[hold(g)]) place(spot(e)); }
     };
     // A second mouse button while the first is held comes only as a mouse event.
-    const mouse = (e: MouseEvent) => { if (e.button === 2 && locked.current && dig.current.on && !paused.current) { dig.current.on = false; place(); } };
+    const mouse = (e: MouseEvent) => { if (e.button === 2 && holds() && dig.current.on && !paused.current) { dig.current.on = false; place(); } };
     const wheel = (e: WheelEvent) => { if (paused.current || !game.current) return; e.preventDefault(); if (Math.abs(e.deltaY) > 3) choose(game.current.slot + (e.deltaY > 0 ? 1 : -1)); };
     const stop = (e: TouchEvent) => { if (!(e.target as HTMLElement).closest('.gover, .bubag, .bumenu')) e.preventDefault(); }, menu = (e: Event) => e.preventDefault();
     window.addEventListener('keydown', onDown); window.addEventListener('keyup', onUp); window.addEventListener('blur', away); document.addEventListener('visibilitychange', hidden); window.addEventListener('pagehide', save);

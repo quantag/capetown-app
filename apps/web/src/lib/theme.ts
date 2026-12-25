@@ -11,14 +11,21 @@ const emit = () => listeners.forEach((l) => l());
 export const onTheme = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 export const getTheme = (): Theme => (localStorage.getItem(KEY) === 'light' ? 'light' : 'dark');
 /**
- * Skins: colour sets and shapes of our own (styles.css, "Skins"). Each works with Night Mode on and off. The
- * choice is kept on this device.
+ * Skins: a look of our own each: colours, shape of the bubbles, what lies behind them, letters, small movements.
+ * Each works with Night Mode on and off. The choice is kept on this device. The style, pictures and letters of a
+ * skin are in skins/<id>.css and are downloaded only when it is chosen.
  */
+/** For the small picture in Settings: ground, their bubble, my bubble, accent, roundness. */
+type Prev = readonly [string, string, string, string, number];
+interface SkinDef { id: string; name: string; hint: string; dark: Prev; light: Prev; load?: () => Promise<unknown> }
 export const SKINS = [
-  { id: 'classic', name: 'Classic', hint: 'Blue-grey with teal', dark: ['#0e1621', '#182533', '#2b5278', '#2f9e8f', 14], light: ['#e4e9ef', '#ffffff', '#d7ecff', '#2f9e8f', 14] },
-  { id: 'meadow', name: 'Meadow', hint: 'Green, squarer bubbles', dark: ['#0c1519', '#202c33', '#0b5c4b', '#19a884', 7], light: ['#efe9df', '#ffffff', '#d9fdd3', '#0b8069', 7] },
-  { id: 'modern', name: 'Modern', hint: 'Violet, round shapes', dark: ['#0f0f14', '#22222e', '#5446c9', '#8b7cf6', 16], light: ['#eeeef7', '#ffffff', '#e6e2ff', '#6a5af0', 16] },
-] as const;
+  { id: 'classic', name: 'Classic', hint: 'Blue-grey, plain', dark: ['#0e1621', '#182533', '#2b5278', '#2f9e8f', 14], light: ['#e4e9ef', '#ffffff', '#d7ecff', '#2f9e8f', 14] },
+  { id: 'breeze', name: 'Breeze', hint: 'Seaside drawings, bubbles with tails', dark: ['#142838', '#243443', '#4470c0', '#54a9f0', 12], light: ['#bfe6da', '#ffffff', '#dcf6e4', '#2f8fe0', 12], load: () => import('../skins/breeze.css') },
+  { id: 'meadow', name: 'Meadow', hint: 'Green on warm paper', dark: ['#0b1418', '#1e2a31', '#0a5a49', '#1fb48d', 6], light: ['#f1eadd', '#ffffff', '#d8f7cf', '#0b8f6f', 6], load: () => import('../skins/meadow.css') },
+  { id: 'y2k', name: 'Y2K', hint: 'A desktop window of 2000', dark: ['#41454e', '#202227', '#202227', '#2a55b0', 0], light: ['#d6d3cb', '#ffffff', '#ffffff', '#1f4fb8', 0], load: () => import('../skins/y2k.css') },
+  { id: 'retro', name: 'Retro', hint: 'Green screen, or printer paper', dark: ['#030a05', '#0a2112', '#1c6b38', '#4dff88', 0], light: ['#fbf8ec', '#dfeeda', '#26261f', '#14633c', 0], load: () => import('../skins/retro.css') },
+  { id: 'modern', name: 'Modern', hint: 'Aurora and floating panels', dark: ['linear-gradient(140deg, #2d2168, #0c0b14 55%, #0d3a45)', '#232134', 'linear-gradient(120deg, #6a4cf0, #d1499f)', '#9d8cff', 16], light: ['linear-gradient(140deg, #cfc4ff, #ffe3ef 55%, #c8f0f3)', '#ffffff', 'linear-gradient(120deg, #6a4cf0, #d1499f)', '#6a4cf0', 16], load: () => import('../skins/modern.css') },
+] as const satisfies readonly SkinDef[];
 export type Skin = typeof SKINS[number]['id'];
 const SKIN_KEY = 'capetown.skin';
 export const getSkin = (): Skin => { const v = localStorage.getItem(SKIN_KEY); return SKINS.some((k) => k.id === v) ? (v as Skin) : 'classic'; };
@@ -27,12 +34,39 @@ export function setSkin(k: Skin) {
   applyTheme();
   emit();
 }
-export function applyTheme() {
+/** Somebody new starts with Breeze. Whoever already used the app on this device keeps the look they had. */
+export function newcomerSkin() { if (!localStorage.getItem(SKIN_KEY)) setSkin('breeze'); }
+
+/** The skin that is on the page now: a chosen one arrives a moment later, when its style has been downloaded. */
+let shown: Skin = 'classic';
+let icons: ReadonlyMap<unknown, unknown> | null = null;
+/** The skin's own drawing of an icon, or the icon itself (ui/icons.tsx). */
+export const iconFor = <T,>(d: T): T => (icons?.get(d) as T | undefined) ?? d;
+export const iconSet = () => icons;
+let ready: Promise<void> = Promise.resolve();
+/** Settles when the look chosen on this device is on the page (or could not be fetched). */
+export const lookReady = () => ready;
+
+function dress(k: Skin, set: ReadonlyMap<unknown, unknown> | null) {
+  shown = k;
+  for (const s of SKINS) document.documentElement.classList.toggle(`skin-${s.id}`, s.id !== 'classic' && s.id === k);
+  if (icons !== set) { icons = set; emit(); }
+  statusBar();
+}
+function statusBar() {
   const light = getTheme() === 'light';
-  document.documentElement.classList.toggle('light', light);
-  for (const k of SKINS) document.documentElement.classList.toggle(`skin-${k.id}`, k.id !== 'classic' && k.id === getSkin());
   const narrow = matchMedia('(max-width: 760px)').matches;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', light ? '#ffffff' : narrow ? '#000000' : '#17212b');
+  const own = shown === 'classic' ? '' : getComputedStyle(document.documentElement).getPropertyValue('--bar-top').trim();
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', own || (light ? '#ffffff' : narrow ? '#000000' : '#17212b'));
+}
+export function applyTheme() {
+  document.documentElement.classList.toggle('light', getTheme() === 'light');
+  const k = getSkin(), def: SkinDef = SKINS.find((x) => x.id === k)!;
+  if (!def.load || k === shown) { dress(k, def.load ? icons : null); ready = Promise.resolve(); return; }
+  const pixel = k === 'y2k' || k === 'retro';
+  ready = Promise.all([def.load(), pixel ? import('../skins/pixelIcons').then((m) => m.pixelIcons) : null])
+    .then(([, set]) => { if (getSkin() === k) dress(k, set); })
+    .catch(() => { /* no connection and never downloaded before: the look on the page stays */ });
 }
 export function setTheme(t: Theme) {
   t === 'light' ? localStorage.setItem(KEY, 'light') : localStorage.removeItem(KEY);

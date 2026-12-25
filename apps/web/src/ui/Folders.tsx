@@ -2,14 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useState } from 'react';
-import { engine, FOLDERS_MAX, FOLDER_NAME_MAX, type Conversation } from '../lib/engine';
+import { engine, unreadOf, FOLDERS_MAX, FOLDER_NAME_MAX, type Conversation } from '../lib/engine';
 import { useEngine } from './App';
 import { I, Icon } from './icons';
 
 /** Unread messages in a folder: chats that are archived or left don't count, as in the list itself. */
 export function folderUnread(chats: string[]): number {
   let n = 0;
-  for (const id of chats) { const c = engine.conversations.get(id); if (c && !c.archived && !c.left && !c.hidden) n += c.unread; }
+  for (const id of chats) { const c = engine.conversations.get(id); if (c && !c.archived && !c.left && !c.hidden) n += unreadOf(c); }
   return n;
 }
 

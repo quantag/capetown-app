@@ -1,0 +1,46 @@
+/* Copyright 2026 Quantag IT Solutions GmbH
+   SPDX-License-Identifier: Apache-2.0 */
+
+@font-face { font-family: 'CapeTown Mono'; font-weight: 400; font-display: swap; src: url('./fonts/ibm-plex-mono-latin-400-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212; }
+@font-face { font-family: 'CapeTown Mono'; font-weight: 400; font-display: swap; src: url('./fonts/ibm-plex-mono-cyrillic-400-normal.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'CapeTown Mono'; font-weight: 700; font-display: swap; src: url('./fonts/ibm-plex-mono-latin-700-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212; }
+@font-face { font-family: 'CapeTown Mono'; font-weight: 700; font-display: swap; src: url('./fonts/ibm-plex-mono-cyrillic-700-normal.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+@font-face { font-family: 'CapeTown Handjet'; font-weight: 700; font-display: swap; src: url('./fonts/handjet-latin-700-normal.woff2') format('woff2'); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212; }
+@font-face { font-family: 'CapeTown Handjet'; font-weight: 700; font-display: swap; src: url('./fonts/handjet-cyrillic-700-normal.woff2') format('woff2'); unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116; }
+/* Retro: with Night Mode a green phosphor screen, without it a page from a line printer. */
+html.skin-retro { --bar-top: #051008; --accent: #35e06f; --accent-2: #4dff88; --bg: #030a05; --panel: #051008; --card: #0a1c10; --text: #a5f7bd; --muted: #4fae6b; --mine: #0f3d1f; --border: #1c6b38; --chatbg: #030a05; --hover: #0a2112; --active: #2bd565; --line: #1c6b38; --bubble: #0a1c10; --mine-muted: #6fd690; --mine-tick: #4dff88; --danger: #ff7a5c; --tab-text: #6fd690; --tint: #0f3d1f; --onaccent: #021006;
+  font-family: 'CapeTown Mono', ui-monospace, monospace; font-size: 15px;
+  &.light { --bar-top: #fbf8ec; --accent: #1c6e46; --accent-2: #14633c; --bg: #f6f2e2; --panel: #fbf8ec; --card: #f1ecd7; --text: #26261f; --muted: #6e6b58; --mine: #26261f; --border: #b9b295; --chatbg: #fbf8ec; --hover: #e4efdc; --active: #26261f; --line: #b9b295; --bubble: #fbf8ec; --mine-muted: #cfc9ae; --mine-tick: #a8e6bd; --danger: #b3341f; --tab-text: #4a483b; --tint: #dfe9d3; --onaccent: #fbf8ec; }
+  & :is(button:not(.incoming *, .callscreen *, .gamemodal *), input:not([type=range]), textarea, .modal, .menu, .msgmenu, .card, .search, .bubble, .badge, .tabbar, .avatar, .system, .group, .reactions button, .convlist li, .toast, .swipebody, .fileicon, .archicon, .actions) { border-radius: 0 !important; }
+  & .chathead .title, & .tabhead h1, & .modal:not(.gamemodal) header b { font-family: 'CapeTown Handjet', monospace; font-size: 23px; font-weight: 700; letter-spacing: .5px; line-height: 1; text-transform: uppercase; }
+  & .chathead .title::after { content: ''; display: inline-block; width: .5em; height: .8em; margin-left: .3em; background: var(--accent-2); vertical-align: -1px; animation: retroblink 1.100s steps(1) infinite; }
+  & .chathead .sub { font-size: 12px; } & .chathead .sub::before { content: '['; } & .chathead .sub::after { content: ']'; }
+  & svg { stroke-linecap: square; stroke-linejoin: miter; }
+  & .avatar { background: var(--card) !important; color: var(--accent-2); border: 1px solid var(--border); font-weight: 700; } & img.avatar { filter: grayscale(1) contrast(1.300) sepia(1) hue-rotate(75deg) saturate(3); } &.light img.avatar { filter: grayscale(1) contrast(1.400); }
+  & .convlist li.swiperow { border-bottom: 1px dashed var(--border); } & .convlist li.active, & .convlist li.active :is(.title, .preview, .time, .muted) { color: var(--onaccent); }
+  & .convlist .title { font-weight: 700; font-size: 15px; } & .convlist .preview { font-size: 13px; } & .convlist .time { font-size: 12px; }
+  & .badge { background: var(--accent-2); color: var(--onaccent); font-weight: 700; }
+  & :is(button:not([class]), button.danger:not(.rowbtn, .link), button.wide, .bgmodal .plus):not(.incoming *, .callscreen *, .gamemodal *, .photofx *, .menu *, .msgmenu *, .tabbar *, .skinpick *, .installbar *, .syncnote *, .livebar *, .reactbar *, .tiles *, .emojipicker *, .actions3 *) { color: var(--onaccent); } & button.secondary:not(.incoming *, .callscreen *, .gamemodal *, .menu *, .msgmenu *) { color: var(--accent-2); border: 1px solid var(--border); }
+  & .gamemodal { font-family: system-ui, sans-serif; text-shadow: none; }
+  & .callscreen, & .incoming.full { background: radial-gradient(90% 70% at 50% 40%, #0d3a1c, #020703); } & .callscreen.vid { background: #000; } & .callscreen .panel { border-radius: 0; border: 1px solid #1c6b38; background: rgba(3, 16, 8, .88); }
+  & :is(.icon, .round, .link, .secondary, .menu button, .tabbar button, .installbar button, .syncnote, .actions button) { color: var(--accent-2); }
+  & .search, & .composer textarea { border: 1px solid var(--border); background: var(--bg); }
+  & .messages { gap: 9px; font-size: 14.500px; }
+  & .bubble { padding: 7px 10px 5px; border: 1px solid var(--border); max-width: min(600px, 86%); }
+  & .bubble.bigemoji { border: 0; }
+  & .msg:not(.mine) .bubble > .text::before { content: '> '; color: var(--accent-2); font-weight: 700; } & .bubble.bigemoji > .text::before { content: none !important; }
+  & .msg:not(.mine) .bubble { background: var(--chatbg); }
+  & .msg.mine .bubble { background: var(--mine); border-color: var(--accent-2); } &.light .msg.mine .bubble { color: #fbf8ec; border-color: var(--mine); }
+  & .px-y { fill-opacity: .3; } & .px-r { fill-opacity: .5; } & .px-g { fill-opacity: .4; } & .px-b { fill-opacity: .2; } & .px-w { fill-opacity: .75; }
+  & .foot { font-size: 10.500px; } & .msg.mine .foot { color: var(--mine-muted); }
+  & .msg.mine .bubble .muted { color: var(--mine-muted); }
+  & .system { background: none; color: var(--muted); } & .system::before { content: '--- '; }
+  & .composer .send, & .composer .recbtn { background: var(--accent-2); color: var(--onaccent); }
+  & .tabbar { left: 0; right: 0; bottom: 0; background: var(--panel); border: 0; border-top: 1px solid var(--border); box-shadow: none; padding: 0 0 env(safe-area-inset-bottom); backdrop-filter: none; -webkit-backdrop-filter: none; } & .tabbar button { font-size: 10px; padding: 9px 0 7px; } & .tabbar button.on { background: var(--accent-2); color: var(--onaccent); }
+  &:not(.light) :is(.messages, .convlist, .chathead) { text-shadow: 0 0 7px rgba(77, 255, 136, .45); } &:not(.light) .bubble.bigemoji { text-shadow: none; }
+  &:not(.light) .msgwrap { background: radial-gradient(85% 70% at 50% 45%, #07210f, #030a05); }
+  &:not(.light) body::after { content: ''; position: fixed; inset: 0; z-index: 100; pointer-events: none; background: repeating-linear-gradient(rgba(0, 0, 0, .2) 0 1px, transparent 1px 3px); }
+  &.light .msgwrap { background: radial-gradient(circle at 9px 14px, #cfc8ab 4px, transparent 4.500px) 0 0 / 18px 28px repeat-y, radial-gradient(circle at 9px 14px, #cfc8ab 4px, transparent 4.500px) 100% 0 / 18px 28px repeat-y, linear-gradient(90deg, #fbf8ec 18px, transparent 18px calc(100% - 18px), #fbf8ec calc(100% - 18px)), repeating-linear-gradient(#fbf8ec 0 28px, #dfeeda 28px 56px); }
+  &.light .messages { padding-left: max(26px, 6%); padding-right: max(26px, 6%); }
+}
+@keyframes retroblink { 50% { opacity: 0; } }

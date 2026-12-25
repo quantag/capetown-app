@@ -30,7 +30,7 @@ const RECOVERY_CODES = 8;
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 const rpID = () => config.webauthn.rpId;
-const origins = () => config.corsOrigins;
+const origins = () => config.webauthn.origins;
 
 async function putChallenge(value: string, kind: string, userId: string | null, minutes = 5) {
   await pool.query(`DELETE FROM auth_challenges WHERE expires_at < now()`);

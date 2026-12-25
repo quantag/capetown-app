@@ -79,6 +79,20 @@ try {
   await offline(B);
   await move(A, 'f1c4');
   check('a move wakes the other person when none of their devices is open, and still not my phone', (await woken()) === 'B-computer,B-phone');
+  // ---- a new device of mine joins every chat: the apps' own business, no news for any closed app ----
+  await woken();
+  const A3 = await second(A, `wa${s}@x.com`, `wb${s}`);
+  names[await device(A3)] = 'A-tablet';
+  await A3.waitForTimeout(2500);
+  const linked = await woken(1500);
+  check(`linking a device and copying the messages to it wakes nobody (${linked})`, linked === '');
+
+  // ---- somebody new in a group is told ----
+  const C = await user(`wc${s}@x.com`), cid = await C.evaluate(() => window.capetown.me.id);
+  names[await device(C)] = 'C-computer';
+  await offline(C); await woken();
+  await A.evaluate((c) => window.capetown.createConversation('group', [c], 'Trip'), cid);
+  check('being added to a group wakes the person added, once in the list', (await woken(1500)) === 'C-computer');
   check('page errors', errors.length === 0 || (console.log(errors), false));
 } catch (e) { console.error(e); ok = false; }
 await b.close();

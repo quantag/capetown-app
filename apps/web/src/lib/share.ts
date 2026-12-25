@@ -1,6 +1,8 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { nativeApp, nativeShared, startNative } from './nativeApp';
+
 /**
  * "Share to CapeTown": the service worker keeps what another app shared in a local cache (see public/sw.js).
  * The app takes it from there once and empties the cache. Nothing of it goes to the server or into the address;
@@ -11,6 +13,8 @@ const CACHE = 'capetown-share';
 const MAX_AGE = 10 * 60_000;
 
 export async function takeShared(): Promise<Shared | null> {
+  // Inside the iPhone app what was shared waits in the app, not in a cache of the service worker.
+  if (nativeApp()) { await startNative(); return nativeShared().catch(() => null); }
   if (!('caches' in globalThis) || !(await caches.has(CACHE))) return null;
   try {
     const cache = await caches.open(CACHE);

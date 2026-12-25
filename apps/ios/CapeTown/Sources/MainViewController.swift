@@ -10,11 +10,14 @@ import WebKit
 ///
 /// Rules this screen keeps (the same ones the Windows program keeps):
 /// - It shows one site and nothing else. Any other address opens in the person's browser.
-/// - The page can ask the program for exactly what is listed in `Bridge` below (today: a Google sign-in), and
+/// - The page can ask the program for exactly what is listed in `Bridge` below, and
 ///   only the site's own top page can ask. Besides that the program reads two things from the page, both of
 ///   which a browser shows on a tab anyway: its title (for the unread number) and its theme colour.
 /// - Only the site's own top page may use the camera and the microphone; frames from elsewhere get nothing.
 final class MainViewController: UIViewController {
+    /// One screen for the life of the program: a call may start it in the background, before there is a window.
+    static let shared = MainViewController()
+
     private var web: WKWebView!
     private let offline = OfflineView()
     private var watching: [NSKeyValueObservation] = []
@@ -44,7 +47,7 @@ final class MainViewController: UIViewController {
         setup.preferences.javaScriptCanOpenWindowsAutomatically = false
         setup.preferences.isFraudulentWebsiteWarningEnabled = true
         setup.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: Bridge.name)
-        setup.userContentController.addUserScript(WKUserScript(source: Site.startScript, injectionTime: .atDocumentStart, forMainFrameOnly: true))
+        setup.userContentController.addUserScript(WKUserScript(source: Site.startScript, injectionTime: .atDocumentStart, forMainFrameOnly: false))
 
         web = WKWebView(frame: view.bounds, configuration: setup)
         web.navigationDelegate = self
@@ -225,7 +228,16 @@ extension MainViewController: WKNavigationDelegate {
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         // iOS may stop the page's process to free memory while the app is in the background.
+        PageEvents.shared.pageGone()
+        Calls.shared.pageGone()
         openSite()
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        // A new page: the old one's open question is answered no more, and a call that ran in it is over.
+        PageEvents.shared.pageGone()
+        Calls.shared.pageGone()
+        SharedInbox.pageStarted()
     }
 }
 
@@ -304,15 +316,21 @@ extension MainViewController: WKDownloadDelegate {
 
 /// The whole channel from the page to the program. The page calls
 /// `window.webkit.messageHandlers.capetown.postMessage({ t: ... })` and gets an answer back as a promise.
-/// The program never calls into the page and never sends it anything it did not ask for.
+/// The program never calls into the page and never sends it anything it did not ask for: what happens on the phone's
+/// side waits until the page asks `next`.
 ///
 /// - `{ t: "hello" }` answers `{ platform, version, can: [...] }`: what this build of the app can do.
 /// - `{ t: "google", clientId }` opens the system sign-in sheet for Google and answers `{ credential }`
 ///   (Google's ID token, for the page to send to the server), or `{ cancelled: true }`, or fails with words
 ///   for the person.
+/// - `{ t: "next" }` is answered when something happens: `{ e: "wake" | "answer" | "end" | "mute", callId, on }`
+///   from the phone's call screen, `{ e: "shared" }` when another app shared something.
+/// - `{ t: "push", prompt }` answers `{ state: "on" | "off" | "ask", alert, voip }`: this phone's push addresses.
+/// - `{ t: "call", state: "ring" | "joined" | "over" | "mute", callId, name, video, on }` keeps the call screen right.
+/// - `{ t: "share" }`, `{ t: "share-read", file, at }`, `{ t: "share-done" }`: what another app shared, in pieces.
 enum Bridge {
     static let name = "capetown"
-    static let can = ["google"]
+    static let can = ["google", "push", "calls", "share"]
 }
 
 extension MainViewController: WKScriptMessageHandlerWithReply {
@@ -340,6 +358,23 @@ extension MainViewController: WKScriptMessageHandlerWithReply {
                 case .failed(let why): replyHandler(nil, why)
                 }
             }
+        case "next":
+            PageEvents.shared.next(replyHandler)
+        case "push":
+            Push.shared.state(prompt: body["prompt"] as? Bool ?? false) { replyHandler($0, nil) }
+        case "call":
+            guard let state = body["state"] as? String, let id = (body["callId"] as? String).flatMap(UUID.init(uuidString:)) else { replyHandler(nil, "refused"); return }
+            Calls.shared.fromPage(state, id, name: String((body["name"] as? String ?? "").prefix(80)), video: body["video"] as? Bool ?? false, on: body["on"] as? Bool ?? false)
+            replyHandler(true, nil)
+        case "share":
+            guard let item = SharedInbox.take() else { replyHandler(NSNull(), nil); return }
+            replyHandler(["text": item.text, "files": item.files.map { ["name": $0.name, "type": $0.type, "size": $0.size] as [String: Any] }] as [String: Any], nil)
+        case "share-read":
+            guard let index = body["file"] as? Int, let at = body["at"] as? Int, let piece = SharedInbox.read(index, at: at) else { replyHandler(nil, "refused"); return }
+            replyHandler(piece, nil)
+        case "share-done":
+            SharedInbox.clear()
+            replyHandler(true, nil)
         default:
             replyHandler(nil, "unknown request")
         }

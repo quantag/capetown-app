@@ -71,12 +71,25 @@ export async function createSession(userId: string, fresh = true): Promise<strin
   return token;
 }
 
+/**
+ * An approved device stays signed in as long as it is used: its session's end moves on, at most once a day, whenever
+ * it asks for something (sessionFromToken). This does the same once, at the start of the server, for sessions from
+ * before that rule, also of devices that are not opened now: at the end of its session a device erases its chats.
+ */
+export async function keepDeviceSessions(): Promise<number> {
+  const r = await pool.query(
+    `UPDATE sessions s SET extended_at=now(), expires_at=now() + make_interval(days => $1) FROM devices d
+      WHERE d.id=s.device_id AND d.cert IS NOT NULL AND d.revoked_at IS NULL AND s.extended_at IS NULL AND s.expires_at > now()`, [config.deviceSessionDays]);
+  return r.rowCount ?? 0;
+}
+
 export async function sessionFromToken(token: string | undefined): Promise<Session | null> {
   if (!token) return null;
   const h = sha256(token);
   const { rows } = await pool.query(
     `SELECT s.user_id, s.device_id, d.revoked_at, u.suspended_until > now() AS suspended, u.official,
             u.official AND NOT EXISTS (SELECT 1 FROM passkeys p WHERE p.user_id = u.id) AS bare,
+            d.cert IS NOT NULL AND (s.extended_at IS NULL OR s.extended_at < now() - interval '1 day') AS extend,
             s.linked_at IS NOT NULL AND d.cert IS NULL AS linked, s.linked_at < now() - interval '15 minutes' AS link_late,
             CASE WHEN u.suspended_until = 'infinity' THEN NULL ELSE u.suspended_until END AS until, u.suspended_reason
        FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN devices d ON d.id = s.device_id
@@ -91,6 +104,7 @@ export async function sessionFromToken(token: string | undefined): Promise<Sessi
     if (r.device_id) await pool.query('UPDATE devices SET revoked_at=now() WHERE id=$1 AND cert IS NULL', [r.device_id]);
     return null;
   }
+  if (r.extend) await pool.query('UPDATE sessions SET extended_at=now(), expires_at=now() + make_interval(days => $2) WHERE token_hash=$1', [h, config.deviceSessionDays]);
   return {
     userId: r.user_id, deviceId: r.device_id, tokenHash: h, official: r.official, bare: r.bare, linked: r.linked,
     ...(r.suspended ? { suspended: { until: r.until ? new Date(r.until).toISOString() : null, reason: r.suspended_reason ?? 'other' } } : {}),

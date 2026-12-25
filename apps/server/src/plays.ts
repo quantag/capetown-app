@@ -14,6 +14,8 @@ import { FAME_GAMES } from './fame.js';
  * The number is what the apps report, so it can be pushed up on purpose; the limit per address (ratelimit.ts)
  * keeps that slow.
  */
+/** Every game with a hall of fame, and those that have none (Pizza Driver is for children). */
+const GAMES = [...Object.keys(FAME_GAMES), 'pizza'];
 const KEPT_MS = 5000;
 let kept: { at: number; body: string } | null = null;
 
@@ -21,7 +23,7 @@ export function playsRoutes(app: FastifyInstance) {
   app.get('/plays', async (_req, reply) => {
     if (!kept || Date.now() - kept.at > KEPT_MS) {
       const plays: Record<string, number> = {};
-      for (const id of Object.keys(FAME_GAMES)) plays[id] = 0;
+      for (const id of GAMES) plays[id] = 0;
       for (const r of (await pool.query('SELECT game, n FROM game_plays')).rows) if (Object.hasOwn(plays, r.game)) plays[r.game] = Number(r.n);
       kept = { at: Date.now(), body: JSON.stringify({ plays }) };
     }
@@ -31,7 +33,7 @@ export function playsRoutes(app: FastifyInstance) {
   // One game began. The answer is the new number.
   app.post('/plays', async (req, reply) => {
     const { game } = z.object({ game: z.string().max(16) }).parse(req.body);
-    if (!Object.hasOwn(FAME_GAMES, game)) return reply.code(400).send({ error: 'no such game' });
+    if (!GAMES.includes(game)) return reply.code(400).send({ error: 'no such game' });
     const r = await pool.query('INSERT INTO game_plays (game, n) VALUES ($1, 1) ON CONFLICT (game) DO UPDATE SET n = game_plays.n + 1 RETURNING n', [game]);
     kept = null;
     return { n: Number(r.rows[0].n) };

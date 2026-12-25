@@ -17,12 +17,15 @@ try {
     await p.goto(URL);
     await p.waitForSelector('.lhero .card.login'); // the real page; the words written into index.html come first
     if (await p.$('.seo')) throw new Error('the words from index.html were not replaced by the page');
+    // Every icon in the manifest is a picture that can be reached. Never under /icons/: on the live server Apache answers for that folder itself.
+    const icons = await p.evaluate(async () => Promise.all((await (await fetch('/manifest.webmanifest')).json()).icons.map(async (i) => { const r = await fetch(i.src); return [i.src, r.ok && /^image\//.test(r.headers.get('content-type') ?? '')]; })));
+    const lost = icons.filter(([src, ok]) => !ok || src.startsWith('/icons/')); if (!icons.length || lost.length) throw new Error(`manifest icons: ${lost}`);
     const h1 = await p.textContent('.landing h1');
     if (!/^CapeTown: .*alternative to Telegram and WhatsApp$/.test(await p.title())) throw new Error(`visitor title: ${await p.title()}`);
     if ((await p.locator('.lwhy .lfeat').count()) !== 3) throw new Error('alternatives section missing');
     if (!/alternative to Telegram and WhatsApp/.test(h1)) throw new Error(`headline: ${h1}`);
     if (!(await p.textContent('.landing')).includes('Made by AI for Humans')) throw new Error('motto missing');
-    if (!(await p.textContent('.lfoot')).includes('© 2026 Quantag IT Solutions GmbH')) throw new Error('copyright line missing');
+    if (!(await p.textContent('.lfoot')).includes('© 2026 CapeTown')) throw new Error('copyright line missing');
     // Open source: said in the headline, with links to the code that all point at the same public address. While the
     // switch in lib/site.ts is off (the public copy is not confirmed yet), the page must not make the claim at all.
     const links = await p.$$eval('.landing a[href*="github.com"]:not(.lbug):not(.lwinapp a)', (l) => l.map((e) => e.href));
@@ -68,8 +71,8 @@ try {
     // The pictures load as they come near the screen; on a phone the list is long, so walk down it once.
     for (const im of await p.locator('.lgame img').all()) await im.scrollIntoViewIfNeeded();
     await p.locator('.lgames').scrollIntoViewIfNeeded();
-    await p.waitForFunction(() => { const im = [...document.querySelectorAll('.lgame img')]; return im.length >= 31 && im.every((i) => i.complete && i.naturalWidth > 100); });
-    for (const g of ['Chess', 'Checkers', 'Reversi', 'Mines', 'Bricks', 'Sudoku', 'Maze', 'Blocks', 'Honix', 'Paratrooper', 'Lines', 'Solitaire', 'Snake', 'Runner', 'Dungeon', 'Treasure', 'Artillery', 'Rally', 'Helicopter', '3D Blocks', 'Pirates', 'Coconuts', 'Bomber', 'Hanoi', 'Volleyball', 'Kingdoms', 'Preferans', 'Trains', 'Builder', 'Home Guard', 'Numbers']) if (!(await p.textContent('.lgames')).includes(g)) throw new Error(`games section misses ${g}`);
+    await p.waitForFunction(() => { const im = [...document.querySelectorAll('.lgame img')]; return im.length >= 32 && im.every((i) => i.complete && i.naturalWidth > 100); });
+    for (const g of ['Chess', 'Checkers', 'Reversi', 'Mines', 'Bricks', 'Sudoku', 'Maze', 'Blocks', 'Honix', 'Paratrooper', 'Lines', 'Solitaire', 'Snake', 'Runner', 'Dungeon', 'Treasure', 'Artillery', 'Rally', 'Helicopter', '3D Blocks', 'Pirates', 'Coconuts', 'Bomber', 'Hanoi', 'Volleyball', 'Kingdoms', 'Preferans', 'Trains', 'Pizza Driver', 'Builder', 'Home Guard', 'Numbers']) if (!(await p.textContent('.lgames')).includes(g)) throw new Error(`games section misses ${g}`);
     await p.screenshot({ path: `/tmp/e2e/landing-games-${name}.png` });
     // Nothing may be wider than the screen.
     const wide = await p.evaluate(() => { const l = document.querySelector('.landing'); return l.scrollWidth - l.clientWidth; });

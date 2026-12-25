@@ -1,7 +1,8 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import type { ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
+import { iconFor, iconSet, onTheme } from '../lib/theme';
 
 /** CapeTown's own line icons (24×24 grid, drawn with currentColor). */
 export const I = {
@@ -87,6 +88,7 @@ export const I = {
   bomber: <><circle cx="10.500" cy="14.500" r="6.500" /><path d="M14.500 9.500l2-2M16.500 7.500c1-2.500 2.500-2.500 4-1.500M7.500 14a3 3 0 0 1 2.500-2.500" /></>,
   preferans: <><rect x="3.500" y="6" width="10" height="14" rx="1.800" transform="rotate(-10 8.500 13)" /><path d="M13 4.500l5.500 1a1.800 1.800 0 0 1 1.500 2.100l-1.800 10.200a1.800 1.800 0 0 1-2 1.500" /><path d="M8.600 10.500c1.800 1.800 2.600 2.600 2.600 3.700s-1.600 1.500-2.300.6l.5 1.900H7.600l.3-1.900c-.9.700-2.300.2-2.200-1 0-1.100 1.200-1.800 2.900-3.300z" /></>,
   builder: <><path d="M12 3l8 4.500v9L12 21l-8-4.500v-9z" /><path d="M4 7.500l8 4.500 8-4.500M12 12v9" /></>,
+  pizza: <><path d="M3.500 6.500C9 3.500 15 3.500 20.500 6.500L12 21z" /><path d="M4.800 9c4.500-2 9.900-2 14.400 0" /><circle cx="10" cy="12" r="1.200" /><circle cx="13.500" cy="14.500" r="1.200" /></>,
   kingdoms: <><path d="M4.500 20.500V9.500M19.500 20.500V9.500M3 9.500V6h3v1.500h2V6h2.500M21 9.500V6h-3v1.500h-2V6h-2.500M3 9.500h18M3 20.500h18" /><path d="M10 20.500v-4a2 2 0 0 1 4 0v4M12 9.500V2.500l4 1.500-4 1.500" /></>,
   trains: <><path d="M5 16.500V11h8V5.500h6v11zM8 11V6.500M6.500 6.500h3M15 8.500h2" /><circle cx="8" cy="18" r="2" /><circle cx="16" cy="18" r="2" /><path d="M3 21.500h18" /></>,
   ahoy: <><path d="M3 16h18l-2.500 4.500h-13zM11 16V3.500" /><path d="M11 5c4 .5 6.500 3 7 8h-7M11 7c-2.500.5-4.500 2.500-5 6h5" /></>,
@@ -130,9 +132,10 @@ export const I = {
 };
 
 export function Icon({ d, size = 24, stroke = 1.8 }: { d: ReactNode; size?: number; stroke?: number }) {
+  useSyncExternalStore(onTheme, iconSet);
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      {d}
+      {iconFor(d)}
     </svg>
   );
 }

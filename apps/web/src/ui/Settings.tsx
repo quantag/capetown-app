@@ -6,12 +6,14 @@ import { Help } from './Help';
 import { COPY_HISTORY_DEFAULT, CopyHistoryChoice } from './CopyHistory';
 import { SOURCE_URL } from './Landing';
 import { goHome } from '../lib/place';
+import { messageSound, messageSoundOn, setMessageSound } from '../lib/messageSound';
 import { SKINS, getSkin, getTheme, setSkin, setTheme } from '../lib/theme';
 import { animWanted, setAnimWanted } from '../lib/animEmoji';
 import { EmojiPicker } from './EmojiPicker';
 import { AppLock } from './AppLock';
 import { lockConfig } from '../lib/applock';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { nativeApp } from '../lib/nativeApp';
 import { api, type Privacy as PrivacyT, type Who } from '../lib/api';
 import { ABOUT_MAX, URGENT_PER_HOUR, engine } from '../lib/engine';
 import { fileClear, fileStats } from '../lib/storage';
@@ -53,7 +55,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
   const [error, setError] = useState<string | null>(null);
   const [nick, setNick] = useState(engine.me!.username ?? '');
   const [nickMsg, setNickMsg] = useState<string | null>(null);
-  const [push, setPush] = useState(typeof Notification !== 'undefined' && Notification.permission === 'granted');
+  const [push, setPush] = useState(engine.pushAllowed());
   const [pushNote, setPushNote] = useState('');
 
   // A sub-page opens at its top, not at the scroll position of the page before it.
@@ -196,16 +198,23 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
             <p className="small">Enabled. Notifications never include message text.</p>
             {engine.config.pushTest && <button className="secondary" name="testpush" onClick={() => { setPushNote('Sending…'); engine.testPush().then(setPushNote).catch((e) => setPushNote(e.message)); }}>Send test notification</button>}
             {pushNote && <p className="small" data-pushnote="1">{pushNote}</p>}
-            <p className="small muted">Notifications arrive while CapeTown is closed only if the browser is allowed to run in the background. On Windows the sound is the system's notification sound.</p>
+            {!nativeApp() && <p className="small muted">Notifications arrive while CapeTown is closed only if the browser is allowed to run in the background. On Windows the sound is the system's notification sound.</p>}
           </>
         ) : engine.pushBlocker() === 'ios-install' ? (
           <p className="small">On iPhone and iPad, notifications work only in the installed app (iOS 16.4 or newer). In Safari or Chrome tap <b>Share</b> → <b>Add to Home Screen</b>, then open CapeTown from the Home Screen icon, sign in there and enable notifications here.</p>
         ) : engine.pushBlocker() ? (
-          <p className="small muted">{engine.pushBlocker() === 'not-configured' ? 'Notifications are not set up on this server.' : "This browser doesn't support notifications."}</p>
+          <p className="small muted">{engine.pushBlocker() === 'not-configured' ? 'Notifications are not set up on this server.' : nativeApp() ? 'Update the CapeTown app to get notifications.' : "This browser doesn't support notifications."}</p>
         ) : (
           <button onClick={() => engine.enablePush().then(setPush).catch((e) => setError(e.message))}>Enable notifications</button>
         )}
       </div>
+      <h5 className="grouptitle">New messages while the app is open</h5>
+      <div className="group">
+        <button className="rowbtn" name="messagesound" role="switch" aria-checked={messageSoundOn()} onClick={() => { setMessageSound(!messageSoundOn()); setAnimTick((x) => x + 1); if (messageSoundOn()) messageSound(getSkin(), true); }}>
+          <Tile d={I.bell} color="#7c5ac8" /><span className="grow">Message Sound</span><span className={`switch ${messageSoundOn() ? 'on' : ''}`} />
+        </button>
+      </div>
+      <p className="groupnote">Every skin has a sound of its own. Classic has none.</p>
       <h5 className="grouptitle">Calls: microphone, camera, speaker</h5>
       <div className="group pad"><DevicePicker /></div>
     </>
@@ -252,6 +261,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
       </div>
     );
   }
+
 
   if (page === 'delete') return sub('Delete My Account', <DeleteAccount />);
 
@@ -340,6 +350,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
       <div className="group">
         <button className="rowbtn accent" onClick={() => photoInput.current?.click()}><span className="plainicon"><Icon d={I.camera} /></span><span>Change Profile Photo</span></button>
       </div>
+
       <div className="group">
         <Row icon={<Tile d={I.user} color="#e5484d" />} label="My Profile" onClick={() => setPage('profile')} />
       </div>
@@ -360,13 +371,13 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
               <div className="body">
                 <div className="skinpick">
                   {SKINS.map((k) => { const c = getTheme() === 'light' ? k.light : k.dark; return (
-                    <button key={k.id} name={`skin-${k.id}`} className={getSkin() === k.id ? 'on' : ''} onClick={() => { setSkin(k.id); setAnimTick((n) => n + 1); }}>
+                    <button key={k.id} name={`skin-${k.id}`} className={getSkin() === k.id ? 'on' : ''} onClick={() => { setSkin(k.id); setAnimTick((n) => n + 1); if (messageSoundOn()) messageSound(k.id, true); }}>
                       <span className="skinprev" style={{ background: c[0] }}><i style={{ background: c[1], borderRadius: c[4] }} /><i className="me" style={{ background: c[2], borderRadius: c[4] }} /><b style={{ background: c[3] }} /></span>
                       <span>{k.name}</span><span className="small muted">{k.hint}</span>
                     </button>
                   ); })}
                 </div>
-                <p className="small muted">Colours and shapes of the whole app. Works with Night Mode on and off. Kept on this device.</p>
+                <p className="small muted">The look of the whole app, with a sound of its own for new messages. Works with Night Mode on and off. Kept on this device.</p>
               </div>
             </div>
           </div>
@@ -381,7 +392,10 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
         <Row icon={<Tile d={I.chats} color="#0f6e8c" />} label="CapeTown home page" onClick={goHome} />
       </div>
       <div className="group">
-        <button className="rowbtn danger" onClick={() => confirm('Sign out of this device? Its keys and history are deleted.') && engine.logout()}>
+        <button className="rowbtn danger" onClick={async () => {
+          const unsent = await engine.historyUnsent().catch(() => false);
+          if (confirm(unsent ? 'Your chats have not been sent to your new device yet. If you sign out now, they may be lost for good. Sign out anyway?' : 'Sign out of this device? Its keys and history are deleted.')) engine.logout();
+        }}>
           <Tile d={I.logout} color="#e5484d" /><span>Sign Out of This Device</span>
         </button>
         <button className="rowbtn danger" onClick={() => setPage('delete')}>

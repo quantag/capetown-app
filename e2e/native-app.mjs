@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The page inside the iPhone app (apps/ios). The app tells the page it is there (window.capetownApp) and answers
-// one request, Google's sign-in, through window.webkit.messageHandlers.capetown. This test plays the app's part
+// Google's sign-in (calls, notices and sharing: native-calls.mjs) through window.webkit.messageHandlers.capetown. This test plays the app's part
 // in a browser: the page must open on the sign-in form, show its own Google button instead of Google's, ask the
 // app with the server's iOS client ID, and send the token it gets back to the server. In a plain browser, and in
 // an app that has no such channel, nothing changes.
@@ -48,7 +48,7 @@ try {
       Object.defineProperty(window, 'capetownApp', { value: Object.freeze({ platform: 'ios', version: '1.1.0' }) });
       window.__asked = [];
       window.__answer = () => ({ cancelled: true });
-      window.webkit = { messageHandlers: { capetown: { postMessage: async (m) => { window.__asked.push(m); return window.__answer(); } } } };
+      window.webkit = { messageHandlers: { capetown: { postMessage: async (m) => { if (m.t === 'hello') return { platform: 'ios', version: '1.1.0', can: ['google'] }; window.__asked.push(m); return window.__answer(); } } } };
     });
     const p = await c.newPage();
     p.on('pageerror', (e) => errors.push(e.message));

@@ -23,7 +23,7 @@ try {
   check('Apps shows the two folders and no game', (await folders(A)) === 'folder-games,folder-tools' && !(await A.$('button[name=app-chess]')) && (await head(A)) === 'Apps');
   await shot(A, 'folders-desktop');
   await A.click('button[name=folder-games]');
-  check('Games holds all the games', (await A.$$('.apps .gamegrid button[name^=app-]')).length === 31 && (await head(A)) === 'Games');
+  check('Games holds all the games', (await A.$$('.apps .gamegrid button[name^=app-]')).length === 32 && (await head(A)) === 'Games');
   await shot(A, 'folders-games-desktop');
   await A.click('button[name=folderback]');
   check('the arrow leads back to the folders', (await folders(A)) === 'folder-games,folder-tools' && (await head(A)) === 'Apps');

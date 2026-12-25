@@ -2,14 +2,18 @@
 # The basics, always (sign-in, messages, a call), and everything about keys, devices, passkeys and moderation,
 # which a small fix can break quietly (audit):
 landing
+new-address
+old-site
 native-app
 windows-signin
 notify
+unread-away
 chat
 call
 compose
 approve-any
 qr-link
+session-end
 passkeys
 official
 moderation
@@ -20,6 +24,10 @@ api-hostile
 limits
 
 # For the fix being released (replace these with the tests for what the next fix touches):
+scroll
+scrollpos
+duel
+sched
 incoming
 call-types
 call-devices
@@ -31,6 +39,9 @@ rejoin
 reset-delay
 key-change
 history-choice
+once-history
+accounts
+filecache
 row-delete
 archive
 folders
@@ -40,7 +51,16 @@ games
 seek
 app-folders
 photo-preview
+album
 pit
 cellars
 volley
 volley-net
+preferans-net
+native-calls # calls, notices and sharing in the iPhone app
+builder
+builder-touch
+trains
+music
+preferans
+pizza

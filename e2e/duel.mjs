@@ -66,7 +66,7 @@ try {
 
   // Doubles: A challenges the group from the game and plays first.
   await apps(A);
-  check('the list holds the twenty games that can be a challenge, Rally, Helicopter, Pirates, Bomber, Volleyball, Kingdoms, Preferans and Builder', /challenge/i.test(await A.textContent('.apps h3.sect:nth-of-type(2)')) && (await A.$$eval('.apps h3.sect:nth-of-type(2) + .gamegrid button', (els) => els.length)) === 28);
+  check('the list holds the twenty games that can be a challenge, Rally, Helicopter, Pirates, Bomber, Volleyball, Kingdoms, Preferans, Builder and Pizza Driver', /challenge/i.test(await A.textContent('.apps h3.sect:nth-of-type(2)')) && (await A.$$eval('.apps h3.sect:nth-of-type(2) + .gamegrid button', (els) => els.length)) === 29);
   await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile');
   // The move and the new tile must have settled before the board is read (60 ms was a race on a busy machine).
   // Left does nothing when both first tiles already stand at the left edge, and an unmoved board is not kept; right then moves for sure.

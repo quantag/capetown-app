@@ -3,6 +3,7 @@
 
 import { decryptFile } from './attachments';
 import { b64, dec, enc, unb64 } from './bytes';
+import { NEW_APP_URL, SITE_URL } from './site';
 import { cleanGallery, type GalleryPhoto } from './gallery';
 
 /**
@@ -72,8 +73,8 @@ function capture() {
 }
 /** A link of this site written in a chat opens right there, not in a browser that knows nothing of the account. */
 export function openShareHere(url: string): boolean {
-  const start = `${location.origin}/shared/#`;
-  const a = url.startsWith(start) ? readShareAddress(url.slice(start.length)) : null;
+  const start = [location.origin, SITE_URL, NEW_APP_URL].map((o) => `${o}/shared/#`).find((s) => url.startsWith(s));
+  const a = start ? readShareAddress(url.slice(start.length)) : null;
   if (!a) return false;
   sessionStorage.setItem(KEY, `${a.id}.${a.key}`);
   waiting.forEach((l) => l());

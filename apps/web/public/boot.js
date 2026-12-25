@@ -5,10 +5,12 @@
 // first moment of a visit to the home page. A window that opens the messenger (the address /app, the installed app,
 // our iOS and Windows programs, a hidden frame of another account) must not show them flash by before the chats:
 // mark the page so that they stay hidden. The same rules as src/lib/place.ts.
+// www.getcapetown.app is only a way to getcapetown.app: accounts and keys belong to one address.
+if (location.hostname === 'www.getcapetown.app') location.replace('https://getcapetown.app' + location.pathname + location.search + location.hash);
 try {
   var has = (localStorage.getItem('capetown.accounts') || '[]') !== '[]';
   var installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   var wrapped = installed || !!window.capetownApp || !!(window.chrome && window.chrome.webview);
   var special = /^#(bg=|service$)/.test(location.hash) || /[?&]share=/.test(location.search) || (has && /[?&]i=/.test(location.search));
-  if (wrapped || special || window.top !== window || /^\/app(\/|$)/.test(location.pathname)) document.documentElement.classList.add('known');
+  if (/^(getcapetown\.app|(www\.)?capetown-app\.site)$/.test(location.hostname) || wrapped || special || window.top !== window || /^\/app(\/|$)/.test(location.pathname)) document.documentElement.classList.add('known');
 } catch (e) { /* storage blocked: show the page */ }

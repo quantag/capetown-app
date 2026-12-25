@@ -48,8 +48,30 @@ enum SelfTest {
     try { out.bridgeHello = await ask({ t: 'hello' }); } catch (e) { out.bridgeHello = 'failed: ' + String(e); }
     try { out.bridgeUnknown = await ask({ t: 'nothing' }); } catch (e) { out.bridgeUnknown = 'refused: ' + String(e.message || e); }
     try { out.bridgeBadClient = await ask({ t: 'google', clientId: 'https://example.org/' }); } catch (e) { out.bridgeBadClient = 'refused: ' + String(e.message || e); }
+    try { out.push = await ask({ t: 'push', prompt: false }); } catch (e) { out.push = 'failed: ' + String(e.message || e); }
+    try {
+      const s = out.shared = await ask({ t: 'share' });
+      if (s) { out.sharedPiece = atob(await ask({ t: 'share-read', file: 0, at: 0 })); out.sharedTwice = await ask({ t: 'share' }); await ask({ t: 'share-done' }); }
+    } catch (e) { out.shared = 'failed: ' + String(e.message || e); }
+    try { out.badCall = await ask({ t: 'call', state: 'ring', callId: 'x' }); } catch (e) { out.badCall = 'refused: ' + String(e.message || e); }
+    try { out.ring = await ask({ t: 'call', state: 'ring', callId: '00000000-0000-4000-8000-000000000001', name: 'Self Test', video: false }); } catch (e) { out.ring = 'failed: ' + String(e.message || e); }
     return JSON.stringify(out);
     """
+
+    /// What the program has to tell the page goes into the log too: "answer" after the test's call was answered.
+    static func event(_ event: [String: Any]) {
+        guard requested else { return }
+        say("SELFTEST-EVENT \(event["e"] ?? "") \(event["callId"] ?? "")")
+    }
+
+    /// As if another app had shared a small file, put where the share extension puts it.
+    private static func shareSomething() {
+        guard let root = SharedInbox.newFolder() else { say("SELFTEST-NOTE no shared folder"); return }
+        let words = Data("hello from the share sheet".utf8)
+        try? words.write(to: SharedInbox.fileURL(root, 0))
+        let item = SharedInbox.Item(at: Date(), text: "https://example.org/", files: [.init(name: "note.txt", type: "text/plain", size: words.count)])
+        say("SELFTEST-NOTE shared \(SharedInbox.finish(root, item))")
+    }
 
     static func say(_ line: String) {
         print(line)
@@ -67,12 +89,14 @@ enum SelfTest {
         started = true
         // The page needs a moment to start its own code and draw the first screen.
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
+            shareSomething()
             web.callAsyncJavaScript(questions, arguments: [:], in: nil, in: .page) { result in
                 switch result {
                 case .success(let value):
                     if signIn {
                         web.evaluateJavaScript("window.webkit.messageHandlers.capetown.postMessage({ t: 'google', clientId: '100000000000-selftestselftestselftestselftest.apps.googleusercontent.com' }).catch(function () {}); 0")
                     }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { Calls.shared.answerForTest(UUID(uuidString: "00000000-0000-4000-8000-000000000001")!) }
                     finish("SELFTEST-RESULT \(value as? String ?? "{}")", code: 0)
                 case .failure(let error): finish("SELFTEST-FAIL script: \(error.localizedDescription)", code: 1)
                 }

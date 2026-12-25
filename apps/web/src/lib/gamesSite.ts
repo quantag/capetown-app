@@ -11,9 +11,9 @@
  * lib/games/rules.ts, and to the loaders in ui/GamesSite.tsx).
  * The build then makes its page and puts it into sitemap.xml.
  */
-import { SITE_URL } from './site';
+import { INFO_URL } from './site';
 
-export type SiteGameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors' | 'pit' | 'ahoy' | 'coconuts' | 'bomber' | 'hanoi' | 'volley' | 'homeguard' | 'kingdoms' | 'preferans' | 'trains' | 'builder';
+export type SiteGameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors' | 'pit' | 'ahoy' | 'coconuts' | 'bomber' | 'hanoi' | 'volley' | 'homeguard' | 'kingdoms' | 'preferans' | 'trains' | 'builder' | 'pizza';
 export interface SiteGame {
   id: SiteGameId;
   name: string;
@@ -29,7 +29,7 @@ export interface SiteGame {
 
 export const GAMES_PATH = '/games/';
 export const gamePath = (id: string) => `${GAMES_PATH}${id}/`;
-export const gameUrl = (id?: string) => `${SITE_URL}${id ? gamePath(id) : GAMES_PATH}`;
+export const gameUrl = (id?: string) => `${INFO_URL}${id ? gamePath(id) : GAMES_PATH}`;
 export const gameShot = (id: string) => `/shots/${id}.png`;
 
 export const SITE_GAMES: SiteGame[] = [
@@ -64,16 +64,17 @@ export const SITE_GAMES: SiteGame[] = [
   { id: 'preferans', name: 'Preferans', kind: 'the card game for three, with the Sochi score', lead: 'The classic Russian card game of bids, whists and all-passes, with the Sochi way of keeping the score. You sit down with Misha and Alisa, two players of the computer who think hard and never look at your cards.', how: '32 cards, ten for each player and two in the talon. Bid for the talon: a number of tricks from 6 to 10 and trumps, or a misère, which is no trick at all. The highest bid takes the two cards, puts two away and names the contract; the others whist or pass. Follow suit, and play a trump when you cannot. Contracts made go into the pool, tricks short onto the hill, and whists pay for each trick of the defenders. If all pass, take as few tricks as you can. The score is kept on a sheet like the one players draw, the match lasts until all three pools are full, and Advice tells you what the computer would do in your place. For points only.' },
   { id: 'trains', name: 'Trains', kind: 'a railway game', lead: 'A railway game for one player: lay the track between two towns before the first engines leave, then throw the switches so that the trains pass each other. New towns open, the trains come closer together, and what counts is how long you last.', how: 'Pick a piece of rail under the land and tap the square it should go on. Every train is going to the town of its own colour and sign. A switch laid on a rail starts a second way, so that two trains can pass; tap it again at once to turn it. While the trains run, a tap on a switch throws it, and on Easy and Medium a tap on a train stops it for a while. Only straight rails cross the river. On a computer pick a piece with 1 to 9, move the frame with the arrow keys or W A S D and act with Enter. A crash costs a heart: three on Easy, two on Medium, one on Hard. Plan shows a way that works.' },
   { id: 'builder', name: 'Builder', kind: 'a building and survival game on an island of cubes in 3D', lead: 'A building and survival game in 3D for one player: an island made of cubes with a meadow, a red desert, snow, a flat mountain and deep caves. Dig, collect, make tools, plant a garden, build a house, and come through the nights, when the monsters are about.', how: 'On a computer W A S D walk, the mouse looks round, the left button digs and hits, the right one builds, opens doors and chests and eats, Space jumps and E opens the bag. On a phone the left thumb walks and the right one looks round; hold a cube to dig it, tap to put one down, or use the round buttons. In the Adventure trunks become planks, planks a workbench, and beside it come picks, swords, doors, chests and a bed; a kiln melts copper and cooks. You get hungry, sheep give wool and hens give eggs. At night and in dark caves six kinds of monsters come: light and closed doors keep them away. In Free building you have every cube without end and can fly. Both worlds are kept on your device.' },
+  { id: 'pizza', name: 'Pizza Driver', kind: 'a road signs game for children', lead: 'A game for children about road signs and the rules of the road: drive a pizza through a small town seen from above and keep to every sign. Twenty trips, one or two new signs at a time, no clock and no crashes.', how: 'Hold an arrow, on the screen or on the keyboard (W A S D work too), and the car drives that way; let go and it stops. At a crossing it turns where the arrow points. A large picture shows the next sign and what it asks for: stop, give way, priority road, traffic light, zebra crossing, no entry, one-way road, a blue arrow, not faster than 30. Where there is no sign, the car from the right goes first. The turtle, or Space, drives slowly. After a mistake the car stops and the game shows the sign once more; a trip without a mistake brings three stars. We drive on the right, with the signs used in Germany and most of Europe.' },
 ];
 export const siteGame = (id: string | null | undefined): SiteGame | undefined => SITE_GAMES.find((g) => g.id === id);
 
 export const GAMES_HEAD = 'Free games, right in your browser';
-export const GAMES_LEAD = `${SITE_GAMES.length === 31 ? 'Thirty-one' : SITE_GAMES.length} games from the CapeTown messenger, open to everyone. No account, nothing to install, no ads. Your games and best scores stay on your device.`;
+export const GAMES_LEAD = `${SITE_GAMES.length === 32 ? 'Thirty-two' : SITE_GAMES.length} games from the CapeTown messenger, open to everyone. No account, nothing to install, no ads. Your games and best scores stay on your device.`;
 export const GAMES_ONE_TITLE = 'For one player';
 export const GAMES_TWO_TITLE = 'For two, at one device';
 export const GAMES_SEO_TITLE = 'Free browser games, no account and no ads | CapeTown';
 export const GAMES_SEO_DESCRIPTION = 'Play chess, checkers, Reversi, Sudoku, Solitaire, Mines, the snake game and more, free in your browser. No account, nothing to install, no ads. On a phone or a computer.';
-export const GAMES_KEYWORDS = ['free browser games', 'games without account', 'games without ads', 'online games no download', 'chess for two', 'checkers online', 'Reversi online', 'Sudoku online', 'Solitaire online', 'Klondike', 'Preferans', 'snake game', 'mine-clearing game', 'pushing puzzle', 'pirate game', 'catching game', 'CapeTown games'];
+export const GAMES_KEYWORDS = ['free browser games', 'games without account', 'games without ads', 'online games no download', 'chess for two', 'checkers online', 'Reversi online', 'Sudoku online', 'Solitaire online', 'Klondike', 'Preferans', 'snake game', 'mine-clearing game', 'pushing puzzle', 'pirate game', 'catching game', 'messenger with games', 'games to play in a chat', 'CapeTown games'];
 /** What is said next to every game about where it is kept. */
 export const GAMES_PRIVATE = 'Free, with no account and no ads. The game and your best results are kept on your device. All that is counted is how often each game is played, not by whom.';
 // The way from the games to the messenger. Only what is live belongs here (see the wording rules of lib/site.ts).
@@ -87,9 +88,11 @@ export const gameSeoTitle = (g: SiteGame) => `${g.name}: ${g.kind}, free in your
 export const gameSeoDescription = (g: SiteGame) => `Play ${g.name} free in your browser. ${g.lead} No account, nothing to install, no ads.`;
 
 // The public halls of fame: /games/fame/ names the champion of every game, /games/fame/<id>/ is one game's table.
+/** The games that have a hall of fame. Pizza Driver has none: it is for children, and there is nothing to win. */
+export const FAME_SITE_GAMES = SITE_GAMES.filter((g) => g.id !== 'pizza');
 export const FAME_PATH = `${GAMES_PATH}fame/`;
 export const famePath = (id?: string) => (id ? `${FAME_PATH}${id}/` : FAME_PATH);
-export const fameUrl = (id?: string) => `${SITE_URL}${famePath(id)}`;
+export const fameUrl = (id?: string) => `${INFO_URL}${famePath(id)}`;
 export const FAME_HEAD = 'Halls of fame';
 export const FAME_LEAD = 'Who is the champion of each game: the ten best results among the players of the CapeTown messenger who chose to be listed. Anyone can look, with no account.';
 export const FAME_HOW = 'To get into a table, play in the CapeTown messenger with a free account: a game that ends among the first ten is offered a row. Every player picks the name shown here. Each player\'s own app reports its results; they are not checked.';

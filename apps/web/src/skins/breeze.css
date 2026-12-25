@@ -1,0 +1,32 @@
+/* Copyright 2026 Quantag IT Solutions GmbH
+   SPDX-License-Identifier: Apache-2.0 */
+
+/* Breeze: airy, seaside doodles behind the messages, bubbles with tails, the time on the last line of the text. */
+html.skin-breeze { --bar-top: #18222d; --accent: #3f9be8; --accent-2: #54a9f0; --bg: #0f1822; --panel: #18222d; --card: #212e3b; --mine: #3a6fb0; --border: #101a24; --chatbg: #0d1620; --hover: #1f2c39; --active: #2f6ba6; --line: #0c141c; --bubble: #243443; --mine-muted: #bcdcff; --mine-tick: #9fdcff; --muted: #7f92a5; --doodle: rgba(120, 180, 235, .13); --sky: radial-gradient(90% 60% at 15% 0%, #16344a, transparent), radial-gradient(90% 60% at 100% 100%, #2a2a58, transparent), #0d1620; --minefill: linear-gradient(170deg, #34699f, #4553b0) #3e5ea8;
+  &.light { --bar-top: #ffffff; --accent: #2f8fe0; --accent-2: #2f8fe0; --bg: #f0f3f6; --panel: #ffffff; --card: #ffffff; --mine: #dcf6e4; --border: #e4e9ee; --chatbg: #bfe0ea; --hover: #f1f5f8; --active: #196ab2; --line: #dbe3ea; --bubble: #ffffff; --mine-muted: #4b8a68; --mine-tick: #35a56c; --muted: #6f8092; --doodle: rgba(30, 95, 120, .17); --sky: radial-gradient(90% 60% at 10% 0%, #a9dcf0, transparent), radial-gradient(90% 70% at 100% 100%, #f6dfb4, transparent), #bfe6da; --minefill: linear-gradient(170deg, #e3f8e4, #d3f3e6) #dcf6e4; }
+  & .msgwrap { background: var(--sky); }
+  & .msgwrap::before { content: ''; position: absolute; inset: 0; background: var(--doodle); -webkit-mask: url('./seaside.svg') 0 0 / 310px; mask: url('./seaside.svg') 0 0 / 310px; }
+  & .messages { gap: 3px; padding-left: max(12px, 8%); padding-right: max(12px, 8%); }
+  @media (max-width: 760px) { & .messages { padding-left: 12px; padding-right: 12px; } }
+  & .bubble { border-radius: 16px; padding: 6px 11px 7px; display: flow-root; }
+  & .bubble:not(.bigemoji, .roundbubble) { box-shadow: 0 1px 1.500px rgba(0, 20, 40, .22); }
+  & .bubble > .text { display: inline; line-height: 1.32; }
+  & .bubble > .text + .foot { float: right; margin: 6px -3px -4px 10px; }
+  & .msg.mine .bubble { background: var(--minefill); } & .msg.mine .foot { color: var(--mine-muted); }
+  & .bubble.bigemoji { display: block; } & .bubble.bigemoji > .text { display: block; } & .bubble.bigemoji > .text + .foot { float: none; margin: 0; }
+  & .msg + .msg:not(.mine) .bubble { border-top-left-radius: 7px; } & .msg.mine + .msg:not(.mine) .bubble { border-top-left-radius: 16px; }
+  & .msg.mine + .msg.mine .bubble { border-top-right-radius: 7px; }
+  & .msg:not(.mine) .bubble { border-bottom-left-radius: 7px; } & .msg.mine .bubble { border-bottom-right-radius: 7px; }
+  & .msg:not(.mine):not(:has(+ .msg:not(.mine))) .bubble { border-bottom-left-radius: 0; }
+  & .msg.mine:not(:has(+ .msg.mine)) .bubble { border-bottom-right-radius: 0; }
+  & .msg:not(.mine):not(:has(+ .msg:not(.mine))) .bubble:not(.bigemoji, .roundbubble)::after { content: ''; position: absolute; left: -7px; bottom: 0; width: 8px; height: 15px; background: var(--bubble); clip-path: path('M8 0C8 8 5 13 0 15H8Z'); }
+  & .msg.mine:not(:has(+ .msg.mine)) .bubble:not(.bigemoji, .roundbubble)::after { content: ''; position: absolute; right: -7px; bottom: 0; width: 8px; height: 15px; background: #4553b0; clip-path: path('M0 0C0 8 3 13 8 15H0Z'); }
+  &.light .msg.mine .bubble::after { background: #d3f3e6 !important; }
+  & .msg:has(+ .msg.mine):not(.mine), & .msg.mine:has(+ .msg:not(.mine)) { margin-bottom: 5px; }
+  & .system { background: rgba(10, 40, 60, .38); color: #fff; }
+  & .callscreen:not(.vid), & .incoming.full { background: radial-gradient(90% 60% at 15% 0%, #2f7fb0, transparent), radial-gradient(90% 60% at 100% 100%, #5a4fae, transparent), #173552; }
+  & .msg.mine .bubble .muted { color: var(--mine-muted); }
+  & .composer textarea { border-radius: 21px; }
+  & .convlist .title { font-weight: 600; }
+  @media (max-width: 760px) { &:not(.light) { --bg: #0b1118; --panel: #0f1720; --card: #1c2834; } }
+}

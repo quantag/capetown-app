@@ -3,6 +3,7 @@
 
 import { buildApp } from './app.js';
 import { config } from './config.js';
+import { keepDeviceSessions } from './auth.js';
 import { dbAccount, migrate, pool } from './db.js';
 import { sendDueWakeups } from './push.js';
 import { OPEN_EVIDENCE_DAYS, tidyReports } from './mod.js';
@@ -26,6 +27,7 @@ process.on('unhandledRejection', lastResort('unhandledRejection'));
 process.on('uncaughtException', lastResort('uncaughtException'));
 
 await migrate();
+await keepDeviceSessions();
 await startHub();
 app = await buildApp();
 await app.listen({ port: config.port, host: config.host });

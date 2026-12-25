@@ -12,12 +12,13 @@ import { ChatBgLayer } from './ChatBackground';
 import { STICKERS, Sticker, isSticker } from './Stickers';
 import { AnimatedEmoji } from './AnimatedEmoji';
 import { splitEmoji } from '../lib/animEmoji';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Modal } from './Modal';
 import { EmojiPicker } from './EmojiPicker';
 import { RecordButton } from './Recorder';
 import { RoundNote, VoiceNote } from './MediaNotes';
+import { albumSpans, chatRows } from '../lib/album';
 import { PhotoView } from './PhotoView';
 import { VideoView } from './VideoView';
 import { OnceBubble, OnceViewer } from './Once';
@@ -49,7 +50,16 @@ const copyable = (m: Message) => !!m.text && !m.once;
 
 const REACTIONS = ['👍', '❤️', '😂', '😮', '😢', '🙏', '🔥'];
 
-export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared, onSharedTaken }: { shared?: { text: string; files: File[] }; onSharedTaken?: () => void; onJump?: (convId: string, msgId: string) => void; conv: Conversation; onBack: () => void; onCall: (video: boolean, existing?: string, mode?: CallMode) => void; inCall: boolean; jumpTo?: { id: string; n: number } | null }) {
+/** The first of the last `n` messages from others: where the unread ones begin. Calls and notes are not counted as unread. */
+function firstUnread(msgs: Message[], n: number): string | null {
+  let first: string | null = null;
+  for (let i = msgs.length - 1; i >= 0 && n > 0; i--) if (!msgs[i].mine && msgs[i].type !== 'system' && msgs[i].type !== 'call') { first = msgs[i].id; n--; }
+  return first;
+}
+/** The view starts a little above the first unread message, so that the line over it is seen. */
+const NEW_OFF = -48;
+
+export function ChatView({ looking, conv, onBack, onCall, inCall, jumpTo, onJump, shared, onSharedTaken }: { /** Whether the window is being looked at (lib/looking.ts). */ looking: boolean; shared?: { text: string; files: File[] }; onSharedTaken?: () => void; onJump?: (convId: string, msgId: string) => void; conv: Conversation; onBack: () => void; onCall: (video: boolean, existing?: string, mode?: CallMode) => void; inCall: boolean; jumpTo?: { id: string; n: number } | null }) {
   const [callMenu, setCallMenu] = useState<boolean | null>(null);
   const [schedule, setSchedule] = useState<boolean | null>(null);
   const [later, setLater] = useState<'form' | 'list' | null>(null);
@@ -86,6 +96,13 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
   const tickMessage = (id: string) => setSelection((old) => {
     const next = new Set(old);
     if (!next.delete(id) && next.size < SELECT_MAX) next.add(id);
+    return next;
+  });
+  /** All photos of an album at once: ticked together, or all off when every one was on. */
+  const tickAlbum = (ids: string[]) => setSelection((old) => {
+    const next = new Set(old);
+    if (ids.every((id) => next.has(id))) ids.forEach((id) => next.delete(id));
+    else for (const id of ids) if (next.size < SELECT_MAX) next.add(id);
     return next;
   });
   const [find, setFind] = useState<string | null>(null);
@@ -178,6 +195,8 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
   const placed = useRef(false);
   /** Unread messages when the chat was opened (it is marked read right after). */
   const unreadAtOpen = useRef(conv.unread);
+  /** The line "New messages" stands above this one: until I write something, or newer ones come while I am away. */
+  const [newFrom, setNewFrom] = useState<string | null>(null);
   const hold = () => {
     const list = listRef.current;
     if (!list || !placed.current) return;
@@ -229,9 +248,8 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
       placed.current = true;
       let to: Anchor | undefined;
       if (unreadAtOpen.current > 0) {
-        let left = unreadAtOpen.current, first: Message | undefined;
-        for (let i = msgs.length - 1; i >= 0 && left > 0; i--) if (!msgs[i].mine && msgs[i].type !== 'system') { first = msgs[i]; left--; }
-        if (first) to = { id: first.id, off: -12 };
+        const first = firstUnread(msgs, unreadAtOpen.current);
+        if (first) { to = { id: first, off: NEW_OFF }; setNewFrom(first); }
       } else to = leftAt(conv.id);
       if (to && applyAnchor(list, to)) {
         // Fewer messages below than a screen: that is simply the end.
@@ -242,9 +260,18 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
     }
     // Reading older messages: stay there and count what arrives, unless I just sent something myself.
     if (awayRef.current && grew > 0 && !msgs[msgs.length - 1]?.mine) return setFresh((n) => n + msgs.slice(-grew).filter((m) => !m.mine && m.type !== 'system').length);
+    if (msgs[msgs.length - 1]?.mine) setNewFrom(null);
+    // Arrived while nobody looks: whoever comes back starts at the first new one.
+    const first = !looking && conv.unread > 0 ? firstUnread(msgs, conv.unread) : null;
+    if (first && list) {
+      setNewFrom(first);
+      pin.current = applyAnchor(list, { id: first, off: NEW_OFF }) && anchorOf(list) ? { id: first, off: NEW_OFF } : 'end';
+      return hold();
+    }
     pin.current = 'end';
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [msgs.length]);
+  useLayoutEffect(hold, [newFrom]); // the line takes room of its own
   const toEnd = () => { endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); setFresh(0); };
 
   useEffect(() => {
@@ -279,6 +306,8 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
     setPicker(null);
     engine.react(conv.id, m.id, emoji, !(m.reactions[emoji] ?? []).includes(engine.me!.id)).catch((e) => setError(e.message));
   };
+  /** An album shows the reactions of all its photos together; mine is taken back where it is, a new one goes to the first. */
+  const reactRow = (m: Message, album: Message[] | undefined, emoji: string) => react(album?.find((x) => x.reactions[emoji]?.includes(engine.me!.id)) ?? m, emoji);
 
   const send = async (e?: React.FormEvent, asOnce = false) => {
     e?.preventDefault();
@@ -416,13 +445,17 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
         if (a !== away) setAway(a);
         if (!a && fresh) setFresh(0);
       }}>
-        {msgs.map((m) => (
-          <MessageBubble key={m.id} m={m} conv={conv} onJoinSched={(v) => onCall(v, conv.activeCall?.callId)} reply={m.replyTo ? byId.get(m.replyTo) : undefined}
-            onReply={() => { setPicker(null); setReplyTo(m); inputRef.current?.focus(); }} onMenu={() => setPicker(m.id)} onOpenOnce={() => setViewOnce(m)} flash={flash === m.id} onSave={() => { setPicker(null); engine.saveMessage(m.id).catch((e) => setError(e.message)); }} onJump={onJump}
+        {chatRows(msgs).map(({ m, album }) => (
+          <Fragment key={m.id}>
+          {newFrom && (m.id === newFrom || album?.some((x) => x.id === newFrom)) && <div className="newfrom" role="separator">New messages</div>}
+          <MessageBubble m={m} album={album} conv={conv} onJoinSched={(v) => onCall(v, conv.activeCall?.callId)} reply={m.replyTo ? byId.get(m.replyTo) : undefined}
+            onReply={() => { setPicker(null); setReplyTo(m); inputRef.current?.focus(); }} onMenu={() => setPicker(m.id)} onOpenOnce={() => setViewOnce(m)} flash={album ? album.some((x) => x.id === flash) : flash === m.id} onSave={() => { setPicker(null); engine.saveMessages((album ?? [m]).map((x) => x.id)).catch((e) => setError(e.message)); }} onJump={onJump}
             onEdit={() => { setPicker(null); setReplyTo(null); setEditing(m); setText(m.text ?? ''); inputRef.current?.focus(); }}
-            onDelete={() => { setPicker(null); setDeleting([m]); }}
-            onSelect={() => { setPicker(null); setEmojiOpen(false); setSelection(new Set([m.id])); }} ticked={selection ? selection.has(m.id) : undefined} onTick={() => tickMessage(m.id)}
-            menu={picker === m.id} onCloseMenu={() => setPicker(null)} pick={(emoji) => react(m, emoji)} onToggle={(emoji) => react(m, emoji)} />
+            onDelete={() => { setPicker(null); setDeleting(album ?? [m]); }}
+            onSelect={() => { setPicker(null); setEmojiOpen(false); setSelection(new Set((album ?? [m]).map((x) => x.id))); }} ticked={selection ? (album ?? [m]).every((x) => selection.has(x.id)) : undefined} onTick={() => (album ? tickAlbum(album.map((x) => x.id)) : tickMessage(m.id))}
+            tickedOnes={album && selection ? selection : undefined} onTickOne={tickMessage}
+            menu={picker === m.id} onCloseMenu={() => setPicker(null)} pick={(emoji) => reactRow(m, album, emoji)} onToggle={(emoji) => reactRow(m, album, emoji)} />
+          </Fragment>
         ))}
         <div ref={endRef} />
         {away && (
@@ -627,7 +660,7 @@ export function ChatView({ conv, onBack, onCall, inCall, jumpTo, onJump, shared,
         );
       })()}
       {viewOnce && <OnceViewer m={viewOnce} onClose={() => setViewOnce(null)} />}
-      {pending.length > 0 && <SendFiles convId={conv.id} files={pending} onClose={() => setPending([])} onAdd={(f) => setPending((p) => [...p, ...f])} />}
+      {pending.length > 0 && <SendFiles convId={conv.id} files={pending} onClose={() => setPending([])} onAdd={(f) => setPending((p) => [...p, ...f])} onRemove={(f) => setPending((p) => p.filter((x) => x !== f))} />}
       {later === 'form' && <LaterForm conv={conv} text={inputRef.current?.value ?? text} onClose={() => setLater(null)} onDone={() => setText('')} />}
       {later === 'list' && <LaterList conv={conv} onClose={() => setLater(null)} />}
       {schedule !== null && <ScheduleForm conv={conv} video={schedule} onClose={() => setSchedule(null)} />}
@@ -667,9 +700,11 @@ function Views({ m, viewers, onClose }: { m: Message; viewers: string[]; onClose
   );
 }
 
-function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnce, onEdit, onDelete, onSelect, ticked, onTick, onSave, onJump, flash, menu, onCloseMenu, pick, onToggle }: { onJoinSched?: (video: boolean) => void; onSave: () => void; onJump?: (convId: string, msgId: string) => void;
-  m: Message; conv: Conversation; reply?: Message; onReply: () => void; onMenu: () => void; onOpenOnce: () => void; onEdit: () => void; onDelete: () => void; onSelect: () => void; /** Set while messages are being selected. */ ticked?: boolean; onTick: () => void; flash: boolean; menu: boolean; onCloseMenu: () => void; pick: (e: string) => void; onToggle: (e: string) => void;
+function MessageBubble({ onJoinSched, m: first, album, tickedOnes, onTickOne, conv, reply, onReply, onMenu, onOpenOnce, onEdit, onDelete, onSelect, ticked, onTick, onSave, onJump, flash, menu, onCloseMenu, pick, onToggle }: { onJoinSched?: (video: boolean) => void; onSave: () => void; onJump?: (convId: string, msgId: string) => void;
+  m: Message; /** Photos sent together, `m` being the first of them. */ album?: Message[]; /** While selecting: which photos of the album are ticked. */ tickedOnes?: Set<string>; onTickOne?: (id: string) => void; conv: Conversation; reply?: Message; onReply: () => void; onMenu: () => void; onOpenOnce: () => void; onEdit: () => void; onDelete: () => void; onSelect: () => void; /** Set while messages are being selected. */ ticked?: boolean; onTick: () => void; flash: boolean; menu: boolean; onCloseMenu: () => void; pick: (e: string) => void; onToggle: (e: string) => void;
 }) {
+  // An album is one message to the eye: read when all of it is read, on its way while any of it is, with all reactions.
+  const m = album ? joinAlbum(album) : first;
   const press = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [more, setMore] = useState(false);
   useEffect(() => { if (!menu) setMore(false); }, [menu]);
@@ -689,7 +724,7 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
   const canDrag = engine.canForward(m);
   const startDrag = (e: React.DragEvent) => {
     e.dataTransfer.clearData();
-    e.dataTransfer.setData(FORWARD_DRAG, m.id);
+    e.dataTransfer.setData(FORWARD_DRAG, (album ?? [m]).map((x) => x.id).join(','));
     e.dataTransfer.effectAllowed = 'copy';
     const b = (e.currentTarget as HTMLElement).closest('.bubble');
     if (b) e.dataTransfer.setDragImage(b, 20, 20);
@@ -757,7 +792,7 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
     <div ref={rowRef} className={`msg ${m.mine ? 'mine' : ''} ${menu ? 'menu-open' : ''} ${flash ? 'flash' : ''} ${ticked === undefined ? '' : ticked ? 'selecting ticked' : 'selecting'}`} data-mid={m.id}
       {...(ticked === undefined ? {} : { role: 'checkbox', 'aria-checked': ticked, tabIndex: 0, onClick: onTick, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onTick(); } } })}>
       {ticked !== undefined && <span className="tickbox" aria-hidden="true">{ticked && <Icon d={I.tick} size={16} stroke={3} />}</span>}
-      <div className={`bubble ${big ? 'bigemoji' : ''} ${m.round && !m.once ? 'roundbubble' : ''}`}
+      <div className={`bubble ${big ? 'bigemoji' : ''} ${m.round && !m.once ? 'roundbubble' : ''} ${album ? 'albumbubble' : ''}`} data-who={m.mine ? engine.me!.name : engine.nameOf(m.from)}
         onContextMenu={(e) => { e.preventDefault(); clearTimeout(press.current); onMenu(); }}
         draggable={canDrag && !m.text && !m.loc && !m.card && matchMedia('(pointer: fine)').matches ? true : undefined} onDragStart={canDrag ? startDrag : undefined}
         onPointerDown={touchStart} onPointerUp={touchEnd} onPointerMove={touchMove} onPointerCancel={touchEnd}>
@@ -769,7 +804,7 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
         {reply && <div className="quote">{engine.nameOf(reply.from)}: {reply.once ? 'View-once message' : reply.text ?? reply.file?.name}</div>}
         {m.once ? <OnceBubble m={m} others={others} onOpen={onOpenOnce} /> : (
           <>
-            {m.file && (m.voice ? <VoiceNote m={m} /> : m.round ? <RoundNote m={m} /> : <FileView m={m} />)}
+            {album ? <Album list={album} ticked={tickedOnes} onTick={onTickOne} /> : m.file && (m.voice ? <VoiceNote m={m} /> : m.round ? <RoundNote m={m} /> : <FileView m={m} />)}
             {m.sched ? <SchedCard m={m} conv={conv} onJoin={(v) => onJoinSched?.(v)} /> : m.game ? <GameCard m={m} /> : m.duel ? <DuelCard m={m} /> : m.race ? <RaceCard m={m} /> : m.loc ? <PlaceCard loc={m.loc} id={m.id} mine={m.mine} /> : m.card ? <ContactCard card={m.card} /> : m.sticker && isSticker(m.sticker) ? <Sticker name={m.sticker} /> : m.text && <div className="text">{big ? splitEmoji(m.text).map((e, i) => <AnimatedEmoji key={i} emoji={e} />) : linkify(m.text)}</div>}
           </>
         )}
@@ -800,7 +835,7 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
               {copyable(m) && <button name="copy" onClick={() => { navigator.clipboard?.writeText(m.text!).catch(() => {}); onCloseMenu(); }}><Icon d={I.menuCopy} size={22} /> Copy</button>}
               {m.mine && !m.once && !m.voice && !m.round && !m.loc && !m.card && !m.sched && !m.game && !m.duel && !m.race && <button onClick={onEdit}><Icon d={I.menuEdit} size={22} /> Edit</button>}
               {!m.once && (!m.expires || conv.pins?.some((x) => x.id === m.id)) && !conv.left && engine.canPost(conv) && <button name="pin" onClick={() => { engine.pinMessage(conv.id, m.id, !conv.pins?.some((x) => x.id === m.id)).catch(console.error); onCloseMenu(); }}><Icon d={I.menuPin} size={22} /> {conv.pins?.some((x) => x.id === m.id) ? 'Unpin' : 'Pin'}</button>}
-              {engine.canForward(m) && <button name="forward" onClick={() => { onCloseMenu(); openForward([m.id]); }}><Icon d={I.menuForward} size={22} /> Forward</button>}
+              {engine.canForward(m) && <button name="forward" onClick={() => { onCloseMenu(); openForward((album ?? [m]).map((x) => x.id)); }}><Icon d={I.menuForward} size={22} /> Forward</button>}
               {!m.once && !m.expires && !conv.saved && <button onClick={onSave}><Icon d={I.bookmark} size={22} /> Save</button>}
               {!m.mine && !conv.saved && engine.config.reports && <button name="report" onClick={() => { onCloseMenu(); openReport(m.from, m.type === 'text' ? m.id : undefined); }}><Icon d={I.flag} size={22} /> Report</button>}
               <button className="dangertext" onClick={onDelete}><Icon d={I.menuDelete} size={22} /> Delete</button>
@@ -822,6 +857,38 @@ function MessageBubble({ onJoinSched, m, conv, reply, onReply, onMenu, onOpenOnc
   );
 }
 
+/** What the bubble around an album shows below the pictures. */
+function joinAlbum(list: Message[]): Message {
+  const reactions: Message['reactions'] = {};
+  for (const x of list) for (const [e, users] of Object.entries(x.reactions)) reactions[e] = [...new Set([...(reactions[e] ?? []), ...users])];
+  const text = list.map((x) => x.text?.trim()).filter(Boolean).join('\n');
+  return { ...list[0], reactions, text: text || undefined, readBy: list[0].readBy.filter((u) => list.every((x) => x.readBy.includes(u))), edited: list.find((x) => x.edited)?.edited };
+}
+
+/** Photos and videos that were sent together, as one grid. A press opens one; in full screen a swipe goes to the next. */
+function Album({ list, ticked, onTick }: { list: Message[]; ticked?: Set<string>; onTick?: (id: string) => void }) {
+  const [open, setOpen] = useState<string | null>(null);
+  const ready = useRef(new Set<string>());
+  const spans = albumSpans(list.length);
+  const step = (d: number) => {
+    // Only what is loaded: a very large photo waits for its own press.
+    const can = list.filter((x) => ready.current.has(x.id)), i = can.findIndex((x) => x.id === open);
+    const to = can[i + d];
+    if (i >= 0 && to) setOpen(to.id);
+  };
+  return (
+    <div className="album">
+      {list.map((x, i) => (
+        <div key={x.id} className={`albumtile in${spans[i] ?? 3}`} data-mid={i ? x.id : undefined}
+          onClick={ticked ? (e) => { e.stopPropagation(); onTick?.(x.id); } : undefined}>
+          <FileView m={x} tile={{ open: open === x.id, set: (o) => setOpen(o ? x.id : null), ready: () => ready.current.add(x.id), step, place: `${i + 1} of ${list.length}` }} />
+          {ticked && <span className={`tiletick ${ticked.has(x.id) ? 'on' : ''}`} aria-hidden="true">{ticked.has(x.id) && <Icon d={I.tick} size={14} stroke={3} />}</span>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const VIDEO_EXT = /\.(mov|mp4|m4v|webm)$/i;
 
 /** Finds the video codec in an MP4/QuickTime file by looking for its sample-entry code. */
@@ -837,11 +904,12 @@ function videoCodec(bytes: Uint8Array): 'hevc' | 'h264' | 'other' {
   return 'other';
 }
 
-function FileView({ m }: { m: Message }) {
+function FileView({ m, tile }: { m: Message; tile?: { open: boolean; set: (open: boolean) => void; ready: () => void; step: (d: number) => void; place: string } }) {
   const f = m.file!;
   const [url, setUrl] = useState<string | null>(null);
   const blobRef = useRef<Blob | null>(null);
-  const [full, setFull] = useState(false);
+  const [alone, setAlone] = useState(false);
+  const full = tile ? tile.open : alone, setFull = tile ? tile.set : setAlone;
   const [len, setLen] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [videoErr, setVideoErr] = useState<string | null>(null);
@@ -877,6 +945,7 @@ function FileView({ m }: { m: Message }) {
       if (u) URL.revokeObjectURL(u);
     };
   }, [f.id, wantVideo, ask, wantBig]);
+  useEffect(() => { if (isImage && url) tile?.ready(); }, [url]);
   const save = async () => {
     try {
       const b = await downloadAndDecrypt(f);
@@ -894,7 +963,7 @@ function FileView({ m }: { m: Message }) {
       <>
         {/* Lifting the finger that has just opened the message menu is not a press on the photo. */}
         <img className="photo" src={url} alt={f.name} onClick={() => { if (!document.querySelector('.menu-backdrop')) setFull(true); }} />
-        {full && <PhotoView url={url} blob={blobRef.current!} name={f.name} onClose={() => setFull(false)} />}
+        {full && <PhotoView url={url} blob={blobRef.current!} name={f.name} onClose={() => setFull(false)} place={tile?.place} onStep={tile?.step} />}
       </>
     );
   }

@@ -1,15 +1,16 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { wantInstall } from '../lib/install';
+import { handheld, wantInstall } from '../lib/install';
 import { INSTALL_BUTTON } from '../lib/guides';
+import { MovedBar } from './Moved';
 import { InstallDialog, installHere, startInstall, useInstall } from './Install';
-import { goHome, wrapped } from '../lib/place';
+import { appSite, goHome, movedBar, wrapped } from '../lib/place';
 import { clock, dateTime } from '../lib/time';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { COPY_HISTORY_DEFAULT, CopyHistoryChoice } from './CopyHistory';
 import { AddedDevices, ScanDevice } from './LinkDevice';
-import { type CallMode, engine, type Conversation, type Message, type PendingDevice, type SchedReminder } from '../lib/engine';
+import { type CallMode, engine, type Conversation, type Message, type PendingDevice, type SchedReminder, unreadOf } from '../lib/engine';
 import { useEngine } from './App';
 import { DeleteChatAsk } from './DeleteChat';
 import { Avatar } from './Avatar';
@@ -41,9 +42,11 @@ import { CallView } from './CallView';
 import { IncomingCall } from './IncomingCall';
 import { FolderDialog, FolderTabs } from './Folders';
 import { takeShared, type Shared } from '../lib/share';
+import { canRingPhone, nativeCall, nativeCan, onNativeEvent, takeEarlyEvents, type NativeEvent } from '../lib/nativeApp';
 import { getTheme, setTheme } from '../lib/theme';
 import { ChatBackgroundPicker } from './ChatBackground';
-import { setLockBusyCheck } from '../lib/applock';
+import { isLocked, setLockBusyCheck } from '../lib/applock';
+import { useLooking } from '../lib/looking';
 import { joinCall, leaveCall, refreshPeople, type CallState } from '../lib/call';
 import { playTone, stopTone } from '../lib/tones';
 import { isLive, liveTrack } from '../lib/games/race';
@@ -106,7 +109,7 @@ export function Main() {
   const [schedNote, setSchedNote] = useState<SchedReminder | null>(null);
   useEffect(() => engine.onSchedReminder((r) => { setSchedNote(r); if (!call) playTone('ring-quiet'); }), [!!call]);
   useEffect(() => { if (!schedNote) return; const t = setTimeout(() => setSchedNote(null), 5 * 60_000); return () => clearTimeout(t); }, [schedNote]);
-  useEffect(() => { takeShared().then((s) => s && setShared(s)); }, []);
+  useEffect(() => { takeShared().then((s) => s && setShared(s)); return onNativeEvent((e) => { if (e.e === 'shared') takeShared().then((s) => s && setShared(s)); }); }, []);
   // Halls of fame of the games: only with a server that has them.
   const fameOk = !!engine.config?.fame, fameWho = engine.me?.id ?? '';
   useEffect(() => { if (fameWho) fameStart(fameOk, fameWho); }, [fameOk, fameWho]);
@@ -221,6 +224,69 @@ export function Main() {
     return () => document.removeEventListener('visibilitychange', on);
   }, []);
 
+  // The phone's call screen knows a call by an id of its own (engine.phoneCallId); so do `answering`, `pushed`,
+  // `declined` and every event from the app.
+  const isPhone = (callId: string | undefined, phoneId: string) => !!callId && engine.phoneCallId(callId) === phoneId;
+  /** Declined there before this page had read who calls. */
+  const declined = useRef(new Set<string>());
+  /** The iPhone app: answered on the phone's call screen, perhaps before this page knew of the call at all. */
+  const answering = useRef<{ id: string; at: number } | null>(null);
+  /** The call this device is joining right now. */
+  const joining = useRef<string | null>(null);
+  /**
+   * Calls a push made the phone ring for. The push knows only the call's id, so the phone rings before this page has
+   * read the message. If nothing should ring after all (answered or declined on another device, over already, a person
+   * who is blocked or may not call me), the phone is told to stop.
+   */
+  const pushed = useRef(new Map<string, number>());
+  const settlePushed = () => {
+    for (const [id, at] of pushed.current) {
+      const known = [...engine.conversations.values()].some((c) => !c.left && isPhone(c.activeCall?.callId, id)) || otherCallNow.current?.phoneId === id;
+      const elsewhere = [...engine.callsElsewhere.keys()].some((x) => isPhone(x, id));
+      if (isPhone(callNow.current?.callId, id) || Date.now() - at > 90_000) pushed.current.delete(id);
+      else if (elsewhere || (!known && Date.now() - at > 6000 && engine.status === 'online') || (!known && Date.now() - at > 19_000)) { pushed.current.delete(id); if (answering.current?.id === id) answering.current = null; nativeCall('over', id); }
+    }
+  };
+  const otherCallNow = useRef(otherCall); otherCallNow.current = otherCall;
+  useEffect(() => { if (pushed.current.size) settlePushed(); });
+  const endCallRef = useRef<() => Promise<void>>(async () => {});
+  const callNow = useRef(call); callNow.current = call;
+  useEffect(() => {
+    const on = (e: NativeEvent) => {
+      if (e.e === 'wake') { const id = e.callId; pushed.current.set(id, Date.now()); setTimeout(() => settlePushed(), 6500); setTimeout(() => settlePushed(), 20_000); }
+      else if (e.e === 'answer') { answering.current = { id: e.callId, at: Date.now() }; force((x) => x + 1); }
+      else if (e.e === 'end') {
+        if (answering.current?.id === e.callId) answering.current = null;
+        if (isPhone(callNow.current?.callId, e.callId)) { void endCallRef.current(); return; }
+        declined.current.add(e.callId);
+        force((x) => x + 1);
+      } else if (e.e === 'mute' && callNow.current && isPhone(callNow.current.callId, e.callId)) callNow.current.room.localParticipant.setMicrophoneEnabled(!e.on).then(() => force((x) => x + 1)).catch(() => {});
+    };
+    const stop = onNativeEvent(on);
+    for (const e of takeEarlyEvents()) on(e);
+    return stop;
+  }, []);
+  useEffect(() => {
+    if (!declined.current.size) return;
+    for (const c of engine.conversations.values()) {
+      const a = c.activeCall;
+      if (!a || !declined.current.delete(engine.phoneCallId(a.callId))) continue;
+      setDismissed((d) => new Set(d).add(a.callId));
+      engine.sendCallState(c.id, a.callId, 'declined', a.video);
+    }
+    if (otherCall?.phoneId && declined.current.delete(otherCall.phoneId)) setDismissed((d) => new Set(d).add(otherCall.callId));
+  });
+  // The answered call is joined as soon as this page has heard of it and App Lock is open.
+  useEffect(() => {
+    const w = answering.current;
+    if (!w || call || isLocked()) return;
+    if (Date.now() - w.at > 90_000) { answering.current = null; nativeCall('over', w.id); return; }
+    const c = [...engine.conversations.values()].find((x) => !x.left && isPhone(x.activeCall?.callId, w.id));
+    if (c) { joining.current = w.id; answering.current = null; setOpen(c.id); startCall(c.id, c.activeCall!.video, c.activeCall!.callId).finally(() => { joining.current = null; }); }
+    else if (otherCall?.phoneId === w.id) { answering.current = null; answerOn(otherCall); }
+  });
+  useEffect(() => { const t = setInterval(() => { if (answering.current) force((x) => x + 1); }, 500); return () => clearInterval(t); }, []);
+
   // Incoming call: someone else's recent invite that we haven't joined or declined.
   const incoming = call
     ? null
@@ -228,11 +294,33 @@ export function Main() {
         (c) => !c.left && c.activeCall && c.activeCall.from !== engine.me?.id && Date.now() - Math.max(c.activeCall.at, rungAgain.current.get(c.activeCall.callId) ?? 0) < RING_MS && !dismissed.has(c.activeCall.callId) && !engine.callsElsewhere.has(c.activeCall.callId),
       ) ?? null;
   if (incoming?.activeCall) rang.current = incoming.activeCall.callId;
+  // The iPhone app: the phone's own call screen rings, also over the lock screen, and answers. A quiet call stays the
+  // strip in the app, as everywhere. While App Lock is closed the call screen names nobody.
+  const ringingNow = incoming?.activeCall ? { callId: incoming.activeCall.callId, phoneId: engine.phoneCallId(incoming.activeCall.callId), video: incoming.activeCall.video, mode: incoming.activeCall.mode, name: engine.nameOf(incoming.activeCall.from) }
+    : otherRinging ? { callId: otherRinging.callId, phoneId: otherRinging.phoneId ?? '', video: otherRinging.video, mode: otherRinging.mode, name: otherRinging.from } : null;
+  const phoneRings = nativeCan('calls') && !!ringingNow && ringingNow.mode !== 'quiet' && canRingPhone(ringingNow.callId);
+  const phoneRing = phoneRings ? ringingNow!.phoneId : null;
+  const inCall = call ? engine.phoneCallId(call.callId) : null;
+  useEffect(() => {
+    if (!phoneRing) return;
+    nativeCall('ring', phoneRing, { name: isLocked() ? '' : ringingNow!.name, video: ringingNow!.video });
+    // It stops ringing: answered here (the call then says so itself), declined, answered elsewhere, or too long.
+    return () => { if (answering.current?.id !== phoneRing && joining.current !== phoneRing) nativeCall('over', phoneRing); };
+  }, [phoneRing]);
+  useEffect(() => {
+    if (!inCall) return;
+    nativeCall('joined', inCall);
+    return () => nativeCall('over', inCall);
+  }, [inCall]);
+  const micOn = !!call?.room.localParticipant.isMicrophoneEnabled;
+  useEffect(() => { if (inCall) nativeCall('mute', inCall, { on: !micOn }); }, [inCall, micOn]);
+  useEffect(() => { engine.callBusy = !!inCall || !!ringingNow; }, [inCall, ringingNow?.callId]);
   const waitingForAnswer = !!call && call.room.remoteParticipants.size === 0 && Date.now() - (call as any).startedAt < RING_MS && (call as any).outgoing;
 
   useEffect(() => {
     const mode = incoming ? incoming.activeCall?.mode : otherRinging?.mode;
-    if (incoming || otherRinging) playTone(mode === 'urgent' ? 'ring-urgent' : mode === 'quiet' ? 'ring-quiet' : 'ring');
+    // In the iPhone app the phone itself rings (below).
+    if ((incoming || otherRinging) && !phoneRings) playTone(mode === 'urgent' ? 'ring-urgent' : mode === 'quiet' ? 'ring-quiet' : 'ring');
     else if (waitingForAnswer) playTone('ringback');
     else stopTone();
   }, [incoming?.activeCall?.callId, otherRinging?.callId, waitingForAnswer]);
@@ -244,13 +332,14 @@ export function Main() {
     return () => clearInterval(t);
   }, [!!incoming, waitingForAnswer]);
 
+  const looking = useLooking();
   useEffect(() => {
     // Joined into another chat with the same person: that one is on the screen from now on.
     const home = open && engine.homeOf(open);
     if (home && home !== open) return setOpen(home);
     engine.setOpenConversation(open);
-    if (open) engine.markRead(open);
-  }, [open, engine.version]);
+    if (open && looking) engine.markRead(open);
+  }, [open, engine.version, looking]);
 
   const convs = [...engine.conversations.values()].filter((c) => !c.hidden && !c.into && !isEmptySelfGroup(c) && !engine.isSpareSaved(c) && (!c.left || c.id === open)).sort((a, b) => b.lastAt - a.lastAt);
   const q = search.trim().toLowerCase();
@@ -260,8 +349,8 @@ export function Main() {
   // A folder that was deleted (here or on another device) falls back to All.
   const inFolder = !q && !inArchive ? engine.folders.find((f) => f.id === folder) : undefined;
   const shown = q ? convs.filter((c) => convTitle(c).toLowerCase().includes(q) || (c.lastText ?? '').toLowerCase().includes(q)) : convs.filter((c) => !!c.archived === inArchive && (!inFolder || inFolder.chats.includes(c.id)));
-  const unreadTotal = convs.reduce((n, c) => n + (c.archived ? 0 : c.request ? 1 : c.unread), 0);
-  const archivedUnread = archived.reduce((n, c) => n + (c.request ? 1 : c.unread), 0);
+  const unreadTotal = convs.reduce((n, c) => n + (c.archived ? 0 : unreadOf(c)), 0);
+  const archivedUnread = archived.reduce((n, c) => n + unreadOf(c), 0);
   // The number on the app's icon (taskbar, home screen). It is computed and kept on this device only.
   useEffect(() => {
     const nav = navigator as Navigator & { setAppBadge?: (n?: number) => Promise<void>; clearAppBadge?: () => Promise<void> };
@@ -312,6 +401,7 @@ export function Main() {
       Object.assign(st, { startedAt: Date.now(), outgoing: !existing });
       setCall(st);
     } catch (e: any) {
+      if (existing) nativeCall('over', engine.phoneCallId(existing));
       setCallError(e.message);
     }
   };
@@ -451,6 +541,8 @@ export function Main() {
     if (othersThere === 0) await engine.callEnd(st.convId, st.callId, st.video);
   };
 
+  endCallRef.current = endCall;
+
   return (
     <div className={`layout ${open ? 'has-open' : ''}`}>
       <aside className="sidebar">
@@ -535,7 +627,9 @@ export function Main() {
               </div>
             )}
         {!call && <AddedDevices onDevices={() => { setSettingsStart('devices'); setTab('settings'); }} />}
-        {tab === 'chats' && wantInstall() && !installHidden && !call && (
+        {tab === 'chats' && movedBar() && !call && <MovedBar />}
+        {/* Not on a computer at the new address: whoever comes from the old one has CapeTown installed already and would wonder which to remove. It stays in the menu. */}
+        {tab === 'chats' && wantInstall() && !movedBar() && !(appSite() && !handheld()) && !installHidden && !call && (
           <div className="installbar" role="note">
             <button className="grow" name="installbar" onClick={() => startInstall(() => setInstallDlg(true))}><Icon d={I.install} size={18} /> {installHere()}</button>
             <button aria-label="Hide" name="installhide" title="Hide. The button stays in the menu." onClick={() => { try { localStorage.setItem('capetown.install.hide', '1'); } catch { /* private window */ } setInstallHidden(true); }}><Icon d={I.close} size={16} /></button>
@@ -545,7 +639,7 @@ export function Main() {
             list when the short page with the folders took its place, and the folders stood out of sight. */}
         <div className="sidescroll" key={`${tab}/${appFolder ?? ''}`}>
           {tab === 'chats' && !search && !inArchive && <StoriesBar onView={setStoryOwner} />}
-          {tab === 'chats' && !search && !inArchive && <FolderTabs active={inFolder?.id ?? null} onPick={setFolder} onManage={() => setFolderDlg({})} allUnread={convs.filter((c) => !c.archived).reduce((n, c) => n + c.unread, 0)} />}
+          {tab === 'chats' && !search && !inArchive && <FolderTabs active={inFolder?.id ?? null} onPick={setFolder} onManage={() => setFolderDlg({})} allUnread={convs.filter((c) => !c.archived).reduce((n, c) => n + unreadOf(c), 0)} />}
           {tab === 'chats' && (
             <ul className="convlist">
               {shown.length === 0 && found.length === 0 && <li className="empty muted">{search ? 'Nothing found.' : 'No chats yet. Start one with the pencil button.'}</li>}
@@ -569,7 +663,7 @@ export function Main() {
                   drop={c.id !== open && engine.canForwardTo(c) ? {
                     over: (e) => { if (!dragsMessage(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (dropOn !== c.id) setDropOn(c.id); },
                     leave: () => setDropOn((d) => (d === c.id ? null : d)),
-                    drop: (e) => { if (!dragsMessage(e)) return; e.preventDefault(); setDropOn(null); const id = e.dataTransfer.getData(FORWARD_DRAG); if (id) forwardTo([id], c.id); },
+                    drop: (e) => { if (!dragsMessage(e)) return; e.preventDefault(); setDropOn(null); const id = e.dataTransfer.getData(FORWARD_DRAG); if (id) forwardTo(id.split(','), c.id); },
                   } : undefined}
                   onClick={() => setOpen(c.id)} actions={rowActions(c)}
                   onMenu={(x, y) => setRowMenu({ id: c.id, x, y })}>
@@ -589,7 +683,7 @@ export function Main() {
                     <div className="row">
                       <span className="preview">{c.request ? 'Message request' : c.activeCall ? 'Call in progress' : c.lastText ?? ''}</span>
                       {engine.liveIn(c.id) && <span className="livemark" title="You are sharing your live location here" data-livemark><Icon d={I.pin} size={15} /></span>}
-                      {c.unread > 0 && <span className="badge">{c.unread}</span>}
+                      {c.unread > 0 ? <span className="badge">{c.unread}</span> : c.news && <span className="badge news" title="Something new" />}
                     </div>
                   </div>
                 </SwipeRow>
@@ -600,7 +694,7 @@ export function Main() {
                 <li className={`savedrow ${dropOn === 'saved' ? 'droptarget' : ''}`}
                   onDragOver={(e) => { if (!dragsMessage(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (dropOn !== 'saved') setDropOn('saved'); }}
                   onDragLeave={() => setDropOn((d) => (d === 'saved' ? null : d))}
-                  onDrop={(e) => { if (!dragsMessage(e)) return; e.preventDefault(); setDropOn(null); const id = e.dataTransfer.getData(FORWARD_DRAG); if (id) engine.openSaved().then((to) => forwardTo([id], to)).catch((x) => setCallError(x.message)); }}
+                  onDrop={(e) => { if (!dragsMessage(e)) return; e.preventDefault(); setDropOn(null); const id = e.dataTransfer.getData(FORWARD_DRAG); if (id) engine.openSaved().then((to) => forwardTo(id.split(','), to)).catch((x) => setCallError(x.message)); }}
                   onClick={() => engine.openSaved().then((id) => setOpen(id)).catch((e) => setCallError(e.message))}>
                   <span className="archicon savedicon"><Icon d={I.bookmark} size={24} /></span>
                   <div className="meta">
@@ -651,6 +745,7 @@ export function Main() {
         {open && engine.conversations.get(open) ? (
           <ChatView
             key={open}
+            looking={looking}
             conv={engine.conversations.get(open)!}
             onBack={() => setOpen(null)}
             onCall={(video, existing, mode) => startCall(open, video, existing, mode)}
@@ -793,7 +888,7 @@ export function Main() {
           </div>
         </div>
       )}
-      {incoming && (
+      {incoming && !phoneRings && (
         <IncomingCall
           key={incoming.activeCall!.callId}
           name={engine.nameOf(incoming.activeCall!.from)}
@@ -805,7 +900,7 @@ export function Main() {
           onAnswer={() => { const ac = incoming.activeCall; if (!ac) return; setOpen(incoming.id); startCall(incoming.id, ac.video, ac.callId); }}
         />
       )}
-      {otherRinging && !incoming && (
+      {otherRinging && !incoming && !phoneRings && (
         <IncomingCall
           key={otherRinging.callId}
           name={otherRinging.from}

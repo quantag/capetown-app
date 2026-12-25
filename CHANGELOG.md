@@ -3,6 +3,80 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.147.5 (2026-12-25)
+- Fixed: a match of Preferans for three could end by itself for everybody at the end of a deal, mostly when one of the devices was slow.
+
+## 1.147.4 (2026-12-25)
+- Fixed: a message that came while the window was closed to the icon by the clock, minimised or locked was announced, but if its chat was the one left open, nothing in the list showed it. It now stays unread, with its number in the list, until you are back at the window.
+- The sender now sees such a message as read only when you have come back to it, not when it arrives.
+- A line "New messages" stands above the first new message, and the chat opens there.
+- A move in a game, a result in a challenge or a changed scheduled call that you were told about while away now puts a dot on its chat.
+- No notification any more for messages you have already read on another device by the time this one gets them.
+- No more row of "New activity" notifications while a new device is linked and messages are copied to it. (Needs the server update.)
+
+## 1.147.3 (2026-12-25)
+- Fixed on the server: every device was signed out 30 days after its sign-in, and a device that is signed out erases its chats. An approved device now stays signed in for a year after it was last used. Removing a device in Settings, Devices still ends it at once.
+
+## 1.147.2 (2026-12-25)
+- At getcapetown.app on a computer the list of chats no longer offers to install CapeTown, because many people already have it. The button is still in the menu.
+- The old address, capetown-app.site, says that CapeTown has moved, with the way to getcapetown.app and getcapetown.com. If you are signed in there, a line over your chats shows in a few steps how to bring them to the new address. Until then everything stays there as it was. The Windows program needs nothing.
+- Before you sign out of a device that has just been asked to send its chats to a new one, CapeTown says so.
+
+## 1.147.1 (2026-12-25)
+- Fixed: the icon files for installed apps could not be reached on the live site, so Android and Chrome kept the old icon. They now have an address that works.
+- Fixed: for the same reason a browser could not install or update the part of CapeTown that shows notifications while the app is closed. It repairs itself the next time CapeTown is opened.
+
+## 1.147.0 (2026-12-25)
+- Pizza Driver, a new game for children in Apps, Games: bring the pizza through a small town seen from above and learn the road signs on the way. Hold an arrow and the car drives that way, let go and it stops.
+- Twenty trips. The first eight bring one or two new signs each: stop, give way, priority road, traffic light, zebra crossing, no entry, one-way road, blue arrows, not faster than 30, and who goes first where there is no sign.
+- The next sign stands in large beside the arrows, with a few words on what it asks for. The other cars keep the rules too.
+- No clock and no crashes. After a mistake the car stops and the game shows the sign once more; a trip without a mistake brings three stars. The stars stay on the device.
+- Driving on the right, with the signs used in Germany and most of Europe.
+
+## 1.146.0 (2026-12-25)
+- Skins now change the whole look, not only the colours: what lies behind a chat, the shape of the messages, the letters, the icons, the call screen, and a sound of its own for new messages. Settings, Skin. All drawings and sounds are our own.
+- Breeze is new: seaside drawings, bubbles with tails, the time on the last line of a message. New people start with it; if you were here before, your look stays.
+- Y2K is new: a desktop window of the year 2000, with a tight contact list, a blinking letter for unread chats and the chat as a log with coloured names.
+- Retro is new: a green screen with Night Mode on, printer paper with it off.
+- Meadow and Modern are drawn anew. Classic stays as it was.
+- The message sound plays while the app is open and can be turned off in Settings, Notifications and Sounds. Classic has none. A skin is downloaded only when you choose it.
+- On a phone, the button to the newest messages no longer sticks out over the edge.
+
+## 1.145.1 (2026-12-25)
+- Small preparations for the new address.
+
+## 1.145.0 (2026-12-25)
+- A new information site: getcapetown.com, with the home page, how the encryption works, help, what's new, and the free games.
+- The messenger is getting an address of its own, getcapetown.app. The present address keeps working, and your chats stay where they are.
+
+## 1.144.1 (2026-12-25)
+- A damaged message, or one from a changed app, can no longer stop a chat from opening.
+- If the connection breaks while photos are being sent, a second try never makes one arrive twice.
+- Photos that were uploaded but then not sent are removed from the server at once, or as soon as the connection is back.
+
+## 1.144.0 (2026-12-25)
+- Preferans for three people, each on their own device. In Preferans press Friends, choose the length of the match and a group; the group gets a card with a Join button, and you play when three are here. A chat and a voice call for the three are at the table.
+- Nobody deals. The three devices shuffle the deck one after another, prove to each other that it is still the same deck, and a card opens only when all three agree. So no player, nobody else in the chat and no server sees a card that is still hidden, not even with a changed app, unless two of the players work together.
+- At the end of a deal every device checks all of it before the score counts. An app that breaks the rules ends the match, and its player is named.
+- You can close the window and come back to the same cards on the same device, for two days. If somebody stays away for two minutes, the other two can end the match; the deals played to the end count.
+- The result goes to the chat. For points only.
+- No server update needed.
+
+## 1.143.0 (2026-12-25)
+- Sending photos has a new screen. The photo is large, the caption is at the bottom next to a round Send button, and the file name and size are gone. On a phone it fills the whole screen.
+- Several photos at once: a strip shows them with their numbers in the order they will arrive. Tap one to see it, take one out with the cross, add more with the plus.
+- Photos and videos sent together arrive as one album, a grid with one caption. In full screen, swipe or use the arrow keys to go to the next photo. Up to ten in an album; more become a second one.
+- The menu on an album is for all of it: forward, save, delete, react. With Select you can also pick single photos of it.
+- View once is now the small "1" beside the caption, and the wand at the top opens drawing, text, masks and filters.
+- If the connection drops while sending, Send goes on where it stopped, and nothing arrives twice.
+- The chat list says "Photo" or "Video", or shows the caption, instead of a file name.
+- An older app shows the photos of an album one under another.
+
+## 1.142.1 (2026-12-25)
+- New icon: the same mountain with a speech bubble, now a real one, with snow, rock and ice. It is on the Home Screen and desktop icon, in notifications, on the log-in screen and on the picture shown for a link to the site.
+- The smallest sizes (the browser tab, the logo at the top of the home page) are a flat drawing of the new shape, snow above and ice below, so that it stays readable.
+- An app that is already installed: Android replaces the icon by itself within a day or two. Chrome on a computer offers it in the app's ⋮ menu as "Review app update". An iPhone or iPad keeps the icon it was installed with.
+
 ## 1.142.0 (2026-12-25)
 - New game: Builder, a whole island made of cubes in 3D, all yours. A green meadow with a flat mountain, a red desert in the west, snow and fir trees in the east, and deep caves with coal, copper, crystals and sunstone. Old ruins hide chests.
 - An inventory: a bar with eight places, a bag, and more than thirty things to make, beside a workbench or a kiln: picks and swords of stone, copper and crystal, shields, a sling, torches, lamps, doors, chests, a bed, ropes, glass, bricks and coloured cubes.
@@ -1032,7 +1106,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - Fixed: on iPhone the keyboard changed sign-in codes into words while typing. Code fields no longer correct, complete or suggest anything.
 
 ## 1.43.1 (2026-12-22)
-- The home page footer names the copyright holder: © 2026 Quantag IT Solutions GmbH.
+- The home page footer has a copyright line.
 
 ## 1.43.0 (2026-12-22)
 - Block now works the way people expect from other messengers. Someone you blocked sees you as "last seen a long time ago", never online and never with a time. They lose your photo, About and emoji status. What they write in your chat no longer reaches you and stays on one tick for them. Nothing tells them they are blocked.

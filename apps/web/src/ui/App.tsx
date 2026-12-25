@@ -5,7 +5,8 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { engine } from '../lib/engine';
 import { Login } from './Login';
 import { Landing } from './Landing';
-import { atHome, onPlace, openApp, wrapped } from '../lib/place';
+import { MovedPage } from './Moved';
+import { atHome, leaveOldSite, movedPage, OLD_SITE_CLOSED, onPlace, openApp, wrapped } from '../lib/place';
 import { SEO_TITLE } from '../lib/site';
 import { VERSION } from '../lib/update';
 import { DeviceSetup } from './DeviceSetup';
@@ -60,18 +61,21 @@ export function App() {
   // unread count in front of it is kept), the home page's own title for a visitor.
   useEffect(() => {
     if (!ready) return;
-    if (!signedIn) document.title = SEO_TITLE;
+    if (movedPage()) document.title = 'CapeTown has moved';
+    else if (!signedIn) document.title = SEO_TITLE;
     else if (!/CapeTown v/.test(document.title)) document.title = `CapeTown v${VERSION}`;
-  }, [ready, signedIn]);
+  }, [ready, signedIn, home]);
 
   const [locked, setLocked] = useState(isLocked());
   useEffect(() => onLock(() => setLocked(isLocked())), []);
   useEffect(() => {
+    if (OLD_SITE_CLOSED && leaveOldSite()) return;
     // The lock is read first, so a locked app never shows a chat, not even for a moment.
     loadLock()
       .catch(() => {})
       .then(() => engine.init())
-      .then(() => setReady(true))
+      // At the old address with nothing of this person in the browser: on to the new ones (lib/place.ts).
+      .then(() => { if (!engine.session && !engine.passkeyTicket && !accounts().length && leaveOldSite()) return; setReady(true); })
       .catch((e) => setError(String(e?.message ?? e)));
   }, []);
 
@@ -81,6 +85,8 @@ export function App() {
     if (me) rememberActive({ id: me.id, name: me.name, username: me.username ?? undefined, avatar: accounts().find((a) => a.slot === activeSlot)?.avatar, unread: accounts().find((a) => a.slot === activeSlot)?.unread ?? 0 });
   }, [me?.id, me?.name]);
 
+  // It needs nothing from the server, so it stands there at once.
+  if (movedPage()) return <MovedPage back={accounts().length || engine.session ? () => openApp(true) : undefined} />;
   if (error) return <div className="center"><div className="card"><h2>Can't reach CapeTown</h2><p className="muted">{error}</p><button onClick={() => location.reload()}>Retry</button></div></div>;
   if (!ready) return <div className="center"><div className="spinner" /></div>;
   const s = engine.session;

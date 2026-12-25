@@ -1,0 +1,12 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The games pages in the colours of the information site. Only the page around the games: the games keep theirs. */
+@font-face { font-family: "Mona Sans"; src: url(/mona-sans.woff2) format("woff2"); font-weight: 200 900; font-stretch: 75% 125%; font-display: swap; }
+html .landing.gsite { background: #00212d; }
+.gsite > header, .gsite > section, .gsite > footer { --bg: #00303f; --panel: #003a49; --border: #ffffff1f; --text: #eef8f9; --muted: #a9cbd1; --accent-2: #5fe3e0; --l-glow: #14b3b088; --l-glow2: transparent; font-family: "Mona Sans", system-ui, sans-serif; color: var(--text); }
+.gsite > section :is(h1, h2) { font-stretch: 115%; font-weight: 750; letter-spacing: -.02em; }
+.gsite > .lhead { background: #00303f; }
+.gsite > .lhero { background: radial-gradient(60% 130% at 4% 0, #14b3b0 0, #0a737f66 45%, transparent 75%), linear-gradient(160deg, #06606d, #00394a 45%, #00212d); }
+.gsite > .lalt { background: linear-gradient(#0a5a68, #00394a); }
+.gsite > .lfoot { background: #001a24; }
+.gsite > section a.gbtn { background: #ffd08a; color: #2b1a00; font-weight: 680; border-radius: 14px; }

@@ -22,7 +22,7 @@ function buildId(): string {
   const t = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
   return `${sha}-${t}`;
 }
-const BUILD = buildId();
+export const BUILD = buildId();
 
 /**
  * The human version and release notes come from CHANGELOG.md at the repo root: each "## x.y.z (date)" heading
@@ -39,8 +39,8 @@ function changelog() {
   if (!releases.length) throw new Error('CHANGELOG.md has no "## x.y.z" release heading');
   return releases;
 }
-const RELEASES = changelog();
-const VERSION = RELEASES[0].version;
+export const RELEASES = changelog();
+export const VERSION = RELEASES[0].version;
 
 /**
  * Writes the home page's words into index.html: title, description, keywords, link preview tags, structured
@@ -57,7 +57,7 @@ const seoHtml = (): Plugin => ({
       '@context': 'https://schema.org',
       '@type': 'SoftwareApplication',
       name: 'CapeTown',
-      url: `${site.SITE_URL}/`,
+      url: `${site.INFO_URL}/`,
       description: site.SEO_DESCRIPTION,
       applicationCategory: 'CommunicationApplication',
       operatingSystem: 'Web browser (Android, iOS, Windows, macOS, Linux)',
@@ -70,17 +70,17 @@ const seoHtml = (): Plugin => ({
     const head = [
       `<meta name="description" content="${esc(site.SEO_DESCRIPTION)}" />`,
       `<meta name="keywords" content="${esc(site.SEO_KEYWORDS.join(', '))}" />`,
-      `<link rel="canonical" href="${site.SITE_URL}/" />`,
+      `<link rel="canonical" href="${site.INFO_URL}/" />`,
       `<meta property="og:site_name" content="CapeTown" />`,
       `<meta property="og:title" content="${esc(site.SEO_TITLE)}" />`,
       `<meta property="og:description" content="${esc(site.SEO_DESCRIPTION)}" />`,
       `<meta property="og:type" content="website" />`,
-      `<meta property="og:url" content="${site.SITE_URL}/" />`,
-      `<meta property="og:image" content="${site.SITE_URL}/og.png" />`,
+      `<meta property="og:url" content="${site.INFO_URL}/" />`,
+      `<meta property="og:image" content="${site.INFO_URL}/og.png" />`,
       `<meta property="og:image:width" content="1200" />`,
       `<meta property="og:image:height" content="630" />`,
       `<meta name="twitter:card" content="summary_large_image" />`,
-      `<meta name="twitter:image" content="${site.SITE_URL}/og.png" />`,
+      `<meta name="twitter:image" content="${site.INFO_URL}/og.png" />`,
       `<meta name="twitter:title" content="${esc(site.SEO_TITLE)}" />`,
       `<meta name="twitter:description" content="${esc(site.SEO_DESCRIPTION)}" />`,
       `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`,
@@ -88,7 +88,7 @@ const seoHtml = (): Plugin => ({
     ].join('\n    ');
     const list = (items: { title: string; text: string }[], cls: string) => items.map((i) => `<div class="${cls}"><h3>${esc(i.title)}</h3><p>${esc(i.text)}</p></div>`).join('');
     // The install steps, every platform one after another (the page shows one at a time).
-    const rich = (t: string) => esc(t.replace(/\{site\}/g, new URL(site.SITE_URL).host)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+    const rich = (t: string) => esc(t.replace(/\{site\}/g, new URL(site.APP_URL).host)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
     const howto = guides.PLATFORMS.map(({ id }) => {
       const g = guides.GUIDES[id];
       const ways = g.ways.map((w) => `<div class="lfeat lway"><h3>Install CapeTown on ${esc(g.title)} with ${esc(w.browser)}</h3><ol>${w.steps.map((s) => `<li>${rich(s)}</li>`).join('')}</ol></div>`).join('');
@@ -96,7 +96,7 @@ const seoHtml = (): Plugin => ({
     }).join('');
     const body = [
       `<div class="landing seo">`,
-      `<header class="lhead"><div class="lwrap"><span class="lbrand"><img src="/icon-192.png" width="32" height="32" alt="" />CapeTown</span></div></header>`,
+      `<header class="lhead"><div class="lwrap"><span class="lbrand"><img src="/icon.svg" width="32" height="32" alt="" />CapeTown</span></div></header>`,
       `<section class="lhero"><div class="lwrap"><div class="lpitch"><p class="leyebrow">${esc(site.MOTTO)}</p><h1>${esc(site.HEADLINE)}</h1><p class="llead">${esc(site.LEAD)}</p></div></div></section>`,
       `<section class="lsec"><div class="lwrap"><h2>${esc(site.FEATURES_TITLE)}</h2><p class="lsub">${esc(site.FEATURES_SUB)}</p><div class="lgrid">${list(site.FEATURES, 'lfeat')}</div></div></section>`,
       `<section class="lsec lalt linst"><div class="lwrap"><h2>${esc(guides.INSTALL_TITLE)}</h2><p class="lsub">${esc(guides.INSTALL_INTRO)}</p><div class="lways">${howto}</div></div></section>`,
@@ -124,12 +124,12 @@ const gameHtml = (html: string, address: string | null): string => {
   const g = gs.siteGame(id);
   const title = fame ? (g ? gs.fameSeoTitle(g) : gs.FAME_SEO_TITLE) : g ? gs.gameSeoTitle(g) : gs.GAMES_SEO_TITLE;
   const description = fame ? (g ? gs.fameSeoDescription(g) : gs.FAME_SEO_DESCRIPTION) : g ? gs.gameSeoDescription(g) : gs.GAMES_SEO_DESCRIPTION;
-  const url = fame ? gs.fameUrl(g?.id) : gs.gameUrl(g?.id), image = g ? `${site.SITE_URL}${gs.gameShot(g.id)}` : `${site.SITE_URL}/og.png`;
+  const url = fame ? gs.fameUrl(g?.id) : gs.gameUrl(g?.id), image = g ? `${site.INFO_URL}${gs.gameShot(g.id)}` : `${site.INFO_URL}/og.png`;
   const free = { isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } };
   const ld = fame
-    ? { '@context': 'https://schema.org', '@type': 'WebPage', name: g ? `${g.name}: hall of fame` : gs.FAME_HEAD, url, description, isPartOf: { '@type': 'WebSite', name: 'CapeTown', url: `${site.SITE_URL}/` } }
+    ? { '@context': 'https://schema.org', '@type': 'WebPage', name: g ? `${g.name}: hall of fame` : gs.FAME_HEAD, url, description, isPartOf: { '@type': 'WebSite', name: 'CapeTown', url: `${site.INFO_URL}/` } }
     : g
-    ? { '@context': 'https://schema.org', '@type': 'VideoGame', name: g.name, url, description: g.lead, image, genre: g.kind, gamePlatform: 'Web browser', operatingSystem: 'Web browser (Android, iOS, Windows, macOS, Linux)', applicationCategory: 'Game', playMode: g.two ? 'MultiPlayer' : 'SinglePlayer', ...free, publisher: { '@type': 'Organization', name: 'CapeTown', url: `${site.SITE_URL}/` } }
+    ? { '@context': 'https://schema.org', '@type': 'VideoGame', name: g.name, url, description: g.lead, image, genre: g.kind, gamePlatform: 'Web browser', operatingSystem: 'Web browser (Android, iOS, Windows, macOS, Linux)', applicationCategory: 'Game', playMode: g.two ? 'MultiPlayer' : 'SinglePlayer', ...free, publisher: { '@type': 'Organization', name: 'CapeTown', url: `${site.INFO_URL}/` } }
     : { '@context': 'https://schema.org', '@type': 'ItemList', name: gs.GAMES_HEAD, url, numberOfItems: gs.SITE_GAMES.length, itemListElement: gs.SITE_GAMES.map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x.name, url: gs.gameUrl(x.id) })) };
   const head = [
     `<title>${esc(title)}</title>`,
@@ -150,7 +150,7 @@ const gameHtml = (html: string, address: string | null): string => {
   ].join('\n    ');
   const card = (x: gs.SiteGame) => `<a class="lgame gplay g-${x.id}" href="${gs.gamePath(x.id)}"><img src="${gs.gameShot(x.id)}" alt="Screenshot of ${esc(x.name)}" width="812" height="812" loading="lazy" /><span class="gplayrow"><h3>${esc(x.name)}</h3><span class="gplaybtn">Play</span></span><p>${esc(x.lead)}</p></a>`;
   const grid = (title: string, two: boolean) => `<section class="lsec lgames gsec"><div class="lwrap"><h2>${esc(title)}</h2><div class="lgamegrid">${gs.SITE_GAMES.filter((x) => !!x.two === two).map(card).join('')}</div></div></section>`;
-  const halls = `<ul>${gs.SITE_GAMES.map((x) => `<li><a href="${gs.famePath(x.id)}">${esc(x.name)}: hall of fame</a></li>`).join('')}</ul>`;
+  const halls = `<ul>${gs.FAME_SITE_GAMES.map((x) => `<li><a href="${gs.famePath(x.id)}">${esc(x.name)}: hall of fame</a></li>`).join('')}</ul>`;
   const main = fame
     ? `<section class="lhero ghero"><div class="lwrap gseoone"><p class="leyebrow">CapeTown Games</p><h1>${esc(g ? `${g.name}: hall of fame` : gs.FAME_HEAD)}</h1><p class="llead">${esc(g ? gs.fameSeoDescription(g) : gs.FAME_LEAD)}</p><p>${esc(gs.FAME_HOW)}</p>${g ? `<p><a href="${gs.gamePath(g.id)}">Play ${esc(g.name)}</a></p><p><a href="${gs.FAME_PATH}">All halls of fame</a></p>` : halls}<p><a href="${gs.GAMES_PATH}">All games</a></p></div></section>`
     : g
@@ -158,7 +158,7 @@ const gameHtml = (html: string, address: string | null): string => {
     : `<section class="lhero ghero"><div class="lwrap"><p class="leyebrow">CapeTown Games</p><h1>${esc(gs.GAMES_HEAD)}</h1><p class="llead">${esc(gs.GAMES_LEAD)}</p></div></section>${grid(gs.GAMES_ONE_TITLE, false)}${grid(gs.GAMES_TWO_TITLE, true)}`;
   const body = [
     `<div class="landing gsite gseo">`,
-    `<header class="lhead"><div class="lwrap"><a class="lbrand" href="/"><img src="/icon-192.png" width="32" height="32" alt="" />CapeTown</a><nav><a href="${gs.GAMES_PATH}">Games</a><a href="${gs.FAME_PATH}">Hall of fame</a><a href="/">Messenger</a></nav></div></header>`,
+    `<header class="lhead"><div class="lwrap"><a class="lbrand" href="/"><img src="/icon.svg" width="32" height="32" alt="" />CapeTown</a><nav><a href="${gs.GAMES_PATH}">Games</a><a href="${gs.FAME_PATH}">Hall of fame</a><a href="/">Messenger</a></nav></div></header>`,
     main,
     `<section class="lsec lalt lcta"><div class="lwrap"><h2>${esc(gs.GAMES_MORE_TITLE)}</h2><p class="lsub">${esc(gs.GAMES_MORE_TEXT)}</p><a class="gbtn" href="/">${esc(gs.GAMES_MORE_BUTTON)}</a></div></section>`,
     `<footer class="lfoot"><div class="lwrap"><span>${esc(site.COPYRIGHT)}</span></div></footer>`,
@@ -167,11 +167,11 @@ const gameHtml = (html: string, address: string | null): string => {
   return html.replace('<!--games-head-->', head).replace('<!--games-body-->', body);
 };
 const GAME_ADDRESS = /^\/games(?:\/(fame(?:\/[a-z]+)?|[a-z]+))?\/?(?:[?#].*)?$/;
-const gamesPages = (): Plugin => ({
+export const gamesPages = (): Plugin => ({
   name: 'capetown-games-pages',
   // The list of addresses for search engines, written where both the build and the test server find it.
   config() {
-    const urls = [`${site.SITE_URL}/`, gs.gameUrl(), ...gs.SITE_GAMES.map((g) => gs.gameUrl(g.id)), gs.fameUrl(), ...gs.SITE_GAMES.map((g) => gs.fameUrl(g.id))];
+    const urls = [`${site.INFO_URL}/`, gs.gameUrl(), ...gs.SITE_GAMES.map((g) => gs.gameUrl(g.id)), gs.fameUrl(), ...gs.FAME_SITE_GAMES.map((g) => gs.fameUrl(g.id))];
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${u}</loc><changefreq>weekly</changefreq></url>`).join('\n')}\n</urlset>\n`;
     const file = new URL('./public/sitemap.xml', import.meta.url);
     if (readFileSync(file, 'utf8') !== xml) writeFileSync(file, xml);
@@ -198,7 +198,7 @@ const gamesPages = (): Plugin => ({
       mkdirSync(`${dir}/games/${g.id}`, { recursive: true });
       writeFileSync(`${dir}/games/${g.id}/index.html`, gameHtml(built, g.id));
     }
-    for (const g of gs.SITE_GAMES) {
+    for (const g of gs.FAME_SITE_GAMES) {
       mkdirSync(`${dir}/games/fame/${g.id}`, { recursive: true });
       writeFileSync(`${dir}/games/fame/${g.id}/index.html`, gameHtml(built, `fame/${g.id}`));
     }

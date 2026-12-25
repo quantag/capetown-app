@@ -3,7 +3,7 @@
 
 import { cleanupState } from './jobs.js';
 import { sessionFromToken } from './auth.js';
-import Fastify from 'fastify';
+import Fastify, { type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
 import websocket from '@fastify/websocket';
 import { ZodError } from 'zod';
@@ -19,6 +19,9 @@ function trustProxy(): (addr: string, hop: number) => boolean {
   return (_addr, hop) => hop < config.trustProxyHops;
 }
 
+/** What the information site's games pages may ask for: the public halls of fame and how often games are played. */
+const INFO_ROUTES = new Set(['/fame/public', '/plays']);
+
 export async function buildApp() {
   // Request logs keep the method and path only: query strings can hold emails and signed attachment links.
   const app = Fastify({
@@ -29,7 +32,10 @@ export async function buildApp() {
     bodyLimit: 8 * 1024 * 1024,
     trustProxy: trustProxy(),
   });
-  await app.register(cors, { origin: config.corsOrigins, credentials: false, methods: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE'] });
+  const allow = { origin: config.corsOrigins, credentials: false, methods: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE'] };
+  const allowInfo = { ...allow, origin: [...config.corsOrigins, config.infoOrigin], methods: ['GET', 'HEAD', 'POST'] };
+  await app.register(cors, () => (req: FastifyRequest, done: (e: Error | null, o: typeof allow) => void) =>
+    done(null, config.infoOrigin && INFO_ROUTES.has(req.url.split('?')[0]) ? allowInfo : allow));
   await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
   // PostgreSQL's ways of saying "this value cannot be stored or compared": a zero byte in text, text that is not a
   // number, date or id, a value out of range or too long. That is the caller's mistake, not the server's.

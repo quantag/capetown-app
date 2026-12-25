@@ -54,13 +54,15 @@ export function Face({ who, glad }: { who: 'misha' | 'alisa'; glad?: boolean }) 
  * `me` is at the bottom, the next player on the left. Numbers changed by the last deal are marked.
  */
 export function ScoreSheet({ sheet, size, me, names, notes }: { sheet: Sheet; size: number; me: Seat; names: string[]; notes: Note[] }) {
+  // A long name must not run over the lines of the sheet; the label for a screen reader has it in full.
+  const short = (n: string) => ([...n].length > 12 ? `${[...n].slice(0, 11).join('')}…` : n);
   const l = ((me + 1) % 3) as Seat, r = ((me + 2) % 3) as Seat;
   const X = 160, Y = 122, at = (k: number) => ({ x0: X - X * k, x1: X + X * k, y0: Y - Y * k, y1: Y + 158 * k });
   const box = (k: number) => { const q = at(k); return <rect x={q.x0} y={q.y0} width={q.x1 - q.x0} height={q.y1 - q.y0} />; };
   const fresh = (s: Seat, kind: Note['kind'], to?: Seat) => notes.some((n) => n.s === s && n.kind === kind && n.to === to);
   const num = (x: number, y: number, v: number, s: Seat, kind: Note['kind'], to?: Seat) => <text key={`${s}${kind}${to ?? ''}`} x={x} y={y} className={`${kind}${fresh(s, kind, to) ? ' fresh' : ''}`} data-mark={`${s}-${kind}${to === undefined ? '' : `-${to}`}`}>{v}</text>;
   const tag = (x: number, y: number, s: string) => <text key={`t${x}.${y}`} x={x} y={y} className="tag">{s}</text>;
-  const line = (n: string) => `against ${n === 'You' ? 'you' : n}`;
+  const line = (n: string) => `against ${n === 'You' ? 'you' : short(n)}`;
   return (
     <svg className="prfsheet" viewBox="-2 -2 324 284" role="img" aria-label={`Score. ${[me, l, r].map((s) => `${names[s]}: pool ${sheet.pool[s]}, hill ${sheet.hill[s]}, whists ${sheet.whist[s].map((w, i) => (i === s ? '' : `${w} against ${names[i]}`)).filter(Boolean).join(' and ')}`).join('. ')}.`}>
       <g className="lines">{box(1)}{box(0.7)}{box(0.4)}<path d={`M${X} ${Y}V0M${X} ${Y}L0 280M${X} ${Y}L320 280M${X} 233V280M0 122H48M272 122H320`} /></g>
@@ -68,9 +70,9 @@ export function ScoreSheet({ sheet, size, me, names, notes }: { sheet: Sheet; si
       {num(X, 173, sheet.hill[me], me, 'hill')}{num(X, 216, sheet.pool[me], me, 'pool')}{num(100, 262, sheet.whist[me][l], me, 'whist', l)}{num(220, 262, sheet.whist[me][r], me, 'whist', r)}
       {num(118, 105, sheet.hill[l], l, 'hill')}{num(70, 105, sheet.pool[l], l, 'pool')}{num(24, 180, sheet.whist[l][me], l, 'whist', me)}{num(24, 82, sheet.whist[l][r], l, 'whist', r)}
       {num(202, 105, sheet.hill[r], r, 'hill')}{num(250, 105, sheet.pool[r], r, 'pool')}{num(296, 180, sheet.whist[r][me], r, 'whist', me)}{num(296, 82, sheet.whist[r][l], r, 'whist', l)}
-      <text x="80" y="24" className="who">{names[l]}</text><text x="240" y="24" className="who">{names[r]}</text>
+      <text x="80" y="24" className="who">{short(names[l])}</text><text x="240" y="24" className="who">{short(names[r])}</text>
       {tag(X, 184, 'hill')}{tag(X, 227, 'pool')}{tag(118, 116, 'hill')}{tag(70, 116, 'pool')}{tag(202, 116, 'hill')}{tag(250, 116, 'pool')}
-      {tag(100, 274, line(names[l]))}{tag(220, 274, line(names[r]))}{tag(24, 192, line('You'))}{tag(296, 192, line('You'))}{tag(24, 94, names[r])}{tag(296, 94, names[l])}
+      {tag(100, 274, line(names[l]))}{tag(220, 274, line(names[r]))}{tag(24, 192, line('You'))}{tag(296, 192, line('You'))}{tag(24, 94, short(names[r]))}{tag(296, 94, short(names[l]))}
     </svg>
   );
 }

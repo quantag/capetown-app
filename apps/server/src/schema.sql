@@ -113,6 +113,13 @@ CREATE TABLE IF NOT EXISTS push_subscriptions (
   auth       text NOT NULL
 );
 
+-- The same for the iPhone app, which Apple reaches by tokens of its own: one for notices, one that rings for a call.
+CREATE TABLE IF NOT EXISTS native_push (
+  device_id  uuid PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+  alert      text,
+  voip       text
+);
+
 -- Wake-ups a device asked for, so a reminder of a scheduled call arrives while the app is closed.
 -- Only the moment and the device: no chat, no topic, no participants. A row is deleted when it is sent.
 CREATE TABLE IF NOT EXISTS wakeups (
@@ -129,6 +136,20 @@ CREATE TABLE IF NOT EXISTS quiet_chats (
   conversation_id  uuid NOT NULL,
   PRIMARY KEY (user_id, conversation_id)
 );
+
+-- Whose phone may ring in which chat: people who wrote there themselves. Anybody else's call arrives as a plain
+-- notice, so a stranger cannot make a phone ring by opening chats. The people who are in a chat on the day this table
+-- is made count as having written.
+DO $$ BEGIN
+  IF to_regclass('ring_ok') IS NULL THEN
+    CREATE TABLE ring_ok (
+      conversation_id uuid NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+      user_id         uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      PRIMARY KEY (conversation_id, user_id)
+    );
+    INSERT INTO ring_ok SELECT DISTINCT conversation_id, user_id FROM conversation_devices;
+  END IF;
+END $$;
 
 -- Passkeys (WebAuthn): an optional second factor after Google, and a way to sign in on their own.
 CREATE TABLE IF NOT EXISTS passkeys (
@@ -230,6 +251,8 @@ CREATE UNIQUE INDEX IF NOT EXISTS users_one_official ON users (official) WHERE o
 -- A session that came from a sign-in code made on another device of the official account (official.ts). Until its
 -- device is approved it can do almost nothing, and it is deleted when that takes longer than 15 minutes.
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS linked_at timestamptz;
+-- When the end of an approved device's session was last moved on (auth.ts). NULL: still the end set at sign-in.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS extended_at timestamptz;
 -- One-time permission for such a session to register one passkey, given at approval. Spent on first use.
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS passkey_grant_until timestamptz;
 -- One-time sign-in codes for it, made by that command. Only their hashes are kept.

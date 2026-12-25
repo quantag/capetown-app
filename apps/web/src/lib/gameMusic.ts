@@ -18,7 +18,7 @@ import type { TuneId } from './music/tunes';
  */
 const TUNE: Record<GameId, TuneId> = {
   volley: 'beach', buggies: 'surf', cellars: 'cellar', ahoy: 'shanty', homeguard: 'tiptoe', kingdoms: 'castle',
-  bricks: 'arcade', blocks: 'arcade', pit: 'arcade', python: 'hop', maze: 'hop', coconuts: 'hop', trains: 'hop',
+  bricks: 'arcade', blocks: 'arcade', pit: 'arcade', python: 'hop', maze: 'hop', coconuts: 'hop', trains: 'hop', pizza: 'hop',
   rooftops: 'chase', claim: 'chase', bomber: 'chase', skyguard: 'sortie', rotors: 'sortie', salvo: 'sortie',
   builder: 'still', doubles: 'still', mines: 'still', sudoku: 'still', fives: 'still', crates: 'still', hanoi: 'still',
   solitaire: 'salon', preferans: 'salon', chess: 'salon', checkers: 'salon', reversi: 'salon',

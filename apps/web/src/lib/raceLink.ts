@@ -3,14 +3,14 @@
 
 import { Room, RoomEvent, type RemoteParticipant } from 'livekit-client';
 import { engine } from './engine';
-import { MAX_PACKET } from './games/race';
+import { MAX_PACKET, MAX_PIECE } from './games/race';
 
 /**
  * The line between the devices of a race. They meet in a room of the call server, with a pass that allows data
  * packets only: no microphone, no camera. The call server only carries the packets. Each one is encrypted here,
  * before it leaves, with AES-256-GCM under a key that only the chat's members can make:
  *
- *   secret = the chat's MLS exporter (label "capetown-race", "capetown-ahoy" for a battle of ships, "capetown-bomber" for a match of Bomber, "capetown-volley" for volleyball; context: the race's id), per MLS epoch
+ *   secret = the chat's MLS exporter (label "capetown-race", "capetown-ahoy" for a battle of ships, "capetown-bomber" for a match of Bomber, "capetown-volley" for volleyball, "capetown-preferans" for a table of cards; context: the race's id), per MLS epoch
  *   key    = HKDF(secret, salt: a random value the sender chose when it joined, info: the sender's user:device)
  *   nonce  = the kind of packet and a counter that only grows
  *
@@ -29,7 +29,7 @@ const HEAD = 1 + 4 + 16 + 8 + 8;
 const LATE_MS = 4000, OLD_KEY_MS = 5000, CLOCKS_MS = 5 * 60_000;
 const te = new TextEncoder();
 
-export type RaceLabel = 'capetown-race' | 'capetown-ahoy' | 'capetown-bomber' | 'capetown-volley';
+export type RaceLabel = 'capetown-race' | 'capetown-ahoy' | 'capetown-bomber' | 'capetown-volley' | 'capetown-preferans';
 export interface Person { id: string; user: string; at: number }
 export interface RaceLink {
   me: string;
@@ -41,7 +41,7 @@ export interface RaceLink {
 interface Peer { join: string; keys: Map<number, Promise<CryptoKey>>; last: [number, number]; time: number; lead: number }
 
 export async function joinRace(convId: string, raceId: string, on: { packet: (from: string, kind: Kind, data: Uint8Array) => void; change: () => void; closed: () => void }, label: RaceLabel = 'capetown-race'): Promise<RaceLink> {
-  const me = engine.myIdentity;
+  const me = engine.myIdentity, most = label === 'capetown-preferans' ? MAX_PIECE : MAX_PACKET;
   // The secret of each epoch this device holds; an older one is forgotten a few seconds after a newer one came.
   const secrets = new Map<number, Promise<CryptoKey>>();
   let epoch = -1;
@@ -82,7 +82,7 @@ export async function joinRace(convId: string, raceId: string, on: { packet: (fr
   const stats = { taken: 0, refused: 0, last: null as Uint8Array | null };
   const open = async (from: string, raw: Uint8Array) => { const before = stats.taken; await open1(from, raw); if (stats.taken === before) stats.refused++; };
   const open1 = async (from: string, raw: Uint8Array) => {
-    if (raw.length < HEAD + 16 || raw.length > MAX_PACKET + HEAD + 16) return;
+    if (raw.length < HEAD + 16 || raw.length > most + HEAD + 16) return;
     const user = from.split(':')[0];
     if (from === me || !member(user)) return;
     const v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength), kind = raw[0];
@@ -124,7 +124,7 @@ export async function joinRace(convId: string, raceId: string, on: { packet: (fr
 
   let outbox: Promise<void> = Promise.resolve();
   const send = (kind: Kind, data: Uint8Array) => {
-    if (closed || data.length > MAX_PACKET) return;
+    if (closed || data.length > most) return;
     const ep = epoch, n = ++counter[kind], head = new Uint8Array(HEAD), v = new DataView(head.buffer);
     head[0] = kind; v.setUint32(1, ep); head.set(join, 5); v.setUint32(21, Math.floor(n / 2 ** 32)); v.setUint32(25, n >>> 0); v.setFloat64(29, Date.now());
     let key = mine.get(ep);

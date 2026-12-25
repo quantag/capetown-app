@@ -115,7 +115,7 @@ export const GUIDES: Record<Platform, Guide> = {
     }],
     notes: [
       `**Notifications work only in the installed app.** Open CapeTown from the Home Screen icon, go to Settings, then Notifications and Sounds, and tap Enable notifications. If you use several accounts, turn them on in each account.`,
-      `Chrome, Edge and Firefox on iPhone can do the same: their Share menu also has Add to Home Screen. This needs iOS 16.4 or newer.`,
+      `Chrome, Edge and Firefox on iPhone can do the same: their Share menu also has Add to Home Screen. In Chrome the Share square is inside the address bar, usually on its left. This needs iOS 16.4 or newer.`,
     ],
     remove: `Touch and hold the CapeTown icon, then tap **Remove App**. This also deletes the keys and chats stored in the app on this device.`,
   },

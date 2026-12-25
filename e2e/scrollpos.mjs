@@ -52,7 +52,9 @@ try {
   await A.waitForFunction((n) => [...document.querySelectorAll('.convlist li:not(.savedrow)')].some((li) => li.textContent.includes(n) && li.querySelector('.badge')?.textContent === '30'), `pb${s}`, { timeout: 60000 });
   await openChat(A, `pb${s}`);
   v = await view(A);
-  check('with unread messages it opens at the first unread', v.first === 'new 1' && v.top >= 0 && v.top < 40);
+  // The line "New messages" is in view, right above the first of them.
+  const line = await A.evaluate(() => { const l = document.querySelector('.messages').getBoundingClientRect().top, e = document.querySelector('.messages .newfrom')?.getBoundingClientRect(); return e ? { top: Math.round(e.top - l), bottom: Math.round(e.bottom - l) } : null; });
+  check('with unread messages it opens at the first unread', v.first === 'new 1' && v.top < 60 && !!line && line.top >= 0 && line.bottom <= v.top && v.top - line.bottom < 20);
 
   // Scrolled to the end, it opens at the end again.
   await A.evaluate(() => { const l = document.querySelector('.messages'); l.scrollTop = l.scrollHeight; }); await settle(A);

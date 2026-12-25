@@ -6,7 +6,7 @@
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
-const GAMES = ['Doubles', 'Mines', 'Bricks', 'Sudoku', 'Maze', 'Blocks', 'Claim', 'SkyGuard', 'Fives', 'Solitaire', 'Python', 'Rooftops', 'Cellars', 'Crates', 'Salvo', 'Buggies', 'Rotors', 'Pit', 'Coconuts', 'HomeGuard', 'Hanoi', 'Ahoy', 'Bomber', 'Volley', 'Kingdoms', 'Preferans', 'Trains', 'Builder'];
+const GAMES = ['Doubles', 'Mines', 'Bricks', 'Sudoku', 'Maze', 'Blocks', 'Claim', 'SkyGuard', 'Fives', 'Solitaire', 'Python', 'Rooftops', 'Cellars', 'Crates', 'Salvo', 'Buggies', 'Rotors', 'Pit', 'Coconuts', 'HomeGuard', 'Hanoi', 'Ahoy', 'Bomber', 'Volley', 'Kingdoms', 'Preferans', 'Trains', 'Builder', 'Pizza'];
 const b = await chromium.launch();
 const errors = [];
 let ok = true;

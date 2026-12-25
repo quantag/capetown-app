@@ -1,7 +1,8 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// Skins: each one changes the colours, is readable with Night Mode on and off, and is kept on the device.
+// Skins: each one has a look and a message sound of its own, is readable with Night Mode on and off, is downloaded
+// only when chosen, and is kept on the device. A new person starts with Breeze.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
@@ -31,28 +32,47 @@ try {
   await B.fill('.composer textarea', 'hi, nice to see you'); await B.waitForTimeout(100); await B.keyboard.press('Enter');
   await A.waitForSelector('.msg:not(.mine) .bubble');
 
-  const sets = [['their bubble', '.msg:not(.mine) .bubble .text'], ['my bubble', '.msg.mine .bubble .text'], ['chat list', '.convlist li .title'], ['message field', '.composer textarea'], ['header', '.chathead .title']];
+  const wears = (p, k) => p.waitForFunction((k) => (k === 'classic' ? !/skin-/.test(document.documentElement.className) : document.documentElement.classList.contains(`skin-${k}`)), k, { timeout: 10000 }).then(() => true, () => false);
+  check('a new person starts with Breeze', (await wears(A, 'breeze')) && (await wears(B, 'breeze')));
+  const files = () => A.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\/skins\//.test(n)).join(' '));
+  check('no other skin is downloaded before it is chosen', !/retro|y2k|modern|meadow|pixelIcons|woff2/.test(await files()));
+  check('a message that arrives makes the sound of the skin', await A.waitForFunction(() => window.__capetownMessageSounds.at(-1) === 'breeze', null, { timeout: 5000 }).then(() => true, () => false));
+
+  const sets = [['their bubble', '.msg:not(.mine) .bubble .text'], ['my bubble', '.msg.mine .bubble .text'], ['chat list', '.convlist li .title'], ['message field', '.composer textarea'], ['header', '.chathead .title'], ['last message in the list', '.convlist li .preview'], ['time of my message', '.msg.mine .foot', 3], ['time of their message', '.msg:not(.mine) .foot', 3]];
   const mineBg = () => A.evaluate(() => getComputedStyle(document.querySelector('.msg.mine .bubble')).backgroundColor);
   const seen = new Set();
   for (const light of [false, true]) {
     if (light) { await A.click('button[title="Menu"]'); await A.click('.menu button[name=night]'); await A.click('.menuback'); }
-    for (const skin of ['classic', 'meadow', 'modern']) {
+    for (const skin of ['classic', 'breeze', 'meadow', 'y2k', 'retro', 'modern']) {
       await A.click('button[title="Menu"]'); await A.click('.menu > button:has-text("Settings")');
       await A.click('.rowbtn:has-text("Skin")'); await A.click(`.skinpick button[name=skin-${skin}]`);
+      check(`${skin}: is on the page`, await wears(A, skin));
       check(`${skin}: marked as chosen`, await A.evaluate((k) => document.querySelector(`.skinpick button[name=skin-${k}]`).classList.contains('on'), skin));
       if (skin === 'modern') await shot(A, `skin-pick-${light ? 'light' : 'dark'}`);
       await A.click('.modal button[aria-label="Close"]');
       await A.click('button[aria-label="Back to chats"]');
       await A.waitForSelector('.msg.mine .bubble');
-      for (const [name, sel] of sets) { const c = await contrast(A, sel); check(`${skin} ${light ? 'light' : 'dark'}: ${name} is readable (${c.toFixed(1)})`, c >= 4.5); }
+      for (const [name, sel, least = 4.5] of sets) { const c = await contrast(A, sel); check(`${skin} ${light ? 'light' : 'dark'}: ${name} is readable (${c.toFixed(1)})`, c >= (skin === 'classic' && (least < 4.5 || /preview/.test(sel)) ? 0 : least)); }
+      await A.mouse.move(2, 2);
       seen.add(`${light}:${skin}:${await mineBg()}`);
       await shot(A, `skin-${skin}-${light ? 'light' : 'dark'}`);
     }
   }
-  check('skins differ from each other', new Set([...seen].map((v) => v.split(':')[2])).size >= 6);
+  check('skins differ from each other', new Set([...seen].map((v) => v.split(':')[2])).size >= 10);
   await A.reload(); await A.waitForSelector('.sidebar');
   check('the skin is kept after a restart', await A.evaluate(() => document.documentElement.classList.contains('skin-modern')));
-  check('the other person keeps their own look', await B.evaluate(() => !/skin-/.test(document.documentElement.className)));
+  check('the other person keeps their own look', await B.evaluate(() => document.documentElement.classList.contains('skin-breeze')));
+  // The sound can be turned off, and somebody who never chose a skin before keeps the plain look.
+  await A.click('button[title="Menu"]'); await A.click('.menu > button:has-text("Settings")'); await A.click('.rowbtn:has-text("Notifications and Sounds")');
+  await A.click('button[name=messagesound]');
+  check('the message sound is off', (await A.getAttribute('button[name=messagesound]', 'aria-checked')) === 'false');
+  await A.click('button[aria-label="Back"]'); await A.click('button[aria-label="Back to chats"]');
+  const before = await A.evaluate(() => window.__capetownMessageSounds.length);
+  await B.fill('.composer textarea', 'quiet now'); await B.waitForTimeout(100); await B.keyboard.press('Enter');
+  await A.waitForSelector('.msg .bubble:has-text("quiet now"), .convlist li:has-text("quiet now")', { state: 'attached' }); await A.waitForTimeout(400);
+  check('then a message is silent', (await A.evaluate(() => window.__capetownMessageSounds.length)) === before);
+  await A.evaluate(() => localStorage.removeItem('capetown.skin')); await A.reload(); await A.waitForSelector('.sidebar');
+  check('no choice on this device: the plain look stays', await wears(A, 'classic'));
   console.log(ok ? 'PASS' : 'FAIL (see checks)');
 } catch (e) { console.log('FAIL', e.message.split('\n')[0]); for (const [i, c] of b.contexts().entries()) await c.pages()[0]?.screenshot({ path: `/tmp/e2e/skins-fail-${i}.png` }); }
 console.log('errors', errors);

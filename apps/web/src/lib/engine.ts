@@ -9,7 +9,7 @@
 import { NET_MOVE_MAX } from './games/salvoNet';
 import { DOUBLE_WINDOW, endAfter, gameName, isGameKind, lastMover, legalNext, LEFT_AFTER, MAX_MOVES, toMove, type Game, type GameKind } from './games';
 import { duelFrom, duelName, duelSpec, PROG_EVERY, LIVE_MAX_MEMBERS, LIVE_MAX_SENDS, liveFrom, MAX_SCORES, newSeed, optName, resultFrom, resultText, type Duel, type DuelGameId, type DuelResult, type Live } from './games/duel';
-import { BEACH, MAZE, SEA, isRaceTrack, matchRowsFrom, newRaceId, raceFrom, rowsFrom, type Race, type RaceRow, type RaceTrack } from './games/race';
+import { BEACH, MAZE, SEA, isRaceTrack, isTable, newRaceId, raceFrom, raceResultFrom, type Race, type RaceRow, type RaceTrack } from './games/race';
 import { TRACKS, clock as raceClock } from './games/buggies';
 import type { RaceLabel } from './raceLink';
 import { clock } from './time';
@@ -18,10 +18,14 @@ import { boxKey, newShareKey, sealItem, shareUrl, unboxKey } from './shareLink';
 import { PRIVATE_FOR_CONTACTS, GALLERY_BATCH, GALLERY_CACHE, GALLERY_MAX, cleanCaption, cleanGallery, mergeGallery, sameGallery, validGalleryRef, type GalleryPhoto } from './gallery';
 import { forgetPositions } from './scrollpos';
 import { dropShared } from './share';
+import { signOutLater } from './signout';
 import { activeSlot, dbName, forgetActive, isBackground } from './accounts';
 import { onUseChange, pingFrame } from './screentime';
 import { confirmWithPasskey, passkeyAssertion, withConfirm } from './passkeys';
 import { isLocked } from './applock';
+import { inSight } from './looking';
+import { messageSound } from './messageSound';
+import { canRingPhone, phoneCallId, nativeApp, nativeCan, nativePush, onNativeEvent, startNative } from './nativeApp';
 import type { SasWire } from './sas';
 import { NetworkError, api, ApiError, API_URL, getToken, setToken, holdRequests, requestsOpen, onSuspendedAnswer, type Suspension, type DirectoryUser, type InboxItem, type Privacy, type ServerConfig, type UserInfo } from './api';
 import { b64, dec, enc, equal, pad, randomId, unb64, unpad, uuid } from './bytes';
@@ -29,6 +33,7 @@ import { claimHash, deviceText, linkId, linkProof, newSecret, url64, type Scanne
 import { generateIdentityKey, makeChainCert, signDeviceCert, verifyDeviceChain } from './identity';
 import { loadMls, MlsClient, parseIdentity, type Member, type ProcessResult } from './mls';
 import { ChatMls, isSuccessorOf, OLD_GROUP_DAYS, PQ_KEY_PACKAGE_LOW, PQ_KEY_PACKAGE_TARGET, PQ_RETRY_MS, pqAvailable, pqMode, setPqChoice, successorId } from './pq';
+import { validAlbum } from './album';
 import { downloadAndDecrypt, forgetFile, encryptAndUpload } from './attachments';
 import { kvGet, kvSet, listMessages, putMessage, getMessage, deleteMessage, fileDelete, secureGet, secureGetBytes, secureSet, secureSetBytes, wipeAll } from './storage';
 
@@ -148,6 +153,8 @@ export interface Conversation {
   lastAt: number;
   lastText?: string;
   unread: number;
+  /** Something was announced here that is not a message (a move in a game, a result, a call at another time): a mark in the list, no number. */
+  news?: boolean;
   left?: boolean;
   /** Left because a commit took this device out (not because I left): a later Welcome brings the chat back. */
   evicted?: boolean;
@@ -309,8 +316,21 @@ const ICON_AHEAD_MAX = 60_000;
 function recapFile(f: any): FileRef | undefined {
   const ok = (x: unknown, max: number): x is string => typeof x === 'string' && x.length > 0 && x.length <= max;
   if (!f || !ok(f.id, 80) || !ok(f.key, 100) || !ok(f.nonce, 40) || !ok(f.sha256, 100) || typeof f.name !== 'string' || typeof f.mime !== 'string') return undefined;
-  if (typeof f.size !== 'number' || !(f.size > 0) || typeof f.chunk !== 'number' || !(f.chunk > 0)) return undefined;
+  if (typeof f.size !== 'number' || !(f.size >= 0) || typeof f.chunk !== 'number' || !(f.chunk > 0)) return undefined;
   return { id: f.id, name: f.name.slice(0, 255), mime: f.mime.slice(0, 100), size: f.size, key: f.key, nonce: f.nonce, chunk: f.chunk, sha256: f.sha256, ...(validThumb(f.thumb) ? { thumb: f.thumb } : {}) };
+}
+/**
+ * A stored message the chat can always draw. What arrives is checked in applyWire; this is for messages that an
+ * older version of the app stored unchecked. Returns the same object when nothing was wrong with it.
+ */
+function soundMessage(m: Message): Message {
+  const badText = m.text !== undefined && typeof m.text !== 'string';
+  const badFile = m.file !== undefined && (typeof m.file?.name !== 'string' || typeof m.file.mime !== 'string' || typeof m.file.id !== 'string');
+  if (!badText && !badFile) return m;
+  const out = { ...m };
+  if (badText) delete out.text;
+  if (badFile) { delete out.file; out.type = 'text'; out.text ??= 'This file could not be read.'; }
+  return out;
 }
 const validOwnPhoto = (p: unknown): p is string => typeof p === 'string' && p.length <= 200_000 && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(p);
 function cleanFolders(list: unknown): Folder[] {
@@ -371,6 +391,8 @@ export interface Message {
   edited?: number;
   /** A voice message: length in seconds and waveform bars (0..31). */
   voice?: { dur: number; wave: number[] };
+  /** Photos and videos sent together share this id and are shown as one grid (lib/album.ts). */
+  album?: string;
   /** A round video message: length in seconds. */
   round?: { dur: number };
   /** View-once: the recipient can open it one time; then the content is erased on their devices. */
@@ -432,12 +454,14 @@ type Wire =
   | { t: 'channel'; owner: string; admins: string[]; v: number; by: string; sig: string; nonce: string; pub?: number }
   /** In a public channel, from those who run it, for people who just joined: the name, picture and latest posts, as an encrypted file. */
   | { t: 'recap'; for: string[]; file: FileRef }
-  | { t: 'file'; id: string; at: number; file: FileRef; text?: string; replyTo?: string; once?: boolean; voice?: { dur: number; wave: number[] }; round?: { dur: number }; fwd?: Fwd; fwdFrom?: string; ttl?: number }
+  | { t: 'file'; id: string; at: number; file: FileRef; text?: string; replyTo?: string; once?: boolean; voice?: { dur: number; wave: number[] }; round?: { dur: number }; album?: string; fwd?: Fwd; fwdFrom?: string; ttl?: number }
   | { t: 'timer'; secs: number }
   | { t: 'move'; target: string; n: number; mv?: string; act?: 'resign' | 'offer' | 'accept' | 'decline' | 'drop'; at?: number }
   /** My result in a challenge (the card is `target`). */
   | { t: 'score'; target: string; v: number; done?: boolean }
   | { t: 'raceres'; target: string; rows: RaceRow[] }
+  /** This device takes a seat at a table of cards (the card is `target`): the public keys it made for that match, 64 bytes. Shown to nobody. */
+  | { t: 'seat'; target: string; pk: string }
   /** How far I am in a challenge I am playing right now (the card is `target`). Shown while fresh, never stored. */
   | { t: 'prog'; target: string; v: number }
   | { t: 'loc'; target: string; lat?: number; lon?: number; acc?: number; at: number; stop?: boolean }
@@ -928,7 +952,10 @@ export class Engine {
     try {
       if (this.session?.deviceId) await api('DELETE', `/devices/${this.session.deviceId}`);
       await api('POST', '/auth/logout');
-    } catch {}
+    } catch (e) {
+      // No connection: the server would go on pushing to this device for an account that is signed out here.
+      if (this.session?.deviceId && !(e instanceof ApiError && e.status < 500 && e.status !== 429)) signOutLater(this.session.deviceId, this.session.token);
+    }
     await this.wipe();
     await dropShared();
     // Start the next sign-in from a fresh page, so nothing of this account stays in memory.
@@ -1084,7 +1111,11 @@ export class Engine {
       this.resumeHooked = true;
       const wake = () => {
         if (document.visibilityState === 'visible') this.resume();
+        else if (this.asleep) this.ws?.close();
       };
+      // After a call or a push that woke the app: hang up as soon as there is nothing left to do.
+      if (nativeApp()) setInterval(() => { if (this.asleep) this.ws?.close(); }, 2000);
+      onNativeEvent((e) => { if (e.e === 'wake' || e.e === 'answer') this.wakeByPush(); });
       document.addEventListener('visibilitychange', wake);
       window.addEventListener('pageshow', wake);
       window.addEventListener('online', wake);
@@ -1281,8 +1312,23 @@ export class Engine {
   }
 
   // ---------- realtime ----------
+  /** In the iPhone app: until when the connection is kept although nobody looks at the app (a push has just come). */
+  private awakeUntil = 0;
+  /** A call is running or ringing on this device (told by the main window). */
+  callBusy = false;
+  /** iOS stops an app that is out of sight without a word to the server, which would go on taking it for connected
+   * and push nothing. So the iPhone app hangs up by itself when it is put away, unless there is a call. */
+  private get asleep(): boolean {
+    return !!nativeApp() && document.visibilityState !== 'visible' && !this.callBusy && Date.now() > this.awakeUntil;
+  }
+  private wakeByPush() {
+    // iOS gives an app out of sight about half a minute; the connection must be closed before that is over.
+    this.awakeUntil = Date.now() + 20_000;
+    this.resume();
+  }
+
   private connect() {
-    if (this.ws || !this.session?.deviceId) return;
+    if (this.ws || !this.session?.deviceId || this.asleep) return;
     this.status = 'connecting';
     const ws = new WebSocket(API_URL.replace(/^http/, 'ws') + '/ws');
     this.ws = ws;
@@ -1301,7 +1347,7 @@ export class Engine {
         this.checkPendingDevices().catch(console.error);
         if (this.session?.approved) this.resolvePqMove().catch(console.error);
         // Pick up anything that arrived while we were disconnected (e.g. a call invite while iOS had the tab suspended).
-        if (this.session?.approved) this.sync().then(() => this.flushOutbox()).then(() => { this.serveJoins().catch(console.error); this.resumeJoins(); this.checkListings().catch(console.error); this.screenUnproven().catch(console.error); }).catch(console.error);
+        if (this.session?.approved) this.sync().then(() => this.flushOutbox()).then(() => { this.serveJoins().catch(console.error); this.resumeJoins(); this.checkListings().catch(console.error); this.screenUnproven().catch(console.error); this.dropUploads(); }).catch(console.error);
       } else if (m.t === 'inbox') {
         if (this.session?.approved) this.sync().catch(console.error);
       } else if (m.t === 'channel-join') {
@@ -1518,6 +1564,12 @@ export class Engine {
    */
   private caughtUp = false;
 
+  /** A notification about something that is not a message. When it is shown, or was missed, the chat gets a mark in the list. */
+  private announce(c: Conversation, userId: string, body: string, group?: string) {
+    if (!this.caughtUp || !inSight()) c.news = true;
+    notifyLocal(this.nameOf(userId), group, body, undefined, undefined, c.id);
+  }
+
   private syncInbox(): Promise<void> {
     return this.lock.run(async () => {
       const news: News[] = (collecting = []);
@@ -1532,6 +1584,7 @@ export class Engine {
     const rest = news.filter((n) => !n.call);
     if (this.caughtUp && rest.length === 1) notifyLocal(rest[0].from, rest[0].group, rest[0].body);
     else if (this.caughtUp && rest.length) notifyLocal('', undefined, `${rest.length} new messages`);
+    if (this.caughtUp && rest.length && !isBackground && !isLocked() && document.visibilityState === 'visible') messageSound();
     // Last, so that a call is what stays on the screen. A call that ended while the app was away is only a missed one.
     for (const n of ringing) notifyLocal(n.from, n.group, n.body);
   }
@@ -2028,12 +2081,18 @@ export class Engine {
       case 'text':
       case 'file':
       case 'call': {
+        // Written by another device: a field of the wrong kind must not reach the screen, where it would stop the chat from opening.
+        if (typeof w.id !== 'string' || typeof w.at !== 'number' || !Number.isFinite(w.at)) return;
+        const words = w.t !== 'call' && typeof w.text === 'string' ? w.text : undefined;
+        const answers = w.t !== 'call' && typeof w.replyTo === 'string' ? w.replyTo : undefined;
+        const file = w.t === 'file' ? recapFile(w.file) : undefined;
+        if (w.t === 'file' && !file) return;
         const callMode = w.t === 'call' ? this.callModeOf(w, userId, mine, Date.parse(serverAt)) : undefined;
         const msg: Message = {
           id: w.id, conv: convId, at: Math.min(w.at, Date.parse(serverAt) + 60_000), from: userId, fromDevice: deviceId,
           type: w.t, reactions: {}, readBy: [], mine,
-          ...(w.t === 'text' ? { text: w.text, replyTo: w.replyTo, story: typeof w.story === 'string' ? w.story.slice(0, 200) : undefined, ...extras(w) } : {}),
-          ...(w.t === 'file' ? { file: w.file, text: w.text, replyTo: w.replyTo, ...mediaNote(w) } : {}),
+          ...(w.t === 'text' ? { text: words ?? '', replyTo: answers, story: typeof w.story === 'string' ? w.story.slice(0, 200) : undefined, ...extras(w) } : {}),
+          ...(w.t === 'file' ? { file, text: words, replyTo: answers, ...mediaNote(w) } : {}),
           ...(w.t === 'call' ? { call: { action: w.action, callId: w.callId, video: w.video, to: w.to, toCallId: w.toCallId, ...(callMode ? { mode: callMode } : {}) } } : {}),
         };
         if (await getMessage(msg.id)) return;
@@ -2102,8 +2161,8 @@ export class Engine {
           }
         }
         if (!mine && c.request) {
-          if (w.t !== 'call') notifyLocal(this.nameOf(userId), undefined, `Message request from ${this.nameOf(userId)}`);
-        } else if (!mine && w.t !== 'call' && !c.archived) notifyLocal(this.nameOf(userId), c.kind === 'group' ? c.title : undefined);
+          if (w.t !== 'call') notifyLocal(this.nameOf(userId), undefined, `Message request from ${this.nameOf(userId)}`, undefined, undefined, c.id);
+        } else if (!mine && w.t !== 'call' && !c.archived) notifyLocal(this.nameOf(userId), c.kind === 'group' ? c.title : undefined, undefined, undefined, undefined, c.id);
         if (!mine && w.t === 'call' && w.action === 'invite' && this.mayCall(c, userId)) notifyLocal(this.nameOf(userId), c.kind === 'group' ? c.title : undefined, `Incoming ${w.video ? 'video' : 'voice'} call from ${this.nameOf(userId)}`, 'capetown', w.callId);
         break;
       }
@@ -2235,7 +2294,12 @@ export class Engine {
             await putMessage(m);
           }
         }
-        if (mine) c.unread = 0;
+        if (mine) {
+          // Read on another device of mine: what this look into the inbox brought before it is no news any more.
+          c.unread = 0;
+          c.news = undefined;
+          if (collecting) collecting.splice(0, Infinity, ...collecting.filter((n) => n.call || n.conv !== c.id));
+        }
         else if (keeps && c.lastMine && w.upTo >= (c.lastMsgAt ?? c.lastAt) && !c.lastReadBy?.includes(userId)) c.lastReadBy = [...(c.lastReadBy ?? []), userId];
         break;
       }
@@ -2286,7 +2350,8 @@ export class Engine {
         const sAt = Date.parse(serverAt), at = typeof w.at === 'number' && Number.isFinite(w.at) ? Math.min(w.at, sAt + 60_000) : sAt;
         if (!this.applyGameStep(m, c, userId, w, at)) return;
         await putMessage(m);
-        if (!mine && !c.archived) notifyLocal(this.nameOf(userId), undefined, m.game.over ? `${gameName(m.game.kind)}: the game is over` : w.mv ? `${gameName(m.game.kind)}: ${toMove(m.game, c.userIds.find((u) => u !== m.game!.white) ?? '') === userId ? 'you have no move, they go again' : 'your move'}` : `${gameName(m.game.kind)}: ${w.act === 'offer' ? 'a draw is offered' : 'news in your game'}`);
+        if (mine) c.news = undefined; // answered on another device of mine
+        else if (!c.archived) this.announce(c, userId, m.game.over ? `${gameName(m.game.kind)}: the game is over` : w.mv ? `${gameName(m.game.kind)}: ${toMove(m.game, c.userIds.find((u) => u !== m.game!.white) ?? '') === userId ? 'you have no move, they go again' : 'your move'}` : `${gameName(m.game.kind)}: ${w.act === 'offer' ? 'a draw is offered' : 'news in your game'}`);
         this.emit();
         return;
       }
@@ -2298,7 +2363,18 @@ export class Engine {
         await putMessage(m);
         // News only for those who take part: who sent the challenge, and who has played it.
         const me = this.me!.id;
-        if (!mine && !c.archived && (m.from === me || m.duel.scores[me])) notifyLocal(this.nameOf(userId), undefined, `${duelName(m.duel.game)} challenge: ${resultText(m.duel.game, m.duel.scores[userId])}`);
+        if (!mine && !c.archived && (m.from === me || m.duel.scores[me])) this.announce(c, userId, `${duelName(m.duel.game)} challenge: ${resultText(m.duel.game, m.duel.scores[userId])}`);
+        this.emit();
+        return;
+      }
+      case 'seat': {
+        // Who sent it is known from the chat's encryption, down to the device; the first word of a device counts.
+        const m = await getMessage<Message>(w.target);
+        if (!m || m.conv !== convId || !m.race || !isTable(m.race.track) || typeof w.pk !== 'string' || !SEAT_KEY.test(w.pk)) return;
+        const seats = (m.race.seats ??= {}), who = `${userId}:${deviceId}`;
+        if (seats[who] || Object.keys(seats).length >= 60) return;
+        seats[who] = w.pk;
+        await putMessage(m);
         this.emit();
         return;
       }
@@ -2306,7 +2382,7 @@ export class Engine {
         // The result of a race. Taken once per card, from a member who is among its drivers, and only when whole.
         const m = await getMessage<Message>(w.target);
         if (!m || m.conv !== convId || !m.race || m.race.res) return;
-        const rows = (m.race.track === BEACH ? matchRowsFrom : rowsFrom)(w.rows, c.userIds, userId);
+        const rows = raceResultFrom(m.race.track)(w.rows, c.userIds, userId);
         if (!rows) return;
         m.race.res = rows; m.race.by = userId;
         await putMessage(m);
@@ -2394,7 +2470,7 @@ export class Engine {
         m.sched.changed = at;
         await putMessage(m);
         this.indexSched(c, m);
-        if (!mine && !c.archived && !c.request) notifyLocal(this.nameOf(userId), c.kind === 'group' ? c.title : undefined, m.sched.cancelled ? `${this.nameOf(userId)} cancelled a scheduled call` : `${this.nameOf(userId)} changed a scheduled call`);
+        if (!mine && !c.archived && !c.request) this.announce(c, userId, m.sched.cancelled ? `${this.nameOf(userId)} cancelled a scheduled call` : `${this.nameOf(userId)} changed a scheduled call`, c.kind === 'group' ? c.title : undefined);
         break;
       }
       case 'sched-rsvp': {
@@ -2595,7 +2671,7 @@ export class Engine {
           // I deleted this chat on another device of mine: its messages go here too, up to that moment.
           const until = Date.parse(serverAt) || Date.now();
           for (const m of await listMessages<Message>(convId)) if (m.at <= until) { await deleteMessage(m.id); if (m.file) fileDelete(m.file.id).catch(() => {}); }
-          c.lastText = ''; c.pins = undefined; c.unread = 0;
+          c.lastText = ''; c.pins = undefined; c.unread = 0; c.news = undefined;
         }
         if (!mine && !(c.guarded && !this.canPost(c))) {
           // A device that was away reads this late, perhaps after the person has come back (joined a public
@@ -2614,6 +2690,10 @@ export class Engine {
   /** Short status line about a history transfer, shown in the sidebar. */
   syncNote: string | null = null;
   private sendingHistory = false;
+  /** A new device was approved here and does not have the chats yet: signing out now could lose them. */
+  historyUnsent(): Promise<boolean> {
+    return kvGet<string>('historyFor').then(Boolean);
+  }
 
   private setSyncNote(note: string | null, clearAfterMs?: number) {
     this.syncNote = note;
@@ -2733,7 +2813,7 @@ export class Engine {
         have.lastText ??= cv.lastText;
       } else {
         // The MLS Welcome for this chat may still be on its way; the record is refreshed when it arrives.
-        this.conversations.set(cv.id, { ...cv, unread: 0, lastUpdate: Date.now(), sentSinceUpdate: 0 });
+        this.conversations.set(cv.id, { ...cv, unread: 0, news: undefined, lastUpdate: Date.now(), sentSinceUpdate: 0 });
       }
     }
     let n = 0;
@@ -3034,13 +3114,14 @@ export class Engine {
       home.timer ??= c.timer; // never lost, also when their old devices are out and the new one is not in yet
       if ((c.lastMsgAt ?? 0) > (home.lastMsgAt ?? 0)) Object.assign(home, { lastAt: c.lastAt, lastMsgAt: c.lastMsgAt, lastText: c.lastText, lastMine: c.lastMine, lastReadBy: c.lastReadBy });
       home.unread += c.unread;
+      if (c.news) home.news = true;
       const pins = [...(c.pins ?? []), ...(home.pins ?? [])].filter((p, i, l) => l.findIndex((x) => x.id === p.id) === i).sort((a, b) => a.at - b.at).slice(-PINS_MAX);
       home.pins = pins.length ? pins : undefined;
       const sched = [...(home.sched ?? []), ...(c.sched ?? [])].sort((a, b) => a.when - b.when);
       home.sched = sched.length ? sched : undefined;
       if (c.nextExpiry) home.nextExpiry = Math.min(home.nextExpiry ?? Infinity, c.nextExpiry);
       if (c.activeCall && c.activeCall.at > (home.activeCall?.at ?? 0)) home.activeCall = { group: c.id, ...c.activeCall };
-      Object.assign(c, { into: home.id, unread: 0, lastText: '', pins: undefined, sched: undefined, nextExpiry: undefined, activeCall: null, timer: undefined, archived: undefined });
+      Object.assign(c, { into: home.id, unread: 0, news: undefined, lastText: '', pins: undefined, sched: undefined, nextExpiry: undefined, activeCall: null, timer: undefined, archived: undefined });
     }
     for (const c of this.conversations.values()) if (c.into && c !== home && from.some((x) => x.id === c.into)) c.into = home.id;
     const moved = new Set(from.map((c) => c.id));
@@ -4283,7 +4364,7 @@ export class Engine {
     const c = this.conversations.get(convId);
     if (c) c.left = true;
     for (const m of old) { await deleteMessage(m.id); if (m.file) fileDelete(m.file.id).catch(() => {}); }
-    if (c && wipe) { c.lastText = ''; c.pins = undefined; c.unread = 0; }
+    if (c && wipe) { c.lastText = ''; c.pins = undefined; c.unread = 0; c.news = undefined; }
     await this.saveConversations();
     this.emit();
   }
@@ -4339,7 +4420,7 @@ export class Engine {
         const epoch = this.mls!.epoch(convId);
         const ct = this.mls!.encrypt(convId, pad(enc.encode(JSON.stringify(w))));
         await this.saveMls();
-        await api('POST', `/conversations/${convId}/messages`, { epoch, payload: b64(ct), ...(quiet ? { quiet: true } : {}), ...(staff ? { staff: true } : {}), ...(!quiet && wakes === 'soft' ? { soft: true } : {}), ...(!quiet && wakes === 'own' ? { own: true } : {}) });
+        await api('POST', `/conversations/${convId}/messages`, { epoch, payload: b64(ct), ...(quiet ? { quiet: true } : {}), ...(staff ? { staff: true } : {}), ...(!quiet && wakes === 'soft' ? { soft: true } : {}), ...(!quiet && wakes === 'own' ? { own: true } : {}), ...(!quiet && this.config.ring && w.t === 'call' && w.action === 'invite' && w.mode !== 'quiet' && canRingPhone(w.callId) ? { ring: w.callId } : {}) });
       });
     } catch (e) {
       if (e instanceof ApiError && e.status === 403 && e.message === 'not a member') { this.markOutside(convId); throw new Error(Engine.OUTSIDE_TEXT); }
@@ -4940,7 +5021,7 @@ export class Engine {
       .filter((m) => (m.type === 'text' || m.type === 'file') && m.at >= since && !m.once && !m.expires && !m.pending && !m.failed && !m.sched && !m.game && !m.duel && !m.race && !m.loc?.live
         && this.canPost(c, m.from) && (m.type === 'text' || (!!m.file && m.at >= fileSince)))
       .sort((a, b) => a.at - b.at).slice(-RECAP_POSTS)
-      .map(({ id, at, from, fromDevice, type, text, file, replyTo, edited, sticker, voice, round, loc, card, fwdFrom }) => ({ id, at, from, fromDevice, type, text, file, replyTo, edited, sticker, voice, round, loc, card, fwdFrom }));
+      .map(({ id, at, from, fromDevice, type, text, file, replyTo, edited, sticker, voice, round, album, loc, card, fwdFrom }) => ({ id, at, from, fromDevice, type, text, file, replyTo, edited, sticker, voice, round, album, loc, card, fwdFrom }));
     const bundle = { v: 1, title: c.title ?? '', icon: this.iconOf(c) ?? null, iconV: c.iconV ?? 0, posts };
     const ref = await encryptAndUpload(new File([JSON.stringify(bundle)], 'recap.json', { type: 'application/json' }), undefined, 7 * 86_400);
     for (const u of users) this.recapSeen.set(`${convId}:${u}`, Date.now());
@@ -4977,6 +5058,7 @@ export class Engine {
         ...(str(p.sticker, 40) && p.type === 'text' ? { sticker: p.sticker } : {}),
         ...(file && wave && typeof p.voice.dur === 'number' && p.voice.dur >= 0 && p.voice.dur < 7200 ? { voice: { dur: p.voice.dur, wave } } : {}),
         ...(file && typeof p.round?.dur === 'number' && p.round.dur >= 0 && p.round.dur < 7200 ? { round: { dur: p.round.dur } } : {}),
+        ...(file && validAlbum(p.album) ? { album: p.album } : {}),
         ...(loc ? { loc } : {}), ...(card ? { card } : {}),
         ...(str(p.fwdFrom, 80)?.trim() ? { fwdFrom: p.fwdFrom.trim() } : {}),
       };
@@ -5148,7 +5230,7 @@ export class Engine {
   }
 
   /** Copies a message to Saved Messages, with a link back to the original. View-once messages can't be saved. */
-  async saveMessage(msgId: string): Promise<void> {
+  async saveMessage(msgId: string, album?: string): Promise<void> {
     const m = await getMessage<Message>(msgId);
     if (!m || m.once || m.expires || (m.type !== 'text' && m.type !== 'file')) throw new Error("This message can't be saved.");
     const to = await this.openSaved();
@@ -5158,8 +5240,25 @@ export class Engine {
       // An own copy that the server keeps: the original upload is removed after 30 days, or when its sender deletes it.
       const blob = await downloadAndDecrypt(m.file);
       const file = await encryptAndUpload(new File([blob], m.file.name, { type: m.file.mime }), undefined, undefined, true);
-      await this.sendStored(to, { t: 'file', ...base, file, text: m.text, ...(m.voice ? { voice: m.voice } : {}), ...(m.round ? { round: m.round } : {}) });
+      await this.sendStored(to, { t: 'file', ...base, file, text: m.text, ...(m.voice ? { voice: m.voice } : {}), ...(m.round ? { round: m.round } : {}), ...(album ? { album } : {}) });
     } else await this.sendStored(to, { t: 'text', ...base, text: m.text ?? '', ...(m.loc ? { loc: { lat: m.loc.lat, lon: m.loc.lon, acc: m.loc.acc } } : {}), ...(m.card ? { card: m.card } : {}) });
+  }
+
+  /** Copies several messages to Saved Messages; an album stays an album. */
+  async saveMessages(msgIds: string[]): Promise<void> {
+    const albums = await this.newAlbums(msgIds);
+    for (const id of msgIds) await this.saveMessage(id, albums.get(id));
+  }
+  /** For copies of messages: photos of one album get a new album id of their own, so nothing ties them to the original. */
+  private async newAlbums(msgIds: string[]): Promise<Map<string, string>> {
+    const groups = new Map<string, string[]>();
+    for (const id of msgIds) {
+      const m = await getMessage<Message>(id);
+      if (m?.album) { const k = `${m.from}:${m.album}`; groups.set(k, [...(groups.get(k) ?? []), id]); }
+    }
+    const out = new Map<string, string>();
+    for (const ids of groups.values()) if (ids.length > 1) { const a = uuid(); for (const id of ids) out.set(id, a); }
+    return out;
   }
 
   /** What Forward and Save can take: not view once, not a disappearing message, not a call card. */
@@ -5176,25 +5275,26 @@ export class Engine {
    * private name I keep for them in my contacts. A file is uploaded again as an own copy, so
    * it does not go away when the original is deleted.
    */
-  async forwardMessage(msgId: string, to: string): Promise<void> {
+  async forwardMessage(msgId: string, to: string, album?: string): Promise<void> {
     const m = await getMessage<Message>(msgId);
     const c = this.conversations.get(to);
     if (!m || !this.canForward(m)) throw new Error("This message can't be forwarded.");
     if (!this.canForwardTo(c)) throw new Error("You can't send messages to this chat.");
-    if (c.saved) return this.saveMessage(msgId);
+    if (c.saved) return this.saveMessage(msgId, album);
     const base = { id: uuid(), at: Date.now(), fwdFrom: (m.fwdFrom ?? (m.from === this.me?.id ? this.me.name : this.contacts.get(m.from)?.name) ?? 'Unknown').slice(0, 80) };
     if (m.type === 'file' && m.file) {
       const blob = await downloadAndDecrypt(m.file);
       const file = await encryptAndUpload(new File([blob], m.file.name, { type: m.file.mime }), undefined, this.uploadTtl(to));
       if (validThumb(m.file.thumb)) file.thumb = m.file.thumb;
-      await this.sendStored(to, { t: 'file', ...base, file, text: m.text, ...(m.voice ? { voice: m.voice } : {}), ...(m.round ? { round: m.round } : {}) });
+      await this.sendStored(to, { t: 'file', ...base, file, text: m.text, ...(m.voice ? { voice: m.voice } : {}), ...(m.round ? { round: m.round } : {}), ...(album ? { album } : {}) });
     } else await this.sendStored(to, { t: 'text', ...base, text: m.text ?? '', ...(m.loc ? { loc: { lat: m.loc.lat, lon: m.loc.lon, acc: m.loc.acc } } : {}), ...(m.card ? { card: m.card } : {}), ...(m.sticker ? { sticker: m.sticker } : {}) });
   }
 
   /** Forwards several messages, in the order given. One that cannot go (deleted meanwhile) does not hold up the rest. */
   async forwardMessages(msgIds: string[], to: string): Promise<void> {
     const failed: Error[] = [];
-    for (const id of msgIds) await this.forwardMessage(id, to).catch((e) => { failed.push(e); });
+    const albums = await this.newAlbums(msgIds);
+    for (const id of msgIds) await this.forwardMessage(id, to, albums.get(id)).catch((e) => { failed.push(e); });
     if (!failed.length) return;
     throw msgIds.length === 1 ? failed[0] : new Error(`${failed.length} of ${msgIds.length} messages were not forwarded. ${failed[0].message}`);
   }
@@ -5391,6 +5491,7 @@ export class Engine {
     const before: Game = { ...m.game, moves: [...m.game.moves] };
     const w = { t: 'move' as const, target: msgId, n: m.game.moves.length, ...step, at: Date.now() };
     if (!this.applyGameStep(m, c, this.me!.id, w, w.at)) throw new Error(step.mv ? 'That move is not possible.' : 'That is not possible now.');
+    c.news = undefined; // whoever moves has seen the move before
     // Kept first, then sent: if the app closes in between, the board still shows my move and sends it again when
     // it is opened (gameNudge). If the server refuses, the step is taken back.
     await putMessage(m);
@@ -5511,9 +5612,10 @@ export class Engine {
     const c = this.conversations.get(convId);
     if (!c || c.saved || c.hidden || c.isChannel || c.left || c.userIds.length < 2) throw new Error('A race goes into a chat with one person or a group.');
     if (!isRaceTrack(track)) track = 'meadow';
+    if (isTable(track) && c.userIds.length < 3) throw new Error('Preferans needs three people: choose a group.');
     if (this.withBlocked(c)) throw new Error('Unblock this person to race them.');
     const id = uuid();
-    await this.sendStored(convId, { t: 'text', id, at: Date.now(), text: track === SEA ? 'Pirates, a battle at sea: open CapeTown to join' : track === MAZE ? 'Bomber, a maze with bombs: open CapeTown to join' : track === BEACH ? 'Volleyball on the beach: open CapeTown to join' : `Rally (${TRACKS.find((t) => t.id === track)!.name}): open CapeTown to join`, race: { id: newRaceId(), track, ...(code && GAME_CODE.test(code) ? { code } : {}) } });
+    await this.sendStored(convId, { t: 'text', id, at: Date.now(), text: track === SEA ? 'Pirates, a battle at sea: open CapeTown to join' : track === MAZE ? 'Bomber, a maze with bombs: open CapeTown to join' : track === BEACH ? 'Volleyball on the beach: open CapeTown to join' : isTable(track) ? 'Preferans for three: open CapeTown to join' : `Rally (${TRACKS.find((t) => t.id === track)!.name}): open CapeTown to join`, race: { id: newRaceId(), track, ...(code && GAME_CODE.test(code) ? { code } : {}) } });
     return id;
   }
   /** The race is over: its result goes to the chat, once. Sent by the device that drove the computer's cars. */
@@ -5521,17 +5623,40 @@ export class Engine {
     const m = await getMessage<Message>(msgId);
     const c = m && this.conversations.get(m.conv);
     if (!m?.race || !c || m.race.res || c.left) return;
-    const ok = (m.race.track === BEACH ? matchRowsFrom : rowsFrom)(rows, c.userIds, this.me!.id);
+    const ok = raceResultFrom(m.race.track)(rows, c.userIds, this.me!.id);
     if (!ok) return;
     m.race.res = ok; m.race.by = this.me!.id;
     await putMessage(m);
     this.emit();
     await this.sendWire(m.conv, { t: 'raceres', target: msgId, rows: ok }).catch(() => {});
   }
+  /** At a table of cards: when somebody's result on the card is another one than this device has on its own sheet, its own is shown here. */
+  async raceOwnResult(msgId: string, rows: RaceRow[]) {
+    const m = await getMessage<Message>(msgId);
+    const key = (r: RaceRow[]) => r.map((x) => `${x.u}/${x.t}/${x.x ?? ''}`).sort().join();
+    if (!m?.race?.res || key(m.race.res) === key(rows)) return;
+    m.race.res = rows; m.race.by = this.me!.id;
+    await putMessage(m); this.emit();
+  }
+  /** Takes a seat at a table of cards with the keys this device made for that match. Once: a second word would not count. */
+  async raceSeat(msgId: string, pk: string) {
+    const m = await getMessage<Message>(msgId);
+    const c = m && this.conversations.get(m.conv), who = this.myIdentity;
+    if (!m?.race || !c || c.left || m.race.seats?.[who]) return;
+    await this.sendWire(m.conv, { t: 'seat', target: msgId, pk });
+    const now = await getMessage<Message>(msgId); if (!now?.race) return;
+    (now.race.seats ??= {})[who] ??= pk;
+    await putMessage(now); this.emit();
+  }
+  /** The devices ("user:device") that are in the chat now, and may play: a person whose security key changed must be accepted first. */
+  raceDevices(convId: string): string[] {
+    const all = (this.mls!.members(convId) as Member[]).map((m) => m.identity);
+    return all.filter((i) => !this.contacts.get(parseIdentity(i).userId)?.changedKey);
+  }
   /** A race's result in a few words, for lists. */
   raceLine(r: Race): string {
     const first = r.res?.[0];
-    return first ? `${first.u ? (first.u === this.me?.id ? 'You' : this.nameOf(first.u)) : 'The computer'} won${r.track === BEACH ? ` ${first.t}:${r.res![1].t}` : first.t ? ` in ${raceClock(first.t / 100)}` : ''}` : raceName(r);
+    return first ? `${first.u ? (first.u === this.me?.id ? 'You' : this.nameOf(first.u)) : 'The computer'} won${r.track === BEACH ? ` ${first.t}:${r.res![1].t}` : isTable(r.track) ? '' : first.t ? ` in ${raceClock(first.t / 100)}` : ''}` : raceName(r);
   }
   /** My game of a challenge has ended. Kept first, then sent; if it does not get out, duelNudge sends it later. */
   async duelFinish(msgId: string, r: DuelResult) {
@@ -5574,10 +5699,28 @@ export class Engine {
     await this.sendStored(convId, { t: 'text', id: uuid(), at: Date.now(), text: `Contact: ${card.name}${card.username ? ` (@${card.username})` : ''}`, card });
   }
 
-  async sendFile(convId: string, file: FileRef, text?: string, once?: boolean, media?: { voice?: { dur: number; wave: number[] }; round?: { dur: number } }) {
+  /** `id`: the message's id, when the caller may have to send it again. Receivers ignore an id they already have. */
+  async sendFile(convId: string, file: FileRef, text?: string, once?: boolean, media?: { id?: string; voice?: { dur: number; wave: number[] }; round?: { dur: number }; album?: string }) {
     if (once && file.thumb) { file = { ...file }; delete file.thumb; }
-    await this.sendStored(convId, { t: 'file', id: uuid(), at: Date.now(), file, text, ...(once ? { once: true } : {}), ...(media ?? {}) });
+    const { id, ...note } = media ?? {};
+    await this.sendStored(convId, { t: 'file', id: id ?? uuid(), at: Date.now(), file, text, ...(once ? { once: true } : {}), ...note });
   }
+
+  /**
+   * Uploads that will never be sent (the window was closed, a photo taken out): deleted from the server. Their ids
+   * are kept until that has worked, because it is often a lost connection that leads here.
+   */
+  dropUploads(ids: string[] = []): Promise<void> {
+    return (this.dropping = this.dropping.then(async () => {
+      const list = [...new Set([...((await kvGet<string[]>('dropUploads')) ?? []), ...ids])].slice(-200);
+      if (!list.length) return;
+      await kvSet('dropUploads', list);
+      const left: string[] = [];
+      for (const id of list) await api('DELETE', `/attachments/${id}`).catch((e) => { if (!(e instanceof ApiError && e.status === 404)) left.push(id); });
+      await kvSet('dropUploads', left);
+    }).catch((e) => console.warn('uploads not removed', e)));
+  }
+  private dropping: Promise<void> = Promise.resolve();
 
   /** Removes a message from this device and fixes the chat's preview line. */
   private async dropMessage(m: Message) {
@@ -5813,13 +5956,13 @@ export class Engine {
   async markRead(convId: string) {
     const c = this.conversations.get(convId);
     if (!c) return;
-    const hadUnread = c.unread > 0;
-    if (!hadUnread) return; // nothing changed: emitting here would make the caller's effect run again, in a loop
+    if (!c.unread && !c.news) return; // nothing changed: emitting here would make the caller's effect run again, in a loop
     c.unread = 0;
+    c.news = undefined;
     await this.saveConversations();
     this.emit();
     // In a channel this goes out too: the owner and admins see who has viewed a post, other subscribers do not.
-    if (hadUnread && !c.left && !c.request && !(c.kind === 'direct' && c.userIds.some((u) => this.blocked.has(u)))) await this.sendRead(c).catch(() => {});
+    if (!c.left && !c.request && !(c.kind === 'direct' && c.userIds.some((u) => this.blocked.has(u)))) await this.sendRead(c).catch(() => {});
   }
   /**
    * Tells the chat how far I have read. In a channel this is a "view", meant for its owner and admins:
@@ -5892,11 +6035,18 @@ export class Engine {
   }
 
   messages(convId: string): Promise<Message[]> {
-    return listMessages<Message>(convId).then((l) => l.sort((a, b) => a.at - b.at));
+    return listMessages<Message>(convId).then((l) => l.map((m) => {
+      const ok = soundMessage(m);
+      if (ok !== m) putMessage(ok).catch(() => {});
+      return ok;
+    }).sort((a, b) => a.at - b.at));
   }
 
   // ---------- calls ----------
-  async callInvite(convId: string, video: boolean, callId = randomId(12), mode?: CallMode): Promise<string> {
+  /** The id of a call on this device's phone screen. */
+  phoneCallId(callId: string): string { return phoneCallId(callId, this.session?.deviceId ?? ''); }
+  /** A call's id is a UUID, because the iPhone's call screen knows calls by nothing else. */
+  async callInvite(convId: string, video: boolean, callId: string = uuid(), mode?: CallMode): Promise<string> {
     await this.sendStored(convId, { t: 'call', id: uuid(), at: Date.now(), action: 'invite', callId, video, ...(mode ? { mode } : {}) });
     return callId;
   }
@@ -5976,6 +6126,7 @@ export class Engine {
   // ---------- push ----------
   /** Why push can't be enabled here, or null if it can. */
   pushBlocker(): 'ios-install' | 'unsupported' | 'not-configured' | null {
+    if (nativeApp()) return !nativeCan('push') ? 'unsupported' : this.config.nativePush ? null : 'not-configured';
     if (!this.config.vapidPublicKey) return 'not-configured';
     const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
     const standalone = matchMedia('(display-mode: standalone)').matches || (navigator as any).standalone === true;
@@ -5987,6 +6138,12 @@ export class Engine {
   /** Must be called from a tap (iOS requires a user gesture for the permission prompt). */
   async enablePush(): Promise<boolean> {
     if (this.pushBlocker()) return false;
+    if (nativeApp()) {
+      const p = await nativePush(true);
+      if (p.state !== 'on') throw new Error('Notifications are off for CapeTown. Switch them on in the iPhone\'s Settings, Apps, CapeTown, Notifications.');
+      await this.syncPush(true);
+      return true;
+    }
     const perm = await Notification.requestPermission();
     if (perm !== 'granted') throw new Error(perm === 'denied' ? 'Notifications are blocked for this site in your browser settings.' : 'Notifications were not allowed.');
     await this.syncPush(true);
@@ -6011,7 +6168,40 @@ export class Engine {
     await kvSet('quietPosted', sig);
   }
 
+  /** Notices are allowed on this device, as far as known without asking (Settings). */
+  pushAllowed(): boolean {
+    return nativeApp() ? this.nativeAllowed : typeof Notification !== 'undefined' && Notification.permission === 'granted';
+  }
+  private nativeAllowed = false;
+  /**
+   * The iPhone app: Apple's addresses of this phone go to the server. The one for calls needs no permission, so
+   * calls ring even for somebody who wants no notices. The hidden accounts cannot ask the app; the open one leaves
+   * the addresses for them.
+   */
+  private async syncNativePush(force: boolean): Promise<boolean> {
+    await startNative();
+    if (!this.config.nativePush || !this.session?.deviceId || !this.session.approved) return false;
+    let p: { state: string; alert: string | null; voip: string | null };
+    if (isBackground) p = JSON.parse(localStorage.getItem('capetown.nativepush') ?? 'null') ?? { state: 'ask', alert: null, voip: null };
+    else {
+      if (!nativeCan('push')) return false;
+      p = await nativePush();
+      localStorage.setItem('capetown.nativepush', JSON.stringify(p));
+      if (this.nativeAllowed !== (p.state === 'on')) { this.nativeAllowed = p.state === 'on'; this.emit(); }
+    }
+    const alert = p.state === 'on' ? p.alert : null;
+    if (!alert && !p.voip) return false;
+    await requestsOpen();
+    const mark = `${dbName()}.pushsent`, sig = `${this.session.deviceId}|${alert}|${p.voip}`;
+    const [was, at] = (localStorage.getItem(mark) ?? '').split('||');
+    if (!force && was === sig && Date.now() - Number(at) < 86_400_000) return !!alert;
+    await api('POST', '/push/native', { alert, voip: p.voip });
+    localStorage.setItem(mark, `${sig}||${Date.now()}`);
+    return !!alert;
+  }
+
   async syncPush(force = false): Promise<boolean> {
+    if (nativeApp()) return this.syncNativePush(force);
     if (this.pushBlocker() || Notification.permission !== 'granted' || !this.session?.deviceId || !this.session.approved) return false;
     await requestsOpen();
     const reg = await navigator.serviceWorker.ready;
@@ -6030,6 +6220,7 @@ export class Engine {
   async pushProblem(): Promise<string | null> {
     const b = this.pushBlocker();
     if (b) return b === 'ios-install' ? 'Notifications work only in the app installed on the Home Screen.' : b === 'not-configured' ? 'Notifications are not set up on this server.' : "This browser doesn't support notifications.";
+    if (nativeApp()) return this.nativeAllowed ? null : 'Notifications are not enabled yet.';
     if (Notification.permission === 'denied') return 'Notifications are blocked for CapeTown in the browser. Allow them in the site settings (the icon left of the address) and reload.';
     if (Notification.permission !== 'granted') return 'Notifications are not enabled yet.';
     const reg = await Promise.race([navigator.serviceWorker.ready, new Promise<null>((r) => setTimeout(() => r(null), 4000))]);
@@ -6057,8 +6248,8 @@ export function deviceName(): string {
   return `${browser}${os ? ' on ' + os : ''}`;
 }
 
-/** Checks the voice / round-video details of a received file message. */
-function mediaNote(w: { voice?: unknown; round?: unknown }): Pick<Message, 'voice' | 'round'> {
+/** Checks the voice, round-video or album details of a received file message. */
+function mediaNote(w: { voice?: unknown; round?: unknown; album?: unknown; once?: unknown }): Pick<Message, 'voice' | 'round' | 'album'> {
   const num = (x: unknown) => (typeof x === 'number' && isFinite(x) ? Math.max(0, Math.min(3600, x)) : 0);
   const v = w.voice as { dur?: unknown; wave?: unknown } | undefined;
   const r = w.round as { dur?: unknown } | undefined;
@@ -6067,6 +6258,7 @@ function mediaNote(w: { voice?: unknown; round?: unknown }): Pick<Message, 'voic
     return { voice: { dur: num(v.dur), wave } };
   }
   if (r && typeof r === 'object') return { round: { dur: num(r.dur) } };
+  if (validAlbum(w.album) && w.once !== true) return { album: w.album };
   return {};
 }
 
@@ -6106,7 +6298,9 @@ function validWhen(x: unknown): x is number {
   return typeof x === 'number' && Number.isFinite(x) && x > Date.now() - 366 * 86_400_000 && x < Date.now() + 2 * 366 * 86_400_000;
 }
 const tidyTopic = (x: unknown) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, SCHED_TOPIC_MAX) || undefined : undefined);
-const raceName = (r: Race) => (r.track === SEA ? 'Pirate battle' : r.track === MAZE ? 'Bomber' : r.track === BEACH ? 'Volleyball' : 'Rally');
+const raceName = (r: Race) => (r.track === SEA ? 'Pirate battle' : r.track === MAZE ? 'Bomber' : r.track === BEACH ? 'Volleyball' : isTable(r.track) ? 'Preferans' : 'Rally');
+/** 64 bytes in base64. */
+const SEAT_KEY = /^[A-Za-z0-9+/]{86}==$/;
 function extras(w: { loc?: unknown; card?: unknown; sticker?: unknown; sched?: unknown; game?: unknown; duel?: unknown; race?: unknown }): { loc?: Place; card?: Card; sticker?: string; sched?: Sched; game?: Game; duel?: Duel; race?: Race } {
   const gm = w.game as { kind?: unknown; white?: unknown; prev?: unknown } | undefined;
   if (gm && isGameKind(gm.kind) && typeof gm.white === 'string') return { game: { kind: gm.kind, white: gm.white, moves: [], ...(typeof gm.prev === 'string' && gm.prev.length <= 64 ? { prev: gm.prev } : {}) } };
@@ -6165,7 +6359,10 @@ function previewOf(m: Message, name: string): string {
   if (m.round) return `${name}: Video message`;
   if (m.once) return `${name}: View-once ${m.onceKind ?? 'message'}`;
   if (m.story) return `${name}: ${m.text ?? ''} (story reply)`.slice(0, 120);
-  if (m.type === 'file') return `${name}: 📎 ${m.file?.name}`;
+  if (m.type === 'file') {
+    const words = m.text?.trim(), mime = m.file?.mime ?? '';
+    return `${name}: ${/^image\//.test(mime) ? `📷 ${words || 'Photo'}` : /^video\//.test(mime) ? `🎥 ${words || 'Video'}` : `📎 ${m.file?.name}`}`.slice(0, 120);
+  }
   if (m.type === 'call') return m.call?.action === 'invite' ? `${name} started ${m.call.mode === 'urgent' ? 'an urgent' : m.call.mode === 'quiet' ? 'a quiet' : 'a'} ${m.call.video ? 'video' : 'voice'} call` : m.call?.action === 'move' ? 'Call moved to a group' : 'Call ended';
   return `${name}: ${m.text ?? ''}`.slice(0, 120);
 }
@@ -6173,11 +6370,13 @@ function previewOf(m: Message, name: string): string {
 /** How long a call rings. */
 const RING_MS = 45_000;
 /** What the inbox brought while it is being read (syncInbox); told in one go at its end. */
-interface News { from: string; group?: string; body?: string; call?: string }
+interface News { from: string; group?: string; body?: string; call?: string; conv?: string }
+/** The number a chat adds to a total: its unread messages; one for a request, and one for news that is no message. */
+export const unreadOf = (c: Conversation): number => (c.request ? 1 : c.unread || (c.news ? 1 : 0));
 let collecting: News[] | null = null;
 
-function notifyLocal(from: string, group?: string, body?: string, tag = 'capetown', call?: string) {
-  if (collecting && tag === 'capetown') { collecting.push({ from, group, body, call }); return; }
+function notifyLocal(from: string, group?: string, body?: string, tag = 'capetown', call?: string, conv?: string) {
+  if (collecting && tag === 'capetown') { collecting.push({ from, group, body, call, conv }); return; }
   if (document.visibilityState === 'visible' || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   // Content-free on purpose: no message text in OS notifications.
   // From a hidden frame the notification is for an account that is not the open one: name it.

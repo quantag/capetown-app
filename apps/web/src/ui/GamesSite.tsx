@@ -15,7 +15,7 @@ import { I, Icon } from './icons';
  * a real HTML file for each, see vite.config.ts). Each game's program is loaded only when the game is opened.
  */
 const ONE: Partial<Record<SiteGameId, ComponentType<any>>> = {
-  doubles: W.Doubles, mines: W.Mines, bricks: W.Bricks, sudoku: W.Sudoku, maze: W.Maze, blocks: W.Blocks, claim: W.Claim, skyguard: W.SkyGuard, fives: W.Fives, solitaire: W.Solitaire, python: W.Python, rooftops: W.Rooftops, cellars: W.Cellars, crates: W.Crates, salvo: W.Salvo, buggies: W.Buggies, rotors: W.Rotors, pit: W.Pit, coconuts: W.Coconuts, homeguard: W.HomeGuard, hanoi: W.Hanoi, ahoy: W.Ahoy, bomber: W.Bomber, volley: W.Volley, kingdoms: W.Kingdoms, preferans: W.Preferans, trains: W.Trains, builder: W.Builder,
+  doubles: W.Doubles, mines: W.Mines, bricks: W.Bricks, sudoku: W.Sudoku, maze: W.Maze, blocks: W.Blocks, claim: W.Claim, skyguard: W.SkyGuard, fives: W.Fives, solitaire: W.Solitaire, python: W.Python, rooftops: W.Rooftops, cellars: W.Cellars, crates: W.Crates, salvo: W.Salvo, buggies: W.Buggies, rotors: W.Rotors, pit: W.Pit, coconuts: W.Coconuts, homeguard: W.HomeGuard, hanoi: W.Hanoi, ahoy: W.Ahoy, bomber: W.Bomber, volley: W.Volley, kingdoms: W.Kingdoms, preferans: W.Preferans, trains: W.Trains, pizza: W.Pizza, builder: W.Builder,
 };
 // The halls of fame are the one part that asks the server anything, so they are loaded only at their own address.
 const FameSite = lazy(() => import('./FameSite'));
@@ -71,7 +71,7 @@ export function GamesSite() {
     <div className="landing gsite">
       <header className="lhead">
         <div className="lwrap">
-          <a className="lbrand" href="/"><img src="/icon-192.png" width={32} height={32} alt="" />CapeTown</a>
+          <a className="lbrand" href="/"><img src="/icon.svg" width={32} height={32} alt="" />CapeTown</a>
           <nav>
             <a href={GAMES_PATH} aria-current={fame ? undefined : 'page'} onClick={(e) => { if (plain(e)) { e.preventDefault(); go(null); } }}>Games</a>
             <a href={FAME_PATH} data-nav-fame aria-current={fame ? 'page' : undefined} onClick={(e) => { if (plain(e)) { e.preventDefault(); goPath(FAME_PATH); } }}>Hall of fame</a>

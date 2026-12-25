@@ -3,10 +3,9 @@
 A native program (Swift) that shows CapeTown on the whole screen and adds what a web page on an iPhone
 cannot do by itself. It is built for the App Store.
 
-State: second step. The app builds, starts in a simulator, opens the messenger and can bring up the
-system's Google sign-in. A whole sign-in has not been done yet: it needs a Google client of the type "iOS"
-on the server (`APPSTORE.md`). Notifications and incoming calls with the app closed are the next steps,
-see "What comes next".
+State: third step. The app builds, starts in a simulator, opens the messenger and brings up the system's
+Google sign-in. Notifications, calls on the phone's own call screen and sharing from other apps are written;
+what could not be tried without an Apple developer account and a real iPhone is listed under "Not tried yet".
 
 ## What it does today
 
@@ -21,7 +20,10 @@ see "What comes next".
   file passes through a folder of the app that is emptied when the sheet closes and at every start.
 - Links to other sites open in Safari.
 - With no connection at the first start: a native "No connection" screen that reloads by itself.
-- The unread number goes on the app icon (once notifications are allowed, which comes with the next step).
+- The unread number goes on the app icon, once notifications are allowed.
+- Notifications with the app closed, through Apple's push service (see "Notifications").
+- Incoming calls on the phone's own call screen, also over the lock screen (see "Calls").
+- "CapeTown" in the share sheet of other apps (see "Sharing").
 
 ## What it is not
 
@@ -51,10 +53,56 @@ page and never sends it anything it did not ask for.
 
 | The page sends | The program answers |
 | --- | --- |
-| `{ t: "hello" }` | `{ platform: "ios", version, can: ["google"] }` |
+| `{ t: "hello" }` | `{ platform: "ios", version, can: ["google", "push", "calls", "share"] }` |
 | `{ t: "google", clientId }` | `{ credential }` (Google's ID token), or `{ cancelled: true }`, or an error in words |
 
-Anything else is refused. Notifications will add one more request (the push address of this device).
+| `{ t: "next" }` | nothing until something happens, then `{ e: "wake" \| "answer" \| "end", callId }`, `{ e: "mute", callId, on }` or `{ e: "shared" }` |
+| `{ t: "push", prompt }` | `{ state: "on" \| "off" \| "ask", alert, voip }`: this phone's push addresses; `prompt` lets iOS ask the person |
+| `{ t: "call", state, callId, name, video, on }` | `true`; state is `ring`, `joined`, `over` or `mute` |
+| `{ t: "share" }` | `{ text, files: [{ name, type, size }] }` once per item, or null |
+| `{ t: "share-read", file, at }` | a piece of that file in base64 |
+| `{ t: "share-done" }` | `true`, and the item is deleted |
+
+Anything else is refused.
+
+## Notifications
+
+A notice says "New activity" and nothing else, as in a browser. The server (`apps/server/src/apns.ts`) sends
+it to Apple with the phone's address and no name, chat or text. The key that lets the server do so is set
+with `deploy/server-setup.sh apns`; without it the app says that notifications are not set up.
+
+iOS stops an app that is put away without telling the server. So the page hangs up its connection by itself
+when it goes out of sight with no call running, and from then on the server sends notices.
+
+## Calls
+
+1. The caller's app marks the message as a ringing call. The server sends Apple a push of the kind that rings,
+   with a random-looking id and nothing else; every phone gets another id for the same call, so the pushes do
+   not show Apple who is in a call together. The server rings a phone only in a chat its owner has written in
+   or opened, only if they take calls at all, and at most ten times an hour from one account to one person.
+   Any other call arrives as a plain notice.
+2. iOS starts the app, and the app must ring at once (`Calls.swift`); it says "CapeTown call". The page fetches
+   and decrypts the message and gives the caller's name a moment later. With App Lock closed it gives none.
+3. Answer, decline and mute on the phone's screen go to the page, which joins or leaves the call as always.
+   Sound, picture and encryption of the call stay in the page.
+
+A call that is over already, or that the page does not let through ("Contacts only"), stops ringing after about
+six seconds: the phone cannot know it earlier. Calls the person makes are not shown on the
+phone's call screen yet. CapeTown calls are kept out of the phone's call list, because iOS copies that list
+to iCloud. Apple does not allow this call screen in apps offered in mainland China.
+
+## Sharing
+
+The share extension (`ShareExtension`) copies what is shared (up to 10 files, 100 MB) into a folder only it
+and the app can open, readable only while the phone is unlocked, and opens the app, where the person picks the
+chat. It has no network code and no keys. The item is deleted when the page has it, or after ten minutes.
+
+## Not tried yet
+
+- Any push: it needs the developer account's key and a real iPhone.
+- Answering from the lock screen. Whether iOS lets a web page start the microphone with the screen locked is
+  not documented. If it does not, the sound of calls has to move from the page into the program (LiveKit has a
+  library for it that can use the same call keys).
 
 ## Signing in with Google
 
@@ -108,10 +156,8 @@ and prints what the page reports (one `SELFTEST-RESULT` line) and a small pictur
 ## What comes next
 
 1. A second, private way to sign in next to Google, which Apple asks for (guideline 4.8).
-2. Notifications through Apple's push service, since web push does not exist inside an app.
-3. Incoming calls with the app closed (CallKit), and calls that go on with the screen locked.
-4. Passkeys and links that open the app (both need the site to name the app, which needs the developer
+2. Passkeys and links that open the app (both need the site to name the app, which needs the developer
    account's Team ID).
-5. Share to CapeTown from other apps.
+3. Calls and messages in CarPlay.
 
 `APPSTORE.md` lists what is needed from the account owner for each of these.

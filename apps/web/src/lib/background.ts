@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { activeSlot, rememberUnread, type BackgroundCall } from './accounts';
-import { engine } from './engine';
+import { engine, unreadOf } from './engine';
 
 const RING_MS = 45_000;
 
@@ -31,10 +31,10 @@ export async function runBackground() {
     let ringing = null as BackgroundCall | null;
     for (const c of engine.conversations.values()) {
       if (c.hidden || c.left) continue;
-      if (!c.archived) unread += c.request ? 1 : c.unread;
+      if (!c.archived) unread += unreadOf(c);
       const a = c.activeCall;
       if (a && a.from !== engine.me!.id && Date.now() - a.at < RING_MS) {
-        ringing = { slot: activeSlot, convId: c.id, callId: a.callId, video: a.video, mode: a.mode, from: engine.nameOf(a.from), group: c.kind === 'group' ? c.title : undefined };
+        ringing = { slot: activeSlot, convId: c.id, callId: a.callId, video: a.video, mode: a.mode, from: engine.nameOf(a.from), group: c.kind === 'group' ? c.title : undefined, phoneId: engine.phoneCallId(a.callId) };
       }
     }
     rememberUnread(unread);

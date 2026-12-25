@@ -14,7 +14,7 @@ import { DuelPicker, DuelPlay, DuelTable, duelStatus } from './Duel';
 import { GameBoard, colourName, gameStatus } from './GameBoard';
 import { CardArt } from './cardArt';
 import { G, GameHead, type GameId } from './GameKit';
-import { Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, SkyGuard, Fives, Solitaire, Python, Rooftops, Cellars, Crates, Salvo, Buggies, Rotors, Pit, Coconuts, HomeGuard, Hanoi, Ahoy, Bomber, Volley, Kingdoms, Preferans, Trains, Builder } from './gameWindows';
+import { Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, SkyGuard, Fives, Solitaire, Python, Rooftops, Cellars, Crates, Salvo, Buggies, Rotors, Pit, Coconuts, HomeGuard, Hanoi, Ahoy, Bomber, Volley, Kingdoms, Preferans, Trains, Builder, Pizza } from './gameWindows';
 import { fameWin } from '../lib/fame';
 import { Suspense, lazy } from 'react';
 
@@ -70,7 +70,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   // A race between people: which track asks for a chat, and which card is being raced.
   const [raceAsk, setRaceAsk] = useState<RaceTrack | null>(null);
   const [racePlay, setRacePlay] = useState<string | null>(null);
-  const raceIn = (c: Conversation) => { const t = raceAsk!; setRaceAsk(null); setErr(null); engine.startRace(c.id, t).then((id) => { setBuggies(false); setAhoy(false); setBomber(false); setVolley(false); setRacePlay(id); }).catch((e) => setErr(e.message)); };
+  const raceIn = (c: Conversation) => { const t = raceAsk!; setRaceAsk(null); setErr(null); engine.startRace(c.id, t).then((id) => { setBuggies(false); setAhoy(false); setBomber(false); setVolley(false); setPreferans(false); setRacePlay(id); }).catch((e) => setErr(e.message)); };
   const [rotors, setRotors] = useState(false);
   const [pit, setPit] = useState(false);
   const [coconuts, setCoconuts] = useState(false);
@@ -83,6 +83,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const [preferans, setPreferans] = useState(false);
   const [trains, setTrains] = useState(false);
   const [builder, setBuilder] = useState(false);
+  const [pizza, setPizza] = useState(false);
   useEffect(() => {
     let live = true;
     Promise.all(engine.games.map((g) => getMessage<Message>(g.id).catch(() => undefined))).then((ms) => { if (live) setGames(ms.filter((x): x is Message => !!x?.game && !!engine.conversations.get(x.conv))); });
@@ -179,6 +180,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
         {card('preferans', 'Preferans', 'The card game for three, with the Sochi score', () => setPreferans(true))}
         {card('trains', 'Trains', 'Lay the track, throw the switches, last long', () => setTrains(true))}
         {card('builder', 'Builder', 'Your own island of cubes: dig, collect, build', () => setBuilder(true))}
+        {card('pizza', 'Pizza Driver', 'For children: drive and learn the road signs', () => setPizza(true))}
       </div>
       <p className="small muted">Chess, Checkers and Reversi you play with one person, inside your chat with them. The other games you play alone, or you challenge a chat: a friend or a whole group plays the same game and the chat ranks the results. Moves and results are end-to-end encrypted like every message; the server sees no board, no move and no score{engine.config.fame ? ', unless you join the halls of fame: then it keeps your results under the name you chose, and the tables are public' : ''}.</p>
       {err && <p className="error small">{err}</p>}
@@ -237,13 +239,14 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
       {buggies && <Buggies onClose={() => setBuggies(false)} onRace={(t) => setRaceAsk(t)} onSeek={seekOn ? (t) => setSeekIn({ game: 'buggies', opt: t }) : undefined} />}
       {ahoy && <Ahoy onClose={() => setAhoy(false)} onBattle={() => setRaceAsk('ahoy')} onSeek={seekOn ? () => setSeekIn({ game: 'ahoy' }) : undefined} />}
       {kingdoms && <Kingdoms onClose={() => setKingdoms(false)} />}
-      {preferans && <Preferans onClose={() => setPreferans(false)} />}
+      {preferans && <Preferans onClose={() => setPreferans(false)} onMatch={(size) => setRaceAsk(`preferans-${size}` as RaceTrack)} />}
       {trains && <Trains onClose={() => setTrains(false)} onChallenge={(opt) => setDuelAsk({ game: 'trains', opt })} />}
       {builder && <Builder onClose={() => setBuilder(false)} />}
+      {pizza && <Pizza onClose={() => setPizza(false)} />}
       {bomber && <Bomber onClose={() => setBomber(false)} onMatch={() => setRaceAsk('bomber')} onSeek={seekOn ? () => setSeekIn({ game: 'bomber' }) : undefined} />}
       {volley && <Volley onClose={() => setVolley(false)} onMatch={() => setRaceAsk('volley')} onSeek={seekOn ? () => setSeekIn({ game: 'volley' }) : undefined} />}
       {seekIn && <SeekWindow game={seekIn.game} opt={seekIn.opt} onClose={() => setSeekIn(null)} />}
-      {raceAsk && <RacePicker track={raceAsk} title={title} photo={photo} onPick={raceIn} onOutside={() => { const g = liveGame(raceAsk); setRaceAsk(null); setBuggies(false); setAhoy(false); setBomber(false); setVolley(false); setOutside(g); }} onClose={() => setRaceAsk(null)} />}
+      {raceAsk && <RacePicker track={raceAsk} title={title} photo={photo} onPick={raceIn} onOutside={liveGame(raceAsk) === 'preferans' ? undefined : () => { const g = liveGame(raceAsk) as LiveGame; setRaceAsk(null); setBuggies(false); setAhoy(false); setBomber(false); setVolley(false); setOutside(g); }} onClose={() => setRaceAsk(null)} />}
       {racePlay && <RacePlay msgId={racePlay} onClose={() => setRacePlay(null)} />}
       {rotors && <Rotors onClose={() => setRotors(false)} />}
       {pit && <Pit onClose={() => setPit(false)} onChallenge={() => setDuelAsk({ game: 'pit', opt: '' })} />}

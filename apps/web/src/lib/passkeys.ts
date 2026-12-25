@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { api, ApiError } from './api';
+import { SITE_URL } from './site';
 
 /**
  * Passkeys (Face ID, Touch ID, Windows Hello, a security key). The server checks every response; this file only
@@ -19,6 +20,9 @@ function friendly(e: any): Error {
   if (e instanceof ApiError) return e;
   if (e?.name === 'NotAllowedError') return new Error('Cancelled, or the passkey prompt timed out.');
   if (e?.name === 'InvalidStateError') return new Error('This device already has a passkey for your account.');
+  // The passkeys belong to capetown-app.site. At the new address the browser has to ask that site first (its
+  // /.well-known/webauthn), which not every browser can do.
+  if (e?.name === 'SecurityError') return new Error(`This browser cannot use your passkey at this address yet. Use a recovery code, or open ${new URL(SITE_URL).host}/app#stay in a new tab.`);
   return e instanceof Error ? e : new Error(String(e));
 }
 

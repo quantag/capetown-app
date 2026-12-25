@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { applyTheme } from './lib/theme';
+import { applyTheme, getSkin, lookReady } from './lib/theme';
 import { installEscape } from './lib/escape';
 import { createRoot } from 'react-dom/client';
 import { App } from './ui/App';
@@ -15,9 +15,11 @@ import { captureShare } from './lib/shareLink';
 import { activeSlot, isBackground } from './lib/accounts';
 import { runBackground } from './lib/background';
 import { startLockTimer } from './lib/applock';
+import { finishSignOuts } from './lib/signout';
+import { startNative } from './lib/nativeApp';
 
 initPlace();
-if (!isBackground) { captureInvite(); captureShare(); }
+if (!isBackground) { captureInvite(); captureShare(); void startNative(); finishSignOuts(); }
 import { unlockAudioOnGesture } from './lib/tones';
 import { startAudioSession } from './lib/audioSession';
 import { startUpdateChecks } from './lib/update';
@@ -95,5 +97,8 @@ if (isBackground) {
   // This window now runs the account: a hidden frame that was keeping it up to date steps aside.
   navigator.locks?.request(`capetown-run-${activeSlot}`, { steal: true }, () => new Promise(() => {})).catch(() => {});
   startLockTimer();
-  createRoot(document.getElementById('root')!).render(<App />);
+  // The chosen skin first, so that the app does not change its clothes before the person's eyes; but never wait long.
+  const start = () => createRoot(document.getElementById('root')!).render(<App />);
+  if (getSkin() === 'classic') start();
+  else void Promise.race([lookReady(), new Promise((r) => setTimeout(r, 1200))]).then(start);
 }

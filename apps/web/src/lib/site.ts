@@ -9,6 +9,13 @@
 export type IconKey = 'chats' | 'video' | 'mic' | 'photo' | 'once' | 'clock' | 'devices' | 'bell' | 'smile';
 
 export const SITE_URL = 'https://capetown-app.site';
+/** The information site (info/, built by vite.info.config.ts): home page, help, how the encryption works, public games. */
+export const INFO_URL = 'https://getcapetown.com';
+/** The messenger's own address: opens in the chats, has no home page (lib/place.ts). public/boot.js has it too. */
+export const NEW_APP_URL = 'https://getcapetown.app';
+/** Where the information site sends people: the messenger, and its address in the install steps. */
+export const APP_URL = NEW_APP_URL;
+export const APP_OPEN_URL = `${APP_URL}/`;
 
 /**
  * Address of the public source code. If it is emptied, nothing says "open source" any more: not the page, not
@@ -39,7 +46,7 @@ export const FEATURES: { icon: IconKey; title: string; text: string; install?: b
   { icon: 'clock', title: 'Stories', text: 'Share a moment for a day with the people you chat with, and see who viewed it.' },
   { icon: 'devices', title: 'All your devices', text: 'Phone, tablet, computer. Approve a new device from one you already use and your history comes along, encrypted.' },
   { icon: 'bell', title: 'Installs like an app', text: 'Add it to your home screen or desktop straight from the browser. Notifications, unread count, and an outbox for when you are offline.', install: true },
-  { icon: 'smile', title: 'Yours to style', text: 'Night Mode or a light theme, chat backgrounds, the full emoji set with animations, several accounts side by side.' },
+  { icon: 'smile', title: 'Yours to style', text: 'Skins from a calm sea to a green terminal, Night Mode, chat backgrounds, the full emoji set with animations, several accounts side by side.' },
 ];
 export const SECURITY: { title: string; text: string }[] = [
   { title: 'End-to-end encrypted, always', text: 'Every chat, group, file, story and call. There is no unencrypted mode to forget to turn off. Keys are made on your devices and stay there.' },
@@ -58,6 +65,14 @@ export const OPEN = SOURCE_URL !== '';
 export const MOTTO = 'Made by AI for Humans';
 export const HEADLINE = OPEN ? 'The open source alternative to Telegram and WhatsApp' : 'A private alternative to Telegram and WhatsApp';
 export const LEAD = 'Chats, calls, stories and files, end-to-end encrypted from the first message. CapeTown runs in the browser on any phone or computer, with nothing to download.';
+/**
+ * The top of the information site, getcapetown.com. The slogan is the owner's choice of words; it stands alone, with
+ * no rating or audit claimed and no other messenger measured against it. The lines under it must stay checkable.
+ */
+export const SLOGAN = 'Most secure messenger';
+export const INFO_TITLE = `CapeTown: most secure messenger${OPEN ? ', open source' : ''}, no back door`;
+/** At most about 160 characters: search engines cut the rest. */
+export const INFO_DESCRIPTION = `${OPEN ? 'Open source, end-to-end' : 'End-to-end'} encrypted messenger with no back door: private chats, groups, video calls and free games. No phone number, no ads. PQC enabled (optional).`;
 export const FEATURES_TITLE = 'The best of Telegram, WhatsApp and Snapchat';
 export const FEATURES_SUB = 'The features you like in each of them, in one private messenger, built so that only you and the people you talk to can see them.';
 export const SECURITY_TITLE = 'Secure by design';
@@ -93,7 +108,7 @@ export const SEO_KEYWORDS = [
 ];
 export const MADE_TITLE = 'Written by AI, for humans';
 export const MADE_TEXT = 'CapeTown is designed, written and tested by AI. People decide what gets built, and every release has to pass a full set of automated tests in real browsers before it reaches you.';
-export const COPYRIGHT = '© 2026 Quantag IT Solutions GmbH';
+export const COPYRIGHT = '© 2026 CapeTown';
 // The person's slogan (a play on open source). A slogan for this block only, not a promise for the security part.
 export const OPEN_TITLE = "An opened window cannot be broken";
 export const OPEN_TEXT = `Don't take our word for it. The whole messenger is open under the ${LICENSE} license: the app, the server and the encryption layer. Read it, check it, or run your own. Feel free to explore.`;
@@ -138,5 +153,6 @@ export const GAMES: { img: string; title: string; text: string; alt: string }[] 
   { img: '/shots/preferans.png', title: 'Preferans', text: 'The classic card game for three with the Sochi score: bids, talon, whists, misère and all-passes, against two players of the computer who never look at your cards. It works with no connection too.', alt: 'Screenshot of the Preferans card game in CapeTown' },
   { img: '/shots/trains.png', title: 'Trains', text: 'Lay the rails between two towns before the first engines leave, then throw the switches so that the trains pass each other. More towns, more trains: how long do you last? It works with no connection too.', alt: 'Screenshot of the Trains railway game in CapeTown' },
   { img: '/shots/builder.png', title: 'Builder', text: 'An island made of cubes: dig, collect, make tools, plant a garden and build a house, before the night comes and the monsters with it. Alone, on your device.', alt: 'Screenshot of the Builder game in CapeTown' },
+  { img: '/shots/pizza.png', title: 'Pizza Driver', text: 'For children: bring the pizza through a small town and learn the road signs on the way. One or two new signs at a time, no clock, no crashes, and stars for a trip without a mistake.', alt: 'Screenshot of the Pizza Driver road signs game in CapeTown' },
   { img: '/shots/doubles.png', title: 'Numbers', text: 'A tile game for one player. The game and your best score stay on your device, and it works with no connection too.', alt: 'Screenshot of the Numbers game in CapeTown' },
 ];

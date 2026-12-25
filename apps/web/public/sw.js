@@ -2,12 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // CapeTown service worker: content-free push wake-ups and app shell caching.
-const SHELL = 'capetown-shell-v4';
+const SHELL = 'capetown-shell-v6';
 const BADGE = 'capetown-badge';
 const SHARE = 'capetown-share';
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icon.svg', '/icon-192.png', '/icons/badge-96.png'])).then(() => self.skipWaiting()));
+  // The page itself must be there; a missing picture must never keep the service worker (and so notifications) from installing.
+  e.waitUntil(caches.open(SHELL)
+    .then((c) => c.addAll(['/', '/manifest.webmanifest']).then(() => Promise.allSettled(['/icon.svg', '/icon-192.png', '/appicon/badge-96.png'].map((u) => c.add(u)))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -76,7 +79,7 @@ function alertNotice(data) {
   const texts = (list, i) => (Array.isArray(list) ? list : []).filter((c) => typeof c === 'string' && Object.hasOwn(ALERT_PARTS, c)).map((c) => ALERT_PARTS[c][i]);
   const sentence = (list) => { const t = list.join('; '); return t.charAt(0).toUpperCase() + t.slice(1) + '.'; };
   // What the check from outside reports does not replace what the monitor on the server reported, and the other way round.
-  const options = { tag: data.out ? 'capetown-server-outside' : 'capetown-server', renotify: true, requireInteraction: true, icon: '/icon-192.png', badge: '/icons/badge-96.png' };
+  const options = { tag: data.out ? 'capetown-server-outside' : 'capetown-server', renotify: true, requireInteraction: true, icon: '/icon-192.png', badge: '/appicon/badge-96.png' };
   if (data.test) return ['CapeTown server', { ...options, tag: 'capetown-server-test', body: 'Test alert. Server alerts arrive on this device.' }];
   const down = texts(data.d, 0), up = texts(data.u, 1);
   if (!down.length) return ['CapeTown server: working again', { ...options, body: up.length ? `${sentence(up)} Nothing else is reported.` : 'Everything is reported as working.' }];
@@ -103,14 +106,14 @@ self.addEventListener('push', (e) => {
         } catch {}
       }
       // Asked for in Settings: shown even while the app is open, so the person sees and hears what a notification is like.
-      if (kind === 'test') return self.registration.showNotification('CapeTown', { body: 'Test notification. Notifications work on this device.', tag: 'capetown-test', renotify: true, icon: '/icon-192.png', badge: '/icons/badge-96.png' });
+      if (kind === 'test') return self.registration.showNotification('CapeTown', { body: 'Test notification. Notifications work on this device.', tag: 'capetown-test', renotify: true, icon: '/icon-192.png', badge: '/appicon/badge-96.png' });
       if (!IOS && clients.some((c) => c.focused)) return;
       // A reminder the device asked for itself (a scheduled call or message). The server knows only the moment,
       // so the text names nothing.
-      if (kind === 'reminder') return self.registration.showNotification('CapeTown', { body: 'Something you scheduled is due. Open CapeTown.', tag: 'capetown-reminder', renotify: true, icon: '/icon-192.png', badge: '/icons/badge-96.png' });
+      if (kind === 'reminder') return self.registration.showNotification('CapeTown', { body: 'Something you scheduled is due. Open CapeTown.', tag: 'capetown-reminder', renotify: true, icon: '/icon-192.png', badge: '/appicon/badge-96.png' });
       // One notice, replaced by the next. "renotify" makes each one sound and pop up again: without it a second
       // message while the first notice was still in the list arrived silently.
-      return self.registration.showNotification('CapeTown', { body: 'New activity', tag: 'capetown', renotify: true, icon: '/icon-192.png', badge: '/icons/badge-96.png' });
+      return self.registration.showNotification('CapeTown', { body: 'New activity', tag: 'capetown', renotify: true, icon: '/icon-192.png', badge: '/appicon/badge-96.png' });
     }),
   );
 });

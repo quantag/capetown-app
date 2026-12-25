@@ -2,79 +2,175 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { photoThumb } from '../lib/photo';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { albumsFor, isMedia } from '../lib/album';
 import { encryptAndUpload } from '../lib/attachments';
-import { engine } from '../lib/engine';
+import { ApiError } from '../lib/api';
+import { uuid } from '../lib/bytes';
+import { engine, type FileRef } from '../lib/engine';
 import { I, Icon } from './icons';
 import { PhotoEffects } from './PhotoEffects';
 
 const fmtSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
-/** Preview of files dropped, pasted or picked, with an optional caption; each is encrypted and sent. */
-export function SendFiles({ convId, files: picked, once: onceInit, onSent, onClose, onAdd }: { convId: string; files: File[]; once?: boolean; onSent?: () => void; onClose: () => void; onAdd: (f: File[]) => void }) {
+/** The picture or video itself; a file, or a picture this browser can't show, as a card with its name. */
+function Shown({ file, url }: { file: File; url?: string }) {
+  const [bad, setBad] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const video = useRef<HTMLVideoElement>(null);
+  if (url && !bad && file.type.startsWith('image/')) return <img src={url} alt={file.name} draggable={false} onError={() => setBad(true)} />;
+  if (url && !bad) {
+    return (
+      <>
+        <video ref={video} src={`${url}#t=0.001`} playsInline preload="metadata" onError={() => setBad(true)} onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onClick={() => video.current?.pause()} />
+        {!playing && <button className="sfplay" name="playvideo" aria-label="Play the video" onClick={() => video.current?.play().catch(() => {})}><Icon d={I.play} size={32} /></button>}
+      </>
+    );
+  }
+  return <div className="sfcard"><span className="fileicon"><Icon d={I.file} size={30} /></span><b className="name">{file.name}</b><span className="muted small">{fmtSize(file.size)}</span></div>;
+}
+
+/**
+ * What was dropped, pasted or picked, large, before it is sent: a strip with the numbers of the order below it when
+ * there are several, then the caption with the round Send button. Photos and videos go out as albums (lib/album.ts).
+ */
+export function SendFiles({ convId, files: picked, once: onceInit, onSent, onClose, onAdd, onRemove }: { convId: string; files: File[]; once?: boolean; onSent?: () => void; onClose: () => void; onAdd: (f: File[]) => void; onRemove: (f: File) => void }) {
   // A photo changed with masks or filters takes the place of the one that was picked.
   const [edited, setEdited] = useState<Map<File, File>>(new Map());
   const [fx, setFx] = useState<File | null>(null);
   const files = picked.map((f) => edited.get(f) ?? f);
-  const origin = (f: File) => picked.find((p) => (edited.get(p) ?? p) === f) ?? f;
+  const [at, setAt] = useState(0);
+  const now = Math.min(at, picked.length - 1), file = files[now];
   const [once, setOnce] = useState(!!onceInit);
   const [caption, setCaption] = useState('');
-  const [busy, setBusy] = useState<string | null>(null);
+  const [busy, setBusy] = useState<{ n: number; p: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [urls, setUrls] = useState<Map<File, string>>(new Map());
+  const made = useRef(new Map<File, string>());
   useEffect(() => {
-    const m = new Map(files.filter((f) => f.type.startsWith('image/')).map((f) => [f, URL.createObjectURL(f)] as const));
-    setUrls(m);
-    return () => m.forEach((u) => URL.revokeObjectURL(u));
+    // One address for each picture for as long as the window is open, so nothing flickers when one is added.
+    for (const f of files) if (isMedia(f.type) && !made.current.has(f)) made.current.set(f, URL.createObjectURL(f));
+    setUrls(new Map(made.current));
   }, [picked, edited]);
+  useEffect(() => () => { made.current.forEach((u) => URL.revokeObjectURL(u)); made.current.clear(); }, []);
+  // Added ones are shown at once.
+  const had = useRef(picked.length);
+  useEffect(() => { if (picked.length > had.current) setAt(had.current); had.current = picked.length; }, [picked.length]);
+  const strip = useRef<HTMLDivElement>(null);
+  useEffect(() => { strip.current?.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [now, picked.length]);
+  const more = useRef<HTMLInputElement>(null);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
 
+  // Everything is uploaded first and then sent in one go, so an album arrives together. What is done stays done:
+  // after an error, Send goes on where it stopped and nothing arrives twice.
+  // Each file has its message id from the start: if the server took a message and only its answer was lost, the
+  // second try carries the same id and the others ignore it.
+  const uploaded = useRef(new Map<File, { ref: FileRef; id: string }>());
+  const gone = useRef(new Set<File>());
+  const albums = useRef<{ key: File[]; ids: (string | undefined)[] } | null>(null);
+  // Handed to the server, perhaps without an answer: such a file may be in the chat already and must stay there.
+  const tried = useRef(new Set<File>());
+  const working = useRef(false), closed = useRef(false);
+  const [locked, setLocked] = useState(false);
+  /** Uploads that will not be sent any more leave the server again. */
+  const forget = (stays: (f: File) => boolean) => {
+    const ids: string[] = [];
+    for (const [f, u] of uploaded.current) if (!tried.current.has(f) && !stays(f)) { ids.push(u.ref.id); uploaded.current.delete(f); }
+    if (ids.length) engine.dropUploads(ids);
+  };
+  useEffect(() => { if (!working.current) forget((f) => files.includes(f)); }, [picked, edited]);
+  useEffect(() => { closed.current = false; return () => { closed.current = true; if (!working.current) forget(() => false); }; }, []);
   const send = async () => {
+    if (busy || !files.length) return;
     setError(null);
+    working.current = true;
     try {
       for (let i = 0; i < files.length; i++) {
         const f = files[i];
+        if (uploaded.current.has(f)) continue;
+        setBusy({ n: i, p: 0 });
         // A view-once file is deleted from the server when opened, or after 14 days if it never is.
-        const ref = await encryptAndUpload(f, (p) => setBusy(`Sending ${files.length > 1 ? `${i + 1} of ${files.length} · ` : ''}${Math.round(p * 100)}%`), once ? Math.min(14 * 24 * 3600, engine.uploadTtl(convId) ?? Infinity) : engine.uploadTtl(convId), !once && !!engine.conversations.get(convId)?.saved);
+        const ref = await encryptAndUpload(f, (p) => setBusy({ n: i, p }), once ? Math.min(14 * 24 * 3600, engine.uploadTtl(convId) ?? Infinity) : engine.uploadTtl(convId), !once && !!engine.conversations.get(convId)?.saved, (id) => engine.dropUploads([id]));
         // A photo carries a small preview inside the encrypted message (not a view-once one: nothing of it may stay).
         if (!once && f.type.startsWith('image/')) { const t = await photoThumb(f).catch(() => undefined); if (t) ref.thumb = t; }
-        await engine.sendFile(convId, ref, i === 0 ? caption.trim() || undefined : undefined, once);
+        uploaded.current.set(f, { ref, id: uuid() });
+      }
+      setBusy({ n: files.length - 1, p: 1 });
+      if (!albums.current || albums.current.key.length !== files.length || albums.current.key.some((f, i) => f !== files[i])) albums.current = { key: files, ids: albumsFor(files) };
+      for (let i = 0; i < files.length; i++) {
+        if (gone.current.has(files[i])) continue;
+        const album = once ? undefined : albums.current.ids[i], { ref, id } = uploaded.current.get(files[i])!;
+        const again = tried.current.has(files[i]);
+        tried.current.add(files[i]);
+        try {
+          await engine.sendFile(convId, ref, i === 0 ? caption.trim() || undefined : undefined, once, { id, ...(album ? { album } : {}) });
+        } catch (e) {
+          // A clear refusal means it is not in the chat. Anything else leaves that open.
+          if (!again && e instanceof ApiError && e.status < 500) tried.current.delete(files[i]);
+          throw e;
+        }
+        gone.current.add(files[i]);
       }
       onSent?.();
       onClose();
     } catch (e: any) {
+      if (closed.current) forget(() => false);
       setError(e.message);
+      setLocked(tried.current.size > 0);
       setBusy(null);
-    }
+    } finally { working.current = false; }
   };
 
+  if (!file) return null;
+  const media = files.every((f) => isMedia(f.type)), photos = files.every((f) => f.type.startsWith('image/')), videos = files.every((f) => f.type.startsWith('video/'));
+  const what = photos ? 'photo' : videos ? 'video' : media ? 'item' : 'file';
+  const done = busy ? Math.round(((busy.n + busy.p) / files.length) * 100) : 0;
   return (
     <>
-    {fx && <PhotoEffects file={origin(fx)} onClose={() => setFx(null)} onDone={(nf) => { const o = origin(fx); setEdited((m) => new Map(m).set(o, nf)); setFx(null); }} />}
-    <div className="backdrop" onClick={() => !busy && onClose()}>
-      <div className="modal sendfiles" onClick={(e) => e.stopPropagation()}
-        onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); onAdd([...e.dataTransfer.files]); }}>
-        <div className="row head">
-          <b className="grow">Send {files.length === 1 ? (files[0].type.startsWith('image/') ? 'photo' : 'file') : `${files.length} files`}</b>
-          <button className="round flat" onClick={onClose} disabled={!!busy} aria-label="Cancel"><Icon d={I.close} /></button>
+    {fx && <PhotoEffects file={fx} onClose={() => setFx(null)} onDone={(nf) => { const o = fx; setEdited((m) => new Map(m).set(o, nf)); setFx(null); }} />}
+    <div className="backdrop sendback" onClick={() => !busy && onClose()}>
+      <div className="modal sendfiles" role="dialog" aria-modal="true" aria-label="Send" onClick={(e) => e.stopPropagation()}
+        onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); e.stopPropagation(); if (!busy) onAdd([...e.dataTransfer.files]); }}>
+        <div className="head">
+          <button className="round" onClick={onClose} disabled={!!busy} aria-label="Cancel" title="Cancel"><Icon d={I.close} /></button>
+          <b>{files.length === 1 ? `Send ${what}` : `${files.length} ${what}s`}</b>
+          {/^image\/(jpeg|png|webp)$/.test(file.type) ? <button className="round" name="photofx" title="Edit: draw, text, emoji, masks, filters" aria-label="Edit photo" disabled={!!busy} onClick={() => setFx(picked[now])}><Icon d={I.wand} /></button> : <span className="round" aria-hidden="true" />}
         </div>
-        <div className="filelist">
-          {files.map((f, i) => (
-            <div className="fileitem" key={i}>
-              {urls.get(f) ? <img src={urls.get(f)} alt="" /> : <span className="fileicon"><Icon d={I.attach} /></span>}
-              <div className="grow"><div className="name">{f.name || 'Pasted image'}</div><div className="muted small">{fmtSize(f.size)}</div></div>
-              {/^image\/(jpeg|png|webp)$/.test(f.type) && !busy && <button className="round flat" name="photofx" title="Edit: draw, text, emoji, masks, filters" aria-label="Edit photo" onClick={() => setFx(f)}><Icon d={I.wand} /></button>}
+        <div className="sfstage" onPointerDown={(e) => { swipe.current = { x: e.clientX, y: e.clientY }; }} onPointerUp={(e) => {
+          const s = swipe.current; swipe.current = null;
+          if (!s || files.length < 2) return;
+          const dx = e.clientX - s.x;
+          if (Math.abs(dx) > 50 && Math.abs(dx) > 2 * Math.abs(e.clientY - s.y)) setAt(Math.max(0, Math.min(files.length - 1, now + (dx < 0 ? 1 : -1))));
+        }}>
+          <Shown key={urls.get(file) ?? now} file={file} url={urls.get(file)} />
+        </div>
+        <div className="sfstrip" ref={strip}>
+          {files.length > 1 && files.map((f, i) => (
+            <div key={i} className={`sfthumb ${i === now ? 'on' : ''}`}>
+              <button name={`pick-${i}`} aria-label={`Show ${i + 1} of ${files.length}`} aria-pressed={i === now} onClick={() => setAt(i)}>
+                {urls.get(f) ? f.type.startsWith('image/') ? <img src={urls.get(f)} alt="" /> : <video src={`${urls.get(f)}#t=0.001`} muted playsInline preload="metadata" /> : <Icon d={I.file} size={22} />}
+                <span className="sfnum">{i + 1}</span>
+              </button>
+              {i === now && !busy && <button className="sfdrop" name="dropfile" aria-label="Remove" title="Remove" onClick={() => { setAt(Math.max(0, i - 1)); onRemove(picked[i]); }}><Icon d={I.close} size={14} stroke={3} /></button>}
             </div>
           ))}
+          <button className="sfadd" name="addfiles" aria-label="Add more" title="Add more" disabled={!!busy} onClick={() => more.current?.click()}><Icon d={I.plus} size={24} /></button>
         </div>
-        <input placeholder="Add a caption…" value={caption} onChange={(e) => setCaption(e.target.value)} disabled={!!busy} autoFocus
-          onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); send(); } }} />
-        <label className="oncetoggle">
-          <input type="checkbox" className="tick" checked={once} onChange={(e) => setOnce(e.target.checked)} disabled={!!busy} />
-          <span><b>View once</b><br /><span className="muted small">Can be opened one time, then it is erased.</span></span>
-        </label>
-        {error && <p className="error">{error}</p>}
-        <button onClick={send} disabled={!!busy}>{busy ?? 'Send'}</button>
-        <p className="muted small center">End-to-end encrypted before upload.</p>
+        {error && <p className="error" role="alert">{error}</p>}
+        {once && !busy && <p className="muted small sfnote">{files.length > 1 ? 'Each can be opened one time, then it is erased.' : 'Can be opened one time, then it is erased.'}</p>}
+        {busy && <p className="muted small sfnote" role="status">Sending{files.length > 1 ? ` ${busy.n + 1} of ${files.length}` : ''} · {done}%</p>}
+        <div className="sfbar">
+          <div className="sffield">
+            <input name="caption" placeholder="Add a caption…" value={caption} onChange={(e) => setCaption(e.target.value)} disabled={!!busy} autoFocus={matchMedia('(pointer: fine)').matches} enterKeyHint="send"
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+            <label className={`oncetoggle ${once ? 'on' : ''}`} title="View once">
+              <input type="checkbox" aria-label="View once" checked={once} onChange={(e) => { setOnce(e.target.checked); forget(() => false); }} disabled={!!busy || locked} />
+              <Icon d={I.once} size={24} />
+            </label>
+          </div>
+          <button className="sfsend" name="sendfiles" title="Send" onClick={send} disabled={!!busy}>{busy ? <span className="spinner tiny" /> : <Icon d={I.send} size={22} />}<span className="srtext">Send</span></button>
+        </div>
+        <input ref={more} type="file" className="sfpick" hidden multiple accept={media ? 'image/*,video/*' : undefined} onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) onAdd(fs); }} />
       </div>
     </div>
     </>
