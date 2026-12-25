@@ -5,6 +5,7 @@ import { Suspense, lazy, useEffect, useRef, useState, type ComponentType, type M
 import { OPEN, COPYRIGHT, SOURCE_URL } from '../lib/site';
 import { CHALLENGE_TEXT, CHALLENGE_TITLE, GAMES_HEAD, GAMES_LEAD, GAMES_MORE_BUTTON, GAMES_MORE_TEXT, GAMES_MORE_TITLE, GAMES_ONE_TITLE, GAMES_PATH, GAMES_PRIVATE, GAMES_SEO_TITLE, GAMES_TWO_TITLE, FAME_HEAD, FAME_PATH, FAME_SEO_TITLE, SITE_GAMES, fameSeoTitle, gamePath, gameSeoTitle, gameShot, siteGame, type SiteGame, type SiteGameId } from '../lib/gamesSite';
 import type { GameKind } from '../lib/games';
+import * as W from './gameWindows';
 import { GameHead } from './GameKit';
 import { I, Icon } from './icons';
 
@@ -13,34 +14,8 @@ import { I, Icon } from './icons';
  * every game has an address of its own that can be sent to someone and found by a search engine (the build writes
  * a real HTML file for each, see vite.config.ts). Each game's program is loaded only when the game is opened.
  */
-type OneProps = { onClose: () => void; onChallenge?: () => void };
-const one = (load: () => Promise<ComponentType<any>>) => lazy(() => load().then((c) => ({ default: c as ComponentType<OneProps> })));
-const ONE: Partial<Record<SiteGameId, ComponentType<OneProps>>> = {
-  doubles: one(() => import('./Doubles').then((m) => m.Doubles)),
-  mines: one(() => import('./Mines').then((m) => m.Mines)),
-  bricks: one(() => import('./Bricks').then((m) => m.Bricks)),
-  sudoku: one(() => import('./Sudoku').then((m) => m.Sudoku)),
-  maze: one(() => import('./Maze').then((m) => m.Maze)),
-  blocks: one(() => import('./Blocks').then((m) => m.Blocks)),
-  claim: one(() => import('./Claim').then((m) => m.Claim)),
-  skyguard: one(() => import('./SkyGuard').then((m) => m.SkyGuard)),
-  fives: one(() => import('./Fives').then((m) => m.Fives)),
-  solitaire: one(() => import('./Solitaire').then((m) => m.Solitaire)),
-  python: one(() => import('./Python').then((m) => m.Python)),
-  rooftops: one(() => import('./Rooftops').then((m) => m.Rooftops)),
-  cellars: one(() => import('./Cellars').then((m) => m.Cellars)),
-  crates: one(() => import('./Crates').then((m) => m.Crates)),
-  salvo: one(() => import('./Salvo').then((m) => m.Salvo)),
-  buggies: one(() => import('./Buggies').then((m) => m.Buggies)),
-  rotors: one(() => import('./Rotors').then((m) => m.Rotors)),
-  pit: one(() => import('./Pit').then((m) => m.Pit)),
-  coconuts: one(() => import('./Coconuts').then((m) => m.Coconuts)),
-  homeguard: one(() => import('./HomeGuard').then((m) => m.HomeGuard)),
-  hanoi: one(() => import('./Hanoi').then((m) => m.Hanoi)),
-  ahoy: one(() => import('./Ahoy').then((m) => m.Ahoy)),
-  bomber: one(() => import('./Bomber').then((m) => m.Bomber)),
-  volley: one(() => import('./Volley').then((m) => m.Volley)),
-  kingdoms: one(() => import('./Kingdoms').then((m) => m.Kingdoms)),
+const ONE: Partial<Record<SiteGameId, ComponentType<any>>> = {
+  doubles: W.Doubles, mines: W.Mines, bricks: W.Bricks, sudoku: W.Sudoku, maze: W.Maze, blocks: W.Blocks, claim: W.Claim, skyguard: W.SkyGuard, fives: W.Fives, solitaire: W.Solitaire, python: W.Python, rooftops: W.Rooftops, cellars: W.Cellars, crates: W.Crates, salvo: W.Salvo, buggies: W.Buggies, rotors: W.Rotors, pit: W.Pit, coconuts: W.Coconuts, homeguard: W.HomeGuard, hanoi: W.Hanoi, ahoy: W.Ahoy, bomber: W.Bomber, volley: W.Volley, kingdoms: W.Kingdoms, preferans: W.Preferans, trains: W.Trains, builder: W.Builder,
 };
 // The halls of fame are the one part that asks the server anything, so they are loaded only at their own address.
 const FameSite = lazy(() => import('./FameSite'));

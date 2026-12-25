@@ -26,7 +26,7 @@ export function ReportDialog({ userId, messageId, mediaId, onClose }: { userId: 
     if (mediaId) return; // about a public photo or video: no messages belong to it
     // Their latest text messages in our 1:1 chat (and the one this was opened from), newest first.
     (async () => {
-      const direct = [...engine.conversations.values()].find((c) => c.kind === 'direct' && !c.saved && !c.hidden && c.userIds.includes(userId));
+      const direct = [...engine.conversations.values()].find((c) => c.kind === 'direct' && !c.saved && !c.into && !c.hidden && c.userIds.includes(userId));
       const from = messageId ? [...engine.conversations.values()].find((c) => c.id !== direct?.id && c.userIds.includes(userId)) : undefined;
       const all: Message[] = [];
       for (const c of [direct, from]) if (c) all.push(...(await engine.messages(c.id)));

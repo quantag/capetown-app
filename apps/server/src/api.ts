@@ -25,10 +25,12 @@ import { kickUntilGone } from './calls.js';
 import { cancelReset, pendingReset, resetGate } from './resets.js';
 import { STAFF_MESSAGE_MAX, staffMessageAllowed, channelRoutes, joinsServed, keptOut, mayChangeMembers, resetJoinLimits } from './channels.js';
 import { fameRoutes } from './fame.js';
+import { playsRoutes } from './plays.js';
 import { galleryRoutes } from './gallery.js';
 import { shareRoutes } from './shares.js';
 import { screenTimeRoutes } from './screentime.js';
 import { justMet, resetSeats, seekRoutes } from './seek.js';
+import { qrLinkRoutes } from './qrlink.js';
 import { notOfficial, officialMessageAllowed, officialRoutes, reservedUsername } from './official.js';
 
 const B64 = z.string().max(4 * 1024 * 1024);
@@ -241,7 +243,7 @@ export async function api(app: FastifyInstance) {
     vapidPublicKey: vapidPublicKey(),
     livekitUrl: config.livekit.url,
     passkeys: true,
-    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, softSend: true, staffSend: true, fame: true, seek: true, screenTime: config.screenTime, publicGallery: config.publicGallery, galleryShares: true,
+    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, softSend: true, staffSend: true, fame: true, seek: true, screenTime: config.screenTime, publicGallery: config.publicGallery, galleryShares: true, qrLink: true,
     // This server keeps post-quantum key packages apart from classical ones. An app must see this before it
     // uploads any: an older server would hand them out to apps that cannot use them.
     pq: config.pq,
@@ -251,11 +253,13 @@ export async function api(app: FastifyInstance) {
   await modRoutes(app);
   channelRoutes(app);
   fameRoutes(app);
+  playsRoutes(app);
   screenTimeRoutes(app);
   galleryRoutes(app);
   shareRoutes(app);
   seekRoutes(app);
   officialRoutes(app, userInfo, createSession, requireDevice);
+  qrLinkRoutes(app, userInfo, createSession);
 
   app.post('/auth/logout', { preHandler: requireUser }, async (req) => {
     await pool.query('DELETE FROM sessions WHERE token_hash=$1', [req.session!.tokenHash]);
@@ -319,7 +323,7 @@ export async function api(app: FastifyInstance) {
       approvedBy: r.cert ? parseChainCert(r.cert)?.by ?? null : null,
       signatureKey: b64(r.signature_key), createdAt: r.created_at, lastSeen: r.last_seen,
       // It signed in with a code made on another device of this account (official account only).
-      ...(r.via_code && !r.approved ? { viaCode: true } : {}),
+      ...(r.via_code && !r.approved && req.session!.official ? { viaCode: true } : {}),
     }));
   });
 
@@ -340,12 +344,13 @@ export async function api(app: FastifyInstance) {
     // Only an approved, unrevoked device approves (a pending or Google-only session never gets here with a say).
     const me = await pool.query('SELECT signature_key, cert FROM devices WHERE id=$1 AND user_id=$2 AND revoked_at IS NULL AND cert IS NOT NULL', [s.deviceId, s.userId]);
     if (!me.rowCount) return reply.code(403).send({ error: 'only an approved device can approve' });
-    // A device that came in with a code is approved only by a session that showed its passkey in the last five
-    // minutes, whatever client asks. The permission to save a passkey (below) then always follows.
+    // Official account: a device that came in with a code is approved only by a session that showed its passkey in the last five
+    // minutes, whatever client asks. The permission to save a passkey (below) then always follows. Other accounts
+    // confirmed when they let the scanned QR code in (qrlink.ts).
     const viaCode = await pool.query(
       `SELECT (SELECT passkey_at > now() - interval '5 minutes' FROM sessions WHERE token_hash=$2) AS ok
          FROM sessions WHERE device_id=$1 AND linked_at IS NOT NULL LIMIT 1`, [id, s.tokenHash]);
-    if (viaCode.rowCount && !viaCode.rows[0].ok) return reply.code(403).send({ error: 'confirm with your passkey first', code: 'confirm_required' });
+    if (s.official && viaCode.rowCount && !viaCode.rows[0].ok) return reply.code(403).send({ error: 'confirm with your passkey first', code: 'confirm_required' });
     const raw = unb64(cert);
     if (raw.length !== 64) {
       // Approved by this device: the approver in the certificate must be the caller, with the key and the
@@ -361,7 +366,7 @@ export async function api(app: FastifyInstance) {
     await pool.query('UPDATE devices SET cert=$2, link_code=NULL WHERE id=$1', [id, unb64(cert)]);
     // A device that came in with a code from another device has no passkey to confirm with. When the approver
     // used its own passkey in the last five minutes, the new device may register one passkey within ten minutes.
-    await pool.query(
+    if (s.official) await pool.query(
       `UPDATE sessions SET passkey_grant_until = now() + interval '10 minutes'
         WHERE device_id=$1 AND linked_at IS NOT NULL
           AND EXISTS (SELECT 1 FROM sessions a WHERE a.token_hash=$2 AND a.passkey_at > now() - interval '5 minutes')`,

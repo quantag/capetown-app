@@ -32,6 +32,7 @@ internal sealed partial class MainForm : Form
 
     private readonly WebView2 _web = new() { Dock = DockStyle.Fill, DefaultBackgroundColor = Backdrop };
     private readonly NotifyIcon _tray = new();
+    private readonly TaskbarNumber _taskbar = new();
     private readonly ToolStripMenuItem _autostartItem = new("Start with Windows");
     private readonly Notifier _notifier;
     private readonly ShellSettings _settings = ShellSettings.Load();
@@ -125,6 +126,13 @@ internal sealed partial class MainForm : Form
         MinimumSize = Sizes.MainMinimum(e.DeviceDpiNew, Screen.FromRectangle(e.SuggestedRectangle).WorkingArea);
     }
 
+    // However the person came to the window: what it shows needs no notification any more.
+    protected override void OnActivated(EventArgs e)
+    {
+        base.OnActivated(e);
+        Notifier.ClearAll();
+    }
+
     protected override void OnResize(EventArgs e)
     {
         base.OnResize(e);
@@ -154,6 +162,7 @@ internal sealed partial class MainForm : Form
         }
         _settings.Save();
         _tray.Visible = false;
+        Notifier.ClearAll(); // a click on one would find nobody
         base.OnFormClosing(e);
     }
 
@@ -162,6 +171,7 @@ internal sealed partial class MainForm : Form
         if (disposing)
         {
             _tray.Dispose();
+            _taskbar.Dispose();
             _signIn?.Dispose();
             _browserSignIn?.Dispose();
             _web.Dispose();
@@ -237,6 +247,15 @@ internal sealed partial class MainForm : Form
         old?.Dispose();
         _tray.Text = unread > 0 ? $"CapeTown · {unread} unread" : "CapeTown";
         Notifier.Badge(unread);
+        if (IsHandleCreated) ShowUnreadOnTaskbar();
+    }
+
+    private bool ShowUnreadOnTaskbar() => _taskbar.Show(Handle, _unread, 16 * DeviceDpi / 96);
+
+    protected override void WndProc(ref Message m)
+    {
+        base.WndProc(ref m);
+        if (m.Msg == TaskbarNumber.ButtonCreated) ShowUnreadOnTaskbar();
     }
 
     // ---------------------------------------------------------------- the page

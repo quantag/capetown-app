@@ -139,7 +139,19 @@ internal sealed partial class MainForm
             await core.ExecuteScriptAsync("new Notification('CapeTown', { body: 'Self test: a notification from the page', tag: 'selftest' }); 0");
             await core.ExecuteScriptAsync("document.title = '(7) ' + document.title.replace(/^\\(\\d+\\) /, ''); 0");
             await Task.Delay(3000);
+            // Many messages must leave one notification, not a row of them, and opening the window none.
+            for (var i = 2; i <= 6; i++)
+            {
+                await core.ExecuteScriptAsync($"new Notification('CapeTown', {{ body: 'Self test: notification {i}', tag: 'selftest' }}); 0");
+                await Task.Delay(400);
+            }
+            await Task.Delay(1500);
             result["notificationsHandedToWindows"] = _notified;
+            result["notificationsHeldByWindows"] = Notifier.Held();
+            Notifier.ClearAll();
+            await Task.Delay(1000);
+            result["notificationsHeldAfterOpening"] = Notifier.Held();
+            result["numberOnTaskbar"] = ShowUnreadOnTaskbar();
             result["unreadOnIcon"] = _unread;
             result["trayText"] = _tray.Text;
             result["errorsInWindow"] = windowErrors.ToArray();

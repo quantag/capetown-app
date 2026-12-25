@@ -35,7 +35,7 @@ export function Profile({ userId, onClose, onOpenChat, onCall }: {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const c = engine.contacts.get(userId);
-  const direct = [...engine.conversations.values()].find((x) => x.kind === 'direct' && !x.left && !x.hidden && x.userIds.includes(userId));
+  const direct = [...engine.conversations.values()].find((x) => x.kind === 'direct' && !x.left && !x.into && !x.hidden && x.userIds.includes(userId));
   const blocked = engine.blocked.has(userId);
 
   useEffect(() => {

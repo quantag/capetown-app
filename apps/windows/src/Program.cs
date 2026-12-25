@@ -61,6 +61,7 @@ internal static class Program
         if (restarted != null && long.TryParse(restarted["--restarted=".Length..], out var at2)) RestartedAt = at2;
 
         ApplicationConfiguration.Initialize();
+        Notifier.Register();
         var form = new MainForm(hidden, selfTest);
 
         var stop = new CancellationTokenSource();

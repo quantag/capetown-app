@@ -992,7 +992,7 @@ function ContactCard({ card }: { card: Card }) {
       {!me && (
         <div className="cardbtns">
           <button disabled={busy} onClick={() => run(async () => {
-            const direct = [...engine.conversations.values()].find((c) => c.kind === 'direct' && !c.left && !c.hidden && c.userIds.includes(card.id));
+            const direct = [...engine.conversations.values()].find((c) => c.kind === 'direct' && !c.left && !c.into && !c.hidden && c.userIds.includes(card.id));
             const id = direct?.id ?? (await engine.createConversation('direct', [card.id]));
             window.dispatchEvent(new CustomEvent('capetown-open-chat', { detail: id }));
           })}>Message</button>

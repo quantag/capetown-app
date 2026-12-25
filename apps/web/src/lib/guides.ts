@@ -31,18 +31,30 @@ export const WINDOWS_WAYS = {
   browser: {
     title: 'Way 1 · From your browser',
     tag: 'Recommended',
-    text: 'Chrome or Edge turns CapeTown into an app: its own window, an icon in the Start menu and on the taskbar. Nothing is downloaded, and it keeps the account, chats and keys you already have in that browser.',
+    text: 'Chrome, Edge or Firefox turns CapeTown into an app: its own window, an icon in the Start menu and on the taskbar. Nothing is downloaded, and it keeps the account, chats and keys you already have in that browser.',
   },
   program: {
     title: 'Way 2 · Windows program',
     tag: 'Download',
     text: 'A separate program: its own window, an icon by the clock, and notifications while the window is closed. It shares nothing with your browser, so you log in there once more and approve it like any new device. Unpack the file and start CapeTown.exe. It is not signed yet, so Windows asks once before the first start: choose More info, then Run anyway.',
   },
-  /** Shown instead of steps in a browser that cannot install a site as an app. */
-  cannot: 'This browser cannot install a site as an app. Open **{site}** in Chrome or Edge and press Install there, or take the Windows program below.',
 };
-/** The same for a Mac or Linux computer, where there is no program to take instead. */
-export const INSTALL_CANNOT = 'This browser cannot install a site as an app. Open **{site}** in Chrome or Edge and press Install there.';
+
+/**
+ * What to press where a page may not start the installation itself: the browser keeps that to its own button or
+ * menu. One line and a drawing of the thing to press; `missing` is for when it is not there. `bar`: it is in the
+ * address bar, so the window stands under it with an arrow up.
+ */
+export interface Press { sign: 'bar' | 'apps' | 'dots' | 'share' | 'dock' | 'none'; bar?: boolean; text: string; missing?: string }
+export const PRESS: Record<'chrome' | 'edge' | 'firefox' | 'safari' | 'ios' | 'android' | 'none', Press> = {
+  chrome: { sign: 'bar', bar: true, text: 'Press this icon at the right end of the address bar, then **Install**.', missing: 'Not there? Menu **⋮**, then **Cast, save, and share**, then **Install page as app…**' },
+  edge: { sign: 'apps', bar: true, text: 'Press this icon at the right end of the address bar, then **Install**.', missing: 'Not there? Menu **…**, then **More tools**, **Apps**, **Install this site as an app**.' },
+  firefox: { sign: 'bar', bar: true, text: 'Press this icon at the right end of the address bar, next to the star.', missing: 'Not there? Update Firefox: it needs version 143, or 150 from the Microsoft Store.' },
+  safari: { sign: 'dock', text: 'In the menu bar at the top press **File**, then **Add to Dock**.' },
+  ios: { sign: 'share', text: 'Press **Share** in the browser, then **Add to Home Screen**.', missing: 'No Share button? It can be inside **•••** next to the address.' },
+  android: { sign: 'dots', text: 'Open the browser menu, then press **Add to Home screen** or **Install app**.' },
+  none: { sign: 'none', text: 'This browser cannot install sites as apps. Open **{site}** in Chrome or Edge and press Install app there.' },
+};
 
 export const PLATFORMS: { id: Platform; label: string }[] = [
   { id: 'ios', label: 'iPhone' },
@@ -76,6 +88,15 @@ const edgeDesktop: Way = {
     `Open **{site}** in Edge.`,
     `Open the **…** menu at the top right and choose **More tools**, then **Apps**, then **Install this site as an app**. Edge may also offer the install itself in the address bar.`,
     `Click **Install**. CapeTown opens in its own window.`,
+  ],
+};
+
+const firefoxWindows: Way = {
+  browser: 'Firefox',
+  steps: [
+    `Open **{site}** in Firefox on Windows. This needs version 143 or newer, or 150 if Firefox came from the Microsoft Store.`,
+    `Click the icon with the arrow pointing down, at the right end of the address bar next to the star.`,
+    `CapeTown opens in its own window. When Windows asks to pin it to the taskbar, click **Yes**.`,
   ],
 };
 
@@ -118,13 +139,13 @@ export const GUIDES: Record<Platform, Guide> = {
   },
   windows: {
     title: 'Windows',
-    ways: [chromeDesktop, edgeDesktop],
+    ways: [chromeDesktop, edgeDesktop, firefoxWindows],
     notes: [
       `After installing you find CapeTown in the Start menu. Right-click its icon on the taskbar and choose **Pin to taskbar** to keep it there.`,
-      `The same steps work on Linux and on a Chromebook.`,
+      `The steps for Chrome and Edge work on Linux and on a Chromebook too.`,
       `In a browser that cannot install apps, CapeTown works the same way in a tab.`,
     ],
-    remove: `In the CapeTown window open the **⋮** menu (in Edge **…**) and choose **Uninstall CapeTown**. You can also remove it in Windows Settings, under Apps.`,
+    remove: `In the CapeTown window open the **⋮** menu (in Edge **…**) and choose **Uninstall CapeTown**. You can also remove it in Windows Settings, under Apps. In Firefox click the same icon in the address bar of the CapeTown window.`,
   },
   mac: {
     title: 'Mac',

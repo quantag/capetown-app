@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { BALL_R, BODY_UP, GROUND, H, MID, NET_TOP, TOUCHES, W, type Game, type Happened, type Side } from '../lib/games/volley';
+import { BALL_R, BODY_UP, GROUND, H, MID, NET_TOP, TOUCHES, W, ringAt, type Game, type Happened, type Side } from '../lib/games/volley';
 
 /**
  * The picture of Volleyball: a beach in pixel art. The scene is painted on a small canvas, one pixel for each point
@@ -57,15 +57,16 @@ function stroke(c: C, colour: string, w: number, path: (c: C) => void) { c.strok
 // ---- The two players -------------------------------------------------------------------------------------------
 
 /** What a player is doing in the picture. */
-export type Pose = 'stand' | 'run' | 'up' | 'down' | 'land' | 'glad' | 'sad';
-const FW = 92, FH = 92, FX = 46, FY = 84;
-interface Look { pose: Pose; step: number; lx: number; ly: number; blink: boolean }
+export type Pose = 'stand' | 'run' | 'up' | 'down' | 'land' | 'glad' | 'sad' | 'dive' | 'lie';
+const FW = 124, FH = 92, FX = 62, FY = 84;
+interface Look { /** The side of a dive. */ dir?: number; pose: Pose; step: number; lx: number; ly: number; blink: boolean }
 function figure(who: Side, l: Look): HTMLCanvasElement {
   return bake(FW, FH, (c) => {
     // Both are drawn looking to the right; the one on the right side is mirrored, but the sun stays where it is.
-    const m = who ? -1 : 1, ramp = who ? ORANGE : TEAL;
+    const lies = l.pose === 'lie', flat = lies || l.pose === 'dive', m = flat ? l.dir! : who ? -1 : 1, ramp = who ? ORANGE : TEAL;
     c.translate(FX, FY); c.scale(m, 1);
-    const { pose, step } = l, swing = pose === 'run' ? [0, 1, 0, -1][step] : 0, air = pose === 'up' || pose === 'down';
+    if (flat) { c.translate(-4, lies ? -19 : -22); c.rotate(lies ? 1.38 : 1.05); c.translate(0, 31); }
+    const { pose, step } = l, swing = pose === 'run' ? [0, 1, 0, -1][step] : 0, air = pose === 'up' || pose === 'down' || flat;
     const squash = pose === 'land' ? 3 : pose === 'stand' ? step * 0.8 : pose === 'up' ? -1.2 : 0;
     const by = -31 + squash - (pose === 'run' ? Math.abs(swing) * 1.5 : 0), rx = 22 + squash * 0.7, ry = 22 - squash * 0.7;
     const boot = (x: number, y: number, turn = 0) => { c.save(); c.translate(x, y); c.rotate(turn); c.fillStyle = INK; c.beginPath(); c.roundRect(-9, -6.5, 19, 13, 6); c.fill(); c.beginPath(); c.roundRect(-8, -5.5, 17, 11, 5); c.clip(); c.fillStyle = BOOT[1]; c.fillRect(-9, -7, 20, 14); oval(c, -1, -3, 8, 4.5, BOOT[2]); oval(c, -2 * m, -4, 3.5, 1.6, BOOT[3]); c.fillStyle = BOOT[0]; c.fillRect(-9, 3.6, 20, 3); c.restore(); };
@@ -73,7 +74,7 @@ function figure(who: Side, l: Look): HTMLCanvasElement {
     // The far arm and the feet, the body over them, the near arm last.
     if (air) { boot(-12, by + 25, pose === 'up' ? 0.5 : 0.2); boot(9, by + 24, pose === 'up' ? 0.25 : -0.15); }
     else { boot(-11 + swing * 7, -5 - (swing > 0 ? 3 : 0)); boot(10 - swing * 7, -5 - (swing < 0 ? 3 : 0)); }
-    if (pose === 'glad') arm(-23, -14); else if (air) arm(-25, pose === 'up' ? 9 : -4); else if (pose === 'sad') arm(-22, 12); else arm(-24 - swing * 2, 7 - swing * 3);
+    if (pose === 'glad') arm(-23, -14); else if (flat) arm(-21, 10); else if (air) arm(-25, pose === 'up' ? 9 : -4); else if (pose === 'sad') arm(-22, 12); else arm(-24 - swing * 2, 7 - swing * 3);
     oval(c, 0, by, rx + 1, ry + 1, INK); orb(c, 0, by, rx, ry, ramp, m);
     // The face looks towards the net.
     const fx = 6, ey = by - 5;
@@ -84,7 +85,7 @@ function figure(who: Side, l: Look): HTMLCanvasElement {
       const px = x + l.lx * 2 * m, py = ey + l.ly * 2.8;
       oval(c, px, py, 3.2, 4.4, INK); oval(c, px - 1 * m, py - 1.8, 1.2, 1.4, '#ffffff');
     }
-    if (pose === 'sad') stroke(c, INK, 1.8, (k) => { k.moveTo(fx - 4, by + 13); k.quadraticCurveTo(fx + 1, by + 7, fx + 6, by + 13); });
+    if (pose === 'sad' || lies) stroke(c, INK, 1.8, (k) => { k.moveTo(fx - 4, by + 13); k.quadraticCurveTo(fx + 1, by + 7, fx + 6, by + 13); });
     else {
       const wide = pose === 'glad' || pose === 'up' ? 1.25 : 1;
       c.save(); c.translate(fx + 1, by + 5.5); c.scale(wide, wide); c.fillStyle = INK; c.beginPath(); c.moveTo(-7, -0.5); c.quadraticCurveTo(0, 2.5, 7, -1.5); c.quadraticCurveTo(6, 9.5, 0, 9.5); c.quadraticCurveTo(-6, 9, -7, -0.5); c.fill();
@@ -92,7 +93,7 @@ function figure(who: Side, l: Look): HTMLCanvasElement {
       oval(c, fx - 14, by + 4, 2.6, 1.6, ramp[4]); oval(c, fx + 14.5, by + 3, 2.2, 1.5, ramp[4]);
     }
     if (who) bandana(c, by, m, step + (pose === 'run' || air ? 1 : 0)); else hat(c, by - (pose === 'down' ? 2 : 0));
-    if (pose === 'glad') arm(24, -15); else if (air) arm(24, pose === 'up' ? -13 : -8); else if (pose === 'sad') arm(23, 12); else arm(24 + swing * 2, 7 + swing * 3);
+    if (pose === 'glad') arm(24, -15); else if (flat) arm(23, -17); else if (air) arm(24, pose === 'up' ? -13 : -8); else if (pose === 'sad') arm(23, 12); else arm(24 + swing * 2, 7 + swing * 3);
   });
 }
 /** The captain's hat, black with a gold edge and a skull. */
@@ -122,7 +123,7 @@ function bandana(c: C, by: number, m: number, flutter: number) {
 }
 const figures = new Map<string, HTMLCanvasElement>();
 function picture(who: Side, l: Look): HTMLCanvasElement {
-  const key = [who, l.pose, l.step, l.lx, l.ly, +l.blink].join(); let p = figures.get(key);
+  const key = [who, l.dir ?? 0, l.pose, l.step, l.lx, l.ly, +l.blink].join(); let p = figures.get(key);
   if (!p) figures.set(key, p = figure(who, l));
   return p;
 }
@@ -277,6 +278,8 @@ function number(c: C, n: number, x: number, y: number, s: number) {
 }
 /** A flat shadow in the sand, in whole pixels. */
 function shadow(c: C, x: number, y: number, w: number, a: number) { c.fillStyle = `rgba(112,56,22,${a})`; const h = Math.max(2, Math.round(w * 0.2)); for (let i = -h; i <= h; i++) { const l = Math.round(w * Math.sqrt(1 - (i / (h + 0.5)) ** 2)); c.fillRect(Math.round(x) - l, Math.round(y) + i, l * 2, 1); } }
+/** A flat ring in the sand, white with a dark edge. */
+function ring(c: C, x: number, y: number, w: number) { for (const [l, h, colour] of [[w + 1, 0.3, INK], [w, 0.28, '#ffffff']] as const) { c.fillStyle = colour; for (let i = 0; i < 120; i++) { const a = (i / 120) * Math.PI * 2; c.fillRect(Math.round(x + Math.cos(a) * l) - 1, Math.round(y + Math.sin(a) * l * h) - (colour === INK ? 1 : 0), 2, colour === INK ? 3 : 1); } } }
 
 interface Set { back: HTMLCanvasElement; corner: HTMLCanvasElement; ship: HTMLCanvasElement; board: HTMLCanvasElement; net: HTMLCanvasElement; mesh: HTMLCanvasElement; clouds: { im: HTMLCanvasElement; x: number; y: number; v: number }[]; waves: { x: number; y: number; w: number; p: number; f: number; j: number[] }[] }
 let kept: Set | null = null;
@@ -336,14 +339,16 @@ export function volleyView(cv: HTMLCanvasElement): View {
     shadow(c, MID + 1, NET_TOP + 101, 15, 0.42);
     for (const p of g.players) shadow(c, p.x, GROUND + 1, 24 - up(p.y) * 22, 0.42);
     shadow(c, Math.max(16, Math.min(W - 16, b.x)), GROUND + 3, 16 - up(b.y) * 9, 0.4);
+    // Where the ball comes down: a ring in the sand to stand in.
+    const at = ringAt(g); if (at !== undefined) ring(c, at, GROUND + 3, 19 + (Math.floor(now / 200) % 2));
     c.drawImage(s.mesh, NET_AT.x, NET_AT.y); c.drawImage(s.net, NET_AT.x, NET_AT.y);
     g.players.forEach((p, i) => {
       const who = i as Side; landed[i] += dt; if (Math.abs(p.vx) > 25 && !p.air) walked[i] += Math.abs(p.vx) * dt; else walked[i] = 0;
       const won = (g.phase === 'over' && g.winner === who) || (g.phase === 'play' && g.stage === 'rest' && g.server === who), lost = !won && (g.phase === 'over' || (g.phase === 'play' && g.stage === 'rest'));
-      const pose: Pose = p.air && !(won && g.phase === 'over') ? (p.vy < 0 ? 'up' : 'down') : landed[i] < 0.1 ? 'land' : Math.abs(p.vx) > 25 ? 'run' : won ? 'glad' : lost ? 'sad' : 'stand';
+      const pose: Pose = p.dive ? (p.air ? 'dive' : 'lie') : p.air && !(won && g.phase === 'over') ? (p.vy < 0 ? 'up' : 'down') : landed[i] < 0.1 ? 'land' : Math.abs(p.vx) > 25 ? 'run' : won ? 'glad' : lost ? 'sad' : 'stand';
       const step = pose === 'run' ? Math.floor(walked[i] / 11) % 4 : pose === 'stand' ? Math.floor(now / 420 + i) % 2 : pose === 'up' || pose === 'down' ? Math.floor(now / 90) % 2 : 0;
       const dx = b.x - p.x, dy = b.y - (p.y - BODY_UP), far = Math.hypot(dx, dy) || 1;
-      const look: Look = { pose, step, lx: Math.round((dx / far) * 1.2), ly: Math.round((dy / far) * 1.2), blink: (now + i * 1300) % 3700 < 110 };
+      const look: Look = { dir: p.dive, pose, step, lx: Math.round((dx / far) * 1.2), ly: Math.round((dy / far) * 1.2), blink: (now + i * 1300) % 3700 < 110 };
       look.lx = Math.max(-1, Math.min(1, look.lx)); look.ly = Math.max(-1, Math.min(1, look.ly));
       c.drawImage(picture(who, look), Math.round(p.x) - FX, Math.round(p.y) - FY);
     });
@@ -365,7 +370,8 @@ export function volleyView(cv: HTMLCanvasElement): View {
   const happened = (g: Game, h: Happened) => {
     if (h.hit) burst = { x: (h.hit.x + g.players[h.hit.by].x) / 2, y: (h.hit.y + g.players[h.hit.by].y - BODY_UP) / 2, t: 0 };
     for (const i of h.jump ?? []) dust(g.players[i].x, GROUND, 7, 90);
-    for (const i of h.land ?? []) { landed[i] = 0; dust(g.players[i].x, GROUND, 5, 60); }
+    for (const i of h.land ?? []) { landed[i] = 0; dust(g.players[i].x, GROUND, g.players[i].dive ? 16 : 5, g.players[i].dive ? 130 : 60); }
+    for (const i of h.dive ?? []) dust(g.players[i].x, GROUND, 10, 110);
     if (h.sand) dust(g.ball.x, GROUND, 16, 150);
   };
   return { fit, draw, happened, reset: () => { grains = []; burst = null; } };

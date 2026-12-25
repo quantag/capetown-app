@@ -46,6 +46,8 @@ function KingdomsGame({ onClose }: { onClose: () => void }) {
   /** What the bar shows while a march is on screen: the game is already past it, and the bar must not tell the end. */
   const hold = useRef<{ gold: number; earn: number; own: number; armies: number } | null>(null);
   const news = useRef<string[]>([]);
+  /** When the others began, so that a double tap on End Turn does not skip them. */
+  const began = useRef(0);
   const live = useRef(true);
   const view = useRef<KingdomsView>(null as unknown as KingdomsView);
   view.current ??= new KingdomsView();
@@ -122,10 +124,16 @@ function KingdomsGame({ onClose }: { onClose: () => void }) {
   /** Shows a march with its sounds and says what came of it. */
   const show = async (m: March) => {
     const g = game.current!, v = view.current, mine = m.o === 0, met = mine || m.battle?.od === 0 || m.was === 0;
-    const seen = m.way.some((s) => v.sees(s.x, s.y)) || (!!m.battle && v.sees(m.battle.x, m.battle.y));
-    if (met && !mine && m.battle) v.look(m.battle.x, m.battle.y);
-    if (met || seen) { if (m.way.length) sfx('move'); await v.play(m, met); }
-    if (!live.current) return;
+    // Of the others' marches only those that matter to the player are shown at leisure, with the camera on them. The
+    // rest pass by if they happen to be in sight: following every one of them made the map jump about.
+    const close = mine || met ? undefined : nearing(g, m), watch = !mine && (met || !!m.castle || !!close);
+    const glance = !mine && !watch && v.sees(...m.from) && m.way.every((s) => v.sees(s.x, s.y));
+    if (mine || (!view.current.rush && (watch || glance))) {
+      if (!mine) { setNote(watch ? tell(m, close) : ''); again(); }
+      if (m.way.length && !glance) sfx('move');
+      await v.play(m, met, mine ? 'mine' : watch ? 'watch' : 'pass');
+    }
+    hold.current = null; if (!live.current) return;
     if (m.battle && met) sfx((m.battle.won ? m.battle.oa : m.battle.od) === 0 ? 'level' : 'hurt');
     const say: string[] = [];
     if (m.castle) { const who = mine ? 'You take' : `The ${REALMS[m.o]} take`; say.push(`${who} ${m.castle.name}${m.was === 0 ? ' from you' : m.was! < 3 ? ` from the ${REALMS[m.was!]}` : ''}!`); if (met) sfx(mine ? 'flag' : 'hurt'); }
@@ -134,7 +142,21 @@ function KingdomsGame({ onClose }: { onClose: () => void }) {
     if (mine && m.villages) { say.push(`The village is yours: ${VILLAGE_GOLD} gold a day.`); sfx('coin'); }
     if (m.fallen !== undefined && m.fallen > 0) say.push(`The kingdom of the ${REALMS[m.fallen]} is no more.`);
     if (say.length) { setNote(say.join(' ')); if (!mine) news.current.push(...say); }
+    if (watch && !view.current.rush && !g.end) { again(); await v.rest(m, say.length ? 1.1 : 0.5); if (!live.current) return; }
     if (g.end) finish();
+  };
+  /** What of the player's an army of the others has just come close to: the name of a castle, or an army. */
+  const nearing = (g: Game, m: March): string | undefined => {
+    const e = m.way[m.way.length - 1]; if (!e || m.units.length < 2) return undefined;
+    const away = (q: { x: number; y: number }, x: number, y: number) => Math.hypot(q.x - x, q.y - y);
+    const ours = [...g.castles.filter((c) => c.o === 0).map((c) => ({ x: c.x, y: c.y, n: c.name })), ...g.armies.filter((a) => a.o === 0).map((a) => ({ x: a.x, y: a.y, n: 'your army' }))];
+    const by = ours.filter((q) => away(q, e.x, e.y) <= 4).sort((p, q) => away(p, e.x, e.y) - away(q, e.x, e.y))[0];
+    return by && !ours.some((q) => away(q, ...m.from) <= 4) ? by.n : undefined;
+  };
+  /** Said while an army of the others marches, without telling how it ends. */
+  const tell = (m: March, close?: string): string => {
+    const to = m.castle?.name ?? m.battle?.castle, goal = to ? `march on ${to}` : m.battle ? 'attack your army' : `come close to ${close}`;
+    return `The ${REALMS[m.o]}: ${men(m.battle?.att.length ?? m.units.length)} ${m.units.length === 1 ? goal.replace(/^(march|attack|come)/, (s) => (s === 'march' ? 'marches' : `${s}s`)) : goal}.`;
   };
   const finish = () => {
     const g = game.current!, k = kept.current!; drop();
@@ -158,14 +180,16 @@ function KingdomsGame({ onClose }: { onClose: () => void }) {
   /** The two other kingdoms play, then a new day begins. */
   const foes = async () => {
     const g = game.current; if (!g) return;
-    const back = { ...view.current.cam }; news.current = [];
+    const back = { ...view.current.cam }; news.current = []; view.current.rush = false; began.current = performance.now();
     while (g.turn !== 0 && !g.end) {
-      again();
-      for (const m of think(g, g.turn)) { await show(m); if (!live.current) return; if (g.end) return; }
+      setNote(''); again();
+      // The game is past a march before it is shown, so the bar waits for it.
+      let was = bar(g);
+      for (const m of think(g, g.turn)) { hold.current = was; await show(m); hold.current = null; was = bar(g); if (!live.current || g.end) return; }
       nextTurn(g); keep();
     }
     if (g.end) return;
-    view.current.cam = back; view.current.pan(0, 0);
+    view.current.rush = false; view.current.back(back);
     const n = income(g, 0) - upkeep(g, 0); sfx('coin'); setNote(`Day ${g.day}. ${n >= 0 ? `${n} gold came in.` : `Your soldiers cost ${-n} gold more than you earn.`} ${news.current.join(' ')}`); again();
     for (const a of [...g.armies]) if (a.o === 0 && a.to) {
       const [x, y] = a.to, way = pathTo(field(g, 0, a.x, a.y), x, y), foe = armyAt(g, x, y), c = castleAt(g, x, y);
@@ -179,6 +203,7 @@ function KingdomsGame({ onClose }: { onClose: () => void }) {
     keep();
   };
   const endTurn = () => work(async () => { const g = game.current; if (!g || g.end || g.turn) return; drop(); sfx('turn'); nextTurn(g); keep(); await foes(); });
+  const skipAll = () => { if (performance.now() - began.current < 600) return; view.current.rush = true; view.current.skip(); again(); };
   const waiting = () => { const g = game.current; return g ? g.armies.filter((a) => a.o === 0 && !a.to && movesOf(a.u) > 0 && !(castleAt(g, a.x, a.y) && a.u.length < 2)) : []; };
   const next = () => {
     const g = game.current, l = waiting(); if (!g || working.current) return;
@@ -287,7 +312,7 @@ function KingdomsGame({ onClose }: { onClose: () => void }) {
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal kingdoms" onClick={(e) => e.stopPropagation()} data-kingdoms={!ready ? '' : !g ? 'new' : busy ? 'busy' : g.end || 'play'} data-day={g?.day ?? ''} data-castles={own} data-gold={g?.gold[0] ?? ''} data-sel={a ? a.id : ''} data-aim={t ? (t.strike ? 'attack' : 'march') : ''}>
-        <GameHead game="kingdoms" fameOpt={g?.level ?? k?.level} title="Kingdoms" about={<>You are the Stag, in blue. The Lion and the Sun, played by the computer, want the same land. Take castles: each brings gold every day and trains soldiers. A kingdom without a castle is out, and you win when both are. Tap an army, tap where it should go, and march; roads are fastest, forest and hills slow, water needs a bridge. Tap the soldiers of an army to send only some of them. Before an attack you see your chances. In a battle the weakest go first, walls help the defenders, and a hero makes the whole army stronger, more so after victories. Villages bring gold to whoever visited them last, and a hero may find something in ruins. Soldiers cost a little gold every day. End Turn lets the others play. On a computer the arrow keys or W A S D move the map, N goes to the next army, Space marches, E ends the turn. On Easy the others earn less gold than you, on Medium the same, on Hard more. The game is kept on this device after every march, so you can close it at any time.</>} onClose={onClose} />
+        <GameHead game="kingdoms" fameOpt={g?.level ?? k?.level} title="Kingdoms" about={<>You are the Stag, in blue. The Lion and the Sun, played by the computer, want the same land. Take castles: each brings gold every day and trains soldiers. A kingdom without a castle is out, and you win when both are. Tap an army, tap where it should go, and march; roads are fastest, forest and hills slow, water needs a bridge. Tap the soldiers of an army to send only some of them. Before an attack you see your chances. In a battle the weakest go first, walls help the defenders, and a hero makes the whole army stronger, more so after victories. Villages bring gold to whoever visited them last, and a hero may find something in ruins. Soldiers cost a little gold every day. End Turn lets the others play: you see the marches that concern you, a tap on the map skips one, Skip all of them. On a computer the arrow keys or W A S D move the map, N goes to the next army, Space marches, E ends the turn. On Easy the others earn less gold than you, on Medium the same, on Hard more. The game is kept on this device after every march, so you can close it at any time.</>} onClose={onClose} />
         <div className="body">
           {ready && <>
             <div className="kgbar">
@@ -301,7 +326,7 @@ function KingdomsGame({ onClose }: { onClose: () => void }) {
               <div className="garea kgmap">
                 <div className="gfield">
                   <canvas ref={canvas} tabIndex={0} role="img" aria-label={g ? `Map of the land, day ${g.day}. You hold ${own} of 12 castles, the Lion ${g.castles.filter((x) => x.o === 1).length}, the Sun ${g.castles.filter((x) => x.o === 2).length}.` : 'Map of the land'} />
-                  {g && !over && !menu && <div className="kgnote" data-kgnote aria-live="polite">{busy && g.turn ? `The ${REALMS[g.turn]} kingdom is moving…` : note || 'Tap an army or a castle of yours.'}</div>}
+                  {g && !over && !menu && <div className="kgnote" data-kgnote aria-live="polite">{note || (busy && g.turn ? `The ${REALMS[g.turn]} kingdom is moving…` :  'Tap an army or a castle of yours.')}</div>}
                   {g && !g.end && !busy && !menu && t && (
                     <div className="kgask" data-chance={t.strike ? Math.round(t.p * 100) : undefined}>
                       <span>{t.strike ? <>{foe ? `${men(foe.u.length)} ${foe.o === 3 || castleAt(g, t.x, t.y) ? 'inside' : 'there'}` : 'Nobody inside'}. Your chances: <b className={t.p >= 0.7 ? 'good' : t.p >= 0.45 ? '' : 'bad'}>{chance}, {Math.round(t.p * 100)}%</b></> : t.today ? 'They get there today.' : `They arrive in ${1 + Math.ceil((t.way[t.way.length - 1].c - mp) / Math.max(1, full))} days.`}</span>
@@ -336,7 +361,9 @@ function KingdomsGame({ onClose }: { onClose: () => void }) {
                 <div className="kgacts">
                   <button name="kg-new" className="secondary" disabled={!g || busy} onClick={() => { if (g?.end) return; setMenu(true); }}><Lbl d={G.again}>New</Lbl></button>
                   <button name="kg-next" className="secondary" disabled={!g || !!g.end || busy} onClick={next}><Lbl d={G.play}>Next army</Lbl></button>
-                  <button name="kg-end" className="kgend" disabled={!g || !!g.end || busy} onClick={endTurn}>End Turn</button>
+                  {g && busy && g.turn && !g.end
+                    ? <button name="kg-skip" className="kgend secondary" disabled={view.current.rush} onClick={skipAll} title="Go straight to your next day. A tap on the map skips one march.">Skip</button>
+                    : <button name="kg-end" className="kgend" disabled={!g || !!g.end || busy} onClick={endTurn}>End Turn</button>}
                 </div>
               </div>
             </div>

@@ -24,7 +24,9 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     fetch(e.request)
       .then((res) => {
-        if (res.ok && (url.pathname === '/' || url.pathname.startsWith('/assets/'))) {
+        // A file of an older build that is gone is answered with the home page: that must not be kept as the file.
+        const page = (res.headers.get('content-type') ?? '').startsWith('text/html');
+        if (res.ok && (url.pathname === '/' || (url.pathname.startsWith('/assets/') && !page))) {
           const copy = res.clone();
           caches.open(SHELL).then((c) => c.put(e.request, copy));
         }

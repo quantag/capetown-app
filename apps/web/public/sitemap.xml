@@ -30,6 +30,9 @@
   <url><loc>https://capetown-app.site/games/bomber/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://capetown-app.site/games/volley/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://capetown-app.site/games/kingdoms/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/preferans/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/trains/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/builder/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://capetown-app.site/games/fame/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://capetown-app.site/games/fame/chess/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://capetown-app.site/games/fame/checkers/</loc><changefreq>weekly</changefreq></url>
@@ -59,4 +62,7 @@
   <url><loc>https://capetown-app.site/games/fame/bomber/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://capetown-app.site/games/fame/volley/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://capetown-app.site/games/fame/kingdoms/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/fame/preferans/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/fame/trains/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://capetown-app.site/games/fame/builder/</loc><changefreq>weekly</changefreq></url>
 </urlset>

@@ -18,8 +18,10 @@ const rules: Rule[] = [
   { name: 'second-step', match: (m, p) => m === 'POST' && (p === '/auth/service-code' || p === '/auth/link-code' || p === '/auth/recovery' || p === '/auth/passkey/verify' || p === '/auth/confirm'), max: 20, windowMs: 10 * MIN, byIp: true },
   // The outside check asks a few times an hour; guessing its token gets nowhere at this pace.
   { name: 'sealed', match: (_m, p) => p === '/monitor/sealed', max: 20, windowMs: 10 * MIN, byIp: true },
+  // A device that shows a QR code asks every few seconds whether it was scanned; the secret it asks with is 256 bits.
+  { name: 'qr-claim', match: (_m, p) => p === '/auth/qr/claim', max: 240, windowMs: MIN, byIp: true },
   // Sign-in: per address, a token does not exist yet.
-  { name: 'auth', match: (_m, p) => p.startsWith('/auth/'), max: 60, windowMs: MIN, byIp: true },
+  { name: 'auth', match: (_m, p) => p.startsWith('/auth/') && p !== '/auth/qr/claim', max: 60, windowMs: MIN, byIp: true },
   // Finding people: slows down guessing emails and collecting profiles.
   { name: 'lookup', match: (_m, p) => p === '/users/lookup', max: 30, windowMs: MIN },
   { name: 'browse', match: (_m, p) => p === '/users/browse', max: 60, windowMs: MIN },
@@ -42,6 +44,9 @@ const rules: Rule[] = [
   { name: 'fame-read', match: (m, p) => m === 'GET' && p === '/fame/top', max: 60, windowMs: MIN },
   // The public page of the halls: read with no account, so counted per address. The answer is the same for everyone and kept ready.
   { name: 'fame-public', match: (m, p) => m === 'GET' && p === '/fame/public', max: 60, windowMs: MIN, byIp: true },
+  // How often the games were played: no account, so per address. A person starts a few games in ten minutes.
+  { name: 'plays-read', match: (m, p) => m === 'GET' && p === '/plays', max: 60, windowMs: MIN, byIp: true },
+  { name: 'plays-add', match: (m, p) => m === 'POST' && p === '/plays', max: 60, windowMs: 10 * MIN, byIp: true },
   { name: 'fame-web', match: (m, p) => m === 'POST' && p === '/fame/web', max: 20, windowMs: 60 * MIN },
   // Finding a player: the list is read every few seconds while it is open; picking somebody is one press.
   { name: 'seek-read', match: (m, p) => m === 'GET' && p === '/seek', max: 60, windowMs: MIN },

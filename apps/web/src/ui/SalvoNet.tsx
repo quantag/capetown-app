@@ -5,9 +5,10 @@ import { useEffect, useState } from 'react';
 import { engine, type Message } from '../lib/engine';
 import { getMessage } from '../lib/storage';
 import { netSeed } from '../lib/games/salvoNet';
+import { countPlayLater } from '../lib/plays';
 import { useEngine } from './App';
 import { BoardTalk } from './BoardTalk';
-import { Salvo } from './Salvo';
+import { Salvo } from './gameWindows';
 
 /**
  * Salvo with the other person of a chat, each at their own device. The card and the moves are the same kind of
@@ -26,7 +27,8 @@ export function SalvoNet({ msgId, onClose }: { msgId: string; onClose: () => voi
   return <Salvo onClose={onClose} talk={<BoardTalk c={c} msgId={msgId} over={!!g.over} where="in the battle" />} net={{
     seed: netSeed(g), moves: g.moves, seat: g.white === me ? 0 : 1, them,
     over: g.over ? { winner: g.over.winner ? (g.over.winner === me ? 'me' : 'them') : undefined, text } : undefined,
-    send: (mv) => engine.gameMove(msgId, mv),
+    // The first shot begins the battle: it counts once, for both.
+    send: (mv) => engine.gameMove(msgId, mv).then((r) => { if (!g.moves.length) countPlayLater('salvo'); return r; }),
     resign: () => { engine.gameAct(msgId, 'resign').catch(() => {}); },
   }} />;
 }

@@ -149,26 +149,36 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
     window.addEventListener('keydown', onDown); window.addEventListener('keyup', onUp);
     window.addEventListener('blur', away); document.addEventListener('visibilitychange', hidden);
 
-    // On the picture: dragging turns. The mouse also sends sparks while its button is down; a finger sends
-    // one with a short tap. The first touch of a waiting level or a pause only starts it.
-    let drag: { id: number; x: number; moved: number; at: number; mouse: boolean; woke: boolean } | null = null;
+    // On the picture: dragging turns. The mouse also sends sparks while its left or right button is down; a
+    // finger sends one with a short tap. The first touch of a waiting level or a pause only starts it.
+    // The browser reports only the first button pressed as "down" and the last one let go as "up"; what
+    // changes in between comes as a move, so the buttons held are compared there.
+    const FIRE = 1 | 2; // the left and the right button in PointerEvent.buttons
+    let drag: { id: number; x: number; moved: number; at: number; mouse: boolean; buttons: number; woke: boolean } | null = null;
+    let released = -Infinity; // when the mouse was last let go
     const down = (e: PointerEvent) => {
       const g = game.current; if (!g || g.phase === 'over' || drag) return;
       const woke = paused.current || g.phase === 'ready', mouse = e.pointerType === 'mouse';
-      if (mouse && e.button !== 0) return;
+      if (mouse && !(e.buttons & FIRE)) return;
       try { cv.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
-      drag = { id: e.pointerId, x: e.clientX, moved: 0, at: e.timeStamp, mouse, woke };
+      drag = { id: e.pointerId, x: e.clientX, moved: 0, at: e.timeStamp, mouse, buttons: e.buttons, woke };
       if (mouse && !woke) press.current.mouse = true;
       held(true); cv.focus();
     };
     const move = (e: PointerEvent) => {
       const g = game.current; if (!drag || drag.id !== e.pointerId || !g) return;
       const by = e.clientX - drag.x; drag.x = e.clientX; drag.moved += Math.abs(by);
+      if (drag.mouse && e.buttons !== drag.buttons) {
+        const fresh = e.buttons & ~drag.buttons & FIRE, woke = paused.current || g.phase === 'ready';
+        drag.buttons = e.buttons;
+        if (fresh) { press.current.mouse = !woke; held(true); }
+        else if (!(e.buttons & FIRE)) { press.current.mouse = false; held(false); }
+      }
       if (!paused.current && g.phase === 'play') turnBy(g, by / Math.max(1, cv.clientWidth) * 2.6);
     };
     const up = (e: PointerEvent) => {
       if (!drag || drag.id !== e.pointerId) return;
-      if (drag.mouse) press.current.mouse = false;
+      if (drag.mouse) { press.current.mouse = false; released = e.timeStamp; }
       else if (!drag.woke && drag.moved < 10 && e.timeStamp - drag.at < 300) press.current.tap = true;
       drag = null; held(false);
     };
@@ -180,6 +190,9 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
     const menu = (e: Event) => e.preventDefault();
     el.addEventListener('touchstart', stop, { passive: false }); el.addEventListener('touchmove', stop, { passive: false });
     el.addEventListener('contextmenu', menu);
+    // A drag with the right button may end beside the picture; the browser's menu must not open there either.
+    const menuOutside = (e: Event) => { if (drag?.mouse || e.timeStamp - released < 100) e.preventDefault(); };
+    window.addEventListener('contextmenu', menuOutside, true);
     cv.focus();
     return () => {
       cancelAnimationFrame(raf); themed.disconnect(); sized.disconnect();
@@ -188,7 +201,7 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
       cv.removeEventListener('pointerdown', down); cv.removeEventListener('pointermove', move);
       cv.removeEventListener('pointerup', up); cv.removeEventListener('pointercancel', up);
       el.removeEventListener('touchstart', stop); el.removeEventListener('touchmove', stop);
-      el.removeEventListener('contextmenu', menu);
+      el.removeEventListener('contextmenu', menu); window.removeEventListener('contextmenu', menuOutside, true);
     };
   }, [!hud]);
 
@@ -223,7 +236,7 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal cellars" onClick={(e) => e.stopPropagation()} data-cellars={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-won={hud?.won ? '' : undefined} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="cellars" duel={!!duel} title={duel ? 'Dungeon challenge' : 'Dungeon'} about={<>{duel ? 'A challenge: everyone in the chat walks the same four cellars from the first one. You have one try; your score goes into the chat, end-to-end encrypted.' : 'W and S or the arrow keys walk, A and D step sideways, the left and right arrows or the mouse turn, Space or a click sends a spark. Popped slimes, gems and a fast way through bring points. The game and your best score stay on this device; nothing is sent, so it works with no connection too.'}</>} onClose={onClose} />
+        <GameHead game="cellars" duel={!!duel} title={duel ? 'Dungeon challenge' : 'Dungeon'} about={<>{duel ? 'A challenge: everyone in the chat walks the same four cellars from the first one. You have one try; your score goes into the chat, end-to-end encrypted.' : 'W and S or the arrow keys walk, A and D step sideways, the left and right arrows or the mouse turn, Space or a click with the left or right mouse button sends a spark. Popped slimes, gems and a fast way through bring points. The game and your best score stay on this device, so it works with no connection too.'}</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             <div className="mztop gstats">

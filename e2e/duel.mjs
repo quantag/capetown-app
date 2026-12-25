@@ -66,7 +66,7 @@ try {
 
   // Doubles: A challenges the group from the game and plays first.
   await apps(A);
-  check('the list holds the nineteen games that can be a challenge, Rally, Helicopter, Pirates, Bomber, Volleyball and Kingdoms', /challenge/i.test(await A.textContent('.apps h3.sect:nth-of-type(2)')) && (await A.$$eval('.apps h3.sect:nth-of-type(2) + .gamegrid button', (els) => els.length)) === 25);
+  check('the list holds the twenty games that can be a challenge, Rally, Helicopter, Pirates, Bomber, Volleyball, Kingdoms, Preferans and Builder', /challenge/i.test(await A.textContent('.apps h3.sect:nth-of-type(2)')) && (await A.$$eval('.apps h3.sect:nth-of-type(2) + .gamegrid button', (els) => els.length)) === 28);
   await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile');
   // The move and the new tile must have settled before the board is read (60 ms was a race on a busy machine).
   // Left does nothing when both first tiles already stand at the left edge, and an unmoved board is not kept; right then moves for sure.
@@ -268,6 +268,16 @@ try {
   check('Home Guard: both have the same house and the same burglars', (await house(A)) === (await house(B)));
   for (const p of [A, B]) { await p.click('.homeguard button[name=duel-finish]'); await p.click('.homeguard button[name=duel-finish-yes]'); await p.waitForSelector('.homeguard[data-duel=done]'); await p.click('.homeguard button[name=duel-close]'); }
   check('Home Guard: both results are on the card', await scores(C, 2, '.card2.duel[data-duel=homeguard]'));
+  // Trains: the same land and the same trains for both, and both results on the card.
+  await A.click('.apps button[name=app-trains]'); await A.waitForSelector('.trains canvas[tabindex]'); await A.click('.trains button[name=tr-mode-hard]');
+  await A.click('.trains button[name=tr-duel]'); await A.click(`[data-duelstart=trains] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.trains[data-duel=play][data-mode=hard]');
+  await B.waitForSelector('.card2.duel[data-duel=trains] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=trains] button[name=duelplay]');
+  await B.waitForSelector('.trains[data-duel=play][data-mode=hard]');
+  const railway = (p) => p.evaluate(() => { const g = window.__trains.current; return JSON.stringify([g.seed, g.land.ground, g.due]); });
+  check('Trains: the same land and trains for both', (await railway(A)) === (await railway(B)));
+  for (const p of [A, B]) { await p.click('.trains button[name=duel-finish]'); await p.click('.trains button[name=duel-finish-yes]'); await p.waitForSelector('.trains[data-duel=done]'); await p.click('.trains button[name=duel-close]'); }
+  check('Trains: both results are on the card', await scores(C, 2, '.card2.duel[data-duel=trains]'));
   // Coconuts: the same palms in the same order for both, also when one of them misses, and both results on the card.
   await A.click('.apps button[name=app-coconuts]'); await A.waitForSelector('.coconuts canvas'); await A.click('.coconuts button[name=cn-mode-4]');
   await A.click('.coconuts button[name=cn-duel]'); await A.click(`[data-duelstart=coconuts] .picklist li:has-text("${GR}")`);

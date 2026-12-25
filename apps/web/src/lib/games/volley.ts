@@ -22,6 +22,8 @@ const RUN = 172, JUMP = 455, FALL = 1500, BALL_FALL = 560, HIT = 418;
 const TOUCH_GAP = 0.22;
 /** The rest after a point, and how long the ball waits for the server before it falls by itself. */
 export const REST_S = 1.7, SERVE_S = 8;
+/** A dive: how fast and how high the leap to the side is, and how long the player lies in the sand after it. */
+const DIVE = 330, DIVE_UP = 240, LIE_S = 0.5;
 const SERVE_Y = 122, STEP = 1 / 60;
 
 export type Side = 0 | 1;
@@ -32,10 +34,10 @@ export const COLOURS = ['#22cdb4', '#ff9a1f'];
 
 /** me: moved by this device's hands. bot: the computer. net: another device tells where it is. */
 export type Kind = 'me' | 'bot' | 'net';
-export interface Input { dir: number; jump: boolean }
-export interface Player { kind: Kind; x: number; y: number; vx: number; vy: number; air: boolean }
+export interface Input { dir: number; jump: boolean; /** Leap to this side and fall: -1, 1, or 0 for no. */ dive?: number }
+export interface Player { kind: Kind; x: number; y: number; vx: number; vy: number; air: boolean; /** The side of a dive, from the leap until the player stands again, else 0; and how long they have lain. */ dive: number; lain: number }
 export interface Ball { x: number; y: number; vx: number; vy: number; /** Which way up it is, and how fast it turns. */ a: number; va: number }
-export interface Bot { think: number; aim: number; jump: boolean; off: number; goal: number; leap: boolean }
+export interface Bot { think: number; aim: number; jump: boolean; off: number; goal: number; leap: boolean; dig?: boolean }
 export interface Game {
   phase: 'ready' | 'play' | 'over';
   /** serve: the ball hangs over the server. rally: it flies. rest: a point was made. */
@@ -55,10 +57,10 @@ export interface Game {
   bot: Bot;
 }
 /** What happened in a step, for sounds, words and the picture. */
-export interface Happened { hit?: { by: Side; x: number; y: number }; net?: boolean; wall?: boolean; jump?: Side[]; land?: Side[]; sand?: boolean; point?: { to: Side; why: 'sand' | 'touches' }; serve?: Side; over?: boolean }
+export interface Happened { hit?: { by: Side; x: number; y: number }; net?: boolean; wall?: boolean; jump?: Side[]; land?: Side[]; dive?: Side[]; sand?: boolean; point?: { to: Side; why: 'sand' | 'touches' }; serve?: Side; over?: boolean }
 
 const home = (s: Side) => (s ? W * 0.75 : W * 0.25);
-const player = (kind: Kind, s: Side): Player => ({ kind, x: home(s), y: GROUND, vx: 0, vy: 0, air: false });
+const player = (kind: Kind, s: Side): Player => ({ kind, x: home(s), y: GROUND, vx: 0, vy: 0, air: false, dive: 0, lain: 0 });
 const hung = (s: Side): Ball => ({ x: home(s), y: SERVE_Y, vx: 0, vy: 0, a: 0, va: 0 });
 
 export function newGame(level: Level = 'easy', kinds: [Kind, Kind] = ['me', 'bot'], me: Side = 0): Game {
@@ -85,11 +87,19 @@ export const reach = (s: Side): [number, number] => (s ? [MID + NET_R + BODY_R +
 function movePlayer(p: Player, s: Side, dt: number, out: Happened) {
   const [lo, hi] = reach(s);
   p.x = Math.max(lo, Math.min(hi, p.x + p.vx * dt));
+  if (p.dive && !p.air) { p.vx *= 0.84; p.lain += dt; if (p.lain >= LIE_S) { p.dive = 0; p.vx = 0; } }
   if (!p.air) return;
   p.vy += FALL * dt; p.y += p.vy * dt;
   if (p.y >= GROUND) { p.y = GROUND; p.vy = 0; p.air = false; (out.land ??= []).push(s); }
 }
+/** Leaps to the side `dir`; nothing can be changed until the player stands again. */
+export function dive(p: Player, s: Side, dir: number, out: Happened) {
+  if (p.dive) return;
+  p.dive = dir < 0 ? -1 : 1; p.lain = 0; p.air = true; p.vx = p.dive * DIVE; p.vy = -DIVE_UP; (out.dive ??= []).push(s);
+}
 function steer(p: Player, s: Side, i: Input, out: Happened) {
+  if (p.dive) return;
+  if (i.dive && !p.air) { dive(p, s, i.dive, out); return; }
   p.vx = Math.max(-1, Math.min(1, i.dir)) * RUN;
   if (i.jump && !p.air) { p.air = true; p.vy = -JUMP; (out.jump ??= []).push(s); }
 }
@@ -115,11 +125,41 @@ function fly(b: Ball, dt: number, out: Happened) {
   // A ball that comes down exactly on the top must not dance there for ever.
   if (v < 0) { b.vx -= 1.75 * v * nx; b.vy -= 1.75 * v * ny; if (Math.abs(b.vx) < 25) b.vx += b.vx < 0 ? -25 : 25; out.net = true; }
 }
+/**
+ * What makes a match against the computer kinder: how fast its clock runs, how much wider the player's touch is, how
+ * much of the direction is set right for the player (0 to 1), and whether a ring in the sand shows where the ball
+ * comes down. Between two people nobody has any of it.
+ */
+const AID: Record<Level, { pace: number; wide: number; steer: number; ring: boolean }> = {
+  easy: { pace: 0.78, wide: 9, steer: 0.75, ring: true },
+  medium: { pace: 0.88, wide: 7, steer: 0.65, ring: true },
+  hard: { pace: 1, wide: 0, steer: 0, ring: false },
+};
+const alone = (g: Game) => g.players[1 - g.me].kind === 'bot';
+/** Seconds of the match for one second of the clock on the wall. */
+export const pace = (g: Game) => (alone(g) ? AID[g.level].pace : 1);
+
 /** Does the player touch the ball? Then it flies off along the line between the two middles. */
-function meet(p: Player, b: Ball): boolean {
-  const dx = b.x - p.x, dy = b.y - (p.y - BODY_UP), d = Math.hypot(dx, dy) || 1, r = BALL_R + BODY_R;
+function meet(g: Game, s: Side): boolean {
+  const p = g.players[s], b = g.ball, aid = p.kind === 'me' && alone(g) ? AID[g.level] : AID.hard;
+  // The way that a good player would send it: up and forward, and over the net with the last touch.
+  const to = s ? -1 : 1, last = (g.touch.side === s ? g.touch.n : 0) >= TOUCHES - 1, away = Math.abs(p.x - MID);
+  const good = Math.min(0.62, (last || away < 100 ? away + 85 : away - 40) / FAR / (BALL_R + BODY_R));
+  if (p.dive) {
+    // Stretched out, from the feet to the hands. The ball always goes up from there, so that there is time to stand up.
+    const feet = p.x - p.dive * 10, hands = p.x + p.dive * 28, x = Math.max(Math.min(feet, hands), Math.min(Math.max(feet, hands), b.x));
+    if (Math.hypot(b.x - x, b.y - (p.y - 16)) >= BALL_R + 15 + aid.wide) return false;
+    const lean = last ? good : Math.min(0.24, good);
+    b.vx = lean * to * HIT; b.vy = -Math.sqrt(1 - lean * lean) * HIT; b.va = b.vx / 26;
+    return true;
+  }
+  const dx = b.x - p.x, dy = b.y - (p.y - BODY_UP), d = Math.hypot(dx, dy) || 1, r = BALL_R + BODY_R + aid.wide;
   if (d >= r) return false;
-  const nx = dx / d, ny = dy / d;
+  let nx = dx / d, ny = dy / d;
+  if (aid.steer) {
+    const mine = nx * to, lean = mine + (good - mine) * (last ? Math.max(aid.steer, 0.6) : aid.steer);
+    nx = lean * to; ny = -Math.sqrt(1 - lean * lean);
+  }
   b.x = p.x + nx * r; b.y = p.y - BODY_UP + ny * r;
   // A jump into the ball makes it faster, a run takes it along a little.
   const v = HIT * (p.vy < -60 ? 1.24 : 1);
@@ -140,7 +180,7 @@ export function step(g: Game, input: Input, rnd: () => number, out: Happened) {
   if (g.phase === 'play' && g.stage === 'serve') {
     // Whoever does not come for the ball in time gets it on the head.
     if (g.keeps && g.since > SERVE_S) { g.stage = 'rally'; g.since = 0; }
-    if (g.keeps && meet(g.players[g.server], b)) { g.stage = 'rally'; g.since = 0; touched(g, g.server, out); }
+    if (g.keeps && meet(g, g.server)) { g.stage = 'rally'; g.since = 0; touched(g, g.server, out); }
     return;
   }
   fly(b, dt, out);
@@ -153,7 +193,7 @@ export function step(g: Game, input: Input, rnd: () => number, out: Happened) {
   if (!g.keeps) { if (b.y > GROUND - BALL_R + 6) { b.y = GROUND - BALL_R + 6; b.vy = 0; b.vx = 0; } return; }
   const half: Side = b.x < MID ? 0 : 1;
   if (half !== g.touch.side && Math.abs(b.x - MID) > 4) g.touch = { side: half, n: 0 };
-  for (const s of [half, (1 - half) as Side]) if (meet(g.players[s], b)) { touched(g, s, out); break; }
+  for (const s of [half, (1 - half) as Side]) if (meet(g, s)) { touched(g, s, out); break; }
   if (g.stage === 'rally' && b.y >= GROUND - BALL_R + 6) { out.sand = true; givePoint(g, (1 - half) as Side, 'sand', out); }
 }
 function touched(g: Game, s: Side, out: Happened) {
@@ -176,17 +216,24 @@ export function foresee(b0: Ball, level: number): { x: number; t: number; vx: nu
 }
 /**
  * How the computer plays: how often it looks, how far off it stands (one mistake for each ball that comes, not a new
- * one with every look), how fast it runs, how often it jumps into the ball, and how well it finds the free sand.
+ * one with every look), how fast it runs, how often it jumps into the ball, how well it finds the free
+ * sand, and how often it dives for a ball that it cannot reach on its feet.
  */
-const SKILL: Record<Level, { look: number; miss: number; run: number; jump: number; wit: number }> = {
-  easy: { look: 0.36, miss: 31, run: 0.6, jump: 0.08, wit: 0.1 },
-  medium: { look: 0.22, miss: 25, run: 0.8, jump: 0.4, wit: 0.5 },
-  hard: { look: 0.1, miss: 19, run: 1, jump: 0.8, wit: 0.9 },
+const SKILL: Record<Level, { look: number; miss: number; run: number; jump: number; wit: number; dive: number }> = {
+  easy: { look: 0.42, miss: 38, run: 0.52, jump: 0, wit: 0, dive: 0 },
+  medium: { look: 0.26, miss: 30, run: 0.7, jump: 0.2, wit: 0.25, dive: 0.15 },
+  hard: { look: 0.1, miss: 19, run: 1, jump: 0.8, wit: 0.9, dive: 0.6 },
 };
 /** How high the ball is when it meets the head of a player who stands, and of one at the top of a jump. */
 const STAND_Y = GROUND - BODY_UP - (BALL_R + BODY_R) * 0.95, LEAP_Y = STAND_Y - 60;
 /** How far a ball flies for each point that the player stands behind it. */
 const FAR = 13.8;
+/** Where the ring in the sand lies: under the ball that comes down to the player, if this level shows it. */
+export function ringAt(g: Game): number | undefined {
+  if (g.phase !== 'play' || g.stage !== 'rally' || !alone(g) || !AID[g.level].ring) return undefined;
+  const { x } = foresee(g.ball, STAND_Y);
+  return (g.me ? x > MID : x < MID) ? x : undefined;
+}
 /** The computer at side `s`. It also plays for the player in the tests. */
 export function think(g: Game, s: Side, rnd: () => number, level: Level = g.level): Input {
   const k = SKILL[level], b = g.ball, p = g.players[s], q = g.bot, to = s ? -1 : 1;
@@ -202,7 +249,9 @@ export function think(g: Game, s: Side, rnd: () => number, level: Level = g.leve
   } else {
     // Somebody touched the ball: a new flight, a new mistake, a new plan.
     if (g.gap < STEP * 1.5) {
-      q.off = (rnd() + rnd() + rnd() - 1.5) * 2 * k.miss * (0.25 + Math.min(1.1, Math.abs(b.vx) / 230)); q.leap = rnd() < k.jump;
+      // On Easy it gets careless when it is ahead, so that a beginner stays in the match.
+      const ahead = level === 'easy' ? Math.max(0, Math.min(4, g.score[s] - g.score[1 - s])) * 0.2 : 0;
+      q.off = (rnd() + rnd() + rnd() - 1.5) * 2 * k.miss * (1 + ahead) * (0.25 + Math.min(1.1, Math.abs(b.vx) / 230)); q.leap = rnd() < k.jump; q.dig = rnd() < k.dive;
       const foe = Math.abs(g.players[1 - s].x - MID);
       q.goal = rnd() < k.wit ? (foe > 95 ? 45 + rnd() * 20 : 165) : 60 + rnd() * 80;
     }
@@ -220,6 +269,10 @@ export function think(g: Game, s: Side, rnd: () => number, level: Level = g.leve
         if (q.leap && !set && Math.abs(high.x - MID) < 95 && high.t > 0.2) { q.aim = high.x - to * 25 + q.off; if (high.t < 0.33 && b.vy > -60) { q.jump = true; q.think = 0.3; } else q.think = Math.min(q.think, 0.06); }
       }
     }
+  }
+  if (q.dig && g.stage === 'rally' && !p.air && !p.dive) {
+    const f = foresee(b, GROUND - 34), need = Math.abs(f.x - p.x);
+    if ((s ? f.x > MID : f.x < MID) && f.t > 0.1 && f.t < 0.32 && need > k.run * RUN * f.t + 38 && need < DIVE * f.t + 40) return { dir: 0, jump: false, dive: Math.sign(f.x - p.x) };
   }
   const d = q.aim - p.x;
   return { dir: Math.abs(d) < 2 ? 0 : Math.max(-1, Math.min(1, d / 6)) * (g.stage === 'rally' ? k.run : 0.8), jump: q.jump };

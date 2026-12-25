@@ -7,7 +7,7 @@
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
-const ALL = ['doubles', 'mines', 'bricks', 'sudoku', 'maze', 'blocks', 'claim', 'skyguard', 'fives', 'solitaire', 'python', 'rooftops', 'cellars', 'crates', 'salvo', 'buggies', 'rotors', 'pit', 'ahoy', 'coconuts', 'bomber', 'hanoi', 'volley', 'homeguard', 'kingdoms', 'chess', 'checkers', 'reversi'];
+const ALL = ['doubles', 'mines', 'bricks', 'sudoku', 'maze', 'blocks', 'claim', 'skyguard', 'fives', 'solitaire', 'python', 'rooftops', 'cellars', 'crates', 'salvo', 'buggies', 'rotors', 'pit', 'ahoy', 'coconuts', 'bomber', 'hanoi', 'volley', 'homeguard', 'kingdoms', 'preferans', 'trains', 'builder', 'chess', 'checkers', 'reversi'];
 const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const errors = [];
 let ok = true;
@@ -16,6 +16,8 @@ try {
   const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
   // Counts what is really handed to the audio output: a sound that is only written down in the list is not enough.
   await ctx.addInitScript(() => {
+    // The music has a test of its own (music.mjs), and would be counted here.
+    localStorage.setItem('capetown.gamemusic', 'off');
     window.__notes = 0;
     for (const k of ['createOscillator', 'createBufferSource']) {
       const f = AudioContext.prototype[k];

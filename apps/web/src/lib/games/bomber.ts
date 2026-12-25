@@ -9,6 +9,7 @@
  *
  * Places are in cells, the middle of a cell is a whole number. A miner is off the middle along one axis at most.
  */
+import { COLOURS, NAMES } from './bomberPeople';
 import { seeded } from './duel';
 
 export const W = 13, H = 11, CELLS = W * H, MINERS = 4, STEP = 1 / 60;
@@ -26,8 +27,7 @@ export const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
 export type Dir = -1 | 0 | 1 | 2 | 3;
 export type Kind = 'me' | 'bot' | 'net';
 export const HOMES: [number, number][] = [[1, 1], [W - 2, H - 2], [W - 2, 1], [1, H - 2]];
-export const NAMES = ['Red', 'Blue', 'Green', 'Yellow'];
-export const COLOURS = ['#e5533d', '#3d87e0', '#46a552', '#eab02c'];
+export { NAMES, COLOURS };
 
 export interface Miner {
   kind: Kind; x: number; y: number;

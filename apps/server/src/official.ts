@@ -88,10 +88,12 @@ const BARE_ROUTES = new Set([
   'GET /passkeys', 'POST /passkeys/register/options', 'POST /passkeys/register/verify',
 ]);
 /**
- * A session that came from a sign-in code of another device, until that device approves it: it may look at
+ * A session that came from a sign-in code of another device, or from a scanned QR code (qrlink.ts), until that device approves it: it may look at
  * itself, register its device and sign out. No device list, no identity reset, no deletion, nothing else.
  */
-const LINKED_ROUTES = new Set(['GET /me', 'GET /config', 'POST /devices', 'POST /auth/logout']);
+// Leaving the proof of a scanned QR code (qrlink.ts) and withdrawing its own device when the person cancels: that
+// route lets a session without an approved device remove only its own.
+const LINKED_ROUTES = new Set(['GET /me', 'GET /config', 'POST /devices', 'DELETE /devices/:id', 'POST /me/qr-proof', 'POST /auth/logout']);
 export const linkedAllowed = (req: FastifyRequest) => LINKED_ROUTES.has(`${req.method} ${req.routeOptions.url}`);
 export const bareAllowed = (req: FastifyRequest) => BARE_ROUTES.has(`${req.method} ${req.routeOptions.url}`);
 

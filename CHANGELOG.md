@@ -3,6 +3,126 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.142.0 (2026-12-25)
+- New game: Builder, a whole island made of cubes in 3D, all yours. A green meadow with a flat mountain, a red desert in the west, snow and fir trees in the east, and deep caves with coal, copper, crystals and sunstone. Old ruins hide chests.
+- An inventory: a bar with eight places, a bag, and more than thirty things to make, beside a workbench or a kiln: picks and swords of stone, copper and crystal, shields, a sling, torches, lamps, doors, chests, a bed, ropes, glass, bricks and coloured cubes.
+- Six kinds of monsters come at night and in dark caves: Grumbles, leaping Sproings, Puffcaps that spit spores, flying Flits, Rocklings that look like a stone, and every fifth night the King of the Grumbles. Light and closed doors keep them away.
+- Hearts and hunger: apples, carrots from your own garden, eggs, stew. Sheep give wool, hens give eggs, and the penguins do nobody harm. A bed takes you through the night.
+- A line under the picture says what to try next, nineteen goals from the first tree to the King. Free building has every cube without end, flying, and no monsters.
+- On a computer the mouse looks round, digs and builds. On a phone the left thumb walks and the right one looks round; hold a cube to dig it, tap to put one down, or use the round buttons.
+- Both islands are kept on your device. Builder is on the games pages too, with no account.
+- The hall of fame of Builder and its "Played" number need the server update.
+
+## 1.141.0 (2026-12-25)
+- A new game in Apps and on the public games pages: Trains. There is a town in the top left corner, one in the bottom right, and no rails between them. Pick a piece of rail, tap the square it should go on, and join the towns before the first engines leave.
+- Every train goes to the town of its own colour. Lay switches to build places where trains can pass, and tap a switch to throw it while they run. New towns open, the trains come closer together, and you go on building. What counts is how long you last.
+- Easy has three hearts, slow trains, a plan drawn on the grass, and a train can be stopped with a tap. Medium has two hearts. On Hard there is one, and no train can be stopped.
+- It can be sent to a chat as a challenge, with the same land and the same trains for everyone.
+- The hall of fame of Trains and its "Played" number need the server update.
+
+## 1.140.0 (2026-12-25)
+- A new game in Apps and on the public games pages: Preferans, the classic card game for three. You play against two players of the computer, Misha and Alisa. Bids, talon, whists, half whist, open and closed cards, misère and all-passes are all in, with the Sochi way of keeping the score.
+- The computer players think each move through on many possible deals. They see only what a player at their place may see, never your cards.
+- The score stands on a sheet like the one players draw: pool, hill and whists of all three. The match lasts until the pools are full, at 6, 10 or 20, and is kept after every card.
+- Advice tells you what the computer would do in your place. A match with advice gets no place in the hall of fame.
+- For points only. The hall of fame and the play counter of Preferans need the server update; the game works without it.
+
+## 1.139.0 (2026-12-25)
+- The games have music: twelve tunes of our own in the FM sound of old consoles and sound cards. Rally has a surf guitar that plays alone while the lights count down, and the band comes in at the start; Volleyball has a sunny beach tune, Dungeon a slow dark one, Pirates a squeeze box, Kingdoms a lute. The puzzles and board games have something calm that stays further back.
+- A new button with a note, next to the speaker, turns the music off and on for all games; the sounds have their own button as before. The choice is kept on your device.
+- The music is quieter than the sounds of a game. It stops when the game is paused or over, when you leave the app, and during a call, a game's voice call, a recording or a voice message.
+- Nothing is downloaded but the notes: your device makes the sound itself.
+- No server update needed.
+
+## 1.138.1 (2026-12-25)
+- Volleyball has a dive, a leap to the side that ends in the sand, for a ball that is too far to run to. The ball always goes up from it, but you lie there for a moment.
+- On a phone tap the left or right side of the pad twice; on a computer press S or the down arrow, or a side twice. The computer dives too, on Hard often, on Medium now and then, on Easy never.
+- It works in the match between two people. Somebody with an older version sees a quick slide instead of the fall.
+- No server update needed.
+
+## 1.138.0 (2026-12-25)
+- Rally has three levels now: Easy, Medium and Hard, under the tracks. It starts on Easy.
+- On Easy the computer's cars are slow and clumsy: they run into each other, spin with stars over their heads, slide off the road into the tyres and lose time by it. A car that gets ahead of you waits, so the race stays together, and somebody driving for the first time can win.
+- Medium has faster cars that slip now and then. On Hard they race in earnest and make no mistakes. Your own car never spins.
+- In a race with friends the computer drives the empty places as on Medium.
+- A good place brings more points on a harder level.
+
+## 1.137.6 (2026-12-25)
+- Volleyball on Easy can be won by somebody who plays for the first time: the ball is slower, a ring in the sand shows where it comes down, your touch is helped over the net, and the computer misses more, most of all when it is ahead.
+- Medium has less of the same help and a softer rival. Hard and the match between two people are as before.
+- On a phone: slow steps near the middle of the pad, a jump pressed a moment too early still counts, and a tap on the court jumps too. The words no longer hide the flying ball.
+- No server update needed.
+
+## 1.137.5 (2026-12-25)
+- Dungeon: the right mouse button sends sparks too, just like the left one. Hold either of them and drag to turn; the browser's menu stays closed.
+- No server update needed.
+
+## 1.137.4 (2026-12-25)
+- Kingdoms: the turn of the Lion and the Sun can be followed now. Their armies march at half the speed, one after another, with a frame in their colour and a line that says who goes where. The map moves only for what concerns you: attacks, castles that change hands, armies that come close. A tap on the map skips one march, the new Skip button all of them.
+- Kingdoms: your number of castles no longer changes before the battle for one has been shown.
+- No server update needed.
+
+## 1.137.3 (2026-12-25)
+- 3D Blocks: you can see at a glance that a piece has depth, not only while it turns. Two small solid pictures above the pit, Now and Next, show the falling piece and the coming one from the front; Now turns together with the piece.
+- In the pit the glass is denser where a cube lies deeper, so a cube hidden under another one shows through. All pieces stay in the game.
+- No server update needed.
+
+## 1.137.2 (2026-12-25)
+- Joining two chats with one person: the chat's timer for disappearing messages is always kept, and a verified contact whose security key has changed is joined only after you accept the new key.
+- A message deleted while two chats are being joined stays deleted.
+- No server update needed.
+
+## 1.137.1 (2026-12-25)
+- One person, one chat. When somebody set up CapeTown anew on another phone ("I lost my other devices") and wrote from there, you could end up with two chats with the same person. The app now joins them into one, by itself and also where it has happened already. All messages stay, in the order they were written.
+- What still arrives in the older of the two is shown in the chat that stays. Pins, folders, planned calls and messages scheduled for later move along.
+- No server update needed.
+
+## 1.137.0 (2026-12-25)
+- Every game shows how often it was played, by everybody together: "Played 1,284 times" under its title, in the app and on the public games pages.
+- A game counts once somebody really plays it; opening a window is not enough. A game between people counts once for all of them. Playing without a connection is not counted.
+- The server keeps one number per game and nothing else. What is sent is the name of the game, without the account. "How to play" says so.
+- Needs the server update; until it is applied the games show no number. Counting starts at zero then.
+
+## 1.136.0 (2026-12-25)
+- Adding a phone, tablet or computer to your account with a QR code. On the new device choose Link with a QR code on the first screen; it shows a code and nothing has to be typed or signed in there. On the device you already use open Settings, Devices, Scan QR code, point the camera at it and agree. It becomes the same account with the same chats, not a second one.
+- A device that signed in and waits for approval shows a QR code too, next to the six digits. Scan it from Settings, Devices or from the New sign-in window.
+- An account with passkeys asks for the passkey before a scanned device is let in. The new device's key is checked against the QR code, so the server cannot exchange it.
+- With App Lock on, adding a scanned device asks for its passcode, fingerprint or face.
+- Each of your devices shows a notice when a device was added to your account, until you dismiss it. If it was not you, remove the device from there.
+- Only scan the code of a device that is yours and in front of you: a scanned device can read all your messages.
+- Link with a QR code on the first screen needs the server update; scanning a device that has signed in works without it.
+
+## 1.135.3 (2026-12-25)
+- A real window for an incoming call: the caller's photo and name with large Decline and Answer buttons. It fills the screen of a phone and opens in the middle of the window on a computer, over whatever is open, a game or a photo too. Before, a call was only a small strip at the top. A quiet call keeps the strip.
+- A call that began while the app was in the background rings again when you open the app within two minutes. Before, the chat could show only "started a video call" with Join.
+- No server update needed.
+
+## 1.135.2 (2026-12-25)
+- "Install app" now installs. A press on it brings up the browser's own install question at once, on Windows too; the window with the two ways and their descriptions is gone. The same goes for "Install on this computer" on the home page and for the button in the messenger.
+- Some browsers let only the person start it: Firefox, Safari, and Chrome or Edge while they are not ready yet. There a small window shows the one thing to press, with a picture of it and, when it is in the address bar, an arrow up to it.
+- Firefox on Windows can install CapeTown (version 143 or newer). The app used to say it cannot; that was wrong. Help and the home page now have its steps.
+- The link to the separate Windows program is gone from the home page and Help while that program is on hold.
+- No server update needed.
+
+## 1.135.1 (2026-12-25)
+- 3D Blocks on a computer: the keys are shown under the pit. The buttons Turn, Tip side, Tip over and Drop, until now only on a phone, are there for the mouse too, each with its key on it (Q, E, R, Space), and a line below names the rest: arrows move, Shift with Q, E or R turns back, F sinks the piece one layer, P pauses.
+- No server update needed.
+
+## 1.135.0 (2026-12-25)
+- The app starts with a much smaller download. Each game is downloaded when you open it for the first time, and not with the app, so more games no longer make the start slower.
+- If a game cannot be downloaded, the app says so and offers to try again. A game you have opened also works without a connection, until the next update of the app.
+- No server update needed.
+
+## 1.134.2 (2026-12-25)
+- iPhone: the Apps page no longer comes up empty when you go back to it from a game low in the Games list. Every page now starts at its top.
+- No server update needed.
+
+## 1.134.1 (2026-12-25)
+- Opening CapeTown no longer raises a notification for every message that came while it was closed. They show as the unread count, on the chats and on the icon.
+- After a lost connection there is one notification with the number of new messages, not one for each. A call that ended meanwhile is no longer announced as ringing.
+- CapeTown for Windows 1.1.1: notifications do not line up any more. There is one at a time, it goes away by itself, and opening the window removes it. The unread number is on the icon by the clock and now also on the taskbar button.
+- No server update needed.
+
 ## 1.134.0 (2026-12-24)
 - The gallery on your profile holds videos too: up to a minute and 50 MB each, with the length on the square. What the camera wrote into the file, such as the place and the time, is removed. MP4 and MOV files work.
 - It has two parts now. Private is for you alone, on all your devices, end-to-end encrypted. Photos added before are there, and contacts do not see them any more.

@@ -46,7 +46,7 @@ try {
     let seed = 3; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
     const res = [];
     for (const t of m.TRACKS) {
-      const g = m.newGame(t.id, rnd, ['bot', 'bot', 'bot', 'bot'], [0, 1, 2, 3]); g.me = -1;
+      const g = m.newGame(t.id, rnd, ['bot', 'bot', 'bot', 'bot'], [0, 1, 2, 3], 'hard'); g.me = -1;
       let out = 0, n = 0;
       for (; n < 60 * 400 && !g.cars.every((c) => c.done !== undefined); n++) { m.step(g, { steer: 0, gas: 0 }, rnd, {}); for (const c of g.cars) if (Math.abs(c.lat) > m.EDGE - m.R + 0.01) out++; }
       res.push({ id: t.id, done: g.cars.map((c) => c.done), out, n: m.track(t.id).n });
@@ -119,6 +119,31 @@ try {
   check('a car of another device is left where its device says', pushed.held);
   check('a bump is heard', (await heard(p)).slice(n0).includes('bounce'));
 
+  // The levels: Easy first, where the computer's cars run into each other and spin; on Hard they do not; my car never spins.
+  check('three levels, Easy chosen', (await p.getAttribute('.buggies', 'data-level')) === 'easy' && (await p.$$('.buggies .bglevels button')).length === 3);
+  const crash = (level) => p.evaluate(async (level) => {
+    const m = await import('/src/lib/games/buggies.ts'), g = m.newGame('meadow', () => 0.5, undefined, undefined, level), tr = m.track('meadow'); g.phase = 'race';
+    const at = (c, j, v) => { c.x = tr.x[j]; c.y = tr.y[j]; c.h = Math.atan2(tr.ty[j], tr.tx[j]); c.vx = tr.tx[j] * v; c.vy = tr.ty[j] * v; c.idx = j; c.u = c.prog = j; };
+    at(g.cars[0], 60, 200); at(g.cars[1], 63, 0); at(g.cars[2], 90, 200); at(g.cars[3], 93, 0);
+    const spun = [0, 0, 0, 0]; for (let i = 0; i < 30; i++) { m.step(g, { steer: 0, gas: 1 }, () => 0.5, {}); g.cars.forEach((c, i) => { if (c.spin > 0) spun[i] = 1; }); }
+    return spun.join('');
+  }, level);
+  check('on Easy a hard knock sends the computer\'s cars spinning, never mine', (await crash('easy')) === '0111');
+  check('on Hard nobody spins', (await crash('hard')) === '0000');
+  // A slow hand (late, never brakes) wins on Easy on every track, and does not win on Hard.
+  const slow = await p.evaluate(async () => {
+    const m = await import('/src/lib/games/buggies.ts'); let seed = 11; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+    const wins = { easy: 0, medium: 0, hard: 0 };
+    for (const level of Object.keys(wins)) for (const t of m.TRACKS) for (let r = 0; r < 4; r++) {
+      const g = m.newGame(t.id, rnd, undefined, undefined, level), tr = m.track(t.id), c = g.cars[0], seen = []; let off = 0;
+      for (let n = 0; g.phase !== 'over' && n < 24000; n++) { seen.push([c.x, c.y, c.idx]); const [x, y, i] = seen[Math.max(0, n - 28)], j = (i + 10) % tr.n; if (n % 20 === 0) off = (rnd() + rnd() - 1) * 0.8; m.step(g, { steer: m.toward(c, Math.atan2(tr.y[j] - y, tr.x[j] - x) + off), gas: 1 }, rnd, {}); }
+      if (m.order(g)[0] === 0) wins[level]++;
+    }
+    return wins;
+  });
+  console.log(JSON.stringify(slow));
+  check('a slow hand wins on Easy and not on Hard', slow.easy >= 10 && slow.hard <= 2 && slow.medium <= slow.easy);
+
   // The wrong way.
   await others(p, 300); await put(p, 30);
   await p.evaluate(() => { const g = window.__buggies.current, c = g.cars[g.me]; c.h += Math.PI; });
@@ -146,7 +171,7 @@ try {
   check('the end lists the four cars, the player first with a time', end.rows.length === 4 && /^1\. You\d:\d\d\.\d\d$/.test(end.mine) && end.rows.slice(1).every((r) => /^[234]\. (Blueberry|Banana|Kiwi)$/.test(r)));
   check('winning is heard', (await heard(p)).slice(n1).includes('win'));
   const kept = await p.evaluate(async () => (await import('/src/lib/storage.ts')).secureGet('buggies'));
-  check('the best time is kept on the device', kept?.track === 'meadow' && Number.isInteger(kept?.best?.meadow) && kept.best.meadow > 0 && (await p.textContent('.buggies [data-best]')) !== '–');
+  check('the best time is kept on the device', kept?.track === 'meadow' && kept.level === 'easy' && Number.isInteger(kept?.best?.meadow) && kept.best.meadow > 0 && (await p.textContent('.buggies [data-best]')) !== '–');
   await shot(p, 'buggies-over');
   await pilot(p, false);
   await p.click('.buggies button[name=bg-again]');
@@ -158,7 +183,7 @@ try {
   await put(p, 3 * N - 10); await pilot(p, true);
   await waitPhase(p, 'over');
   const kept2 = await p.evaluate(async () => (await import('/src/lib/storage.ts')).secureGet('buggies'));
-  check('last place is called so, and a slower race keeps the old best', (await p.textContent('.buggies .gover > b')) === '4th place' && kept2.best.meadow === kept.best.meadow && (await heard(p)).at(-1) === 'over');
+  check('last place is called so, and a slower race keeps the old best', (await p.textContent('.buggies .gover > b')) === '4th place' && kept2.best.meadow === kept.best.meadow && (await heard(p)).slice(-6).includes('over'));
   await pilot(p, false);
 
   // Another track, kept for the next visit.
@@ -206,6 +231,11 @@ try {
   check('phone: the stick turns the car to where it points and drives it', k1.turn > 0.5 && k1.turn < 1.5 && k1.prog > k0.prog + 0.5);
   check('phone: the knob follows the thumb and springs back', held !== 'none' && (await ph.$eval('.buggies .bgstick i', (e) => getComputedStyle(e).transform)) === 'none');
   check('phone: the field takes the gestures for itself', (await ph.evaluate(() => getComputedStyle(document.querySelector('.buggies .bgarea')).touchAction)) === 'none' && (await ph.evaluate(() => getComputedStyle(document.querySelector('.buggies .bgpad')).touchAction)) === 'none');
+  // Two cars of the computer crash next to mine: they spin, with stars over them.
+  await ph.evaluate(async () => { const m = await import('/src/lib/games/buggies.ts'), g = window.__buggies.current, tr = m.track(g.track), at = (c, j, v, lat) => { c.x = tr.x[j] - tr.ty[j] * lat; c.y = tr.y[j] + tr.tx[j] * lat; c.h = Math.atan2(tr.ty[j], tr.tx[j]); c.vx = tr.tx[j] * v; c.vy = tr.ty[j] * v; c.idx = j; c.u = c.prog = j; c.calm = c.spin = c.slip = 0; }; at(g.cars[0], 40, 0, 20); at(g.cars[1], 44, 220, -18); at(g.cars[2], 47, 0, -14); });
+  await ph.waitForTimeout(350);
+  check('phone: cars of the computer that crash spin', await ph.evaluate(() => window.__buggies.current.cars.filter((c) => c.spin > 0).length >= 2));
+  await shot(ph, 'buggies-crash');
   await pilot(ph, true); await ph.waitForTimeout(2500);
   await shot(ph, 'buggies-phone');
   // Held sideways: the road over the whole width, the stick and the buttons on it at the two edges, nothing outside.
@@ -216,6 +246,12 @@ try {
   console.log(JSON.stringify(side));
   check('phone held sideways: the road fills the screen, stick and buttons under the thumbs', Object.values(side).every(Boolean));
   await shot(ph, 'buggies-sideways');
+  await ph.evaluate(async () => { const m = await import('/src/lib/games/buggies.ts'), g = window.__buggies.current, tr = m.track(g.track), c = g.cars[g.me]; c.u = c.prog = 3 * tr.n - 1; c.idx = tr.n - 1; c.x = tr.x[tr.n - 1]; c.y = tr.y[tr.n - 1]; c.h = Math.atan2(tr.ty[tr.n - 1], tr.tx[tr.n - 1]); });
+  await waitPhase(ph, 'over'); await ph.waitForTimeout(300);
+  const strip = await ph.evaluate(() => { const q = (x) => document.querySelector(`.buggies ${x}`).getBoundingClientRect(), t = q('.bgtracks'), l = q('.bglevels'), h = q('.ghead'), a = q('.gameacts'); return t.right <= l.left && l.right <= h.left + 1 && a.bottom <= innerHeight && a.left >= 0; });
+  check('phone held sideways: tracks, levels and buttons after a race stand apart', strip);
+  await shot(ph, 'buggies-sideways-over');
+  await ph.click('.buggies button[name=bg-again]'); await waitPhase(ph, 'race');
   await ph.setViewportSize({ width: 390, height: 844 }); await ph.waitForTimeout(400);
   check('the "How to play" words name the game for what it is', await ph.evaluate(() => { document.querySelector('.buggies .ghead button[aria-label="How to play"]')?.click(); return new Promise((r) => setTimeout(() => r(/radio-controlled/.test(document.querySelector('.buggies .gabout')?.textContent ?? '')), 200)); }));
 } catch (e) { console.log('ERROR', e.message); ok = false; }

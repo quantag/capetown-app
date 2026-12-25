@@ -68,6 +68,12 @@ export const FAME_GAMES: Record<string, Spec> = {
   volley: { mode: 'score', opts: ['easy', 'medium', 'hard'], max: 1400, runs: true },
   // Kingdoms: points for a won land, the fewer days the more (lib/games/kingdoms.ts, SCORE_MAX).
   kingdoms: { mode: 'score', opts: ['easy', 'medium', 'hard'], max: 2000, runs: true },
+  // Preferans: whists won in a match against the computer, by the size of the pool (lib/games/preferans.ts).
+  preferans: { mode: 'score', opts: ['6', '10', '20'], max: 5000, runs: true },
+  // Trains: the seconds until the last heart is gone (lib/games/trains.ts, SCORE_MAX).
+  trains: { mode: 'score', opts: ['easy', 'medium', 'hard'], max: 100_000, runs: true },
+  // Builder: nights, goals, crystals and monsters until somebody is knocked out (lib/games/builder.ts, SCORE_MAX).
+  builder: { mode: 'score', opts: [''], max: 1_000_000, runs: true },
 };
 const TOP = 50;
 /** A hall of single games shows this many rows, and a game enters only when it stands among them. */

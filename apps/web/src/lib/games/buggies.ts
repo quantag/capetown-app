@@ -89,6 +89,10 @@ export interface Car {
   bump: number;
   /** Off the road, on the rough edge. */
   rough: boolean;
+  /** A slip of the computer's car: it runs at another car (`at`) or off the road (`at` -1) for `slip` more seconds. */
+  slip: number; at: number;
+  /** Spinning like a top for so many more seconds, and which way; `calm` is the time in which it cannot spin again. */
+  spin: number; turn: number; calm: number;
 }
 export interface Input { steer: number; gas: number }
 export interface Game {
@@ -100,8 +104,10 @@ export interface Game {
   me: number;
   /** Seconds the player has been driving against the track's direction. */
   wrong: number;
-  /** A race between people: the computer's cars do not wait for or run from anybody. */
+  /** A race between people. */
   net?: boolean;
+  /** How well the computer drives. */
+  level: Level;
   /** The cars from first to last, as they stood when the player finished (set once, at the end). */
   result?: number[];
 }
@@ -110,23 +116,36 @@ export interface Happened { beep?: number; go?: boolean; bump?: number; wall?: n
 const wrap = (a: number) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };
 const clamp = (v: number, a: number, b: number) => (v < a ? a : v > b ? b : v);
 
-/** The skills of the computer's three cars. A skill scales the engine and the speed taken through a bend. */
-export const SKILLS = [0.85, 0.8, 0.75];
+/**
+ * How well the computer's three cars drive. A skill scales the engine and the speed taken through a bend. `wait` is how
+ * much of it a car gives up when it is ahead of the best person, `chase` what it gains behind them. `slips` is how often
+ * a second a car does something silly (runs at another car of the computer or off the road), and a knock harder than
+ * `knock` sends it spinning. The player's own car never spins.
+ */
+export type Level = 'easy' | 'medium' | 'hard';
+export const LEVELS: { id: Level; name: string; skills: number[]; wait: number; chase: number; slips: number; knock: number; worth: number }[] = [
+  { id: 'easy', name: 'Easy', skills: [0.6, 0.55, 0.5], wait: 0.28, chase: 0.05, slips: 0.12, knock: 45, worth: 0.25 },
+  { id: 'medium', name: 'Medium', skills: [0.84, 0.79, 0.74], wait: 0.25, chase: 0.04, slips: 0.05, knock: 90, worth: 0.6 },
+  { id: 'hard', name: 'Hard', skills: [0.9, 0.86, 0.81], wait: 0.12, chase: 0.035, slips: 0, knock: Infinity, worth: 1 },
+];
+export const isLevel = (x: unknown): x is Level => LEVELS.some((l) => l.id === x);
+export const levelOf = (id: Level) => LEVELS.find((l) => l.id === id)!;
+const SPIN = 1.1;
 /**
  * A new race on a track. `kinds` says who drives each of the four cars (by default the player and three cars of
  * the computer); the cars stand two by two behind the line in the order `grid` (by default the player last).
  */
-export function newGame(id: TrackId, rnd: () => number = Math.random, kinds: Kind[] = ['me', 'bot', 'bot', 'bot'], grid: number[] = [3, 0, 1, 2]): Game {
-  const tr = track(id), cars: Car[] = [];
+export function newGame(id: TrackId, rnd: () => number = Math.random, kinds: Kind[] = ['me', 'bot', 'bot', 'bot'], grid: number[] = [3, 0, 1, 2], level: Level = 'easy'): Game {
+  const tr = track(id), cars: Car[] = [], { skills } = levelOf(level);
   let bots = 0;
   for (let i = 0; i < CARS; i++) {
     const slot = grid[i], back = 3 + Math.floor(slot / 2) * 4 + (slot % 2) * 2, j = tr.n - back, lat = slot % 2 ? 22 : -22;
     cars.push({
       x: tr.x[j] - tr.ty[j] * lat, y: tr.y[j] + tr.tx[j] * lat, h: Math.atan2(tr.ty[j], tr.tx[j]), vx: 0, vy: 0, steer: 0, gas: 0, kind: kinds[i],
-      idx: j, lat, prog: -back, u: -back, skill: kinds[i] === 'bot' ? SKILLS[bots++ % SKILLS.length] + (rnd() - 0.5) * 0.02 : 1, lane: (rnd() - 0.5) * 40, stuck: 0, back: 0, bump: 0, rough: false,
+      idx: j, lat, prog: -back, u: -back, skill: kinds[i] === 'bot' ? skills[bots++ % skills.length] + (rnd() - 0.5) * 0.02 : 1, lane: (rnd() - 0.5) * 40, stuck: 0, back: 0, bump: 0, rough: false, slip: 0, at: -1, spin: 0, turn: 1, calm: 0,
     });
   }
-  return { track: id, phase: 'count', count: COUNT, t: 0, cars, me: Math.max(0, kinds.indexOf('me')), wrong: 0 };
+  return { track: id, phase: 'count', count: COUNT, t: 0, cars, me: Math.max(0, kinds.indexOf('me')), wrong: 0, level };
 }
 
 /** Find the car on the track again after it moved: the nearest point close to where it was. Counts the way driven. */
@@ -156,6 +175,25 @@ export function drive(g: Game, tr: Track, c: Car, rnd: () => number): Input {
   const fx = Math.cos(c.h), fy = Math.sin(c.h), vf = c.vx * fx + c.vy * fy;
   if (c.back > 0) { c.back -= DT; return { steer: c.lat > 0 ? 1 : -1, gas: -1 }; }
   if (Math.abs(vf) < 18) { c.stuck += DT; if (c.stuck > 1.1) { c.stuck = 0; c.back = 0.65; } } else c.stuck = 0;
+  const lv = levelOf(g.level), bot = c.kind === 'bot' && c.done === undefined;
+  // The best person still driving: the computer's cars wait for them and chase them, so that the race stays together.
+  let front = -Infinity;
+  if (bot) for (const o of g.cars) if (o.kind !== 'bot' && o.done === undefined) front = Math.max(front, o.prog);
+  if (bot && lv.slips > 0) {
+    if (c.slip > 0) {
+      c.slip -= DT;
+      const o = c.at >= 0 ? g.cars[c.at] : undefined;
+      if (o) { if (o.spin > 0 || Math.hypot(o.x - c.x, o.y - c.y) > 170) c.slip = 0; return { steer: clamp(wrap(Math.atan2(o.y + o.vy * 0.15 - c.y, o.x + o.vx * 0.15 - c.x) - c.h) * 3, -1, 1), gas: 0.9 }; }
+      const q = (c.idx + 6) % tr.n, out = c.turn * (EDGE + 20);
+      return { steer: clamp(wrap(Math.atan2(tr.y[q] + tr.tx[q] * out - c.y, tr.x[q] - tr.ty[q] * out - c.x) - c.h) * 2.6, -1, 1), gas: 0.8 };
+    }
+    // Cars in front of the best person slip more often than those behind.
+    if (g.t > 3 && c.calm <= 0 && rnd() < lv.slips * (c.prog > front ? 1.4 : 0.6) * DT) {
+      c.turn = rnd() < 0.5 ? -1 : 1; c.at = -1; c.slip = 1.3;
+      let near = 110;
+      g.cars.forEach((o, i) => { const d = Math.hypot(o.x - c.x, o.y - c.y); if (o !== c && o.kind === 'bot' && o.spin <= 0 && d < near) { near = d; c.at = i; } });
+    }
+  }
   // It likes one side of the road, and changes its mind now and then.
   if (rnd() < 0.004) c.lane = (rnd() - 0.5) * 56;
   const look = 4 + Math.floor(Math.max(0, vf) / 45), j = (c.idx + look) % tr.n;
@@ -164,11 +202,17 @@ export function drive(g: Game, tr: Track, c: Car, rnd: () => number): Input {
   const ax = tr.x[j] - tr.ty[j] * lane, ay = tr.y[j] + tr.tx[j] * lane;
   const steer = clamp(wrap(Math.atan2(ay - c.y, ax - c.x) - c.h) * 2.6, -1, 1);
   // The speed it may have now, so that it can still slow down for every bend ahead.
-  const me = g.cars[g.me], lead = c.kind === 'bot' && !g.net && me && me.done === undefined ? clamp((me.prog - c.prog) / 300, -0.45, 0.035) : 0;
-  const skill = (c.done !== undefined ? 0.6 : c.skill) + lead;
+  const lead = bot && front > -Infinity ? clamp((front - c.prog) / 130, -lv.wait, lv.chase) : 0;
+  const skill = (c.done !== undefined ? 0.5 : c.skill) + lead;
   let may = TOP * 2;
   for (let s = 1; s <= 34; s++) { const q = (c.idx + s) % tr.n, bend = Math.abs(tr.k[q]); if (bend < 0.0012) continue; const v = 1.62 * skill / bend; may = Math.min(may, Math.sqrt(v * v + 2 * BRAKE * 0.55 * s * tr.step)); }
   return { steer, gas: vf < may ? skill : vf > may + 30 ? -1 : 0 };
+}
+
+/** A car of the computer loses its hold and spins; anybody else's keeps its line. */
+function whirl(c: Car, rnd: () => number): void {
+  if (c.kind !== 'bot' || c.done !== undefined || c.calm > 0) return;
+  c.spin = SPIN; c.calm = SPIN + 2.5; c.slip = 0; c.turn = rnd() < 0.5 ? -1 : 1;
 }
 
 /** One step of the race. `input` is the player's hand; the cars of other devices only roll on as last told. */
@@ -183,6 +227,13 @@ export function step(g: Game, input: Input, rnd: () => number, out: Happened): v
   g.t += DT;
   for (const c of g.cars) {
     if (c.bump > 0) c.bump = Math.max(0, c.bump - DT);
+    if (c.calm > 0) c.calm -= DT;
+    if (c.spin > 0) {
+      // Two whole turns on the spot it slides over, so that it looks along the road again at the end.
+      c.spin = Math.max(0, c.spin - DT); c.h = wrap(c.h + c.turn * Math.PI * 4 / SPIN * DT); c.gas = 0; c.steer = c.turn; c.stuck = 0;
+      const slow = Math.exp(-2.2 * DT); c.vx *= slow; c.vy *= slow; c.x += c.vx * DT; c.y += c.vy * DT;
+      continue;
+    }
     if (c.kind === 'net') { c.x += c.vx * DT; c.y += c.vy * DT; locate(tr, c); continue; }
     const inp = c.kind === 'bot' || c.done !== undefined ? drive(g, tr, c, rnd) : input;
     const gas = clamp(inp.gas, -1, 1);
@@ -216,6 +267,7 @@ export function step(g: Game, input: Input, rnd: () => number, out: Happened): v
     const p = rel * 0.85;
     if (ma) { a.vx -= ux * p; a.vy -= uy * p; }
     if (mb) { b.vx += ux * p; b.vy += uy * p; }
+    if (rel > levelOf(g.level).knock) { whirl(a, rnd); whirl(b, rnd); }
     if (rel > 25) { a.bump = b.bump = 0.4; if (i === g.me || j === g.me) out.bump = Math.max(out.bump ?? 0, rel); }
   }
   // The fence of tyres: a car that reaches it is put back, bounces a little and is turned along the road.
@@ -232,6 +284,7 @@ export function step(g: Game, input: Input, rnd: () => number, out: Happened): v
         c.vx -= nx * vn * 1.35; c.vy -= ny * vn * 1.35;
         const along = c.vx * tr.tx[j] + c.vy * tr.ty[j], want = Math.atan2(tr.ty[j], tr.tx[j]) + (along < 0 ? Math.PI : 0);
         c.h = wrap(c.h + wrap(want - c.h) * Math.min(1, 5 * DT + vn / 600));
+        if (vn > 40 && c.slip > 0) whirl(c, rnd);
         if (vn > 40) { c.vx *= 0.9; c.vy *= 0.9; c.bump = Math.max(c.bump, 0.25); if (i === g.me) out.wall = Math.max(out.wall ?? 0, vn); }
       }
     }
@@ -254,12 +307,12 @@ export function run(g: Game, time: number, input: Input, rnd: () => number, out:
   return n > 6 ? 0 : time;
 }
 
-/** The player's race time in hundredths of a second, and the points it brings: the faster and the further in front, the more. */
+/** The player's race time in hundredths of a second, and the points it brings: the faster and the further in front, the more, and a place against better drivers is worth more. */
 export const SCORE_MAX = 2400;
 export const PLACE_BONUS = [400, 200, 80, 0];
 export const hundredths = (seconds: number) => Math.max(1, Math.round(seconds * 100));
-export function scoreOf(seconds: number, place: number): number {
-  return clamp(Math.round((200 - seconds) * 10), 0, 2000) + (PLACE_BONUS[place - 1] ?? 0);
+export function scoreOf(seconds: number, place: number, level: Level = 'hard'): number {
+  return clamp(Math.round((200 - seconds) * 10), 0, 2000) + Math.round((PLACE_BONUS[place - 1] ?? 0) * levelOf(level).worth);
 }
 /** A race time as 1:07.42. */
 export function clock(seconds: number, digits: 1 | 2 = 2): string {

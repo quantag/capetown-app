@@ -9,6 +9,7 @@ import { checkersMoves, checkersParse, checkersText } from '../lib/games/checker
 import { reversiCount, reversiMoves, reversiParse, reversiText, type Reversi } from '../lib/games/reversi';
 import { moveSheet, saveText } from '../lib/games/sheet';
 import { OnBoard, PIECE_NAME, PromoPick, Taken, between, colourName, useBoardSound, useMoveAnim, useTaken } from './boardParts';
+import { countPlay } from '../lib/plays';
 import { G, GameHead, Lbl } from './GameKit';
 import { RulesFirst } from './Rules';
 
@@ -47,6 +48,8 @@ function Table({ kind, onClose }: { kind: GameKind; onClose: () => void }) {
   const [promo, setPromo] = useState<ChessMove[] | null>(null);
   const [ask, setAsk] = useState(false);
   const loaded = useRef(false);
+  /** This game was counted as played (the first move can be taken back and made again). */
+  const counted = useRef(false);
   // When the move that is being thought over began, as far as this visit saw it: only time with the board open counts.
   const [mark, setMark] = useState(() => Date.now());
   const key = `local-${kind}`;
@@ -74,6 +77,7 @@ function Table({ kind, onClose }: { kind: GameKind; onClose: () => void }) {
     if (!open || !legalNext(g, text)) return;
     const n: Game = { ...g, moves: [...g.moves, text], spent: [...(g.spent ?? g.moves.map(() => 0)), Math.max(0, Date.now() - mark)] };
     n.over = endAfter(n, SECOND);
+    if (n.moves.length === 1 && !counted.current) { counted.current = true; countPlay(kind); }
     keep(n);
   };
 
@@ -138,7 +142,7 @@ function Table({ kind, onClose }: { kind: GameKind; onClose: () => void }) {
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className={`modal gamemodal ${kind}`} onClick={(e) => e.stopPropagation()} data-gameboard={kind} data-turn={g.over ? 'over' : turn} data-moves={g.moves.length}>
-        <GameHead game={kind} title={gameName(kind)} about={<>Two people play at this device and take turns: {colourName(kind, first)} moves first. The game is kept on this device, so you can close the page and go on later; nothing is sent anywhere. To play someone who is not next to you, play in a CapeTown chat: every move travels as an end-to-end encrypted message.</>} onClose={onClose} />
+        <GameHead game={kind} counted={false} title={gameName(kind)} about={<>Two people play at this device and take turns: {colourName(kind, first)} moves first. The game is kept on this device, so you can close the page and go on later. To play someone who is not next to you, play in a CapeTown chat: every move travels as an end-to-end encrypted message.</>} onClose={onClose} />
         <div className="body">
           <div className="gamestatus" data-gamestatus>
             <span className={`pcdot ${g.over?.winner ? colourOf(g.over.winner) : turn}`} /> <b>{status}</b>
@@ -179,7 +183,7 @@ function Table({ kind, onClose }: { kind: GameKind; onClose: () => void }) {
               <><button name="resignyes" className="danger" onClick={() => keep({ ...g, over: { why: 'resign', winner: side === FIRST ? SECOND : FIRST } })}>Yes, {colourName(kind, turn)} gives up</button><button className="secondary" onClick={() => setAsk(false)}>No</button></>
             ) : (
               <>
-                <button name="lb-new" className={g.over ? undefined : 'secondary'} disabled={!g.moves.length && !g.over} onClick={() => keep({ kind, white: FIRST, moves: [], spent: [] })}><Lbl d={G.again}>New game</Lbl></button>
+                <button name="lb-new" className={g.over ? undefined : 'secondary'} disabled={!g.moves.length && !g.over} onClick={() => { counted.current = false; keep({ kind, white: FIRST, moves: [], spent: [] }); }}><Lbl d={G.again}>New game</Lbl></button>
                 <button name="lb-undo" className="secondary" disabled={!g.moves.length} onClick={takeBack}><Lbl d={G.undo}>Take back</Lbl></button>
                 {g.over && pos.kind !== 'reversi' && g.moves.length > 0 && <button name="gamesheet" className="secondary" onClick={() => {
                   const day = new Date(), code = kind !== 'chess' ? '' : g.over!.winner ? (g.over!.winner === FIRST ? ' (1-0)' : ' (0-1)') : ' (1/2-1/2)';

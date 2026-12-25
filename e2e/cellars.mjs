@@ -202,6 +202,23 @@ try {
   await A.mouse.up();
   await A.waitForFunction(() => !window.__cellars.current.fire);
   check('the mouse turns by dragging and sends sparks while its button is down', true);
+  // The right button does the same, and the browser's menu stays closed, also when it is let go beside the picture.
+  await A.evaluate(() => { window.__menus = []; window.addEventListener('contextmenu', (e) => window.__menus.push(e.defaultPrevented)); });
+  await A.waitForFunction(() => window.__cellars.current.cool === 0);
+  const a1 = (await game(A)).a;
+  await A.mouse.move(cvA.x + 200, cvA.y + 150); await A.mouse.down({ button: 'right' });
+  await A.waitForFunction(() => window.__cellars.current.cool > 0);
+  await A.mouse.move(cvA.x + 320, cvA.y + 150, { steps: 4 });
+  await A.waitForFunction((a) => window.__cellars.current.a > a + 0.3, a1);
+  await A.mouse.move(5, 5); await A.mouse.up({ button: 'right' });
+  await A.waitForFunction(() => !window.__cellars.current.fire);
+  check('the right button turns and sends sparks too, and no menu opens', await A.evaluate(() => window.__menus.every(Boolean)));
+  // Both at once: letting go of one keeps the sparks coming, letting go of the other ends them.
+  await A.mouse.move(cvA.x + 200, cvA.y + 150); await A.mouse.down(); await A.mouse.down({ button: 'right' });
+  await A.mouse.up(); await A.waitForTimeout(100);
+  const one = (await game(A)).fire;
+  await A.mouse.up({ button: 'right' }); await A.waitForFunction(() => !window.__cellars.current.fire);
+  check('both buttons down: sparks go on until the last one is let go', one);
   // A slime in front: sparks pop it, the score follows.
   await A.evaluate(async () => { const m = await import('/src/lib/games/cellars.ts'), g = window.__cellars.current; g.x = 2.5; g.y = 2.5; g.a = 0; g.monsters = [{ kind: m.SLIME, x: 4.2, y: 2.5, hp: 2, awake: false, wait: 5, hurt: 0, dying: 0, dead: false }]; g.left = 1; });
   await A.waitForTimeout(120); await shot(A, 'cellars-play');
@@ -221,6 +238,9 @@ try {
   check('leaving the window pauses and lets every key go', (await game(A)).move === 0);
   await A.mouse.click(cvA.x + 200, cvA.y + 150); await inState(A, 'play');
   check('a click on the picture goes on after a pause, without a spark', (await game(A)).cool === 0);
+  await A.keyboard.press('p'); await inState(A, 'paused');
+  await A.mouse.click(cvA.x + 200, cvA.y + 150, { button: 'right' }); await inState(A, 'play');
+  check('a click with the right button goes on after a pause too, without a spark', (await game(A)).cool === 0);
   // The key and the door.
   await A.evaluate(() => { const g = window.__cellars.current, d = g.cells.indexOf(3); g.x = (d % g.w) + 0.5; g.y = Math.floor(d / g.w) - 0.5; g.a = Math.PI / 2; });
   await A.keyboard.down('w'); await A.waitForFunction(() => document.querySelector('.cellars [data-clnote]')?.textContent.includes('Locked')); await A.keyboard.up('w');

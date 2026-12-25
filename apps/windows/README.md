@@ -64,7 +64,8 @@ an account on the computer: it works in an empty data folder of its own, which i
 it always sees the signed-out site.
 
 Run without a package, the program keeps the page's data, with the device's keys, in
-`%LOCALAPPDATA%\CapeTown`. Deleting the program does not delete that folder; delete it by hand. The
+`%LOCALAPPDATA%\CapeTown`, and its name for notifications in the registry under
+`HKCU\Software\Classes\AppUserModelId\CapeTown.Desktop`. Deleting the program deletes neither; delete them by hand. The
 Store package cleans up after itself when it is uninstalled.
 
 The version of this program is `<Version>` in `CapeTown.csproj`. It is separate from the messenger's

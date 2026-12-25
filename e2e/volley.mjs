@@ -50,11 +50,24 @@ try {
     { const g = lone(); go(g, 3, { dir: 1, jump: false }); const right = g.players[0].x; go(g, 5, { dir: -1, jump: false }); res.half = right < m.MID - m.NET_R - 20 && right > 150 && g.players[0].x < 30; }
     { const g = lone(); g.stage = 'rally'; Object.assign(g.ball, { x: 350, y: 60, vx: 400, vy: -50 }); const o = go(g, 0.4); res.wall = o.wall === true && g.ball.x < 385 && g.ball.vx < 0; }
     res.won = [m.wonBy([11, 9]), m.wonBy([11, 10]), m.wonBy([12, 14]), m.wonBy([15, 14]), m.wonBy([9, 3])].join() === '0,-1,1,0,-1';
-    // The computer against itself: every match ends, and the better level wins most of them.
+    // The computer against itself (nobody is helped, as the hands belong to the other side): every match ends, and the better level wins most of them.
     const rng = (a) => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
-    const series = (l0, l1) => { let wins = 0, over = 0, max = 0; const times = []; for (let k = 1; k <= 20; k++) { const g = m.newGame(l1), rnd = rng(k), mine = { ...g.bot }, its = g.bot; m.begin(g); for (let n = 0; n < 60 * 1500 && g.phase === 'play'; n++) { g.bot = mine; const i = m.think(g, 0, rnd, l0); g.bot = its; m.step(g, i, rnd, {}); } if (g.phase === 'over') over++; if (g.winner === 0) wins++; max = Math.max(max, m.scoreOf(g)); times.push(Math.round(g.t)); } times.sort((a, b) => a - b); return { wins, over, max, mid: times[10] }; };
+    const series = (l0, l1) => { let wins = 0, over = 0, max = 0; const times = []; for (let k = 1; k <= 20; k++) { const g = m.newGame(l1, ['me', 'bot'], 1), rnd = rng(k), mine = { ...g.bot }, its = g.bot; m.begin(g); for (let n = 0; n < 60 * 1500 && g.phase === 'play'; n++) { g.bot = mine; const i = m.think(g, 0, rnd, l0); g.bot = its; m.step(g, i, rnd, {}); } if (g.phase === 'over') over++; if (g.winner === 0) wins++; max = Math.max(max, m.scoreOf(g)); times.push(Math.round(g.t)); } times.sort((a, b) => a - b); return { wins, over, max, mid: times[10] }; };
     res.series = { me: series('medium', 'easy'), hm: series('hard', 'medium'), ee: series('easy', 'easy') };
     const k = m.keptFrom({ level: 'hard', best: { hard: 900, easy: -1, medium: 1e9 }, wins: { hard: 2 } }), k0 = m.keptFrom(null);
+    // Somebody who only runs after the ball, late, and jumps at random: wins on Easy, and never on Hard.
+    const beginner = (level) => { let wins = 0, over = 0; for (let k = 1; k <= 12; k++) { const g = m.newGame(level), rnd = rng(k), seen = []; let lean = 0, dir = 0, hop = false; m.begin(g); for (let n = 0; n < 60 * 1500 && g.phase === 'play'; n++) {
+      seen.push({ x: g.ball.x, vx: g.ball.vx, gap: g.gap }); if (seen.length > 24 * m.pace(g)) seen.shift(); const b = seen[0], me = g.players[0]; let jump = false; if (b.gap < 0.02) { lean = (rnd() - 0.5) * 50; hop = rnd() < 0.4; }
+      if (n % 6 === 0) { const mine = g.stage === 'serve' && g.server === 0, aim = mine ? 90 : g.stage === 'rally' && b.x < 206 ? b.x + b.vx * 0.15 - lean : 100, d = aim - me.x; dir = Math.abs(d) < 12 ? 0 : Math.sign(d); jump = (mine && g.since > 1.2 && !dir) || (hop && g.stage === 'rally' && g.ball.y > 90 && Math.abs(g.ball.x - me.x) < 30); }
+      m.step(g, { dir, jump }, rnd, {}); } wins += +(g.winner === 0); over += +(g.phase === 'over'); } return { wins, over }; };
+    res.beginner = { easy: beginner('easy'), hard: beginner('hard') };
+    // A dive: far and quick to the side, the ball goes up from it, and then the player lies there and can do nothing.
+    { const g = lone(), out = {}; g.stage = 'rally'; g.players[0].x = 40; Object.assign(g.ball, { x: 148, y: 165, vx: 0, vy: 40 }); const h = {}; for (let i = 0; i < 24; i++) { const o = {}; m.step(g, { dir: 0, jump: false, dive: i ? 0 : 1 }, half, o); Object.assign(h, o); }
+      const far = g.players[0].x, lies = g.players[0].dive === 1 && !g.players[0].air; for (let i = 0; i < 15; i++) m.step(g, { dir: -1, jump: true }, half, out); const still = g.players[0].x >= far && !out.jump; for (let i = 0; i < 25; i++) m.step(g, { dir: -1, jump: false }, half, out);
+      const run = lone(); go(run, 0.4, { dir: 1, jump: false }); res.dive = !!h.dive && h.hit?.by === 0 && !out.point && far > 130 && far > 100 + 30 && lies && still && g.players[0].dive === 0 && g.players[0].x < far; }
+    // Help is for the match against the computer only.
+    { const g = m.newGame('easy'), two = m.newGame('easy', ['me', 'net']); for (const q of [g, two]) { m.begin(q); q.stage = 'rally'; q.touch = { side: 0, n: 2 }; Object.assign(q.ball, { x: 100, y: 150, vy: 50 }); }
+      res.ring = m.ringAt(g) === 100 && m.ringAt(two) === undefined && m.pace(two) === 1 && m.pace(g) < 0.9; for (const q of [g, two]) go(q, 1, quiet, (o) => o.hit); res.help = m.foresee(g.ball, 200).x > m.MID + 10 && Math.abs(two.ball.vx) < 5; }
     res.kept = k.level === 'hard' && k.best.hard === 900 && k.best.easy === 0 && k.best.medium === 0 && k.wins.hard === 2 && k0.level === 'easy' && k0.best.easy === 0;
     return res;
   });
@@ -68,6 +81,9 @@ try {
   check('nobody runs through the net, and the edges send the ball back', r.half && r.wall);
   check('eleven points win, with two more, fifteen at the latest', r.won);
   check(`every match of the computer ends, the better level wins (${JSON.stringify(r.series)})`, Object.values(r.series).every((x) => x.over === 20 && x.max <= 1400 && x.mid > 90 && x.mid < 480) && r.series.me.wins >= 14 && r.series.hm.wins >= 14 && r.series.ee.wins >= 4 && r.series.ee.wins <= 16);
+  check(`a beginner wins on Easy, not on Hard (${JSON.stringify(r.beginner)})`, r.beginner.easy.wins >= 10 && r.beginner.easy.over === 12 && r.beginner.hard.wins <= 2);
+  check('against the computer: slower, a ring, and the last touch goes over the net; between two people none of it', r.ring && r.help);
+  check('a dive reaches a far ball, sends it up, and costs a moment in the sand', r.dive);
   check('what is kept is looked at before it is used', r.kept);
 
   // On a computer: the keys.
@@ -85,13 +101,19 @@ try {
   await p.waitForTimeout(350); await shot(p, 'desktop');
   check('Space jumps into the ball, and it sounds', (await heard(p)).includes('jump') && (await heard(p)).includes('bounce'));
 
+  // The dive on the keyboard: S to the side of the ball, or a side pressed twice.
+  const dives = (q) => q.waitForFunction(() => window.__volley.current.players[0].dive, null, { timeout: 1500 }).then((h) => h.jsonValue(), () => 0), up1 = (q) => q.waitForFunction(() => { const x = window.__volley.current.players[0]; return !x.dive && !x.air; });
+  const calm = (q) => q.evaluate(() => { const g = window.__volley.current; g.stage = 'serve'; g.server = 0; g.since = 0; g.players[0].x = 100; Object.assign(g.ball, { x: 60, y: 60, vx: 0, vy: 0 }); });
+  await up1(p); await calm(p); await p.keyboard.press('KeyS'); const d1 = await dives(p); await up1(p); await calm(p); await p.keyboard.press('KeyD'); await p.keyboard.press('KeyD'); const d2 = await dives(p); await up1(p); await calm(p); await p.keyboard.press('KeyD'); await p.waitForTimeout(400); await p.keyboard.press('KeyD'); const d3 = await dives(p);
+  check(`S dives to the ball, a side pressed twice quickly dives there, slowly does not (${[d1, d2, d3]})`, d1 === -1 && d2 === 1 && d3 === 0);
+
   // The end: the last point, the score, what is kept, and a new match.
   await p.evaluate(() => { const g = window.__volley.current; g.score = [10, 4]; g.t = 100; g.stage = 'rally'; g.players[1].x = 370; Object.assign(g.ball, { x: 270, y: 225, vx: 0, vy: 50 }); }); await waitState(p, 'over'); await p.waitForTimeout(300);
   const end = await p.textContent('.volley .gover'); await shot(p, 'over');
   check(`the match ends with the result (${end})`, /You win!/.test(end) && /11 : 4/.test(end) && /Score 1[01]\d\d · your best/.test(end) && (await heard(p)).includes('win'));
   check('best score and wins are kept', await p.evaluate(async () => { const k = await (await import('/src/lib/storage.ts')).secureGet('volley'); return k.wins.easy === 1 && k.best.easy > 1000; }));
   await p.click('.volley button[name=vb-again]'); check('Play again begins at nil', (await p.getAttribute('.volley', 'data-score')) === '0:0' && (await p.getAttribute('.volley', 'data-volley')) === 'ready');
-  await p.click('.volley button[name=vb-level-hard]'); await p.reload(); await p.waitForFunction(() => window.__volley?.current); check('the level is remembered', (await p.getAttribute('.volley', 'data-level')) === 'hard');
+  await p.click('.volley button[name=vb-level-hard]'); await p.waitForFunction(async () => (await (await import('/src/lib/storage.ts')).secureGet('volley'))?.level === 'hard'); await p.reload(); await p.waitForFunction(() => window.__volley?.current); check('the level is remembered', (await p.getAttribute('.volley', 'data-level')) === 'hard');
   // The picture: pixels of one size, the two in their colours, the same beach in every look.
   const pic = await p.evaluate(() => { const cv = document.querySelector('.volley canvas'), c = cv.getContext('2d'), k = cv.width / 400, at = (x, y) => [...c.getImageData(Math.floor((x + 0.5) * k), Math.floor((y + 0.5) * k), 1, 1).data].slice(0, 3); let same = true; for (let i = 0; i < 40; i++) { const x = 11 * i % 400, y = 60 + i * 5, d = c.getImageData(x * k, y * k, k, k).data; for (let j = 4; j < d.length; j += 4) if (d[j] !== d[0] || d[j + 1] !== d[1]) same = false; } return { whole: Number.isInteger(k), same, teal: at(100 - 16, 226), orange: at(300 + 12, 232), sky: at(200, 60) }; });
   check(`the picture is whole pixels, turquoise against orange (${JSON.stringify(pic)})`, pic.whole && pic.same && pic.teal[1] > pic.teal[0] + 80 && pic.orange[0] > pic.orange[2] + 100 && pic.sky[2] > 200);
@@ -108,6 +130,10 @@ try {
     const rest = (await me(q)).x; await q.waitForTimeout(200); const still = (await me(q)).x;
     check(`${name}: the left thumb runs while the right one jumps, and letting go stops`, both.x > from + 15 && both.air && Math.abs(still - rest) < 1);
     await fire(PAD, 'pointerdown', 13, 0.2); await q.waitForTimeout(200); await fire(PAD, 'pointerup', 13, 0.2); check(`${name}: the other half of the pad runs back`, (await me(q)).x < still - 10);
+    await calm(q); await q.waitForTimeout(300);
+    const twice = (fx) => q.evaluate(([s, fx]) => { const e = document.querySelector(s), r = e.getBoundingClientRect(); for (const id of [21, 22]) for (const type of ['pointerdown', 'pointerup']) e.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', bubbles: true, clientX: r.left + r.width * fx, clientY: r.top + 40 })); }, [PAD, fx]);
+    await twice(0.9); const e1 = await dives(q); await shot(q, `dive-${name}`); await up1(q); await calm(q); await twice(0.56); const e2 = await dives(q);
+    check(`${name}: a double tap on a side dives there, small steps near the middle do not (${[e1, e2]})`, e1 === 1 && e2 === 0);
     await q.context().close();
   }
   check('no errors on the pages', errors.length === 0); if (errors.length) console.log(errors.slice(0, 5));

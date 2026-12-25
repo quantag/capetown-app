@@ -38,7 +38,7 @@ try {
       card: r.raceFrom({ id: 'ab'.repeat(8), track: 'volley' })?.track === 'volley' && r.raceFrom({ id: 'ab'.repeat(8), track: 'beach' }) === undefined,
       state: back.n === 7 && back.x === 100 && back.ball.b.x === 123 && back.ball.b.y === -40 && back.ball.side === 1 && back.ball.touches === 2 && back.ball.rally && small.ball === undefined && small.x === 100,
       bad: bad((h) => { h.players[0].x = 1e9; }) && bad((h) => { h.players[0].vy = NaN; }) && bad((h) => { h.ball.vx = 1e5; }) && bad((h) => { h.ball.y = 900; }) && n.unpackVolley(new Uint8Array(19).fill(255)) === undefined && n.unpackVolley(new Uint8Array(5)) === undefined,
-      word: !!word({ k: 'hit', n: 1, by: 0, touches: 1, b: ball }) && !!word({ k: 'pass', n: 1, b: ball }) && !!word({ k: 'point', n: 1, to: 1, why: 'sand', score: [0, 1] }) && !!word({ k: 'end', winner: 0 })
+      word: !!word({ k: 'hit', n: 1, by: 0, touches: 1, b: ball }) && !!word({ k: 'pass', n: 1, b: ball }) && !!word({ k: 'point', n: 1, to: 1, why: 'sand', score: [0, 1] }) && !!word({ k: 'end', winner: 0 }) && !!word({ k: 'dive', dir: -1 }) && word({ k: 'dive', dir: 5 }) === undefined
         && [{ k: 'hit', n: 1, by: 2, touches: 1, b: ball }, { k: 'hit', n: 1, by: 0, touches: 9, b: ball }, { k: 'pass', n: -1, b: ball }, { k: 'pass', n: 1 }, { k: 'pass', n: 1, b: { ...ball, x: '1' } }, { k: 'point', n: 1, to: 1, why: 'sand', score: [1, 0] }, { k: 'point', n: 1, to: 1, why: 'x', score: [0, 1] }, { k: 'point', n: 1, to: 0, why: 'sand', score: [99, 1] }, { k: 'end', winner: 2 }, null, 3].every((x) => word(x) === undefined),
       rows: rows([{ u: 'a', c: 1, t: 11 }, { u: 'b', c: 0, t: 4 }])?.length === 2 && [[{ u: 'a', c: 1, t: 11 }], [{ u: 'a', c: 1, t: 11 }, { u: 'a', c: 0, t: 4 }], [{ u: 'a', c: 1, t: 11 }, { u: 'b', c: 1, t: 4 }], [{ u: 'a', c: 1, t: 99 }, { u: 'b', c: 0, t: 4 }], [{ u: 'a', c: 1, t: 11 }, { u: 'x', c: 0, t: 4 }], [{ u: 'c', c: 1, t: 11 }, { u: 'b', c: 0, t: 4 }]].every((x) => rows(x) === undefined),
     };
@@ -72,6 +72,14 @@ try {
   await B.keyboard.down('KeyA'); await B.waitForTimeout(500); await B.keyboard.up('KeyA'); await B.waitForTimeout(400);
   const [a1, b1] = await Promise.all([see(A), see(B)]);
   check('a player stands in the same place on both devices', a1.xs.every((x, i) => Math.abs(x - b1.xs[i]) < 4) && Math.abs(b1.xs[b1.me] - b0.xs[b1.me]) > 40);
+
+  // A dive is seen as one on the other device; an older app, which does not know the word, still has the player in the right place.
+  const fell = (p, i) => wait(p, (i) => window.__volleyMatch.game.players[i].dive !== 0, i, 1500), up = (p, i) => wait(p, (i) => { const q = window.__volleyMatch.game.players[i]; return !q.dive && !q.air; }, i);
+  await A.evaluate(() => { window.__volleyMatch.game.since = 0; }); await B.evaluate(() => { window.__volleyMatch.game.since = 0; });
+  const seen1 = fell(A, b0.me); await B.keyboard.press('KeyS'); const dived = await seen1; await Promise.all([up(A, b0.me), up(B, b0.me)]); await B.waitForTimeout(300); const [a4, b4] = await Promise.all([see(A), see(B)]);
+  await B.evaluate(() => { const l = window.__volleyMatch.link, send = l.send; l.send = (k, d) => { if (!new TextDecoder().decode(d).includes('"dive"')) send(k, d); }; window.__known = () => { l.send = send; }; });
+  const seen2 = fell(A, b0.me); await B.keyboard.press('KeyS'); const old = await seen2; await up(B, b0.me); await B.waitForTimeout(400); const [a5, b5] = await Promise.all([see(A), see(B)]); await B.evaluate(() => window.__known());
+  check('a dive arrives, and without its word the places still agree', dived && !old && [[a4, b4], [a5, b5]].every(([x, y]) => x.xs.every((v, i) => Math.abs(v - y.xs[i]) < 4)));
 
   // The late one.
   await C.click(JOIN); check('who comes after the start is told so', (await net(C, 'late')) || (await C.getAttribute('.volley', 'data-net')) === 'full'); await C.click('.volley button[name=vb-leave]');

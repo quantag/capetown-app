@@ -218,7 +218,7 @@ function InstallGuide({ help }: { help: () => void }) {
           <button key={t.id} role="tab" aria-selected={tab === t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>
         ))}
       </div>
-      {tab === 'windows' && (
+      {tab === 'windows' && WINDOWS_APP_URL !== '' && (
         <div className="lwayhead">
           <h3>{WINDOWS_WAYS.browser.title}<i>{WINDOWS_WAYS.browser.tag}</i></h3>
           <p>{WINDOWS_WAYS.browser.text}</p>

@@ -65,6 +65,8 @@ export interface ServerConfig {
   publicGallery?: boolean;
   /** The server keeps links to single private photos and videos (older servers don't send this). */
   galleryShares?: boolean;
+  /** A new device can be let in by scanning its QR code (older servers don't send this). */
+  qrLink?: boolean;
   /** The server can skip push for chats the person silenced (older servers don't send this). */
   quietChats?: boolean;
   /** The server takes `quiet` on a message: delivered as usual, but no push to closed apps. */

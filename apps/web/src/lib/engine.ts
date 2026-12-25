@@ -25,6 +25,7 @@ import { isLocked } from './applock';
 import type { SasWire } from './sas';
 import { NetworkError, api, ApiError, API_URL, getToken, setToken, holdRequests, requestsOpen, onSuspendedAnswer, type Suspension, type DirectoryUser, type InboxItem, type Privacy, type ServerConfig, type UserInfo } from './api';
 import { b64, dec, enc, equal, pad, randomId, unb64, unpad, uuid } from './bytes';
+import { claimHash, deviceText, linkId, linkProof, newSecret, url64, type Scanned } from './qrLink';
 import { generateIdentityKey, makeChainCert, signDeviceCert, verifyDeviceChain } from './identity';
 import { loadMls, MlsClient, parseIdentity, type Member, type ProcessResult } from './mls';
 import { ChatMls, isSuccessorOf, OLD_GROUP_DAYS, PQ_KEY_PACKAGE_LOW, PQ_KEY_PACKAGE_TARGET, PQ_RETRY_MS, pqAvailable, pqMode, setPqChoice, successorId } from './pq';
@@ -154,9 +155,17 @@ export interface Conversation {
   outside?: boolean;
   lastUpdate?: number;
   sentSinceUpdate?: number;
+  /** The other person of a 1:1 chat, remembered after they left it. null: not known. */
+  peer?: string | null;
+  /**
+   * This 1:1 chat was joined into another one with the same person (see joinTwins): it is not listed and holds no
+   * messages, but its group stays, and what arrives in it is shown in that chat.
+   */
+  into?: string;
   /** Views sent to those who run this channel only, in MLS epoch `e` (see sendRead). */
   viewsSent?: { e: number; n: number };
-  activeCall?: { callId: string; video: boolean; from: string; at: number; mode?: CallMode } | null;
+  /** `group`: it runs in this older chat with the same person, joined into this one (see callGroup). */
+  activeCall?: { callId: string; video: boolean; from: string; at: number; mode?: CallMode; group?: string } | null;
   /** Which presence token (or its withdrawal) this chat's members have received. */
   presenceSent?: string;
   /** Which post-quantum choice of mine this chat's members have been told. */
@@ -483,6 +492,8 @@ interface Session {
   linkCode?: string | null;
   /** This device joined with a code from another device and may save its own passkey now (official account). */
   passkeyOffer?: boolean;
+  /** This device came in by a scanned QR code, and its owner has not yet looked at whose account that is. */
+  joinedByQr?: boolean;
 }
 
 type Listener = () => void;
@@ -782,6 +793,102 @@ export class Engine {
   newLinkCode(): Promise<{ code: string; minutes: number }> {
     return withConfirm(() => api('POST', '/me/link-code'));
   }
+  // ---------- adding a device with a QR code (lib/qrLink.ts, the server's qrlink.ts) ----------
+  /** This new device was let in by a scan and waits for the other device to finish, which takes seconds. */
+  qrJoining = false;
+  /** On the device that scanned: the new device is approved by that, so the "New sign-in" prompt stays away. */
+  qrLinking = false;
+
+  /**
+   * On a device that has not signed in. `show` gets the secret for the QR code. Ends with 'in' when it was scanned
+   * and this device is registered, with 'expired' when nobody scanned it in time.
+   */
+  async loginQr(show: (secret: string) => void, stop: AbortSignal): Promise<'in' | 'expired'> {
+    const secret = newSecret(), claim = newSecret();
+    const id = await linkId(secret);
+    const { seconds } = await api<{ seconds: number }>('POST', '/auth/qr', { id, claim: await claimHash(claim) });
+    if (stop.aborted) return 'expired';
+    show(secret);
+    const until = Date.now() + seconds * 1000;
+    while (!stop.aborted && Date.now() < until) {
+      await new Promise((r) => setTimeout(r, 2000));
+      if (stop.aborted) break;
+      let r: { waiting?: true; token?: string; user?: UserInfo };
+      try {
+        r = await api('POST', '/auth/qr/claim', { id, claim });
+      } catch (e) {
+        if (e instanceof ApiError && e.status === 404) return 'expired';
+        if (e instanceof NetworkError || (e instanceof ApiError && e.status === 429)) continue;
+        throw e;
+      }
+      if (!r.token || !r.user) continue;
+      // From here on the scan counts, also if the person has just turned away from the code.
+      setToken(r.token);
+      this.session = { token: r.token, user: r.user, joinedByQr: true };
+      this.qrJoining = true;
+      await kvSet('session', this.session);
+      try {
+        await this.registerDevice();
+        await api('POST', '/me/qr-proof', { id, mac: await linkProof(secret, r.user.id, this.session!.deviceId!, this.mls!.signaturePublicKey) });
+      } catch (e) {
+        // The usual screens take over: the code shown there can still be typed on the other device.
+        this.qrJoining = false;
+        this.emit();
+        throw e;
+      }
+      return 'in';
+    }
+    return 'expired';
+  }
+
+  /** What the QR code of this device holds while it waits for approval; '' when there is nothing to show. */
+  pendingQr(): string {
+    const s = this.session;
+    return s?.deviceId && s.linkCode && this.mls ? deviceText(s.deviceId, this.mls.signaturePublicKey, s.linkCode) : '';
+  }
+
+  /** On an approved device, after its owner scanned the new device's QR code and agreed. */
+  async linkScanned(code: Scanned, copyHistory: boolean): Promise<void> {
+    type Listed = PendingDevice & { linkCode: string | null };
+    const find = async (id: string) => (await api<Listed[]>('GET', '/devices')).find((d) => d.id === id);
+    let linked = '';
+    this.qrLinking = true;
+    try {
+      if (code.kind === 'device') {
+        const d = await find(code.id);
+        if (!d) throw new Error('That device is signed in to a different account. Sign out on it, then sign in with the account you use here.');
+        if (d.approved) throw new Error('That device is already in your account.');
+        if (url64(unb64(d.signatureKey)) !== code.key) throw new Error('The key of that device does not match its QR code, so it was not added.');
+        return await this.approveDevice(d.id, d.signatureKey, code.code, copyHistory);
+      }
+      const id = linked = await linkId(code.secret);
+      await withConfirm(() => api('POST', '/me/qr-link', { id }));
+      const until = Date.now() + 60_000;
+      for (;;) {
+        const p = await api<{ waiting?: true; deviceId?: string; mac?: string }>('POST', '/me/qr-link/proof', { id }).catch((e) => {
+          if (e instanceof NetworkError) return { waiting: true as const, deviceId: undefined, mac: undefined };
+          throw e;
+        });
+        if (p.deviceId && p.mac) {
+          const d = await find(p.deviceId);
+          if (!d || d.approved || !d.linkCode) throw new Error('The new device went away. Try again.');
+          if ((await linkProof(code.secret, this.session!.user.id, d.id, unb64(d.signatureKey))) !== p.mac) {
+            await this.denyDevice(d.id).catch(() => {});
+            throw new Error('The key of that device does not match its QR code, so it was not added.');
+          }
+          return await this.approveDevice(d.id, d.signatureKey, d.linkCode, copyHistory);
+        }
+        if (Date.now() > until) throw new Error('The new device did not answer. Check its connection, show a new code there and scan it again.');
+        await new Promise((r) => setTimeout(r, 1000));
+      }
+    } catch (e) {
+      if (linked) api('POST', '/me/qr-link/cancel', { id: linked }).catch(() => {});
+      throw e;
+    } finally {
+      this.qrLinking = false;
+      this.emit();
+    }
+  }
   /** When a code from this account was used on another device; shown until the device asks for approval. */
   linkUsedAt = 0;
   dismissPasskeyOffer() {
@@ -1064,8 +1171,10 @@ export class Engine {
     // A device that came in with a code has no passkey yet. Confirming with this device's passkey right before
     // the approval is what lets it save one of its own.
     if (this.pendingDevices.find((d) => d.id === deviceId)?.viaCode) await confirmWithPasskey();
+    if (!this.qrLinking) this.approvedHere.add(deviceId);
     await api('POST', `/devices/${deviceId}/approve`, { cert: b64(cert), linkCode });
     this.linkUsedAt = 0;
+    this.pendingDevices = this.pendingDevices.filter((d) => d.id !== deviceId);
     this.checkPendingDevices().catch(() => {});
     await kvSet('historyOld', copyHistory);
     await kvSet('historyFor', deviceId);
@@ -1100,6 +1209,7 @@ export class Engine {
     this.checkPendingReset().catch(() => {});
     if (!this.session?.approved) return;
     const list = await api<PendingDevice[]>('GET', '/devices');
+    this.noteAdded(list).catch(console.error);
     const pending = list.filter((d) => !d.approved);
     const known = new Set(this.pendingDevices.map((d) => d.id));
     const fresh = pending.filter((d) => !known.has(d.id));
@@ -1107,6 +1217,46 @@ export class Engine {
     // The approval screen says the same from here on, so the notice about a used code has done its job.
     if (pending.some((d) => d.viaCode)) this.linkUsedAt = 0;
     if (fresh.length) notifyLocal('', undefined, `New sign-in on "${fresh[0].name}". Open CapeTown to approve it.`, 'capetown-device');
+    this.emit();
+  }
+
+  /** Devices that came into the account since this one last looked; shown until the person dismisses them. */
+  addedDevices: { id: string; name: string; at: string }[] = [];
+  private knownDevices: Set<string> | null = null;
+  private knownLoad?: Promise<void>;
+  /** Approved right here by typing its code: nothing to tell this device about it. */
+  private approvedHere = new Set<string>();
+  /**
+   * Every device tells its owner about each new one, however it got in: an approval by scan takes a second, so the
+   * "New sign-in" window may never be seen. The first look only remembers what is there.
+   */
+  private async noteAdded(list: (PendingDevice & { createdAt?: string })[]): Promise<void> {
+    this.knownLoad ??= (async () => {
+      const known = await kvGet<string[]>('knownDevices');
+      this.addedDevices = (await kvGet<typeof this.addedDevices>('addedDevices')) ?? [];
+      this.knownDevices = known ? new Set(known) : null;
+    })();
+    await this.knownLoad;
+    const inNow = list.filter((d) => d.approved), ids = new Set(inNow.map((d) => d.id));
+    const before = this.knownDevices;
+    const fresh = before ? inNow.filter((d) => !before.has(d.id) && !this.approvedHere.has(d.id) && d.id !== this.session?.deviceId) : [];
+    this.knownDevices = ids;
+    const kept = this.addedDevices.filter((d) => ids.has(d.id));
+    const changed = fresh.length > 0 || kept.length !== this.addedDevices.length;
+    this.addedDevices = [...kept, ...fresh.map((d) => ({ id: d.id, name: d.name, at: d.createdAt ?? new Date().toISOString() }))];
+    // The notice is stored before the device counts as known, so closing the app in between loses nothing.
+    if (changed) { await kvSet('addedDevices', this.addedDevices); this.emit(); }
+    if (!before || before.size !== ids.size || [...ids].some((i) => !before.has(i))) await kvSet('knownDevices', [...ids]);
+  }
+  async dismissAdded(id: string): Promise<void> {
+    this.addedDevices = this.addedDevices.filter((d) => d.id !== id);
+    this.emit();
+    await kvSet('addedDevices', this.addedDevices);
+  }
+  /** The person saw whose account this device joined. */
+  async confirmJoined(): Promise<void> {
+    this.session = { ...this.session!, joinedByQr: false };
+    await kvSet('session', this.session);
     this.emit();
   }
 
@@ -1177,7 +1327,7 @@ export class Engine {
         this.onSeek?.(m);
       } else if (m.t === 'typing') {
         if (this.blocked.has(m.userId)) return;
-        this.typing.set(m.conversationId, { userId: m.userId, until: Date.now() + 4000 });
+        this.typing.set(this.homeOf(m.conversationId), { userId: m.userId, until: Date.now() + 4000 });
         this.emit();
       }
     };
@@ -1328,7 +1478,7 @@ export class Engine {
     c.verified = false;
     c.keyChangedAt = Date.now();
     for (const conv of this.conversations.values()) {
-      if (conv.hidden || conv.left || !conv.userIds.includes(c.id)) continue;
+      if (conv.hidden || conv.left || conv.into || !conv.userIds.includes(c.id)) continue;
       this.noteLocally(conv.id, `${this.nameOf(c.id)}'s security key changed. If you did not expect that, compare the safety number in their profile.`).catch(console.error);
     }
   }
@@ -1343,7 +1493,7 @@ export class Engine {
     c.keyChangedAt = Date.now();
     await this.saveContacts();
     this.emit();
-    this.reconcileAll().catch(console.error);
+    this.reconcileAll().then(() => this.tidyTwins()).catch(console.error);
   }
 
   async setVerified(userId: string, verified: boolean) {
@@ -1362,21 +1512,43 @@ export class Engine {
     });
   }
 
+  /**
+   * False until everything that waited on the server while the app was closed has been read once. That raises no
+   * notification at all, only the unread count: whoever has just opened the app sees it there.
+   */
+  private caughtUp = false;
+
   private syncInbox(): Promise<void> {
     return this.lock.run(async () => {
-      for (;;) {
-        const items = await api<InboxItem[]>('GET', `/inbox?after=${this.cursor}`);
-        if (!items.length) break;
-        for (const it of items) await this.processItem(it);
-        this.cursor = items[items.length - 1].id;
-        await this.saveMls();
-        await this.saveConversations();
-        await kvSet('cursor', this.cursor);
-        await api('POST', '/inbox/ack', { upTo: this.cursor });
-        this.emit();
-        if (items.length < 500) break;
-      }
+      const news: News[] = (collecting = []);
+      let read = false;
+      try { await this.drainInbox(); read = true; await this.joinTwins().catch((e) => console.warn('joining chats', e)); } finally { collecting = null; this.tellNews(news); if (read) this.caughtUp = true; }
     });
+  }
+
+  /** One notification for everything one look into the inbox brought, not one for each message. */
+  private tellNews(news: News[]) {
+    const ringing = news.filter((n) => n.call && [...this.conversations.values()].some(({ activeCall: a }) => a?.callId === n.call && Date.now() - a!.at < RING_MS));
+    const rest = news.filter((n) => !n.call);
+    if (this.caughtUp && rest.length === 1) notifyLocal(rest[0].from, rest[0].group, rest[0].body);
+    else if (this.caughtUp && rest.length) notifyLocal('', undefined, `${rest.length} new messages`);
+    // Last, so that a call is what stays on the screen. A call that ended while the app was away is only a missed one.
+    for (const n of ringing) notifyLocal(n.from, n.group, n.body);
+  }
+
+  private async drainInbox() {
+    for (;;) {
+      const items = await api<InboxItem[]>('GET', `/inbox?after=${this.cursor}`);
+      if (!items.length) break;
+      for (const it of items) await this.processItem(it);
+      this.cursor = items[items.length - 1].id;
+      await this.saveMls();
+      await this.saveConversations();
+      await kvSet('cursor', this.cursor);
+      await api('POST', '/inbox/ack', { upTo: this.cursor });
+      this.emit();
+      if (items.length < 500) break;
+    }
   }
 
   private async processItem(it: InboxItem) {
@@ -1461,7 +1633,7 @@ export class Engine {
           if (c) this.dropOldGroups(c);
           if (c) { c.left = true; c.evicted = true; }
           const by = parseIdentity(r.sender).userId;
-          await putMessage({
+          if (!c?.into) await putMessage({
             id: `removed-${it.id}`, conv: it.conversationId, at: Date.parse(it.at), from: by, fromDevice: parseIdentity(r.sender).deviceId,
             type: 'system', text: by === this.me!.id ? 'This device was removed from the chat by your other device.' : `${this.nameOf(by)} removed this device from the chat.`,
             reactions: {}, readBy: [], mine: false,
@@ -1836,8 +2008,17 @@ export class Engine {
 
   private async applyWire(convId: string, senderIdentity: string, w: Wire, serverAt: string) {
     const { userId, deviceId } = parseIdentity(senderIdentity);
-    const c = this.conversations.get(convId) ?? (await this.ensureConversation(convId));
     const mine = userId === this.me!.id;
+    const joined = this.conversations.get(convId);
+    if (joined?.into) {
+      // An older chat with the same person that was joined into another: what is said in it belongs there. Only a
+      // goodbye is about this one chat alone, and the code of a call is about the group it runs in.
+      if (!mine && userId !== joined.peer) return;
+      if (w.t === 'leave' && mine) return; // its messages are not here any more
+      if (w.t === 'call') { this.callGroups.set(w.callId, convId); if (this.callGroups.size > 200) this.callGroups.delete(this.callGroups.keys().next().value!); }
+      if (w.t !== 'leave' && w.t !== 'sas') convId = this.homeOf(convId);
+    }
+    const c = this.conversations.get(convId) ?? (await this.ensureConversation(convId));
     if (senderIdentity !== this.myIdentity) this.sawServerTime(Date.parse(serverAt));
     // A channel: what a subscriber's device sends as a post, a change or a call is dropped here, on every device.
     if (c.isChannel && CHANNEL_POST_WIRES.has(w.t) && !this.canPost(c, userId)) return;
@@ -1915,7 +2096,7 @@ export class Engine {
         if (w.t === 'call') {
           if (w.action === 'invite') this.knownCalls.add(w.callId);
           if (w.action === 'invite' && !mine && !this.mayCall(c, userId)) break; // privacy: don't ring
-          c.activeCall = w.action === 'invite' ? { callId: w.callId, video: w.video, from: userId, at: ringStart(Date.parse(serverAt)), ...(callMode ? { mode: callMode } : {}) } : c.activeCall?.callId === w.callId ? null : c.activeCall;
+          c.activeCall = w.action === 'invite' ? { callId: w.callId, video: w.video, from: userId, at: ringStart(Date.parse(serverAt)), ...(callMode ? { mode: callMode } : {}), ...(joined?.into && joined.id !== convId ? { group: joined.id } : {}) } : c.activeCall?.callId === w.callId ? null : c.activeCall;
           if (w.action === 'move' && !mine && w.to && w.toCallId) {
             for (const l of this.callMoveListeners) l({ from: convId, callId: w.callId, to: w.to, toCallId: w.toCallId, video: w.video });
           }
@@ -1923,7 +2104,7 @@ export class Engine {
         if (!mine && c.request) {
           if (w.t !== 'call') notifyLocal(this.nameOf(userId), undefined, `Message request from ${this.nameOf(userId)}`);
         } else if (!mine && w.t !== 'call' && !c.archived) notifyLocal(this.nameOf(userId), c.kind === 'group' ? c.title : undefined);
-        if (!mine && w.t === 'call' && w.action === 'invite' && this.mayCall(c, userId)) notifyLocal(this.nameOf(userId), c.kind === 'group' ? c.title : undefined, `Incoming ${w.video ? 'video' : 'voice'} call from ${this.nameOf(userId)}`);
+        if (!mine && w.t === 'call' && w.action === 'invite' && this.mayCall(c, userId)) notifyLocal(this.nameOf(userId), c.kind === 'group' ? c.title : undefined, `Incoming ${w.video ? 'video' : 'voice'} call from ${this.nameOf(userId)}`, 'capetown', w.callId);
         break;
       }
       case 'edit': {
@@ -2324,7 +2505,7 @@ export class Engine {
         // My other device changed the folders. The newest version wins as a whole.
         // A version from far in the future (a device with a wrong clock) is not taken: nothing later could beat it.
         if (!mine || !c.hidden || typeof w.v !== 'number' || w.v > Date.now() + 86_400_000 || w.v <= ((await kvGet<number>('foldersV')) ?? 0)) return;
-        this.folders = cleanFolders(w.list);
+        this.folders = this.foldersHome(cleanFolders(w.list));
         await kvSet('foldersV', w.v); await kvSet('folders', this.folders);
         this.emit();
         return;
@@ -2462,7 +2643,7 @@ export class Engine {
       const members = (this.mls!.members(self.id) as Member[]).map((m) => m.identity);
       if (!members.includes(`${this.me!.id}:${target}`)) return; // its key packages aren't up yet; retried on the next device change
       this.setSyncNote('Sending chat history to your new device…');
-      const convs = [...this.conversations.values()].filter((c) => !c.hidden && !c.left);
+      const convs = [...this.conversations.values()].filter((c) => !c.hidden && !c.left && !c.into);
       // The owner chose at approval whether old messages go along. Without a recorded yes, none do.
       const old = (await kvGet<boolean>('historyOld')) === true;
       const messages: Message[] = [];
@@ -2558,6 +2739,7 @@ export class Engine {
     let n = 0;
     for (const m of b.messages) {
       if (await getMessage(m.id)) continue;
+      m.conv = this.homeOf(m.conv); // the other device may not have joined two chats with one person yet
       if (m.expires) {
         if (m.expires <= this.now()) continue;
         const hc = this.conversations.get(m.conv);
@@ -2568,7 +2750,7 @@ export class Engine {
       if (++n % 200 === 0) this.setSyncNote(`Importing chat history… ${n} messages`);
     }
     // The list line of each chat (time, "You:", ticks) from the messages that are now here.
-    for (const cv of b.conversations) { const c = this.conversations.get(cv.id); if (c) await this.repairPreview(c); }
+    for (const cv of b.conversations) { const c = this.conversations.get(this.homeOf(cv.id)); if (c) await this.repairPreview(c); }
     await this.saveContacts();
     await this.saveConversations();
     this.setSyncNote(`Chat history imported: ${b.conversations.length} chats, ${n} messages.`, 8000);
@@ -2578,7 +2760,7 @@ export class Engine {
   async recentCalls(limit = 100): Promise<{ conv: Conversation; msg: Message }[]> {
     const out: { conv: Conversation; msg: Message }[] = [];
     for (const conv of this.conversations.values()) {
-      if (conv.hidden) continue;
+      if (conv.hidden || conv.into) continue;
       for (const msg of await listMessages<Message>(conv.id)) {
         if (msg.type === 'call' && msg.call?.action === 'invite') out.push({ conv, msg });
       }
@@ -2676,6 +2858,7 @@ export class Engine {
     await this.saveConversations();
     if (!viaLink && c.kind === 'direct' && c.requestFrom) await this.updateContact(c.requestFrom, { saved: true });
     this.emit();
+    if (c.kind === 'direct') this.tidyTwins();
     // The request was read on screen before it was accepted, but nothing is told to the sender while it is only a
     // request. Now it is: without this their first message stayed on one tick until the next one was read.
     if (!c.left && !(c.kind === 'direct' && c.userIds.some((u) => this.blocked.has(u)))) this.sendRead(c).catch(() => {});
@@ -2775,6 +2958,114 @@ export class Engine {
     return true;
   }
 
+  // ---------- one person, one chat ----------
+  /** The chat that shows what arrives in this one: itself, or the one it was joined into. */
+  homeOf(convId: string): string {
+    const into = this.conversations.get(convId)?.into;
+    return into && this.conversations.has(into) && !this.conversations.get(into)!.left ? into : convId;
+  }
+  private foldersHome(list: Folder[]): Folder[] {
+    return list.map((f) => ({ ...f, chats: [...new Set(f.chats.map((id) => this.homeOf(id)))] }));
+  }
+  private tidyTwins() {
+    this.lock.run(() => this.joinTwins()).catch((e) => console.warn('joining chats', e));
+  }
+  /** Which usable chats with a person the last look saw, so the server is asked for their order only on a change. */
+  private twinsSeen = new Map<string, string>();
+  private twinsSwept = false;
+  /**
+   * Two chats with one person become one. The second one appears when somebody sets their account up anew on
+   * another device ("I lost my other devices") or had deleted the chat, and writes from there: the server lets them
+   * start a new chat, because they are in the old one with no device. Then my app lets the new device into the old
+   * chat too, and both work.
+   *
+   * The chat that was started last among those the person is in stays, by the server's order, so every device of
+   * both sides picks the same. The others keep their encryption groups: whoever has not joined them yet may still
+   * write there, and nothing may be lost. They only leave the list, and their messages move over on this device.
+   * Runs with the lock held, like everything that reads the inbox.
+   */
+  private async joinTwins(): Promise<void> {
+    if (!this.session?.approved || !this.mls) return;
+    const all = [...this.conversations.values()], people = new Map<string, Conversation[]>();
+    if (!this.twinsSwept) {
+      // The app was closed in the middle of moving messages.
+      for (const c of all) if (c.into && this.homeOf(c.id) !== c.id) await this.moveMessages(c.id, c.into);
+      this.twinsSwept = true;
+    }
+    for (const c of all) {
+      if (c.kind !== 'direct' || c.hidden || c.saved || c.request) continue;
+      if (c.left && !all.some((x) => x.into === c.id && !x.left)) continue;
+      const others = c.userIds.filter((u) => u !== this.me!.id);
+      if (others.length > 1) continue;
+      if (others[0]) c.peer = others[0];
+      // They left it before the app kept a note of who it was with: whoever wrote there.
+      else if (c.peer === undefined) c.peer = (await listMessages<Message>(c.id)).find((m) => !m.mine && m.type !== 'system' && m.from !== this.me!.id)?.from ?? null;
+      if (c.peer) people.set(c.peer, [...(people.get(c.peer) ?? []), c]);
+    }
+    let order: string[] | undefined;
+    for (const [peer, list] of people) {
+      // A new key of theirs that I have not accepted: what it writes stays apart from the chat I trust until I do.
+      if (list.length < 2 || this.contacts.get(peer)?.changedKey) continue;
+      const live = list.filter((c) => !c.left && !c.outside && c.userIds.length === 2 && this.onlyUs(c.id, peer));
+      if (!live.length) continue;
+      const seen = live.map((c) => c.id).sort().join();
+      const tops = list.filter((c) => !c.into);
+      if (tops.length === 1 && live.includes(tops[0]) && list.every((c) => c === tops[0] || c.into === tops[0].id) && this.twinsSeen.get(peer) === seen) continue;
+      if (live.length > 1) order ??= (await api<{ id: string }[]>('GET', '/conversations')).map((x) => x.id);
+      const home = live.reduce((a, b) => ((order?.indexOf(b.id) ?? 0) > (order?.indexOf(a.id) ?? 0) ? b : a));
+      const from = list.filter((c) => c !== home && c.into !== home.id);
+      this.twinsSeen.set(peer, seen);
+      if (!from.length && !home.into) continue;
+      await this.joinInto(home, from, live);
+    }
+  }
+  private async joinInto(home: Conversation, from: Conversation[], live: Conversation[]) {
+    await this.loadLater();
+    // An unfinished game in a chat the person has left has nobody on the other side: it must not stand in the way of
+    // a new one. First of all, because the new chat may have been made for a game that starts this very moment.
+    for (const c of from) if (!live.includes(c)) for (const m of await listMessages<Message>(c.id)) if (m.game && !m.game.over) { m.game.over = { why: 'left' }; delete m.game.offer; await putMessage(m); }
+    delete home.into;
+    for (const c of from) {
+      // An older chat that the person had left gives its messages and nothing else.
+      if (live.includes(c)) {
+        if (!c.viaLink) delete home.viaLink;
+        if (!c.archived) delete home.archived;
+      }
+      home.timer ??= c.timer; // never lost, also when their old devices are out and the new one is not in yet
+      if ((c.lastMsgAt ?? 0) > (home.lastMsgAt ?? 0)) Object.assign(home, { lastAt: c.lastAt, lastMsgAt: c.lastMsgAt, lastText: c.lastText, lastMine: c.lastMine, lastReadBy: c.lastReadBy });
+      home.unread += c.unread;
+      const pins = [...(c.pins ?? []), ...(home.pins ?? [])].filter((p, i, l) => l.findIndex((x) => x.id === p.id) === i).sort((a, b) => a.at - b.at).slice(-PINS_MAX);
+      home.pins = pins.length ? pins : undefined;
+      const sched = [...(home.sched ?? []), ...(c.sched ?? [])].sort((a, b) => a.when - b.when);
+      home.sched = sched.length ? sched : undefined;
+      if (c.nextExpiry) home.nextExpiry = Math.min(home.nextExpiry ?? Infinity, c.nextExpiry);
+      if (c.activeCall && c.activeCall.at > (home.activeCall?.at ?? 0)) home.activeCall = { group: c.id, ...c.activeCall };
+      Object.assign(c, { into: home.id, unread: 0, lastText: '', pins: undefined, sched: undefined, nextExpiry: undefined, activeCall: null, timer: undefined, archived: undefined });
+    }
+    for (const c of this.conversations.values()) if (c.into && c !== home && from.some((x) => x.id === c.into)) c.into = home.id;
+    const moved = new Set(from.map((c) => c.id));
+    const here = <T extends { conv: string }>(x: T): T => (moved.has(x.conv) ? { ...x, conv: home.id } : x);
+    this.games = this.games.map(here); this.duels = this.duels.map(here);
+    this.folders = this.foldersHome(this.folders);
+    // Changed in place: one of these may be on its way out right now.
+    for (const x of this.later) if (moved.has(x.conv)) x.conv = home.id;
+    for (const x of this.outbox) if (moved.has(x.convId)) x.convId = home.id;
+    await this.saveConversations();
+    await secureSet('games', this.games); await secureSet('duels', this.duels);
+    await kvSet('folders', this.folders);
+    await secureSet('later', this.later); await secureSet('outbox', this.outbox);
+    for (const c of from) await this.moveMessages(c.id, home.id);
+    await this.repairPreview(home);
+    await this.saveConversations();
+    this.emit();
+  }
+  private async moveMessages(from: string, to: string) {
+    for (const { id } of await listMessages<Message>(from)) {
+      const m = await getMessage<Message>(id); // read again: it may have been changed or deleted meanwhile
+      if (m) await putMessage({ ...m, conv: to });
+    }
+  }
+
   // ---------- people found in a game's waiting room (lib/seek.ts) ----------
   /** Events of the waiting rooms from the server, and game cards that arrive; lib/seek.ts listens. */
   onSeek?: (m: { t: 'seek-picked' | 'seek-no' | 'seek-elsewhere'; seat?: string; by?: string }) => void;
@@ -2791,7 +3082,7 @@ export class Engine {
     return !!until && until > Date.now();
   }
   private directChat(userId: string): Conversation | undefined {
-    return [...this.conversations.values()].find((c) => c.kind === 'direct' && !c.hidden && !c.saved && !c.left && c.userIds.includes(userId));
+    return [...this.conversations.values()].find((c) => c.kind === 'direct' && !c.hidden && !c.saved && !c.left && !c.into && c.userIds.includes(userId));
   }
   private async allowPartner(userId: string): Promise<void> {
     if (userId === this.me!.id || this.blocked.has(userId)) return;
@@ -3077,6 +3368,7 @@ export class Engine {
         this.notifyEpoch(convId);
         await this.saveConversations();
         this.emit();
+        if (c?.kind === 'direct') this.tidyTwins(); // who is in it may have changed
         return;
       }
       await this.sync();
@@ -3227,7 +3519,7 @@ export class Engine {
     if (kind === 'direct') {
       // Messaging someone first makes them my contact (not somebody met in a game's waiting room, `partner`).
       if (!partner && !this.contacts.get(userIds[0])?.saved) await this.updateContact(userIds[0], { saved: true }).catch(() => {});
-      const existing = [...this.conversations.values()].find((c) => c.kind === 'direct' && !c.left && c.userIds.includes(userIds[0]));
+      const existing = [...this.conversations.values()].find((c) => c.kind === 'direct' && !c.left && !c.into && c.userIds.includes(userIds[0]));
       if (existing) return existing.id;
     }
     const nonce = channel ? b64(crypto.getRandomValues(new Uint8Array(16))) : '';
@@ -3242,7 +3534,7 @@ export class Engine {
       const c = this.conversations.get(id);
       if (c) {
         if (c.left) throw new Error('You deleted this chat earlier. Ask them to start a new one.');
-        return id;
+        return this.homeOf(id);
       }
       throw new Error('This chat is still being set up on the other side. Try again in a moment.');
     }
@@ -3298,7 +3590,7 @@ export class Engine {
   }
   /** Chats that use post-quantum encryption now, of all my chats. */
   get pqChats(): { pq: number; all: number } {
-    const list = [...this.conversations.values()].filter((c) => !c.left && !c.hidden && !c.isChannel);
+    const list = [...this.conversations.values()].filter((c) => !c.left && !c.into && !c.hidden && !c.isChannel);
     return { pq: list.filter((c) => c.pq).length, all: list.length };
   }
   /** Everyone in `userIds` (me included) has turned the option on, as far as their own messages told this device. */
@@ -3857,7 +4149,7 @@ export class Engine {
   private directChats(): Map<string, Conversation> {
     const out = new Map<string, Conversation>();
     for (const c of this.conversations.values()) {
-      if (c.kind !== 'direct' || c.left || c.request || c.hidden || !this.mls!.hasGroup(c.id)) continue;
+      if (c.kind !== 'direct' || c.left || c.into || c.request || c.hidden || !this.mls!.hasGroup(c.id)) continue;
       const peer = c.userIds.find((u) => u !== this.me!.id);
       if (peer && this.onlyUs(c.id, peer)) out.set(peer, c);
     }
@@ -3969,6 +4261,8 @@ export class Engine {
    * A deleted chat with one person also loses its messages on this device.
    */
   async leave(convId: string, both = false): Promise<void> {
+    // Older chats with the same person that were joined into this one go first, or they would come back as a chat.
+    for (const o of [...this.conversations.values()]) if (o.into === convId && !o.left) await this.leave(o.id, both && o.userIds.length === 2 && !this.isOutside(o));
     for (const [id, sh] of [...this.liveShares]) if (sh.conv === convId) await this.stopLive(id);
     const direct = this.conversations.get(convId);
     const wipe = !!direct && direct.kind === 'direct' && !direct.hidden && !direct.saved;
@@ -4874,7 +5168,7 @@ export class Engine {
   }
   /** Chats a message can be forwarded to. */
   canForwardTo(c: Conversation | undefined): c is Conversation {
-    return !!c && !c.left && !c.hidden && !c.request && this.canPost(c);
+    return !!c && !c.left && !c.into && !c.hidden && !c.request && this.canPost(c);
   }
   /**
    * Forwards a message to another chat as a new message of mine, marked "Forwarded from" with the writer's name.
@@ -5638,6 +5932,15 @@ export class Engine {
   sasSecret(convId: string, context: string): Uint8Array {
     return this.mls!.exportSecret(convId, 'capetown-sas', enc.encode(context), 32);
   }
+  /**
+   * The group a call runs in: the chat's own, or an older chat with the same person that was joined into it, when
+   * the other side called there (its app has not joined the two yet). Room and keys are those of that group.
+   */
+  private callGroups = new Map<string, string>();
+  callGroup(convId: string, callId: string): string {
+    const c = this.conversations.get(convId), g = this.callGroups.get(callId) ?? (c?.activeCall?.callId === callId ? c.activeCall.group : undefined);
+    return g && c?.peer && this.homeOf(g) === convId && this.onlyUs(g, c.peer) ? g : convId;
+  }
   epochOf(convId: string): number {
     return this.mls!.epoch(convId);
   }
@@ -5747,7 +6050,7 @@ export class Engine {
   }
 }
 
-function deviceName(): string {
+export function deviceName(): string {
   const ua = navigator.userAgent;
   const browser = /EdgiOS\/|Edg\//.test(ua) ? 'Edge' : /FxiOS\/|Firefox\//.test(ua) ? 'Firefox' : /CriOS\/|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
   const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : '';
@@ -5867,7 +6170,14 @@ function previewOf(m: Message, name: string): string {
   return `${name}: ${m.text ?? ''}`.slice(0, 120);
 }
 
-function notifyLocal(from: string, group?: string, body?: string, tag = 'capetown') {
+/** How long a call rings. */
+const RING_MS = 45_000;
+/** What the inbox brought while it is being read (syncInbox); told in one go at its end. */
+interface News { from: string; group?: string; body?: string; call?: string }
+let collecting: News[] | null = null;
+
+function notifyLocal(from: string, group?: string, body?: string, tag = 'capetown', call?: string) {
+  if (collecting && tag === 'capetown') { collecting.push({ from, group, body, call }); return; }
   if (document.visibilityState === 'visible' || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   // Content-free on purpose: no message text in OS notifications.
   // From a hidden frame the notification is for an account that is not the open one: name it.

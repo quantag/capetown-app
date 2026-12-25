@@ -15,7 +15,13 @@ export const hasAudioSession = () => !!session();
 
 const claims = new Map<number, Kind>();
 let next = 1;
+const watchers = new Set<() => void>();
+/** Whether a call, a recording or a message being played has the audio now. The games' music is silent meanwhile. */
+export const audioClaimed = () => claims.size > 0;
+/** Tells when that changes. Returns the function that stops it. */
+export function onAudioClaim(f: () => void): () => void { watchers.add(f); return () => { watchers.delete(f); }; }
 function apply() {
+  for (const f of watchers) f();
   const s = session();
   if (!s) return;
   const kinds = [...claims.values()];

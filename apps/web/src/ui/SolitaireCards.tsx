@@ -73,6 +73,23 @@ export function CardFace({ c }: { c: number }) {
 }
 
 /**
+ * The same card for a hand that is held as a fan, where only the left edge of most cards can be seen: the suit stands
+ * under the rank, as on a printed deck, and the marks of the number cards move a little to the right.
+ */
+export function FanFace({ c }: { c: number }) {
+  const r = rank(c), s = suit(c), n = r + 1;
+  return (
+    <svg className="solart" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" fill="currentColor" aria-hidden="true">
+      <text x={r === 9 ? 3 : 6} y="31" fontSize="33" fontWeight="800" letterSpacing={r === 9 ? -4 : 0} style={{ fontVariantNumeric: 'lining-nums' }}>{RANKS[r]}</text>
+      {mark(s, 17, 47, 23)}
+      {r === 0 && mark(s, 60, 84, 56)}
+      {n >= 2 && n <= 10 && <g transform="translate(15 -12) scale(.92 1)">{LAYOUT[n].at.map(([x, y], k) => mark(s, x, y, LAYOUT[n].size, y > MID + 1, k))}</g>}
+      {r >= 10 && <image href={courtUrl(r, s)} x="30" y="26" width="67" height="108" preserveAspectRatio="xMidYMid meet" />}
+    </svg>
+  );
+}
+
+/**
  * The picture on the back, kept once in the page; every face-down card points to it (`CardBack`). Its colours are
  * CSS variables of the game (--sol-back, --sol-back-ink), so the back follows the game's colour.
  */

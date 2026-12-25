@@ -36,9 +36,9 @@ try {
     if (feats < 6 || secs < 5) throw new Error(`features ${feats}, security ${secs}`);
     // How to install is on the page itself: reached from the header, opens on the visitor's own platform, and
     // every platform has its steps.
-    // The header's Install button opens the window that tells the two Windows ways apart (more in install.mjs).
+    // The header's Install button, with no offer from the browser yet, shows the one thing to press (more in install.mjs).
     await p.click('.lhead nav button[name=install]');
-    await p.waitForSelector('.instdlg .instway.second a.instget');
+    await p.waitForSelector('.instdlg .instpress');
     const dw = await p.evaluate(() => { const m = document.querySelector('.instdlg .modal'); return Math.max(m.scrollWidth - m.clientWidth, m.getBoundingClientRect().right - innerWidth); });
     if (dw > 1) throw new Error(`${name}: the Install window is ${dw}px too wide`);
     await p.screenshot({ path: `/tmp/e2e/landing-install-window-${name}.png` });
@@ -55,11 +55,10 @@ try {
       if (w > 1) throw new Error(`${name}/${t}: install steps are ${w}px wider than the screen`);
     }
     if (!(await p.textContent('.linst')).includes('Add to Dock')) throw new Error('Mac steps miss Add to Dock');
-    // The Windows program is offered with the Windows steps only, as a plain link to the release file.
     if (await p.locator('.lwinapp').count()) throw new Error('the Windows download shows with the Mac steps');
     await p.click('.ltabs button:has-text("Windows")');
-    const dl = await p.getAttribute('.lwinapp a.lbtn', 'href');
-    if (dl !== 'https://github.com/quantag/capetown-app/releases/download/windows/CapeTown-Windows.zip') throw new Error(`Windows download link: ${dl}`);
+    // The Windows program is on hold: no download with the Windows steps either (WINDOWS_APP_URL in lib/site.ts).
+    if (await p.locator('.lwinapp, a[href*="CapeTown-Windows"]').count()) throw new Error('the Windows download is offered while it is on hold');
     const ww = await p.evaluate(() => { const l = document.querySelector('.landing'); return l.scrollWidth - l.clientWidth; });
     if (ww > 1) throw new Error(`${name}: the Windows download block is ${ww}px wider than the screen`);
     await p.screenshot({ path: `/tmp/e2e/landing-install-${name}.png` });
@@ -69,8 +68,8 @@ try {
     // The pictures load as they come near the screen; on a phone the list is long, so walk down it once.
     for (const im of await p.locator('.lgame img').all()) await im.scrollIntoViewIfNeeded();
     await p.locator('.lgames').scrollIntoViewIfNeeded();
-    await p.waitForFunction(() => { const im = [...document.querySelectorAll('.lgame img')]; return im.length >= 28 && im.every((i) => i.complete && i.naturalWidth > 100); });
-    for (const g of ['Chess', 'Checkers', 'Reversi', 'Mines', 'Bricks', 'Sudoku', 'Maze', 'Blocks', 'Honix', 'Paratrooper', 'Lines', 'Solitaire', 'Snake', 'Runner', 'Dungeon', 'Treasure', 'Artillery', 'Rally', 'Helicopter', '3D Blocks', 'Pirates', 'Coconuts', 'Bomber', 'Hanoi', 'Volleyball', 'Kingdoms', 'Home Guard', 'Numbers']) if (!(await p.textContent('.lgames')).includes(g)) throw new Error(`games section misses ${g}`);
+    await p.waitForFunction(() => { const im = [...document.querySelectorAll('.lgame img')]; return im.length >= 31 && im.every((i) => i.complete && i.naturalWidth > 100); });
+    for (const g of ['Chess', 'Checkers', 'Reversi', 'Mines', 'Bricks', 'Sudoku', 'Maze', 'Blocks', 'Honix', 'Paratrooper', 'Lines', 'Solitaire', 'Snake', 'Runner', 'Dungeon', 'Treasure', 'Artillery', 'Rally', 'Helicopter', '3D Blocks', 'Pirates', 'Coconuts', 'Bomber', 'Hanoi', 'Volleyball', 'Kingdoms', 'Preferans', 'Trains', 'Builder', 'Home Guard', 'Numbers']) if (!(await p.textContent('.lgames')).includes(g)) throw new Error(`games section misses ${g}`);
     await p.screenshot({ path: `/tmp/e2e/landing-games-${name}.png` });
     // Nothing may be wider than the screen.
     const wide = await p.evaluate(() => { const l = document.querySelector('.landing'); return l.scrollWidth - l.clientWidth; });

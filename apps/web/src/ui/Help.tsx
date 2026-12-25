@@ -55,7 +55,7 @@ export function Help() {
         ))}
       </div>
 
-      {tab === 'windows' && (
+      {tab === 'windows' && WINDOWS_APP_URL !== '' && (
         <>
           <h5 className="grouptitle">{WINDOWS_WAYS.browser.title} · {WINDOWS_WAYS.browser.tag}</h5>
           <div className="group pad"><p className="small">{WINDOWS_WAYS.browser.text}</p></div>

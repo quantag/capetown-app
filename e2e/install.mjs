@@ -1,9 +1,9 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// The Install button: easy to find on the home page and in the messenger, tells the two Windows ways apart (from
-// the browser, which keeps the chats of that browser, and the separate program, which starts empty), asks the
-// browser when it is ready to install, and is gone inside the installed app and after installing.
+// The Install button: a press starts the installation at once when the browser allows it, on every platform. Where
+// no page may start it, a small window shows the one thing to press in that very browser. The button is gone inside
+// the installed app and after installing.
 import { createRequire } from 'node:module';
 const { chromium, devices } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
@@ -35,22 +35,22 @@ try {
   await p.waitForSelector('.lhero .card.login');
   check('home page: Install button in the header', (await p.textContent('.lhead nav button[name=install]')) === 'Install app' && await p.isVisible('.lhead nav button[name=install]'));
   check('home page: Install button under the headline names the device', (await p.textContent('.lhero button[name=install]')) === 'Install on this computer');
-  await p.click('.lhero button[name=install]');
-  await p.waitForSelector('.instdlg .instway.first');
-  const first = await p.textContent('.instdlg .instway.first'), second = await p.textContent('.instdlg .instway.second');
-  check('way 1 is the browser, marked as recommended, and says it keeps what the browser has', /Way 1 · From your browser/.test(first) && /Recommended/.test(first) && /keeps the account, chats and keys/.test(first));
-  check('way 2 is the program, and says it starts empty and is not signed', /Way 2 · Windows program/.test(second) && /shares nothing with your browser/.test(second) && /log in there once more/.test(second) && /not signed yet/.test(second));
-  check('way 2 links to the release file', (await p.getAttribute('.instdlg .instway.second a.instget', 'href')) === 'https://github.com/quantag/capetown-app/releases/download/windows/CapeTown-Windows.zip');
-  check('with no offer from the browser, way 1 shows the steps of this browser only', (await p.locator('.instdlg .instway.first li').count()) === 3 && /in Chrome/.test(first) && !/in Edge/.test(first) && !(await p.$('.instdlg button[name=installnow]')));
+  // Before the browser is ready: the icon to press, no list of steps, no download.
+  await p.click('.lhead nav button[name=install]');
+  await p.waitForSelector('.instdlg.instbar .instsign');
+  check('no offer yet: one line and a picture, no steps, no download', /right end of the address bar/.test(await p.textContent('.instdlg .instpress')) && (await p.locator('.instdlg li').count()) === 0 && (await p.locator('.instdlg a').count()) === 0);
   await offer(p);
   await p.waitForSelector('.instdlg button[name=installnow]');
-  check('with an offer, way 1 is one button and the steps are gone', (await p.locator('.instdlg .instway.first li').count()) === 0);
-  await p.screenshot({ path: '/tmp/e2e/install-window-desktop.png' });
-  await p.click('.instdlg button[name=installnow]');
-  await p.waitForSelector('.instdlg .instok');
-  check('the browser was asked once', (await p.evaluate(() => window.__prompted)) === 1);
-  await p.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
+  check('the browser gets ready while the window is open: the window is one button', !(await p.$('.instdlg .instpress')));
   await p.click('.instdlg button[aria-label="Close"]');
+  await p.click('.lhead nav button[name=install]');
+  await p.waitForFunction(() => window.__prompted === 1);
+  check('header: a press asks the browser at once, with no window of ours', !(await p.$('.instdlg')));
+  await offer(p);
+  await p.click('.lhero button[name=install]');
+  await p.waitForFunction(() => window.__prompted === 2);
+  check('"Install on this computer" does the same', !(await p.$('.instdlg')));
+  await p.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
   await p.waitForSelector('.lhead nav button[name=install]', { state: 'detached' });
   check('after installing, the buttons are gone from the page', !(await p.$('button[name=install]')) && (await p.locator('.lhead nav :text("Install")').count()) === 0);
   check('the Install section says so, and keeps the steps for other devices', /already installed on this device/.test(await p.textContent('.linst .linstok')) && (await p.locator('.linst .lway li').count()) >= 3);
@@ -61,20 +61,25 @@ try {
   check('a new offer from the browser (the app was removed) brings them back', true);
   await p.context().close();
 
-  // Firefox has no install on a computer: no steps that cannot work, the program is still offered.
-  const f = await page({ viewport: { width: 1280, height: 800 }, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:146.0) Gecko/20100101 Firefox/146.0' });
-  await f.goto(URL); await f.waitForSelector('.lhero .card.login');
-  await f.click('.lhead nav button[name=install]');
-  const ff = await f.textContent('.instdlg .instway.first');
-  check('Firefox: way 1 says to open the site in Chrome or Edge', /cannot install a site as an app/.test(ff) && (await f.locator('.instdlg .instway.first li').count()) === 0 && await f.isVisible('.instdlg a.instget'));
-  await f.context().close();
-
-  // Edge gets Edge's steps.
-  const e = await page({ viewport: { width: 1280, height: 800 }, userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Safari/537.36 Edg/143.0' });
-  await e.goto(URL); await e.waitForSelector('.lhero .card.login');
-  await e.click('.lhead nav button[name=install]');
-  check('Edge: way 1 shows the steps for Edge', /in Edge/.test(await e.textContent('.instdlg .instway.first')));
-  await e.context().close();
+  // Browsers that let no page start it: each shows its own button.
+  const shows = async (what, opts, must, bar) => {
+    const f = await page({ viewport: { width: 1280, height: 800 }, ...opts });
+    await f.goto(URL); await f.waitForSelector('.lhero .card.login');
+    await f.click('.lhead nav button[name=install]');
+    await f.waitForSelector('.instdlg .instpress');
+    const words = await f.textContent('.instdlg .modal');
+    check(`${what}: ${must}`, must.test(words) && !!(await f.$('.instdlg.instbar')) === bar);
+    const out = await f.evaluate(() => { const r = document.querySelector('.instdlg .modal').getBoundingClientRect(); return r.left < 0 || r.right > innerWidth || r.top < 0 || r.bottom > innerHeight; });
+    check(`${what}: the window is on the screen`, !out);
+    await f.screenshot({ path: `/tmp/e2e/install-${what.replace(/\W+/g, '-')}.png` });
+    await f.context().close();
+  };
+  const win = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64';
+  await shows('Firefox on Windows', { userAgent: `${win}; rv:146.0) Gecko/20100101 Firefox/146.0` }, /next to the star/, true);
+  await shows('Firefox on Linux', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0' }, /cannot install sites as apps/, false);
+  await shows('Edge', { userAgent: `${win}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0 Safari/537.36 Edg/143.0` }, /More tools/, true);
+  await shows('Safari on a Mac', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15' }, /Add to Dock/, false);
+  await shows('iPhone', { ...devices['iPhone 13'] }, /Add to Home Screen/, false);
 
   // The messenger: a strip above the chat list and a row in the menu.
   const m = await page({ viewport: { width: 1280, height: 800 } });
@@ -83,10 +88,10 @@ try {
   check('messenger: Install strip above the chat list', (await m.textContent('.installbar button[name=installbar]')).trim() === 'Install on this computer');
   await m.screenshot({ path: '/tmp/e2e/install-messenger.png' });
   await m.click('.installbar button[name=installbar]');
-  await m.waitForSelector('.instdlg .instway.second');
+  await m.waitForSelector('.instdlg .instpress');
   await m.click('.instdlg button.instmore');
   await m.waitForSelector('.settings .help');
-  check('"Steps for other devices" opens Help, which names both Windows ways too', /Way 1 · From your browser/.test(await m.textContent('.settings .help')) && await m.isVisible('.settings .help a.helpget'));
+  check('"Steps for other devices" opens Help, with the steps for Firefox too and no Windows program while it is on hold', /Windows · Firefox/.test(await m.textContent('.settings .help')) && !/Way 1|Windows program/.test(await m.textContent('.settings .help')) && !(await m.$('.settings .help a.helpget')));
   await m.click('.settings button[aria-label="Back"]'); await m.click('button[aria-label="Back to chats"]');
   await m.click('.installbar button[name=installhide]');
   await m.waitForSelector('.installbar', { state: 'detached' });
@@ -94,9 +99,13 @@ try {
   check('hidden once, the strip stays hidden', !(await m.$('.installbar')));
   await m.click('button[title="Menu"]');
   await m.click('.menu button[name=menuinstall]');
-  await m.waitForSelector('.instdlg .instway.first');
+  await m.waitForSelector('.instdlg .instpress');
   check('the menu keeps an Install row', true);
   await m.click('.instdlg button[aria-label="Close"]');
+  await offer(m);
+  await m.click('button[title="Menu"]'); await m.click('.menu button[name=menuinstall]');
+  await m.waitForFunction(() => window.__prompted === 1);
+  check('the menu row asks the browser at once too', !(await m.$('.instdlg')));
   await m.evaluate(() => window.dispatchEvent(new Event('appinstalled')));
   await m.click('button[title="Menu"]');
   await m.waitForSelector('.menu button[name=night]');
@@ -148,8 +157,8 @@ try {
   const wide = await a.evaluate(() => { const l = document.querySelector('.landing'); return l.scrollWidth - l.clientWidth; });
   check('phone: the page is not wider than the screen', wide <= 1);
   await a.click('.lhero button[name=install]');
-  await a.waitForSelector('.instdlg .instway.first li');
-  check('phone, no offer: the steps for Android, and no Windows program', /Add to Home screen/.test(await a.textContent('.instdlg')) && !(await a.$('.instdlg .instway.second')));
+  await a.waitForSelector('.instdlg .instpress');
+  check('phone, no offer: what to press on Android', /Add to Home screen/.test(await a.textContent('.instdlg')));
   await a.screenshot({ path: '/tmp/e2e/install-window-phone.png' });
   await a.click('.instdlg button[aria-label="Close"]');
   await offer(a);

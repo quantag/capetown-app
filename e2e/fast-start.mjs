@@ -43,9 +43,11 @@ async function pair(tag) {
   await A.waitForTimeout(800);
   return A;
 }
+/** Counts from the moment the new page is there: a read receipt of the page that is going away is not its request. */
+const countAnew = (A) => A.once('framenavigated', () => { A.calls.length = 0; A.times.length = 0; A.sockets = 0; });
 /** Restart with the given answer to the session question, open the chat and type before the answer is there. */
 async function restart(A, how, text) {
-  A.net.me = how; A.calls.length = 0; A.sockets = 0;
+  A.net.me = how; countAnew(A);
   const t0 = Date.now();
   await A.reload(); await A.waitForSelector('.convlist li.swiperow', { timeout: 20000 });
   const took = Date.now() - t0;
@@ -71,7 +73,7 @@ try {
   check('receiving works after a fast start', true);
 
   // 2. No answer at all: after the time limit the app goes on, as with no network; the message still goes out.
-  A.net.me = 'hang'; A.calls.length = 0; A.times.length = 0; A.sockets = 0;
+  A.net.me = 'hang'; countAnew(A);
   const t0 = Date.now();
   await A.reload(); await A.waitForSelector('.convlist li.swiperow', { timeout: 20000 });
   await A.click('.convlist li.swiperow'); await say(A, 'after the limit');

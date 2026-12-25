@@ -5,6 +5,8 @@ import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'rea
 import { createPortal } from 'react-dom';
 import { I, Icon } from './icons';
 import { onSfx, onSound, setSound, sfx, soundOn } from '../lib/gameSound';
+import { musicOn, onMusic, playMusic, setMusic } from '../lib/gameMusic';
+import { onPlays, playsOf, readPlays, watchPlays } from '../lib/plays';
 import { FAME_NAME_MAX, FAME_OFFER_TOP, fameFlush, fameJoin, fameMine, fameNoted, famePlace, fameRun, fameSpec, fameState, fameText, fameTop, onFame, onFameDone, type FameRun } from '../lib/fame';
 
 // The hall of fame is only loaded when somebody opens it (and never on the public games pages).
@@ -15,14 +17,16 @@ const FameTable = lazy(() => import('./Fame'));
  * mark, its name, "How to play", Close) and the small signs on the buttons. The look itself is in styles.css under
  * "Game windows: the shared look"; each game's own colour is the CSS variable --game, set there per game.
  */
-export type GameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors' | 'pit' | 'ahoy' | 'coconuts' | 'bomber' | 'hanoi' | 'volley' | 'homeguard' | 'kingdoms';
+export type GameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors' | 'pit' | 'ahoy' | 'coconuts' | 'bomber' | 'hanoi' | 'volley' | 'homeguard' | 'kingdoms' | 'preferans' | 'trains' | 'builder';
 
 /**
  * The head of a game window. `about` is the text that used to stand under the buttons: it opens from the (i) button.
  * The cup opens the game's hall of fame (`fameOpt`: the board or level being played); `fame={false}` leaves it out.
  * `duel`: the game is played as a challenge, whose results belong to the chat and not to the hall.
+ * `counted`: this head counts how often the game is played (lib/plays.ts). False where the game itself knows better
+ * when one begins: the boards for two, and games over the network, where one match is one game for all its players.
  */
-export function GameHead({ game, title, about, fame = true, fameOpt, duel, onClose }: { game: GameId; title: string; about?: ReactNode; fame?: boolean; fameOpt?: string | number; duel?: boolean; onClose: () => void }) {
+export function GameHead({ game, title, about, fame = true, fameOpt, duel, counted = true, onClose }: { game: GameId; title: string; about?: ReactNode; fame?: boolean; fameOpt?: string | number; duel?: boolean; counted?: boolean; onClose: () => void }) {
   const [open, setOpen] = useState(false);
   const [hall, setHall] = useState(false);
   const [fm, setFm] = useState(fameState);
@@ -102,6 +106,9 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, onClo
   // The sounds are one setting for all the games (lib/gameSound.ts), so every open window follows it.
   const [sound, setSnd] = useState(soundOn);
   useEffect(() => onSound(setSnd), []);
+  // The music is a setting of its own beside the sounds (lib/gameMusic.ts).
+  const [music, setMus] = useState(musicOn);
+  useEffect(() => onMusic(setMus), []);
   // Full screen: the window takes the whole screen, and the browser hides its own bars where it can (an iPhone
   // cannot, and there a game is the whole screen anyway). Small dialogs with this head get no such button.
   const head = useRef<HTMLElement>(null);
@@ -124,6 +131,22 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, onClo
       else if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
     } catch { /* no full screen in this browser: the window still fills the page */ }
   };
+  // How often this game was played, by everybody together.
+  const [plays, setPlays] = useState(() => playsOf(game));
+  useEffect(() => {
+    if (!canFull) return;
+    const f = () => setPlays(playsOf(game));
+    f(); readPlays();
+    return onPlays(f);
+  }, [canFull, game]);
+  useEffect(() => {
+    const m = head.current?.closest('.gamemodal');
+    return canFull && counted && m ? watchPlays(game, m, !!duel) : undefined;
+  }, [canFull, counted, game, duel]);
+  useEffect(() => {
+    const m = head.current?.closest<HTMLElement>('.gamemodal');
+    return canFull && m ? playMusic(game, m) : undefined;
+  }, [canFull, game]);
   // Escape closes the note first, before the window (lib/escape.ts presses the topmost backdrop).
   useEffect(() => {
     if (!open) return;
@@ -135,8 +158,9 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, onClo
     <>
       <header className="ghead" ref={head}>
         <span className="gmark" aria-hidden="true"><Icon d={I[game]} size={20} stroke={2} /></span>
-        <b>{title}</b>
+        <span className="gtitle"><b>{title}</b>{canFull && !!plays && <small data-plays={plays} title="How often this game was played, by everybody together">Played {plays.toLocaleString('en-US')} <span>{plays === 1 ? 'time' : 'times'}</span></small>}</span>
         <button className="round flat" name="game-sound" aria-label={sound ? 'Sound on' : 'Sound off'} title={sound ? 'Turn the sounds off' : 'Turn the sounds on'} aria-pressed={sound} onClick={() => { setSound(!sound); if (!sound) sfx('score'); }}><Icon d={sound ? I.speaker : G.quiet} /></button>
+        {canFull && <button className="round flat" name="game-music" aria-label={music ? 'Music on' : 'Music off'} title={music ? 'Turn the music off' : 'Turn the music on'} aria-pressed={music} onClick={() => setMusic(!music)}><Icon d={music ? G.note : G.noteOff} /></button>}
         {fame && fm.guest && <a className="round flat gfamelink" href={`/games/fame/${game}/`} aria-label="Hall of fame" title="Hall of fame: who is the champion" data-fame-site-link><Icon d={G.cup} /></a>}
         {fame && fameOn && <button className={`round flat${fm.name === null && !fm.removed ? ' famedot' : ''}`} name="game-fame" aria-label="Hall of fame" title="Hall of fame" onClick={() => { setNote(null); setHall(true); }}><Icon d={G.cup} /></button>}
         {about && <button className="round flat" name="game-about" aria-label="How to play" aria-expanded={open} onClick={() => setOpen(!open)}><Icon d={I.info} /></button>}
@@ -163,7 +187,8 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, onClo
           <div className="gabout" role="note" onClick={(e) => e.stopPropagation()}>
             <b>How to play</b>
             <p>{about}</p>
-            {fame && fameOn && fm.name && <p className="small" data-fame-note>One thing is sent: you joined the halls of fame, so the result of each game you finish goes to the server, and it gets a row in the table under the name {fm.name} when it stands among the best.</p>}
+            {canFull && <p className="small" data-plays-note>Each game that is started adds one to "Played", the number under the title. The server gets the name of the game for that, and not who played it.</p>}
+            {fame && fameOn && fm.name && <p className="small" data-fame-note>Your results are sent too: you joined the halls of fame, so the result of each game you finish goes to the server, and it gets a row in the table under the name {fm.name} when it stands among the best.</p>}
             <button name="game-about-ok" onClick={() => setOpen(false)}>Got it</button>
           </div>
         </div>
@@ -205,6 +230,8 @@ export const G = {
   duel: <path d="M13.500 3 5.500 13.500h5.500L9.500 21l9-11h-5.500z" />,
   cup: <><path d="M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3.500 3.500 0 0 0 3.500 3.500M17 6h3v1a3.500 3.500 0 0 1-3.500 3.500" /><path d="M12 14v4M8.500 20h7" /></>,
   quiet: <><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="M16.500 9.500l5 5M21.500 9.500l-5 5" /></>,
+  note: <><path d="M9 17.500V6l10-2v11.500" /><circle cx="6.500" cy="17.500" r="2.500" /><circle cx="16.500" cy="15.500" r="2.500" /></>,
+  noteOff: <><path d="M9 17.500V9M12.500 5.300 19 4v9M4 4l16 16" /><circle cx="6.500" cy="17.500" r="2.500" /></>,
   full: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
   small: <path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5" />,
   flag: <path d="M6 21V4M6 5h11l-2.500 4 2.500 4H6" />,

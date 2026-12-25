@@ -39,11 +39,13 @@ export function unpackVolley(b: Uint8Array): VolleyState | undefined {
   return s;
 }
 
-/** hit: somebody touched the ball. pass: the ball is over the net and yours to work out. point and end say it all. */
+/** dive: the sender's player leaps to a side and falls; an older app does not know the word and sees only a quick slide.
+ * hit: somebody touched the ball. pass: the ball is over the net and yours to work out. point and end say it all. */
 export type VolleyMsg =
   | { k: 'hit'; n: number; by: Side; touches: number; b: Ball }
   | { k: 'pass'; n: number; b: Ball }
   | { k: 'point'; n: number; to: Side; why: 'sand' | 'touches'; score: [number, number] }
+  | { k: 'dive'; dir: number }
   | { k: 'end'; winner: Side };
 const enc = new TextEncoder(), dec = new TextDecoder();
 export const packVolleyWord = (m: VolleyMsg): Uint8Array => enc.encode(JSON.stringify(m));
@@ -58,6 +60,7 @@ export function unpackVolleyWord(data: Uint8Array): VolleyMsg | undefined {
   if (!m || typeof m !== 'object') return undefined;
   const side = (x: unknown): x is Side => x === 0 || x === 1;
   if (m.k === 'end') return side(m.winner) ? { k: 'end', winner: m.winner } : undefined;
+  if (m.k === 'dive') return m.dir === 1 || m.dir === -1 ? { k: 'dive', dir: m.dir } : undefined;
   if (!whole(m.n, 0, N_MAX)) return undefined;
   if (m.k === 'point') {
     const s = m.score as unknown[];

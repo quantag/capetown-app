@@ -28,6 +28,7 @@ import { DevicePicker } from './DevicePicker';
 import { Avatar } from './Avatar';
 import { squarePhoto } from '../lib/photo';
 import { Gallery } from './Gallery';
+import { ScanDevice } from './LinkDevice';
 
 
 interface Device { id: string; name: string; approved: boolean; approvedBy?: string | null; linkCode: string | null; signatureKey: string; lastSeen: string }
@@ -35,7 +36,7 @@ interface Device { id: string; name: string; approved: boolean; approvedBy?: str
 export type SettingsTab = 'calls' | 'contacts';
 
 /** The Settings tab: profile header, grouped rows, and sub-pages. */
-export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; start?: 'profile' | 'help' }) {
+export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; start?: 'profile' | 'help' | 'devices' }) {
   const [page, setPage] = useState<'home' | 'profile' | 'devices' | 'notifications' | 'privacy' | 'blocked' | 'whatsnew' | 'stories' | 'delete' | 'storage' | 'passkeys' | 'applock' | 'moderation' | 'screentime' | 'help'>(start ?? 'home');
   const [store, setStore] = useState<{ count: number; bytes: number } | null>(null);
   const [, setAnimTick] = useState(0);
@@ -48,6 +49,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
   const [devices, setDevices] = useState<Device[]>([]);
   const [codes, setCodes] = useState<Record<string, string>>({});
   const [copy, setCopy] = useState<Record<string, boolean>>({});
+  const [scan, setScan] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [nick, setNick] = useState(engine.me!.username ?? '');
   const [nickMsg, setNickMsg] = useState<string | null>(null);
@@ -151,6 +153,13 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
 
   if (page === 'devices') return sub('Devices', (
     <>
+      {engine.session!.approved && (
+        <>
+          <div className="group"><button className="rowbtn" name="scandevice" onClick={() => setScan(true)}><Tile d={I.camera} color="#3390ec" /><span>Scan QR code</span></button></div>
+          <p className="groupnote">Adds a phone, tablet or computer to this account. The new device shows the code.</p>
+        </>
+      )}
+      {scan && <ScanDevice onClose={() => { setScan(false); load(); }} />}
       <div className="group">
         {devices.map((d) => (
           <div key={d.id} className="item">
@@ -173,7 +182,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
           </div>
         ))}
       </div>
-      <p className="groupnote">New devices are approved from any device that is already approved, with the code the new one shows. Your chat list and contacts move to it end-to-end encrypted, and your old messages too if you leave that ticked.</p>
+      <p className="groupnote">New devices are approved from any device that is already approved, by scanning the QR code the new one shows or typing its number. Your chat list and contacts move to it end-to-end encrypted, and your old messages too if you leave that ticked.</p>
       {engine.me?.official && engine.session!.approved && <LinkCode />}
     </>
   ));

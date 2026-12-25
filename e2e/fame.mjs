@@ -62,7 +62,7 @@ try {
   await shown(A.p, 'doubles', '4');
   const text = await A.p.textContent('.fame');
   check('the hall opens on the game and board being played, empty', !!(await A.p.$('.fame [data-fame-empty]')));
-  check('it says plainly what joining means', /not listed/.test(text) && /everyone who uses CapeTown sees them/.test(text) && /anyone on the web, with no account/.test(text) && /not encrypted/.test(text) && /Nothing is sent before you join/.test(text));
+  check('it says plainly what joining means', /not listed/.test(text) && /everyone who uses CapeTown sees them/.test(text) && /anyone on the web, with no account/.test(text) && /not encrypted/.test(text) && /No result is sent before you join/.test(text));
   check('and that results are not checked', /are not checked/.test(text));
   await A.p.screenshot({ path: `${SHOTS}/join.png` }).catch(() => {});
   await A.p.fill('.fame input[name=fame-name]', `  ${an}  `); await A.p.click('.fame button[name=fame-join]');
@@ -230,7 +230,7 @@ try {
   const G = await (await b.newContext()).newPage(); G.on('pageerror', (e) => errors.push(e.message));
   const asked = []; G.on('request', (r) => { if (r.url().startsWith(API)) asked.push(r.url()); });
   await G.goto(`${URL}/games/doubles/`); await G.waitForSelector('.gamemodal button[name=game-sound]');
-  check('the public games page has no cup and asks the server nothing', !(await G.$('button[name=game-fame]')) && asked.length === 0);
+  check('the public games page has no cup and asks the server only how often the games were played', !(await G.$('button[name=game-fame]')) && asked.every((u) => u === `${API}/plays`));
   check('it says in the game that there is no account and results stay in the browser, with a way to sign in', /No account: results stay in this browser/.test(await G.textContent('.gamemodal [data-fame-line=guest]')) && (await G.getAttribute('.gamemodal a[data-fame-line=guest]', 'href')) === '/');
   await G.setViewportSize({ width: 390, height: 844 }); await G.waitForTimeout(300);
   check('the line fits a phone', await G.evaluate(() => { const l = document.querySelector('.gamemodal .gfame').getBoundingClientRect(); return l.left >= 0 && l.right <= innerWidth && l.height < 36; }));

@@ -52,6 +52,10 @@ See `docs/DEVELOPMENT.md` for running locally and `deploy/README.md` for product
   profile if the owner made one (public photo, services offered and needed), the list of devices with their public
   keys and last-seen time, which devices are members of which conversation (needed to route ciphertext), passkey
   public keys, hashed recovery codes, sessions, push subscriptions, and a hash that lets contacts see "online".
+- How often each game was played: one total per game for everybody together. An app that starts a game sends the
+  game's name without saying which account it is; no names and no times are kept.
+  The web server's access log has a line for the request, as for any other: address and time, not which game. For a
+  game between people the count is sent some minutes after its start, so that it does not point to that chat.
 - Screen time, only if the operator switched it on (`SCREEN_TIME`, off by default): for each account and day, how long the app was open and in use, kept for 90 days. No times of day, no
   devices, nothing about what was done. Each person sees their own in Settings; an admin sees everyone's, also of
   people who hide when they are online. That an admin looked is kept in the staff log.

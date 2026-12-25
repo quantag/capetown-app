@@ -5,7 +5,7 @@
 // of a game, a simple player of its own that keeps the pit clear, the keys on a computer (also on a Russian
 // layout), a finger and the buttons on a phone, pause, what is kept on the device, the sounds, and the picture in
 // the dark and the light look.
-// Runs on the public games page, so it needs only the web app, no sign-in.
+// Runs on the public games page: needs the web app and the API (the page asks it how often a game was played), no sign-in.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
@@ -222,7 +222,29 @@ try {
   await p.click('.pit button[name=pit-new]');
   check('New game in a running game asks first', /Start over/.test(await p.textContent('.pit .gameacts')) && (await state(p)) === 'paused');
   await p.click('.pit button[name=pit-new-no]');
-  check('the buttons for fingers stay away on a computer', !(await p.isVisible('.pit .pitpad')));
+  await p.click('.pit button[name=pit-pause]');
+  // A piece with depth is seen to have it: small solid pictures of the piece now and next, and denser glass over a deeper cube.
+  const pics = () => p.evaluate(() => { const f = (s) => { const e = document.querySelector(`.pit ${s} svg.pitmini`); return { name: e.dataset.piece, n: e.querySelectorAll('g').length, pts: [...e.querySelectorAll('polygon')].map((q) => q.getAttribute('points')).join(' ') }; }; return { now: f('.pitnow'), next: f('.pitnext') }; });
+  await put(p, { empty: true, cur: { name: 'tripod', x: 1, y: 1, z: 2 }, next: 'twist' });
+  await p.keyboard.press('p'); await p.keyboard.press('p'); await p.waitForTimeout(250);
+  const v0 = await pics();
+  check('the pictures Now and Next show every cube of the two pieces', v0.now.name === 'tripod' && v0.now.n === 4 && v0.next.name === 'twist' && v0.next.n === 4);
+  const under = await pixel(p, ...(await at(p, 1.5, 1.5, 2))), alone = await pixel(p, ...(await at(p, 2.5, 1.5, 2)));
+  check('a cube under another one is seen through the glass', under.reduce((n, v, i) => n + Math.abs(v - alone[i]), 0) > 60);
+  await shot(p, 'pit-depth');
+  await p.keyboard.press('e'); await p.waitForTimeout(100);
+  check('the picture Now turns with the piece', (await pics()).now.pts !== v0.now.pts && (await pics()).next.pts === v0.next.pts);
+  // The keys are shown under the pit, and what they say is what they do.
+  const keysOn = await p.$$eval('.pit .pitpad kbd', (els) => els.filter((e) => e.offsetWidth).map((e) => e.textContent).join());
+  check('a computer shows the key of every turn and of Drop, and the other keys below', keysOn === 'Q,E,R,Space' && (await p.isVisible('.pit [data-pitkeys]')) && /Shift.*turn back/.test(await p.textContent('.pit [data-pitkeys]')));
+  let same = true;
+  for (const [k, name] of [['q', 'pit-turn'], ['e', 'pit-side'], ['r', 'pit-over']]) { await put(p, { empty: true, cur: { name: 'hook', z: 3 } }); await p.keyboard.press(k); const byKey = (await game(p)).cur.cubes; await put(p, { empty: true, cur: { name: 'hook', z: 3 } }); await p.click(`.pit button[name=${name}]`); if ((await game(p)).cur.cubes !== byKey) same = false; }
+  check('a click on a button does what its key does', same);
+  await put(p, { empty: true, cur: { name: 'square' } }); await p.click('.pit button[name=pit-turn]'); await p.keyboard.press('Space');
+  check('after a click Space still lets the piece fall', (await game(p)).cubes === 4);
+  const low = await p.evaluate(() => { const m = document.querySelector('.gamemodal.pit').getBoundingClientRect(), b = document.querySelector('.pit .body'), f = document.querySelector('.pit canvas').getBoundingClientRect(); return { fits: m.bottom <= innerHeight + 1 && b.scrollHeight - b.clientHeight <= 1, w: f.width }; });
+  check(`all fits an 800 px high window, the pit stays large (${Math.round(low.w)} px)`, low.fits && low.w >= 400);
+  await shot(p, 'pit-keys');
   await p.close();
 
   // A phone: a finger on the pit, and the buttons under it.
@@ -230,6 +252,8 @@ try {
   const fire = (sel, type, x, y, id = 1) => ph.evaluate(([sel, type, x, y, id]) => { const el = document.querySelector(sel); el.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, bubbles: true, cancelable: true })); }, [sel, type, x, y, id]);
   const fit = await ph.evaluate(() => { const m = document.querySelector('.gamemodal.pit').getBoundingClientRect(), f = document.querySelector('.pit canvas').getBoundingClientRect(), pad = document.querySelector('.pit .pitpad').getBoundingClientRect(), acts = document.querySelector('.pit .gameacts').getBoundingClientRect(); return { inside: m.right <= innerWidth + 1 && acts.bottom <= innerHeight + 1, square: Math.abs(f.width - f.height) < 2, wide: f.width, pad: pad.height > 40 && pad.top >= f.bottom, scroll: document.querySelector('.pit .body').scrollHeight - document.querySelector('.pit .body').clientHeight }; });
   check(`phone: the pit is square, fills the width (${Math.round(fit.wide)} px) and all fits the screen`, fit.inside && fit.square && fit.wide >= 340 && fit.pad && fit.scroll <= 1);
+  check('phone: the numbers and both pictures fit in one row', await ph.evaluate(() => { const t = document.querySelector('.pit .pittop'), n = document.querySelector('.pit .pitnext').getBoundingClientRect(); return n.right <= innerWidth - 4 && t.scrollWidth <= t.clientWidth + 1 && document.querySelector('.pit .pitnow').getBoundingClientRect().top === n.top; }));
+  check('phone: no keys are shown', !(await ph.isVisible('.pit .pitpad kbd')) && !(await ph.isVisible('.pit [data-pitkeys]')));
   const f = await field(ph);
   const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
   await fire('.pit .pitarea', 'pointerdown', cx, cy); await fire('.pit .pitarea', 'pointerup', cx, cy);

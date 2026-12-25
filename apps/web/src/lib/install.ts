@@ -3,8 +3,8 @@
 
 /**
  * Installing CapeTown as an app. Chrome, Edge and other Chromium browsers tell the page when they are ready to
- * install it; we keep that offer so Help can show a one-tap Install button. Safari and Firefox have no such
- * offer, there the person follows the written steps.
+ * install it; we keep that offer, and a press on Install takes it at once. Safari and Firefox let nobody but the
+ * person start it, from the browser's own button, so there we point at that button.
  */
 import { nativeApp } from './nativeApp';
 import { wrapped } from './place';

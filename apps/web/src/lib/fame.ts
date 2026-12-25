@@ -19,7 +19,7 @@ const failed = (e: unknown): { status?: number; code?: string } => { const x = e
  * This module knows nothing of the engine, so the public games pages (no account) can load the game windows:
  * there `fameStart` is never called and nothing here does anything.
  */
-export type FameGameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors' | 'pit' | 'ahoy' | 'coconuts' | 'bomber' | 'hanoi' | 'volley' | 'homeguard' | 'kingdoms';
+export type FameGameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors' | 'pit' | 'ahoy' | 'coconuts' | 'bomber' | 'hanoi' | 'volley' | 'homeguard' | 'kingdoms' | 'preferans' | 'trains' | 'builder';
 export interface FameSpec {
   id: FameGameId; name: string;
   /** 'score': the higher number wins. 'time': seconds, fewer is better. 'wins': games won against another person. */
@@ -66,6 +66,9 @@ export const FAME_GAMES: FameSpec[] = [
   { id: 'bomber', name: 'Bomber', mode: 'score', opts: ONE, what: 'Highest scores: rounds won, miners knocked out, crates broken. A row for every game', runs: true },
   { id: 'volley', name: 'Volleyball', mode: 'score', opts: LEVELS, what: 'Highest scores against the computer: a win, how clear and how fast. A row for every match', runs: true },
   { id: 'kingdoms', name: 'Kingdoms', mode: 'score', opts: LEVELS, what: 'Won lands: the fewer days, the more points. A row for every won game', runs: true },
+  { id: 'preferans', name: 'Preferans', mode: 'score', opts: [6, 10, 20].map((n) => ({ id: String(n), name: `Pool ${n}` })), what: 'Most whists won against the computer without advice, a row for every match', runs: true },
+  { id: 'trains', name: 'Trains', mode: 'score', opts: LEVELS, what: 'Seconds the railway lasted, a row for every game', runs: true },
+  { id: 'builder', name: 'Builder', mode: 'score', opts: ONE, what: 'Points of an Adventure until one is knocked out: nights, goals, monsters. A row for every one', runs: true },
 ];
 export const fameSpec = (id: string): FameSpec | undefined => FAME_GAMES.find((g) => g.id === id);
 /** A game for two counts as won only when it had at least this many moves (a game given up at once is no win). */

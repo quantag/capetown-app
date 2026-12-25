@@ -1,26 +1,19 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentType } from 'react';
 import { createPortal } from 'react-dom';
 import { engine, type Conversation, type Message } from '../lib/engine';
 import { getMessage } from '../lib/storage';
-import { AhoySession } from '../lib/ahoySession';
-import { BomberSession } from '../lib/bomberSession';
-import { RaceSession } from '../lib/raceSession';
 import { useEngine } from './App';
-import { COLOURS, NAMES, TRACKS, clock } from '../lib/games/buggies';
-import * as mine from '../lib/games/bomber';
-import { BEACH, MAZE, RACE_OPEN_MS, SEA, liveGame, type LiveGame, type RaceTrack } from '../lib/games/race';
+import { COLOURS, NAMES, TRACKS, clock, type TrackId } from '../lib/games/buggies';
+import * as mine from '../lib/games/bomberPeople';
+import { BEACH, MAZE, RACE_OPEN_MS, SEA, liveGame, type LiveGame, type Race, type RaceTrack } from '../lib/games/race';
 import { COLOURS as SIDES } from '../lib/games/volley';
-import { VolleySession } from '../lib/volleySession';
-import { Ahoy } from './Ahoy';
 import { Avatar } from './Avatar';
-import { Bomber } from './Bomber';
-import { Buggies } from './Buggies';
 import { G, GameHead, Lbl } from './GameKit';
+import { later } from './gameWindows';
 import { I, Icon } from './icons';
-import { Volley } from './Volley';
 
 const trackName = (id: RaceTrack) => TRACKS.find((t) => t.id === id)?.name ?? '';
 /** What the cards and the picker say about each of these games. */
@@ -58,17 +51,26 @@ export function RaceCard({ m }: { m: Message }) {
   );
 }
 
+/** Each of these games with its connection between the players; both are downloaded when the game is opened (see gameWindows.tsx). */
+type NetProps = { m: Message; race: Race; onClose: () => void };
+const NET: Record<LiveGame, ComponentType<NetProps>> = {
+  ahoy: later<NetProps>('ahoy', () => Promise.all([import('./Ahoy'), import('../lib/ahoySession')]).then(([{ Ahoy }, { AhoySession }]) => ({ m, race, onClose }) => <Ahoy onClose={onClose} battle={{ open: (onChange) => new AhoySession(m.conv, m.id, race, onChange) }} />)),
+  bomber: later<NetProps>('bomber', () => Promise.all([import('./Bomber'), import('../lib/bomberSession')]).then(([{ Bomber }, { BomberSession }]) => ({ m, race, onClose }) => <Bomber onClose={onClose} match={{ open: (onChange) => new BomberSession(m.conv, m.id, race, onChange) }} />)),
+  volley: later<NetProps>('volley', () => Promise.all([import('./Volley'), import('../lib/volleySession')]).then(([{ Volley }, { VolleySession }]) => ({ m, race, onClose }) => <Volley onClose={onClose} match={{ open: (onChange) => new VolleySession(m.conv, m.id, race, onChange) }} />)),
+  buggies: later<NetProps>('buggies', () => Promise.all([import('./Buggies'), import('../lib/raceSession')]).then(([{ Buggies }, { RaceSession }]) => ({ m, race, onClose }) => {
+    const track = race.track as TrackId;
+    return <Buggies onClose={onClose} race={{ track, open: (onChange) => new RaceSession(m.conv, m.id, { ...race, track }, onChange) }} />;
+  })),
+};
+
 /** The game window of a race, from its card. */
 export function RacePlay({ msgId, onClose }: { msgId: string; onClose: () => void }) {
   const [m, setM] = useState<Message | null>(null);
   useEffect(() => { let live = true; getMessage<Message>(msgId).then((x) => { if (!live) return; if (x?.race) setM(x); else onClose(); }).catch(() => onClose()); return () => { live = false; }; }, [msgId]);
   if (!m?.race) return null;
   const race = m.race;
-  if (race.track === SEA) return <Ahoy onClose={onClose} battle={{ open: (onChange) => new AhoySession(m.conv, m.id, race, onChange) }} />;
-  if (race.track === MAZE) return <Bomber onClose={onClose} match={{ open: (onChange) => new BomberSession(m.conv, m.id, race, onChange) }} />;
-  if (race.track === BEACH) return <Volley onClose={onClose} match={{ open: (onChange) => new VolleySession(m.conv, m.id, race, onChange) }} />;
-  const track = race.track;
-  return <Buggies onClose={onClose} race={{ track, open: (onChange) => new RaceSession(m.conv, m.id, { ...race, track }, onChange) }} />;
+  const Net = NET[liveGame(race.track)];
+  return <Net m={m} race={race} onClose={onClose} />;
 }
 
 /** Which chat the race goes to. */
@@ -77,7 +79,7 @@ export function RacePicker({ track, title, photo, onPick, onOutside, onClose }: 
   const [q, setQ] = useState('');
   const g = liveGame(track), { title: head, how } = SAY[g];
   const chats = [...engine.conversations.values()]
-    .filter((c) => !c.saved && !c.hidden && !c.left && !c.request && !c.isChannel && c.userIds.length >= 2 && title(c).toLowerCase().includes(q.trim().toLowerCase()))
+    .filter((c) => !c.saved && !c.hidden && !c.left && !c.into && !c.request && !c.isChannel && c.userIds.length >= 2 && title(c).toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => b.lastAt - a.lastAt);
   return (
     <div className="backdrop top" onClick={onClose}>

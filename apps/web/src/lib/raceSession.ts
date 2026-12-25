@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { engine } from './engine';
-import { CARS, NAMES, SKILLS, hundredths, newGame, order, track, type Game, type Kind as CarKind } from './games/buggies';
+import { CARS, NAMES, levelOf, hundredths, newGame, order, track, type Game, type Kind as CarKind } from './games/buggies';
 import type { TrackId } from './games/buggies';
 import { packMsg, packState, unpackMsg, unpackRoom, unpackState, type CarState, type Race, type RaceRow } from './games/race';
 import { GameRoom } from './gameRoom';
@@ -99,8 +99,10 @@ export class RaceSession {
     if (mine < 0) { this.phase = 'full'; this.leave(); this.onChange(); return; }
     const g = newGame(this.race.track, Math.random, slots.map((_, i) => (i === mine ? 'me' : 'net') as CarKind), grid);
     g.me = mine; g.net = true;
-    let bots = 0;
-    slots.forEach((s, i) => { if (!s) g.cars[i].skill = SKILLS[bots++ % SKILLS.length]; });
+    // The computer drives the empty places, and the car of somebody who leaves, as on Medium.
+    const { skills } = levelOf('medium'); let bots = 0;
+    g.level = 'medium';
+    slots.forEach((_, i) => { if (i !== mine) g.cars[i].skill = skills[bots++ % skills.length]; });
     this.game = g; this.phase = 'race';
     this.owners();
     this.onChange();

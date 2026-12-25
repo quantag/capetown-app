@@ -155,7 +155,7 @@ function RooftopsGame({ onClose, duel, onChallenge }: { onClose: () => void; due
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal rooftops" onClick={(e) => e.stopPropagation()} data-rooftops={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-won={hud?.won ? '' : undefined} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="rooftops" duel={!!duel} title={duel ? 'Runner challenge' : 'Runner'} about={<>{duel ? 'A challenge: everyone in the chat runs the same five levels from the first roof. You have one try; your score goes into the chat, end-to-end encrypted.' : 'Arrow keys or A and D run, Space jumps: the longer you hold, the higher. Coins, switched-off sweepers and a fast run bring points. The game and your best score stay on this device; nothing is sent, so it works with no connection too.'}</>} onClose={onClose} />
+        <GameHead game="rooftops" duel={!!duel} title={duel ? 'Runner challenge' : 'Runner'} about={<>{duel ? 'A challenge: everyone in the chat runs the same five levels from the first roof. You have one try; your score goes into the chat, end-to-end encrypted.' : 'Arrow keys or A and D run, Space jumps: the longer you hold, the higher. Coins, switched-off sweepers and a fast run bring points. The game and your best score stay on this device, so it works with no connection too.'}</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             <div className="mztop gstats">

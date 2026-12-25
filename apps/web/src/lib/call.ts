@@ -125,6 +125,7 @@ export async function joinCall(convId: string, callId: string, video: boolean, o
 async function join(convId: string, callId: string, video: boolean, onChange: () => void, opts: { listenOnly?: boolean; side?: boolean }): Promise<CallState> {
   if (!isE2EESupported()) throw new Error('This browser cannot join end-to-end encrypted calls. Please update it.');
   const keyProvider = new MlsKeyProvider();
+  const group = engine.callGroup(convId, callId);
   const prefs = getPrefs();
   const room = new Room({
     adaptiveStream: true,
@@ -140,31 +141,31 @@ async function join(convId: string, callId: string, video: boolean, onChange: ()
   setTimeout(() => { if (room.state === 'disconnected') releaseAudio(); }, 30_000); // joining never happened
   const sas = new Sas({
     me: engine.myIdentity, callId,
-    send: (w) => engine.sendSas(convId, w),
-    secret: (ctx) => engine.sasSecret(convId, ctx),
-    epoch: () => engine.epochOf(convId),
+    send: (w) => engine.sendSas(group, w),
+    secret: (ctx) => engine.sasSecret(group, ctx),
+    epoch: () => engine.epochOf(group),
     onChange: () => onChange(),
   });
-  const onSas = (id: string, from: string, w: Parameters<Sas['handle']>[1]) => { if (id === convId && SAS_ON()) sas.handle(from, w); };
+  const onSas = (id: string, from: string, w: Parameters<Sas['handle']>[1]) => { if (id === group && SAS_ON()) sas.handle(from, w); };
   engine.sasListeners.add(onSas);
   const state: CallState = {
     convId, callId, video, room, epoch: -1, sas: () => sas.view(), handover: !!opts.listenOnly,
     // What this call is really encrypted with: the media key size comes from the running key provider, the rest
     // from the chat's MLS group. LiveKit's frame encryption is always AES-GCM (its ENCRYPTION_ALGORITHM).
-    crypto: () => ({ on: room.isE2EEEnabled, media: 'AES-GCM', keyBits: keyProvider.getOptions().keySize ?? 128, secretBits: 256, ...engine.groupCrypto(convId) }),
+    crypto: () => ({ on: room.isE2EEEnabled, media: 'AES-GCM', keyBits: keyProvider.getOptions().keySize ?? 128, secretBits: 256, ...engine.groupCrypto(group) }),
   };
   // The code covers the devices that count (see shownRemotes), so it changes once when a call moves, not twice.
   const people = () => SAS_ON() && room.state !== 'disconnected' && sas.setParticipants(shownRemotes(state).map((p) => p.identity));
   (state as any).people = people;
   const applyKey = async () => {
-    const { key, epoch } = engine.callKey(convId, callId);
+    const { key, epoch } = engine.callKey(group, callId);
     if (epoch === state.epoch) return;
     state.epoch = epoch;
     await keyProvider.setEpochKey(key, epoch);
     sas.epochChanged();
     onChange();
   };
-  const onEpoch = (id: string) => id === convId && applyKey().catch(console.error);
+  const onEpoch = (id: string) => id === group && applyKey().catch(console.error);
   engine.epochListeners.add(onEpoch);
   // A device that is signed out or revoked must not stay in the call.
   const onWipe = () => { room.disconnect().catch(() => {}); };
@@ -177,7 +178,7 @@ async function join(convId: string, callId: string, video: boolean, onChange: ()
     room.on(ev as any, onChange);
   }
   room.on(RoomEvent.ParticipantConnected, () => { people(); setTimeout(() => { people(); onChange(); }, HANDOVER_MS + 500); }).on(RoomEvent.ParticipantDisconnected, people);
-  const { url, token } = await engine.callToken(convId, callId);
+  const { url, token } = await engine.callToken(group, callId);
   await room.connect(url, token);
   // Taking a call over from another device of mine: listening only, until that device has let go.
   if (!opts.listenOnly) {

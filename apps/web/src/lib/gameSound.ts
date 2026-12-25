@@ -16,7 +16,7 @@ export type Sfx =
   | 'tap' | 'move' | 'slide' | 'place' | 'pick' | 'card' | 'flip' | 'undo' | 'nope' | 'flag'
   | 'score' | 'join' | 'coin' | 'dot' | 'star' | 'life' | 'key' | 'door' | 'line'
   | 'bounce' | 'wall' | 'brick' | 'land' | 'turn' | 'jump' | 'stomp' | 'shoot' | 'pulse' | 'pop' | 'boom' | 'hurt'
-  | 'start' | 'level' | 'win' | 'over' | 'check' | 'take' | 'chalk';
+  | 'start' | 'level' | 'win' | 'over' | 'check' | 'take' | 'whistle' | 'chalk';
 
 const KEY = 'capetown.gamesound';
 let on = true;
@@ -95,6 +95,8 @@ function run(c: AudioContext, t: number, freqs: number[], step: number, d: numbe
 
 /** How each sound is made. `n` is how much of it happened (rows cleared, cards moved), where that changes the sound. */
 const MAKE: Record<Sfx, (c: AudioContext, t: number, n: number) => void> = {
+  // The two short calls of a steam engine.
+  whistle: (c, t) => { for (const at of [0, 0.2]) { for (const f of [587, 698, 880]) note(c, t, f, at ? 0.32 : 0.13, { at, to: f * 0.97, wave: 'sine', vol: 0.055 }); hiss(c, t, at ? 0.3 : 0.12, { at, vol: 0.035, freq: 3000, kind: 'bandpass' }); } },
   // Quiet sounds of the hand: a tap, a move, a card.
   tap: (c, t) => note(c, t, 620, 0.05, { vol: 0.1 }),
   move: (c, t) => note(c, t, 392, 0.07, { to: 494, vol: 0.13 }),

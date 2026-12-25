@@ -3,10 +3,11 @@
 
 import { useEffect, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
 import { fameDone } from '../lib/fame';
-import { COLOURS, LAPS, NAMES, TRACKS, clock, drive, hundredths, toward, isTrack, lapOf, newGame, order, placeOf, run, scoreOf, track, type Game, type Happened, type Input, type TrackId } from '../lib/games/buggies';
+import { COLOURS, LAPS, NAMES, TRACKS, clock, drive, hundredths, toward, isTrack, isLevel, lapOf, LEVELS, newGame, order, placeOf, run, scoreOf, track, type Game, type Happened, type Input, type Level, type TrackId } from '../lib/games/buggies';
 import { keyOf } from '../lib/games/keys';
 import { sfx } from '../lib/gameSound';
 import { secureGet, secureSet } from '../lib/storage';
+import { countPlayLater } from '../lib/plays';
 import { G, GameHead, Lbl } from './GameKit';
 import { withRules } from './Rules';
 import { I } from './icons';
@@ -16,7 +17,7 @@ import type { Phase, RaceSession } from '../lib/raceSession';
 
 const KEY = 'buggies';
 type Bests = Partial<Record<TrackId, number>>;
-interface Hud { track: TrackId; phase: Game['phase']; lap: number; place: number; time: string; best: number; note: string; score: number; mine: number; rows: { i: number; t?: number; name?: string }[]; net: Phase | ''; who: string[]; host: boolean; final: boolean; err: string }
+interface Hud { track: TrackId; level: Level; phase: Game['phase']; lap: number; place: number; time: string; best: number; note: string; score: number; mine: number; rows: { i: number; t?: number; name?: string }[]; net: Phase | ''; who: string[]; host: boolean; final: boolean; err: string }
 /**
  * A race between people: the track, and how to join it. The line to the others is made by whoever opens the
  * window (ui/Race.tsx), so that this file needs nothing of the messenger and the public games pages stay light.
@@ -34,6 +35,7 @@ function BuggiesGame({ onClose, race, onRace, onSeek }: { onClose: () => void; o
   const game = useRef<Game | null>(null);
   const best = useRef<Bests>({});
   const which = useRef<TrackId>('meadow');
+  const level = useRef<Level>('easy');
   const note = useRef('');
   const noteAt = useRef(0);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -49,22 +51,22 @@ function BuggiesGame({ onClose, race, onRace, onSeek }: { onClose: () => void; o
     const ses = session.current, g = ses ? ses.game : game.current;
     const net = { net: (ses?.phase ?? '') as Phase | '', who: ses && ses.phase === 'lobby' ? ses.roster().map((p) => ses.nameOf(p.id)) : [], host: !!ses && ses.phase === 'lobby' && ses.host(), final: !!ses?.final, err: ses?.error ?? '' };
     let n: Hud;
-    if (!g) { if (!ses) return; n = { track: race!.track, phase: 'count', lap: 1, place: 1, time: clock(0, 1), best: 0, note: '', score: 0, mine: 0, rows: [], ...net }; }
+    if (!g) { if (!ses) return; n = { track: race!.track, level: 'medium', phase: 'count', lap: 1, place: 1, time: clock(0, 1), best: 0, note: '', score: 0, mine: 0, rows: [], ...net }; }
     else {
       const tr = track(g.track), me = g.cars[g.me], over = g.phase === 'over', place = placeOf(g, g.me);
       const rows = !over ? [] : ses ? (ses.final ? ses.final.map((r) => ({ i: r.c, t: r.t ? r.t / 100 : undefined })) : order(g).map((i) => ({ i, t: g.cars[i].done }))).map((r) => ({ ...r, name: ses.slots[r.i] ? ses.nameOf(ses.slots[r.i]) : `${NAMES[r.i]} (computer)` })) : order(g).map((i) => ({ i, t: g.cars[i].done }));
       n = {
-        track: g.track, phase: g.phase, lap: lapOf(tr, me), place: ses?.final ? ses.final.findIndex((r) => r.c === g.me) + 1 : place, time: clock(me.done ?? g.t, over ? 2 : 1), best: best.current[g.track] ?? 0, note: note.current,
-        score: over && me.done !== undefined ? scoreOf(me.done, place) : 0, mine: g.me, rows, ...net,
+        track: g.track, level: g.level, phase: g.phase, lap: lapOf(tr, me), place: ses?.final ? ses.final.findIndex((r) => r.c === g.me) + 1 : place, time: clock(me.done ?? g.t, over ? 2 : 1), best: best.current[g.track] ?? 0, note: note.current,
+        score: over && me.done !== undefined ? scoreOf(me.done, place, g.level) : 0, mine: g.me, rows, ...net,
       };
     }
     setHud((h) => (h && (Object.keys(n) as (keyof Hud)[]).every((k) => (k === 'rows' || k === 'who' ? JSON.stringify(h[k]) === JSON.stringify(n[k]) : h[k] === n[k])) ? h : n));
   };
-  const keep = () => { secureSet(KEY, { best: best.current, track: which.current }).catch(() => {}); };
+  const keep = () => { secureSet(KEY, { best: best.current, track: which.current, level: level.current }).catch(() => {}); };
   const say = (s: string) => { note.current = s; noteAt.current = performance.now(); };
   const fresh = (id: TrackId = which.current) => {
     which.current = id; note.current = '';
-    game.current = newGame(id);
+    game.current = newGame(id, Math.random, undefined, undefined, level.current);
     if (import.meta.env.DEV) (window as unknown as { __buggies?: unknown }).__buggies = game;
     view.current?.reset(); show(); keep(); canvas.current?.focus();
   };
@@ -78,9 +80,10 @@ function BuggiesGame({ onClose, race, onRace, onSeek }: { onClose: () => void; o
       return () => { ses.close(); session.current = null; };
     }
     let live = true;
-    secureGet<{ best?: unknown; track?: unknown }>(KEY).catch(() => undefined).then((k) => {
+    secureGet<{ best?: unknown; track?: unknown; level?: unknown }>(KEY).catch(() => undefined).then((k) => {
       if (!live) return;
       if (k?.best && typeof k.best === 'object') for (const t of TRACKS) { const v = (k.best as Record<string, unknown>)[t.id]; if (typeof v === 'number' && Number.isInteger(v) && v > 0 && v < 360000) best.current[t.id] = v; }
+      if (isLevel(k?.level)) level.current = k.level;
       fresh(isTrack(k?.track) ? k.track : 'meadow');
     });
     return () => { live = false; };
@@ -119,7 +122,7 @@ function BuggiesGame({ onClose, race, onRace, onSeek }: { onClose: () => void; o
         // A race between people has its own table in the chat: no best time and no hall of fame from it.
         if (!ses && (!best.current[g.track] || t < best.current[g.track]!)) { best.current[g.track] = t; keep(); }
         note.current = '';
-        if (!ses) fameDone('buggies', g.track, scoreOf(me.done!, place));
+        if (!ses) fameDone('buggies', g.track, scoreOf(me.done!, place, g.level));
         sfx(place === 1 ? 'win' : 'over');
       }
       if (g.phase === 'race' && g.wrong > 1.2 && note.current !== 'Wrong way!') say('Wrong way!');
@@ -167,12 +170,15 @@ function BuggiesGame({ onClose, race, onRace, onSeek }: { onClose: () => void; o
   );
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal buggies" onClick={(e) => e.stopPropagation()} data-buggies={hud?.phase ?? ''} data-track={hud?.track ?? ''} data-lap={hud?.lap ?? ''} data-place={hud?.place ?? ''} data-net={race ? hud?.net ?? '' : undefined} data-final={race ? String(!!hud?.final) : undefined}>
-        <GameHead game="buggies" duel={!!race} fameOpt={hud?.track ?? 'meadow'} title={race ? 'Rally with friends' : 'Rally'} about={<>{race ? 'A race between people: up to four from this chat, each on their own device. Whoever came first starts it; the computer drives the places that stay empty. Where the cars are goes from device to device end-to-end encrypted, through the same server that carries calls; it sees who is in the race, not the race. Times are what each device reports. Under the field there is a chat and a voice call for the people in this race only; nothing of them is kept. ' : ''}Four toy cars, three laps. You drive yours like a radio-controlled car: left and right turn it as the car itself sees them, so when it comes towards you they are the other way round. On a computer use the arrow keys or W A S D (down brakes and backs up); on a phone push the stick under your left thumb to where the car should go: it turns that way and drives by itself. Under the right thumb are Brake and Gas. You may shove the others off their line, and they shove back. The tyres round the track keep everybody in, and the rough edge beside the road is slow. The other three cars are driven by the computer. Your best times stay on this device; nothing is sent.</>} onClose={onClose} />
+      <div className="modal gamemodal buggies" onClick={(e) => e.stopPropagation()} data-buggies={hud?.phase ?? ''} data-track={hud?.track ?? ''} data-level={hud?.level ?? ''} data-lap={hud?.lap ?? ''} data-place={hud?.place ?? ''} data-net={race ? hud?.net ?? '' : undefined} data-final={race ? String(!!hud?.final) : undefined}>
+        <GameHead game="buggies" counted={!race} duel={!!race} fameOpt={hud?.track ?? 'meadow'} title={race ? 'Rally with friends' : 'Rally'} about={<>{race ? 'A race between people: up to four from this chat, each on their own device. Whoever came first starts it; the computer drives the places that stay empty. Where the cars are goes from device to device end-to-end encrypted, through the same server that carries calls; it sees who is in the race, not the race. Times are what each device reports. Under the field there is a chat and a voice call for the people in this race only; nothing of them is kept. ' : ''}Four toy cars, three laps. You drive yours like a radio-controlled car: left and right turn it as the car itself sees them, so when it comes towards you they are the other way round. On a computer use the arrow keys or W A S D (down brakes and backs up); on a phone push the stick under your left thumb to where the car should go: it turns that way and drives by itself. Under the right thumb are Brake and Gas. You may shove the others off their line, and they shove back. The tyres round the track keep everybody in, and the rough edge beside the road is slow. The other three cars are driven by the computer: on Easy they are slow and clumsy, crash into each other, spin and run off the road, on Medium less so, and on Hard they race in earnest. A good place brings more points on a harder level. Your best times stay on this device; nothing is sent.</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             {!race && <div className="seg bgtracks" role="radiogroup" aria-label="Track">
               {TRACKS.map((t) => <button key={t.id} type="button" role="radio" aria-checked={hud.track === t.id} name={`bg-track-${t.id}`} className={hud.track === t.id ? 'on' : ''} onClick={() => { if (t.id !== hud.track) { sfx('tap'); fresh(t.id); } }}>{t.name}</button>)}
+            </div>}
+            {!race && <div className="seg bglevels" role="radiogroup" aria-label="How well the computer drives">
+              {LEVELS.map((l) => <button key={l.id} type="button" role="radio" aria-checked={hud.level === l.id} name={`bg-level-${l.id}`} className={hud.level === l.id ? 'on' : ''} onClick={() => { if (l.id !== hud.level) { sfx('tap'); level.current = l.id; fresh(); } }}>{l.name}</button>)}
             </div>}
             <div className="gstats bgstats">
               <div className="gstat"><span className="small muted">Lap</span><b data-lap>{hud.lap}/{LAPS}</b></div>
@@ -193,7 +199,7 @@ function BuggiesGame({ onClose, race, onRace, onSeek }: { onClose: () => void; o
                       <ol className="bgrows">
                         {[0, 1, 2, 3].map((i) => <li key={i} className={hud.who[i] === 'You' ? 'me' : ''}><i style={{ background: COLOURS[i] }} /><span>{hud.who[i] ?? 'Computer'}</span></li>)}
                       </ol>
-                      {hud.host ? <button name="bg-start" onClick={() => { sfx('tap'); session.current?.start(); }}><Lbl d={G.play}>{hud.who.length > 1 ? 'Start the race' : 'Start against the computer'}</Lbl></button> : <span className="small">{hud.who[0] === 'You' ? 'You start' : `${hud.who[0]} starts`} the race.</span>}
+                      {hud.host ? <button name="bg-start" onClick={() => { sfx('tap'); session.current?.start(); countPlayLater('buggies'); }}><Lbl d={G.play}>{hud.who.length > 1 ? 'Start the race' : 'Start against the computer'}</Lbl></button> : <span className="small">{hud.who[0] === 'You' ? 'You start' : `${hud.who[0]} starts`} the race.</span>}
                       {hud.host && <span className="small muted">Others join from the card in the chat. Empty places go to the computer.</span>}
                     </>}
                     {hud.net === 'full' && <><b>This race is full</b><span>Four people are already in it.</span></>}

@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fameWin } from '../lib/fame';
+import { countPlayLater } from '../lib/plays';
 import { createPortal } from 'react-dom';
 import { engine, type Message } from '../lib/engine';
 import { getMessage } from '../lib/storage';
@@ -97,7 +98,7 @@ function Board({ msgId, onClose }: { msgId: string; onClose: () => void }) {
   const first = firstColour(g.kind);
   const myColour: 'w' | 'b' = g.white === me ? first : first === 'w' ? 'b' : 'w';
   const myTurn = !g.over && toMove(g, black) === me;
-  const send = (text: string) => { setSel([]); setPromo(null); setErr(null); engine.gameMove(msgId, text).catch((e) => setErr(e.message)); };
+  const send = (text: string) => { setSel([]); setPromo(null); setErr(null); engine.gameMove(msgId, text).then(() => { if (!g.moves.length) countPlayLater(g.kind); }).catch((e) => setErr(e.message)); };
   const act = (a: 'resign' | 'offer' | 'accept' | 'decline' | 'drop') => { setErr(null); engine.gameAct(msgId, a).catch((e) => setErr(e.message)); };
 
   // Which squares can be pressed next, and what the last move was.
@@ -157,7 +158,7 @@ function Board({ msgId, onClose }: { msgId: string; onClose: () => void }) {
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className={`modal gamemodal ${g.kind}`} onClick={(e) => e.stopPropagation()} data-gameboard={g.kind} data-turn={g.over ? 'over' : myTurn ? 'mine' : 'theirs'}>
-        <GameHead game={g.kind} title={`${gameName(g.kind)} with ${engine.nameOf(other)}`} about={<>You play in your chat with {engine.nameOf(other)}: every move is an end-to-end encrypted message, checked against the rules on both devices. The server sees no board and no move. While you are both at the board you can write and talk to each other right here; that chat is not kept.</>} onClose={onClose} />
+        <GameHead game={g.kind} counted={false} title={`${gameName(g.kind)} with ${engine.nameOf(other)}`} about={<>You play in your chat with {engine.nameOf(other)}: every move is an end-to-end encrypted message, checked against the rules on both devices. The server sees no board and no move. While you are both at the board you can write and talk to each other right here; that chat is not kept.</>} onClose={onClose} />
         <div className="body">
           <div className="gamestatus" data-gamestatus>
             <span className={`pcdot ${myColour}`} /> You play {colourName(g.kind, myColour)}. <b>{gameStatus(g, c.userIds)}</b>

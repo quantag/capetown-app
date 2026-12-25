@@ -20,7 +20,7 @@
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
     <!-- The version of this Windows program, not of the messenger inside it (that one comes from the site).
          The Store wants four numbers with a zero at the end. -->
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
     <Company>Quantag IT Solutions GmbH</Company>
     <Product>CapeTown</Product>
     <Copyright>Copyright 2026 Quantag IT Solutions GmbH</Copyright>

@@ -112,6 +112,26 @@ try {
   await p.reload(); await p.waitForFunction(() => document.querySelector('.kingdoms')?.dataset.kingdoms === 'play');
   check('the game goes on where it was', (await p.evaluate(() => JSON.stringify(window.__kingdoms.game.current))) === before);
 
+  // The others' turn can be followed: a march on the player's castle is announced, slow, in sight, and its end is not told early.
+  const siege = () => p.evaluate(async () => {
+    const m = await import('/src/lib/games/kingdoms.ts'), L = await import('/src/lib/games/kingdomsMap.ts'), k = window.__kingdoms, g = m.newGame('hard', 11), c = g.castles[0], u = (k) => ({ k, m: m.KINDS[k].moves });
+    k.drop(); g.alive[2] = false; g.armies = []; g.castles.forEach((q) => { if (q.o === 2) q.o = 0; });
+    const f = m.field(g, 0, c.x, c.y), way = g.land.ground.length && [...Array(L.W * L.H).keys()].filter((i) => f.cost[i] >= 5 && f.cost[i] <= 8 && !m.castleOn(g, i % L.W, Math.floor(i / L.W)))[0];
+    g.armies.push({ id: 700, o: 0, x: c.x, y: c.y, u: [u('s')] }, { id: 701, o: 1, x: way % L.W, y: Math.floor(way / L.W), u: ['k', 'k', 'k', 'k', 'k', 'k'].map(u) });
+    k.game.current = g; k.view.look(30, 20, true); k.again();
+    const v = k.view, seen = window.__seen = []; if (!v.play0) { v.play0 = v.play; }
+    v.play = async (x, full, pace) => { const t = performance.now(), d = document.querySelector('.kingdoms'), had = d.dataset.castles, e = x.way[x.way.length - 1]; let note = ''; setTimeout(() => { note = document.querySelector('[data-kgnote]')?.textContent ?? ''; }, 250); await v.play0.call(v, x, full, pace); seen.push({ pace, note, n: x.way.length, ms: performance.now() - t, had, took: x.castle?.name, sees: v.sees(e.x, e.y) }); };
+    return c.name;
+  });
+  const town = await siege(), mineBefore = await attr(p, 'castles'), dayS = Number(await attr(p, 'day'));
+  await p.click('button[name=kg-end]'); await p.waitForFunction((d) => Number(document.querySelector('.kingdoms').dataset.day) === d + 1, dayS, { timeout: 60000 }); await idle(p);
+  const hit = (await p.evaluate(() => window.__seen)).find((x) => x.took === town); console.log(hit);
+  check('an attack on a castle is announced, slow enough and in sight', hit?.pace === 'watch' && /^The Lion: \d soldiers march on /.test(hit.note) && hit.ms > 1500 && hit.sees);
+  check('its end is not told before it is seen', hit?.had === mineBefore && Number(await attr(p, 'castles')) < Number(mineBefore));
+  await siege(); const s0 = Date.now(); await p.click('button[name=kg-end]'); await p.waitForTimeout(700); await p.click('button[name=kg-skip]');
+  await p.waitForFunction((d) => Number(document.querySelector('.kingdoms').dataset.day) === d + 1, dayS, { timeout: 60000 }); await idle(p);
+  const quick = Date.now() - s0; check(`Skip goes straight to the next day (${quick} ms), the news is still told`, quick < 2500 && (await p.textContent('[data-kgnote]')).includes(`take ${town} from you`));
+
   // The last castles of the others fall: the end.
   await p.evaluate(async () => {
     const m = await import('/src/lib/games/kingdoms.ts'), k = window.__kingdoms, g = m.newGame('hard', 11); k.drop(); k.game.current = g; g.alive[2] = false; g.armies = g.armies.filter((a) => a.o < 1);

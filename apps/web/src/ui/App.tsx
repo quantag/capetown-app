@@ -14,6 +14,7 @@ import { Welcome } from './Welcome';
 import { LockScreen } from './LockScreen';
 import { Suspended } from './Suspended';
 import { PasskeyFirst, PasskeyOffer } from './Official';
+import { JoinedAccount } from './LinkDevice';
 import { isLocked, loadLock, onLock } from '../lib/applock';
 import { accounts, activeSlot, addAccount, otherAccounts, rememberActive, switchTo } from '../lib/accounts';
 
@@ -90,7 +91,7 @@ export function App() {
   // the passkey step and adding another account keep the plain sign-in screen.
   if (!s) return service || engine.passkeyTicket || otherAccounts().length > 0 || wrapped() || !home ? <Login /> : <Landing />;
   // Not in the chats yet (a step of setting up is open): the home page stands alone, and its button leads to that step.
-  if (home && (engine.suspended || !s.deviceId || !s.approved || s.user.needsPasskey || s.passkeyOffer || engine.welcomePending)) return <Landing back={() => openApp()} />;
+  if (home && (engine.suspended || !s.deviceId || !s.approved || s.user.needsPasskey || s.passkeyOffer || s.joinedByQr || engine.welcomePending)) return <Landing back={() => openApp()} />;
   if (engine.suspended) return <Suspended />;
   if (!s.deviceId || !s.approved) return (
     <>
@@ -100,6 +101,7 @@ export function App() {
   );
   if (s.user.needsPasskey) return <PasskeyFirst />;
   if (s.passkeyOffer) return <PasskeyOffer />;
+  if (s.joinedByQr) return <JoinedAccount />;
   if (engine.welcomePending) return <Welcome />;
   // Locked: the app keeps running underneath (messages arrive, calls ring) but is hidden and can't be used.
   // The same tree is kept in both states, so unlocking returns to exactly where the person was.

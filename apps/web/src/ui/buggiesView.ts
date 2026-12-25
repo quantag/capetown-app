@@ -155,6 +155,15 @@ export function makeView(cv: HTMLCanvasElement): View {
     }
   };
 
+  // Stars that circle over a car while it spins.
+  const dizzy = (car: Car) => {
+    for (let q = 0; q < 4; q++) {
+      const a = clock * 7 + q * Math.PI / 2, px = X(car.x + Math.cos(a) * 15), py = Y(car.y + Math.sin(a) * 15, 30), r = 4.2 * u;
+      c.beginPath(); for (let w = 0; w < 10; w++) { const b = w * Math.PI / 5 - Math.PI / 2, l = w % 2 ? r * 0.45 : r; c.lineTo(px + Math.cos(b) * l, py + Math.sin(b) * l); } c.closePath();
+      c.fillStyle = '#ffd84a'; c.strokeStyle = '#4a3a08'; c.lineWidth = 0.9 * u; c.fill(); c.stroke();
+    }
+  };
+
   // The driver's name on a plate over the car, in the car's colour; mine has a white edge and a tip that points at my car.
   // Plates that would cover each other are moved up, softly, the car in front (lower on the screen) keeps its place.
   const lifts: number[] = [];
@@ -269,7 +278,7 @@ export function makeView(cv: HTMLCanvasElement): View {
     for (let q = 0; q < sc.tyres.length; q += 3) { const x = sc.tyres[q], y = sc.tyres[q + 1]; if (x < vx0 - 12 || x > vx1 + 12 || y < vy0 - 12 || y > vy1 + 20) continue; const tone = sc.tyres[q + 2]; things.push({ y, f: () => drawTyre(x, y, tone) }); }
     for (const p of sc.props) if (p.kind !== 2 && p.x > vx0 - 40 && p.x < vx1 + 40 && p.y > vy0 - 20 && p.y < vy1 + 110) things.push({ y: p.y, f: () => drawProp(p) });
     const seen: number[] = [];
-    for (let i = 0; i < g.cars.length; i++) { const car = g.cars[i]; if (car.x < vx0 - 40 || car.x > vx1 + 40 || car.y < vy0 - 40 || car.y > vy1 + 70) continue; things.push({ y: car.y, f: () => drawCar(car, i, i === g.me) }); seen.push(i); }
+    for (let i = 0; i < g.cars.length; i++) { const car = g.cars[i]; if (car.x < vx0 - 40 || car.x > vx1 + 40 || car.y < vy0 - 40 || car.y > vy1 + 70) continue; things.push({ y: car.y, f: () => { drawCar(car, i, i === g.me); if (car.spin > 0) dizzy(car); } }); seen.push(i); }
     // The arch over the line: two posts and a banner.
     {
       const nx = -tr.ty[0], ny = tr.tx[0], ax = tr.x[0] + nx * (ROAD + 12), ay = tr.y[0] + ny * (ROAD + 12), bx = tr.x[0] - nx * (ROAD + 12), by = tr.y[0] - ny * (ROAD + 12);

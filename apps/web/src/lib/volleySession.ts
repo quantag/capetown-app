@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { engine } from './engine';
-import { MID, begin, finish, givePoint, newGame, type Ball, type Game, type Happened, type Side } from './games/volley';
+import { MID, begin, dive, finish, givePoint, newGame, type Ball, type Game, type Happened, type Side } from './games/volley';
 import { packVolley, packVolleyWord, unpackVolley, unpackVolleyWord, type VolleyMsg } from './games/volleyNet';
 import { packMsg, unpackMsg, unpackRoom, type Race, type RaceRow } from './games/race';
 import { GameRoom } from './gameRoom';
@@ -131,7 +131,7 @@ export class VolleySession {
     if (i === 0 ? st.x > MID : st.x < MID) return;
     this.glide(this.shift.players[i], p, st);
     // Emptied by a frame only, so in a window at the back it must not grow: one jump a side is enough.
-    if (st.air && !p.air && !this.heard.jump?.includes(i as Side)) (this.heard.jump ??= []).push(i as Side);
+    if (st.air && !p.air && !p.dive && !this.heard.jump?.includes(i as Side)) (this.heard.jump ??= []).push(i as Side);
     p.x = st.x; p.y = st.y; p.vx = st.vx; p.vy = st.vy; p.air = st.air;
     if (st.ball && !g.keeps && st.n === this.n && g.stage !== 'rest') {
       this.put(st.ball.b); g.touch = { side: st.ball.side, n: st.ball.touches };
@@ -146,6 +146,7 @@ export class VolleySession {
     this.heardAt = performance.now();
     // Whoever stayed says that the other one is gone; nobody can give the match to themselves otherwise than by staying.
     if (m.k === 'end') { if (m.winner !== g.me) { this.walkover = true; finish(g, m.winner, this.heard); this.onChange(); } return; }
+    if (m.k === 'dive') { const i = (1 - g.me) as Side; this.heard.dive = undefined; dive(g.players[i], i, m.dir, this.heard); return; }
     // The words about the ball are the other one's only while they have it.
     if (g.keeps) return;
     if (m.k === 'hit') {
@@ -185,6 +186,7 @@ export class VolleySession {
   tick(now: number, out: Happened) {
     const g = this.game; if (this.phase !== 'match' || !g || !this.link) return;
     for (const s of [this.shift.ball, ...this.shift.players]) { s.x *= 0.8; s.y *= 0.8; }
+    if (out.dive?.includes(g.me)) this.link.send(1, packVolleyWord({ k: 'dive', dir: g.players[g.me].dive || 1 }));
     if (g.keeps && !this.walkover) {
       if (out.hit) this.link.send(1, packVolleyWord({ k: 'hit', n: this.n, by: out.hit.by, touches: Math.max(1, g.touch.n), b: g.ball }));
       if (out.point) {

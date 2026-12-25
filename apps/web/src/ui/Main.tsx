@@ -3,11 +3,12 @@
 
 import { wantInstall } from '../lib/install';
 import { INSTALL_BUTTON } from '../lib/guides';
-import { InstallDialog, installHere, useInstall } from './Install';
+import { InstallDialog, installHere, startInstall, useInstall } from './Install';
 import { goHome, wrapped } from '../lib/place';
 import { clock, dateTime } from '../lib/time';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { COPY_HISTORY_DEFAULT, CopyHistoryChoice } from './CopyHistory';
+import { AddedDevices, ScanDevice } from './LinkDevice';
 import { type CallMode, engine, type Conversation, type Message, type PendingDevice, type SchedReminder } from '../lib/engine';
 import { useEngine } from './App';
 import { DeleteChatAsk } from './DeleteChat';
@@ -37,6 +38,7 @@ import { GameBoard } from './GameBoard';
 import { GameHead } from './GameKit';
 import { applyUpdate, onUpdateChange, setCallCheck, updateAvailable } from '../lib/update';
 import { CallView } from './CallView';
+import { IncomingCall } from './IncomingCall';
 import { FolderDialog, FolderTabs } from './Folders';
 import { takeShared, type Shared } from '../lib/share';
 import { getTheme, setTheme } from '../lib/theme';
@@ -80,6 +82,7 @@ export function Main() {
   const [call, setCall] = useState<CallState | null>(null);
   const [, force] = useState(0);
   const [callError, setCallError] = useState<string | null>(null);
+  const [scan, setScan] = useState(false);
   const [addToCall, setAddToCall] = useState(false);
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   /** The call that last rang here, to say what became of it when another device of mine dealt with it. */
@@ -107,7 +110,7 @@ export function Main() {
   // Halls of fame of the games: only with a server that has them.
   const fameOk = !!engine.config?.fame, fameWho = engine.me?.id ?? '';
   useEffect(() => { if (fameWho) fameStart(fameOk, fameWho); }, [fameOk, fameWho]);
-  const [settingsStart, setSettingsStart] = useState<'profile' | 'help' | undefined>();
+  const [settingsStart, setSettingsStart] = useState<'profile' | 'help' | 'devices' | undefined>();
   // The Install strip above the chat list, and the window it opens. Hidden once, it stays hidden on this device.
   useInstall();
   const [installDlg, setInstallDlg] = useState(false);
@@ -205,11 +208,24 @@ export function Main() {
   }, []);
   const otherRinging = !call && otherCall && !dismissed.has(otherCall.callId) ? otherCall : null;
 
+  // A phone keeps the app connected for a while after it was put away, so a call can start ringing with nobody
+  // looking. Whoever then opens the app gets the full ring, as long as the call is not older than two minutes.
+  const rungAgain = useRef(new Map<string, number>());
+  useEffect(() => {
+    const on = () => {
+      if (document.visibilityState !== 'visible') return;
+      for (const { activeCall: a } of engine.conversations.values()) if (a && Date.now() - a.at < 120_000) rungAgain.current.set(a.callId, Date.now());
+      force((x) => x + 1);
+    };
+    document.addEventListener('visibilitychange', on);
+    return () => document.removeEventListener('visibilitychange', on);
+  }, []);
+
   // Incoming call: someone else's recent invite that we haven't joined or declined.
   const incoming = call
     ? null
     : [...engine.conversations.values()].find(
-        (c) => !c.left && c.activeCall && c.activeCall.from !== engine.me?.id && Date.now() - c.activeCall.at < RING_MS && !dismissed.has(c.activeCall.callId) && !engine.callsElsewhere.has(c.activeCall.callId),
+        (c) => !c.left && c.activeCall && c.activeCall.from !== engine.me?.id && Date.now() - Math.max(c.activeCall.at, rungAgain.current.get(c.activeCall.callId) ?? 0) < RING_MS && !dismissed.has(c.activeCall.callId) && !engine.callsElsewhere.has(c.activeCall.callId),
       ) ?? null;
   if (incoming?.activeCall) rang.current = incoming.activeCall.callId;
   const waitingForAnswer = !!call && call.room.remoteParticipants.size === 0 && Date.now() - (call as any).startedAt < RING_MS && (call as any).outgoing;
@@ -229,11 +245,14 @@ export function Main() {
   }, [!!incoming, waitingForAnswer]);
 
   useEffect(() => {
+    // Joined into another chat with the same person: that one is on the screen from now on.
+    const home = open && engine.homeOf(open);
+    if (home && home !== open) return setOpen(home);
     engine.setOpenConversation(open);
     if (open) engine.markRead(open);
   }, [open, engine.version]);
 
-  const convs = [...engine.conversations.values()].filter((c) => !c.hidden && !isEmptySelfGroup(c) && !engine.isSpareSaved(c) && (!c.left || c.id === open)).sort((a, b) => b.lastAt - a.lastAt);
+  const convs = [...engine.conversations.values()].filter((c) => !c.hidden && !c.into && !isEmptySelfGroup(c) && !engine.isSpareSaved(c) && (!c.left || c.id === open)).sort((a, b) => b.lastAt - a.lastAt);
   const q = search.trim().toLowerCase();
   const archived = convs.filter((c) => c.archived);
   const inArchive = archivedView && archived.length > 0;
@@ -474,7 +493,7 @@ export function Main() {
                     <button onClick={() => setTab('calls')}><Icon d={I.phone} /> Calls</button>
                     <button name="menuapps" onClick={() => setTab('apps')}><Icon d={I.apps} /> Apps</button>
                     <button onClick={() => { setSettingsStart(undefined); setTab('settings'); }}><Icon d={I.settings} /> Settings</button>
-                    {wantInstall() && <button name="menuinstall" onClick={() => setInstallDlg(true)}><Icon d={I.install} /> {INSTALL_BUTTON}</button>}
+                    {wantInstall() && <button name="menuinstall" onClick={() => startInstall(() => setInstallDlg(true))}><Icon d={I.install} /> {INSTALL_BUTTON}</button>}
                     <button className="nightrow" role="switch" aria-checked={getTheme() === 'dark'} name="night" onClick={(e) => { e.stopPropagation(); setTheme(getTheme() === 'dark' ? 'light' : 'dark'); force((x) => x + 1); }}>
                       <Icon d={I.moon} /> <span className="grow">Night Mode</span><span className={`switch ${getTheme() === 'dark' ? 'on' : ''}`} />
                     </button>
@@ -515,13 +534,16 @@ export function Main() {
                 <button name="livestopall" className="link" onClick={() => engine.stopAllLive().catch(() => {})}>Stop</button>
               </div>
             )}
+        {!call && <AddedDevices onDevices={() => { setSettingsStart('devices'); setTab('settings'); }} />}
         {tab === 'chats' && wantInstall() && !installHidden && !call && (
           <div className="installbar" role="note">
-            <button className="grow" name="installbar" onClick={() => setInstallDlg(true)}><Icon d={I.install} size={18} /> {installHere()}</button>
+            <button className="grow" name="installbar" onClick={() => startInstall(() => setInstallDlg(true))}><Icon d={I.install} size={18} /> {installHere()}</button>
             <button aria-label="Hide" name="installhide" title="Hide. The button stays in the menu." onClick={() => { try { localStorage.setItem('capetown.install.hide', '1'); } catch { /* private window */ } setInstallHidden(true); }}><Icon d={I.close} size={16} /></button>
           </div>
         )}
-        <div className="sidescroll">
+        {/* A scrolling box of its own for every page. With one box for all, an iPhone kept the position of the long Games
+            list when the short page with the folders took its place, and the folders stood out of sight. */}
+        <div className="sidescroll" key={`${tab}/${appFolder ?? ''}`}>
           {tab === 'chats' && !search && !inArchive && <StoriesBar onView={setStoryOwner} />}
           {tab === 'chats' && !search && !inArchive && <FolderTabs active={inFolder?.id ?? null} onPick={setFolder} onManage={() => setFolderDlg({})} allUnread={convs.filter((c) => !c.archived).reduce((n, c) => n + c.unread, 0)} />}
           {tab === 'chats' && (
@@ -756,7 +778,8 @@ export function Main() {
         </div>
       )}
       {callError && <div className="toast" onClick={() => setCallError(null)}>{callError}</div>}
-      {engine.pendingDevices[0] && !call && <ApproveDevice key={engine.pendingDevices[0].id} d={engine.pendingDevices[0]} />}
+      {engine.pendingDevices[0] && !call && !scan && !engine.qrLinking && <ApproveDevice key={engine.pendingDevices[0].id} d={engine.pendingDevices[0]} onScan={() => setScan(true)} />}
+      {scan && !call && <ScanDevice onClose={() => setScan(false)} />}
       {engine.resetPending && !engine.pendingDevices[0] && !call && <ResetWarning />}
       {engine.linkUsedAt > 0 && !engine.pendingDevices[0] && !call && (
         <div className="backdrop top">
@@ -771,27 +794,28 @@ export function Main() {
         </div>
       )}
       {incoming && (
-        <div className={`incoming ${incoming.activeCall!.mode ?? ''}`}>
-          <div className="pulse">{incoming.activeCall!.video ? '🎥' : '📞'}</div>
-          <div className="who">
-            <b>{engine.nameOf(incoming.activeCall!.from)}</b>
-            <span className="muted small">{incoming.kind === 'group' ? `${convTitle(incoming)} · ` : ''}{incoming.activeCall!.mode === 'urgent' ? <b className="urgenttag">Urgent</b> : incoming.activeCall!.mode === 'quiet' ? 'quiet' : 'incoming'} {incoming.activeCall!.video ? 'video' : 'voice'} call</span>
-          </div>
-          <button className="danger" onClick={() => { const ac = incoming.activeCall; if (!ac) return; setDismissed((d) => new Set(d).add(ac.callId)); engine.sendCallState(incoming.id, ac.callId, 'declined', ac.video); }}>Decline</button>
-          <button className="accept" onClick={() => { const ac = incoming.activeCall; if (!ac) return; setOpen(incoming.id); startCall(incoming.id, ac.video, ac.callId); }}>Answer</button>
-        </div>
+        <IncomingCall
+          key={incoming.activeCall!.callId}
+          name={engine.nameOf(incoming.activeCall!.from)}
+          photo={engine.avatarOf(incoming.activeCall!.from)}
+          video={incoming.activeCall!.video}
+          mode={incoming.activeCall!.mode}
+          group={incoming.kind === 'group' ? convTitle(incoming) : undefined}
+          onDecline={() => { const ac = incoming.activeCall; if (!ac) return; setDismissed((d) => new Set(d).add(ac.callId)); engine.sendCallState(incoming.id, ac.callId, 'declined', ac.video); }}
+          onAnswer={() => { const ac = incoming.activeCall; if (!ac) return; setOpen(incoming.id); startCall(incoming.id, ac.video, ac.callId); }}
+        />
       )}
       {otherRinging && !incoming && (
-        <div className={`incoming ${otherRinging.mode ?? ''}`}>
-          <div className="pulse">{otherRinging.video ? '🎥' : '📞'}</div>
-          <div className="who">
-            <b>{otherRinging.from}</b>
-            <span className="muted small">{otherRinging.group ? `${otherRinging.group} · ` : ''}{otherRinging.mode === 'urgent' ? <b className="urgenttag">Urgent</b> : otherRinging.mode === 'quiet' ? 'quiet' : 'incoming'} {otherRinging.video ? 'video' : 'voice'} call
-              {' '}for <b>{accounts().find((a) => a.slot === otherRinging.slot)?.name ?? 'your other account'}</b></span>
-          </div>
-          <button className="danger" onClick={() => setDismissed((d) => new Set(d).add(otherRinging.callId))}>Decline</button>
-          <button className="accept" onClick={() => answerOn(otherRinging)}>Answer</button>
-        </div>
+        <IncomingCall
+          key={otherRinging.callId}
+          name={otherRinging.from}
+          video={otherRinging.video}
+          mode={otherRinging.mode}
+          group={otherRinging.group}
+          account={accounts().find((a) => a.slot === otherRinging.slot)?.name ?? 'your other account'}
+          onDecline={() => setDismissed((d) => new Set(d).add(otherRinging.callId))}
+          onAnswer={() => answerOn(otherRinging)}
+        />
       )}
       {framesOn && others && others.split(',').map((slot) => (
         <iframe key={slot} className="bgaccount" data-slot={slot} src={`/#bg=${slot}`} title="" aria-hidden="true" tabIndex={-1} style={{ display: 'none' }} />
@@ -917,7 +941,7 @@ function ResetWarning() {
   );
 }
 
-function ApproveDevice({ d }: { d: PendingDevice }) {
+function ApproveDevice({ d, onScan }: { d: PendingDevice; onScan: () => void }) {
   const [code, setCode] = useState('');
   const [copyHistory, setCopyHistory] = useState(COPY_HISTORY_DEFAULT);
   const [busy, setBusy] = useState(false);
@@ -942,6 +966,7 @@ function ApproveDevice({ d }: { d: PendingDevice }) {
           <p><b>{d.name || 'A new device'}</b> wants to sign in to your account.</p>
           <p className="muted small">If this is you, enter the code shown on that device. If it isn't you, deny it: it will get no access to your chats.</p>
           <input placeholder="Code shown on the new device" value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" autoCorrect="off" spellCheck={false} autoFocus />
+          {!d.viaCode && <button type="button" className="link" name="scaninstead" onClick={onScan}>Scan its QR code instead</button>}
           <CopyHistoryChoice device={d.name} value={copyHistory} onChange={setCopyHistory} />
           <div className="row">
             <button type="button" className="danger" disabled={busy} onClick={() => run(() => engine.denyDevice(d.id))}>Deny</button>

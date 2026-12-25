@@ -8,46 +8,22 @@ import { GAME_KINDS, firstColour, gameName, type GameKind } from '../lib/games';
 import { duelName, optName, type DuelGameId } from '../lib/games/duel';
 import { useEngine } from './App';
 import { Avatar } from './Avatar';
-import { Blocks } from './Blocks';
-import { Bricks } from './Bricks';
-import { Claim } from './Claim';
-import { Crates } from './Crates';
-import { Doubles } from './Doubles';
-import { Fives } from './Fives';
 import { Invite } from './Invite';
 import { InlinePage } from './Modal';
 import { DuelPicker, DuelPlay, DuelTable, duelStatus } from './Duel';
 import { GameBoard, colourName, gameStatus } from './GameBoard';
 import { CardArt } from './cardArt';
 import { G, GameHead, type GameId } from './GameKit';
+import { Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, SkyGuard, Fives, Solitaire, Python, Rooftops, Cellars, Crates, Salvo, Buggies, Rotors, Pit, Coconuts, HomeGuard, Hanoi, Ahoy, Bomber, Volley, Kingdoms, Preferans, Trains, Builder } from './gameWindows';
 import { fameWin } from '../lib/fame';
 import { Suspense, lazy } from 'react';
 
 const FameTable = lazy(() => import('./Fame'));
 import { I, Icon } from './icons';
-import { Maze } from './Maze';
-import { Mines } from './Mines';
-import { Python } from './Python';
-import { Rooftops } from './Rooftops';
-import { Salvo } from './Salvo';
-import { Buggies } from './Buggies';
 import { RacePicker, RacePlay } from './Race';
 import { liveGame, type LiveGame, type RaceTrack } from '../lib/games/race';
-import { Rotors } from './Rotors';
-import { Coconuts } from './Coconuts';
-import { HomeGuard } from './HomeGuard';
-import { Hanoi } from './Hanoi';
-import { Kingdoms } from './Kingdoms';
-import { Pit } from './Pit';
-import { Ahoy } from './Ahoy';
-import { Bomber } from './Bomber';
-import { Volley } from './Volley';
 import { SeekPanel, SeekWindow, useSeek } from './Seek';
 import { waitingCounts, type SeekGame } from '../lib/seek';
-import { Cellars } from './Cellars';
-import { SkyGuard } from './SkyGuard';
-import { Solitaire } from './Solitaire';
-import { Sudoku } from './Sudoku';
 
 const TWO_HINT: Record<GameKind, string> = { chess: 'The classic game, all rules', checkers: 'You must capture, kings fly', reversi: 'Catch discs and turn them yours', salvo: 'Artillery in turns, each on their own device' };
 
@@ -76,7 +52,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const challenge = (c: Conversation) => {
     const a = duelAsk!;
     setDuelAsk(null); setErr(null);
-    engine.startDuel(c.id, a.game, a.opt).then((id) => { setSolo(false); setMines(false); setBricks(false); setSudoku(false); setMaze(false); setBlocks(false); setClaim(false); setSky(false); setFives(false); setSolitaire(false); setPython(false); setRooftops(false); setCellars(false); setCrates(false); setSalvo(false); setPit(false); setCoconuts(false); setHomeGuard(false); setHanoi(false); setDuelPlay(id); }).catch((e) => setErr(e.message));
+    engine.startDuel(c.id, a.game, a.opt).then((id) => { setSolo(false); setMines(false); setBricks(false); setSudoku(false); setMaze(false); setBlocks(false); setClaim(false); setSky(false); setFives(false); setSolitaire(false); setPython(false); setRooftops(false); setCellars(false); setCrates(false); setSalvo(false); setPit(false); setCoconuts(false); setHomeGuard(false); setHanoi(false); setTrains(false); setDuelPlay(id); }).catch((e) => setErr(e.message));
   };
   const [sudoku, setSudoku] = useState(false);
   const [maze, setMaze] = useState(false);
@@ -104,6 +80,9 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   const [bomber, setBomber] = useState(false);
   const [volley, setVolley] = useState(false);
   const [kingdoms, setKingdoms] = useState(false);
+  const [preferans, setPreferans] = useState(false);
+  const [trains, setTrains] = useState(false);
+  const [builder, setBuilder] = useState(false);
   useEffect(() => {
     let live = true;
     Promise.all(engine.games.map((g) => getMessage<Message>(g.id).catch(() => undefined))).then((ms) => { if (live) setGames(ms.filter((x): x is Message => !!x?.game && !!engine.conversations.get(x.conv))); });
@@ -127,7 +106,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
   /** The game somebody outside CapeTown is being invited to (the link window). */
   const [outside, setOutside] = useState<Exclude<GameKind, 'salvo'> | LiveGame | null>(null);
   const people = [...engine.conversations.values()]
-    .filter((c) => c.kind === 'direct' && !c.saved && !c.hidden && !c.left && !c.request && c.userIds.length === 2 && title(c).toLowerCase().includes(q.trim().toLowerCase()))
+    .filter((c) => c.kind === 'direct' && !c.saved && !c.hidden && !c.left && !c.into && !c.request && c.userIds.length === 2 && title(c).toLowerCase().includes(q.trim().toLowerCase()))
     .sort((a, b) => b.lastAt - a.lastAt);
   // One game at a time with one person: who I already play with opens that game.
   const runningWith = (c: Conversation) => games.find((m) => m.conv === c.id && !m.game!.over);
@@ -197,6 +176,9 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
         {card('bomber', 'Bomber', 'Lay a bomb and run: the last one standing wins', () => setBomber(true))}
         {card('volley', 'Volleyball', 'Beach volleyball: beat the computer or a friend', () => setVolley(true))}
         {card('kingdoms', 'Kingdoms', 'Castles, armies and a hero: win the land in turns', () => setKingdoms(true))}
+        {card('preferans', 'Preferans', 'The card game for three, with the Sochi score', () => setPreferans(true))}
+        {card('trains', 'Trains', 'Lay the track, throw the switches, last long', () => setTrains(true))}
+        {card('builder', 'Builder', 'Your own island of cubes: dig, collect, build', () => setBuilder(true))}
       </div>
       <p className="small muted">Chess, Checkers and Reversi you play with one person, inside your chat with them. The other games you play alone, or you challenge a chat: a friend or a whole group plays the same game and the chat ranks the results. Moves and results are end-to-end encrypted like every message; the server sees no board, no move and no score{engine.config.fame ? ', unless you join the halls of fame: then it keeps your results under the name you chose, and the tables are public' : ''}.</p>
       {err && <p className="error small">{err}</p>}
@@ -255,6 +237,9 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
       {buggies && <Buggies onClose={() => setBuggies(false)} onRace={(t) => setRaceAsk(t)} onSeek={seekOn ? (t) => setSeekIn({ game: 'buggies', opt: t }) : undefined} />}
       {ahoy && <Ahoy onClose={() => setAhoy(false)} onBattle={() => setRaceAsk('ahoy')} onSeek={seekOn ? () => setSeekIn({ game: 'ahoy' }) : undefined} />}
       {kingdoms && <Kingdoms onClose={() => setKingdoms(false)} />}
+      {preferans && <Preferans onClose={() => setPreferans(false)} />}
+      {trains && <Trains onClose={() => setTrains(false)} onChallenge={(opt) => setDuelAsk({ game: 'trains', opt })} />}
+      {builder && <Builder onClose={() => setBuilder(false)} />}
       {bomber && <Bomber onClose={() => setBomber(false)} onMatch={() => setRaceAsk('bomber')} onSeek={seekOn ? () => setSeekIn({ game: 'bomber' }) : undefined} />}
       {volley && <Volley onClose={() => setVolley(false)} onMatch={() => setRaceAsk('volley')} onSeek={seekOn ? () => setSeekIn({ game: 'volley' }) : undefined} />}
       {seekIn && <SeekWindow game={seekIn.game} opt={seekIn.opt} onClose={() => setSeekIn(null)} />}

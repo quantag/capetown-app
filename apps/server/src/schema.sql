@@ -338,6 +338,12 @@ WITH moved AS (
 INSERT INTO fame_runs (user_id, game, opt, v, ref, at)
 SELECT user_id, game, opt, v, 'best-' || game || '-' || opt, at FROM moved ON CONFLICT DO NOTHING;
 
+-- How often each game was played, by everybody together (plays.ts). Totals only: not who, not when.
+CREATE TABLE IF NOT EXISTS game_plays (
+  game text PRIMARY KEY,
+  n    bigint NOT NULL
+);
+
 -- Screen time: how long an account had the app open and in use, one number per day of the person's own calendar
 -- (screentime.ts). No times of day, no devices. Rows go after 90 days.
 CREATE TABLE IF NOT EXISTS screen_time (

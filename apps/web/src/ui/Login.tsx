@@ -7,6 +7,7 @@ import { passkeysSupported } from '../lib/passkeys';
 import { otherAccounts, switchTo } from '../lib/accounts';
 import { nativeGoogle, nativeGoogleSignIn } from '../lib/nativeApp';
 import { loadGis } from '../lib/gis';
+import { LinkByQr } from './LinkDevice';
 import { newExchange, onBrowserAnswer, openInBrowser, viaBrowser, type Exchange } from '../lib/windowsSignIn';
 
 /** Our own "Continue with Google", for our programs, where Google's button cannot be used. */
@@ -116,6 +117,7 @@ export function Login({ bare }: { bare?: boolean } = {}) {
   // Which code: the one from the server command, or one made on a device that is already in the account.
   const [fromDevice, setFromDevice] = useState(location.hash !== '#service');
   const [useCode, setUseCode] = useState(false);
+  const [qr, setQr] = useState(false);
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -177,6 +179,11 @@ export function Login({ bare }: { bare?: boolean } = {}) {
     </div>
   );
 
+  if (qr) {
+    const page = <LinkByQr onBack={() => setQr(false)} />;
+    return bare ? page : <div className="center">{page}</div>;
+  }
+
   const dev = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -202,6 +209,7 @@ export function Login({ bare }: { bare?: boolean } = {}) {
           : viaApp ? <NativeGoogleButton clientId={cfg.googleIosClientId!} disabled={busy} failed={setError} done={(credential) => run(() => engine.loginGoogle(credential))} />
           : cfg.googleClientId ? <div ref={btn} className="gbtn" /> : <p className="muted small">Google sign-in is not configured on this server.</p>}
         {!browser && cfg.passkeys && passkeysSupported() && <button className="secondary passkeybtn" disabled={busy} onClick={() => run(() => engine.loginPasskey())}>Use a passkey</button>}
+        {cfg.qrLink && <button className="link qrlogin" disabled={busy} onClick={() => { setError(null); setQr(true); }}>Already on another device? Link with a QR code</button>}
         {cfg.devLogin && (
           <form onSubmit={dev} className="devlogin">
             <p className="small muted">Development login</p>

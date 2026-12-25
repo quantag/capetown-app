@@ -125,7 +125,8 @@ try {
 
   // The end: turn by turn A's shots put B's fighters out, one each, and B's turns change nothing (the test
   // writes these turns; real ones come from the shots).
-  const turnOf = (p, kill) => p.evaluate((kill) => { const g = window.__salvo.current, me = g.units[g.who], foe = kill ? g.units.find((u) => u.team !== me.team && !u.dead) : null; return `1.0000 0.5000 0 ${me.x} ${me.y}|${g.units.map((u) => [u.x, u.y, u === foe || u.dead ? 0 : u.hp].join(',')).join(';')}|${foe ? `${foe.x},${foe.y}` : ''}`; }, kill);
+  // A hole can take the ground from a neighbour, who may still be falling here: rounded like in netText, or a move is refused.
+  const turnOf = (p, kill) => p.evaluate((kill) => { const one = (v) => Math.round(v * 10) / 10, g = window.__salvo.current, me = g.units[g.who], foe = kill ? g.units.find((u) => u.team !== me.team && !u.dead) : null; return `1.0000 0.5000 0 ${one(me.x)} ${one(me.y)}|${g.units.map((u) => [one(u.x), one(u.y), u === foe || u.dead ? 0 : u.hp].join(',')).join(';')}|${foe ? `${one(foe.x)},${one(foe.y)}` : ''}`; }, kill);
   let sentAll = true;
   for (let n = 2; n < 7; n++) {
     const p = n % 2 === 0 ? A : B;

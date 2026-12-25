@@ -4,12 +4,20 @@
 import { dateTime } from '../lib/time';
 import { useEffect, useState } from 'react';
 import { engine } from '../lib/engine';
+import { QrPicture } from './LinkDevice';
 
 /** Shown when the user already has an identity and this browser is new or waiting for approval. */
 export function DeviceSetup() {
   const s = engine.session!;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // Let in by a scan: the other device finishes by itself. If it does not, the usual screen with the code follows.
+  const [joining, setJoining] = useState(engine.qrJoining);
+  useEffect(() => {
+    if (!joining) return;
+    const t = setTimeout(() => { engine.qrJoining = false; setJoining(false); }, 45_000);
+    return () => clearTimeout(t);
+  }, [joining]);
   const [confirmReset, setConfirmReset] = useState(false);
 
   const pending = engine.resetPending?.mine ? engine.resetPending : null;
@@ -24,9 +32,9 @@ export function DeviceSetup() {
 
   useEffect(() => {
     if (!s.deviceId) return;
-    const t = setInterval(() => engine.refreshMe().catch(() => {}), 5000);
+    const t = setInterval(() => engine.refreshMe().catch(() => {}), joining ? 1500 : 5000);
     return () => clearInterval(t);
-  }, [s.deviceId]);
+  }, [s.deviceId, joining]);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -40,12 +48,25 @@ export function DeviceSetup() {
     }
   };
 
+  if (joining && !s.approved) return (
+    <div className="center">
+      <div className="card">
+        <h2>Adding this device</h2>
+        <p>Joining the account of <b>{s.user.name}</b>. Keep CapeTown open on both devices.</p>
+        <div className="spinner" />
+        <button className="link" onClick={() => engine.logout()}>Cancel</button>
+      </div>
+    </div>
+  );
+
   if (s.deviceId && !s.approved) {
     return (
       <div className="center">
         <div className="card">
           <h2>Approve this device</h2>
-          <p>On a device where you're already signed in to CapeTown, open <b>Settings → Devices</b> and approve this browser with the code:</p>
+          <p>On a device where you're already signed in to CapeTown, open <b>Settings → Devices</b>, press <b>Scan QR code</b> and point its camera here:</p>
+          {engine.pendingQr() && <QrPicture text={engine.pendingQr()} />}
+          <p>Or type this code there:</p>
           <div className="linkcode">{s.linkCode}</div>
           <p className="muted small">The other device signs this device's key with your identity key, so your contacts don't see a new identity.</p>
           <div className="spinner" />

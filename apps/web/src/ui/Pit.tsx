@@ -5,7 +5,7 @@ import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameDone } from '../lib/fame';
 import { seeded, type DuelRun, type Seeded } from '../lib/games/duel';
-import { DEEP, LONG, WIDE, at, down, drop, gameFrom, keptOf, levelOf, loadPit, move, newGame, nothing, pieceColour, pieceName, savePit, shape, tick, turn, type Axis, type Cube, type Game, type Happened, type KeptGame } from '../lib/games/pit';
+import { DEEP, LONG, WIDE, at, down, drop, gameFrom, keptOf, levelOf, loadPit, move, newGame, nothing, pieceColour, pieceName, savePit, shape, tick, turn, type Axis, type Cube, type Game, type Happened, type KeptGame, type Piece } from '../lib/games/pit';
 import { G, GameHead, Lbl } from './GameKit';
 import { withRules } from './Rules';
 import { sfx } from '../lib/gameSound';
@@ -23,18 +23,31 @@ type P2 = [number, number];
 /** A place in the pit as a point of the picture. */
 export const pitSee = (x: number, y: number, z: number): P2 => { const k = EYE / (EYE + z); return [S / 2 + (x - WIDE / 2) * CELL * k, S / 2 + (y - LONG / 2) * CELL * k]; };
 const see = pitSee;
-interface Hud { score: number; best: number; layers: number; next: number; phase: Game['phase']; paused: boolean; fresh: boolean; note: string }
+interface Hud { score: number; best: number; layers: number; next: number; now: Piece | null; phase: Game['phase']; paused: boolean; fresh: boolean; note: string }
 
-/** A piece shown small and flat, as seen from above, for the "Next" box. A darker cell has a second cube under it. */
-function Mini({ k, size }: { k: number; size: number }) {
-  const flat = new Map<string, { x: number; y: number; n: number }>();
-  for (const [x, y] of shape(k)) { const key = `${x},${y}`, f = flat.get(key); if (f) f.n++; else flat.set(key, { x, y, n: 1 }); }
-  const cells = [...flat.values()], xs = cells.map((c) => c.x), ys = cells.map((c) => c.y);
-  const x0 = Math.min(...xs), y0 = Math.min(...ys), w = Math.max(...xs) - x0 + 1, h = Math.max(...ys) - y0 + 1;
+/**
+ * A piece shown small and solid, looked at from the front and a little from above and the right, so that its depth is
+ * plain to see: to the right is to the right in the pit, down is deeper, and the front is the lower edge of the pit.
+ */
+function Mini({ k, cubes, name }: { k: number; cubes: Cube[]; name: string }) {
+  const at = (x: number, y: number, z: number): P2 => [x - y * 0.38, y * 0.46 + z * 0.92];
+  const pts: P2[] = cubes.flatMap(([x, y, z]) => [at(x, y, z), at(x + 1, y, z), at(x, y + 1, z + 1), at(x + 1, y + 1, z + 1)]);
+  const xs = pts.map((q) => q[0]), ys = pts.map((q) => q[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  // A small piece is not blown up to fill the box: all pieces up to three cubes wide are drawn in one size.
+  const w = Math.max(x1 - x0, 3.4) + 0.16, h = Math.max(y1 - y0, 2.5) + 0.16;
+  const tone = PIT_COLOURS[pieceColour(k) - 1];
+  const side = (a: P2, b: P2, c: P2, d: P2) => [a, b, c, d].map((q) => q.map((v) => v.toFixed(2)).join()).join(' ');
   return (
-    <span className="pitmini" data-piece={pieceName(k)} style={{ width: w * size, height: h * size }}>
-      {cells.map((c, i) => <i key={i} className={c.n > 1 ? 'two' : undefined} style={{ left: (c.x - x0) * size, top: (c.y - y0) * size, width: size - 2, height: size - 2, '--c': PIT_COLOURS[pieceColour(k) - 1] } as React.CSSProperties} />)}
-    </span>
+    <svg className="pitmini" data-piece={name} data-cubes={cubes.length} viewBox={`${(x0 + x1 - w) / 2} ${(y0 + y1 - h) / 2} ${w} ${h}`} aria-hidden="true">
+      {/* The far ones first: at the back, then the deep ones, then from left to right. */}
+      {[...cubes].sort((a, b) => a[1] - b[1] || b[2] - a[2] || a[0] - b[0]).map(([x, y, z]) => (
+        <g key={`${x},${y},${z}`} stroke={darker(tone, 0.6)} strokeWidth={0.09} strokeLinejoin="round">
+          <polygon fill={lighter(tone, 0.42)} points={side(at(x, y, z), at(x + 1, y, z), at(x + 1, y + 1, z), at(x, y + 1, z))} />
+          <polygon fill={tone} points={side(at(x, y + 1, z), at(x + 1, y + 1, z), at(x + 1, y + 1, z + 1), at(x, y + 1, z + 1))} />
+          <polygon fill={darker(tone, 0.34)} points={side(at(x + 1, y, z), at(x + 1, y + 1, z), at(x + 1, y + 1, z + 1), at(x + 1, y, z + 1))} />
+        </g>
+      ))}
+    </svg>
   );
 }
 
@@ -63,8 +76,8 @@ function PitGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: D
     if (duel && !sent.current) duel.live?.(g.score);
     best.current = Math.max(best.current, g.score);
     const fresh = g.score === 0;
-    setHud((h) => (h && h.score === g.score && h.best === best.current && h.layers === g.layers && h.next === g.next && h.phase === g.phase && h.paused === paused.current && h.fresh === fresh && h.note === note.current
-      ? h : { score: g.score, best: best.current, layers: g.layers, next: g.next, phase: g.phase, paused: paused.current, fresh, note: note.current }));
+    setHud((h) => (h && h.score === g.score && h.best === best.current && h.layers === g.layers && h.next === g.next && h.now?.cubes === g.cur?.cubes && h.phase === g.phase && h.paused === paused.current && h.fresh === fresh && h.note === note.current
+      ? h : { score: g.score, best: best.current, layers: g.layers, next: g.next, now: g.cur, phase: g.phase, paused: paused.current, fresh, note: note.current }));
   };
   // As a challenge: the row of pieces comes from the challenge's seed, so everyone gets the same pieces in the same order. The score at the end is the result.
   const rng = useRef<Seeded | null>(null);
@@ -95,7 +108,7 @@ function PitGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: D
     if (what.landed || what.over) show();
   };
   const step = (dx: number, dy: number) => act((g) => { if (move(g, dx, dy)) sfx('tap'); });
-  const round = (axis: Axis, dir = 1) => act((g) => { if (turn(g, axis, dir)) { spun.current = { axis, dir, at: performance.now() }; sfx('turn'); } else sfx('nope'); });
+  const round = (axis: Axis, dir = 1) => act((g) => { if (turn(g, axis, dir)) { spun.current = { axis, dir, at: performance.now() }; sfx('turn'); show(); } else sfx('nope'); });
   const fall = () => act((g, what) => drop(g, rnd, what));
   const lower = () => act((g, what) => { down(g, rnd, what); });
 
@@ -169,7 +182,8 @@ function PitGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: D
         }
       }
     };
-    /** The falling piece, see-through: glass faces with bright edges and its mark on the walls. */
+    /** The falling piece, see-through: glass faces with bright edges and its mark on the walls. The deeper a cube
+     * lies in the piece, the denser its glass, so that a cube under another one can be seen. */
     const DIRS: Cube[] = [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
     const CORNERS: Record<string, Cube[]> = {
       '1,0,0': [[1, 0, 0], [1, 1, 0], [1, 1, 1], [1, 0, 1]], '-1,0,0': [[0, 0, 0], [0, 1, 0], [0, 1, 1], [0, 0, 1]],
@@ -211,19 +225,23 @@ function PitGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: D
       }
       // Every outer face of the piece, the deepest first.
       const has = new Set(p.cubes.map((q) => q.join()));
-      const faces: { pts: Cube[]; deep: number; lid: number }[] = [];
+      const near = Math.min(...p.cubes.map((q) => q[2]));
+      const faces: { pts: Cube[]; deep: number; lid: number; under: number }[] = [];
       for (const [x, y, z] of p.cubes) for (const d of DIRS) {
-        if (has.has([x + d[0], y + d[1], z + d[2]].join())) continue;
+        const inside = has.has([x + d[0], y + d[1], z + d[2]].join());
+        // The lid of a cube that lies under another one is drawn too: it is what tells that there is one.
+        if (inside && d[2] >= 0) continue;
         const pts = CORNERS[d.join()].map(([a, b, e]) => place(x + a, y + b, z + e));
-        faces.push({ pts, deep: (pts[0][2] + pts[1][2] + pts[2][2] + pts[3][2]) / 4, lid: d[2] });
+        faces.push({ pts, deep: (pts[0][2] + pts[1][2] + pts[2][2] + pts[3][2]) / 4, lid: d[2], under: z - near });
       }
       faces.sort((a, b) => b.deep - a.deep);
       c.lineJoin = 'round';
       for (const f of faces) {
         const q = f.pts.map(([x, y, z]) => see(x, y, z));
         quad(q[0], q[1], q[2], q[3]);
-        c.fillStyle = alpha(tone, f.lid < 0 ? 0.3 : f.lid > 0 ? 0.1 : 0.17); c.fill();
-        c.strokeStyle = alpha(bright, f.lid < 0 ? 1 : 0.6); c.lineWidth = f.lid < 0 ? 1.9 : 1.1; c.stroke();
+        const deep = Math.min(3, f.under), glass = deep ? darker(tone, 0.2 + deep * 0.14) : tone;
+        c.fillStyle = alpha(glass, f.lid < 0 ? 0.3 + (deep ? 0.32 : 0) : f.lid > 0 ? 0.1 : 0.17 + (deep ? 0.2 : 0)); c.fill();
+        c.strokeStyle = alpha(bright, f.lid < 0 ? 1 - deep * 0.12 : 0.6); c.lineWidth = f.lid < 0 ? 1.9 - deep * 0.25 : 1.1; c.stroke();
       }
     };
     const draw = (g: Game, t: number, dt: number) => {
@@ -310,9 +328,11 @@ function PitGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: D
     };
   }, [!hud]);
 
-  // The buttons under the field: one press is one step.
+  // The buttons under the field: one press is one step. The mouse leaves the focus on the pit, so that Space still
+  // lets the piece fall and does not press the button once more. On a computer each button shows its key.
   const press = (f: () => void) => ({
     onPointerDown: (e: React.PointerEvent) => { if (e.pointerType === 'mouse' && e.button !== 0) return; f(); },
+    onMouseDown: (e: React.MouseEvent) => e.preventDefault(),
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
     // Enter or Space on a button that has the focus.
     onClick: (e: React.MouseEvent) => { if (e.detail === 0) f(); },
@@ -325,7 +345,7 @@ function PitGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: D
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal pit" onClick={(e) => e.stopPropagation()} data-pit={hud ? (over ? 'over' : hud.paused ? 'paused' : 'play') : ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="pit" duel={!!duel} title={duel ? '3D Blocks challenge' : '3D Blocks'} about={<>{duel ? 'A challenge: everyone in the chat gets the same pieces in the same order. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}You look down into a pit, and see-through pieces sink away from you. Fill a whole layer and it vanishes; the colour of a cube tells how high it lies. Arrow keys or W A S D move the piece; Q turns it flat, E tips it sideways, R tips it over (with Shift the other way); F sinks it one layer and Space lets it fall. On a phone drag to move, tap to turn, and use the buttons under the pit. The marks on the walls show how deep the piece is. The game and your best score stay on this device; nothing is sent, so it works with no connection too.</>} onClose={onClose} />
+        <GameHead game="pit" duel={!!duel} title={duel ? '3D Blocks challenge' : '3D Blocks'} about={<>{duel ? 'A challenge: everyone in the chat gets the same pieces in the same order. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}You look down into a pit, and see-through pieces sink away from you. Fill a whole layer and it vanishes; the colour of a cube tells how high it lies. Arrow keys or W A S D move the piece; Q turns it flat, E tips it sideways, R tips it over (with Shift the other way); F sinks it one layer and Space lets it fall. On a phone drag to move, tap to turn, and use the buttons under the pit. The marks on the walls show how deep the piece is. Where the glass is denser, a cube lies deeper; the pictures Now and Next show the pieces from the front. The game and your best score stay on this device, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             <div className="pittop gstats">
@@ -333,7 +353,10 @@ function PitGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: D
               {!duel && <div className="gstat pitbest"><span className="small muted">Best</span><b data-best>{hud.best}</b></div>}
               <div className="gstat"><span className="small muted">Level</span><b data-level>{level}</b></div>
               <div className="gstat"><span className="small muted">Layers</span><b data-layers>{hud.layers}</b></div>
-              <div className="gstat pitnext" data-next={pieceName(hud.next)}><span className="small muted">Next</span><span className="pitslot"><Mini k={hud.next} size={11} /></span></div>
+              <div className="pitshow">
+                <div className="gstat pitnow" data-now={hud.now ? pieceName(hud.now.k) : ''}><span className="small muted">Now</span><span className="pitslot">{hud.now && <Mini k={hud.now.k} cubes={hud.now.cubes} name={pieceName(hud.now.k)} />}</span></div>
+                <div className="gstat pitnext" data-next={pieceName(hud.next)}><span className="small muted">Next</span><span className="pitslot"><Mini k={hud.next} cubes={shape(hud.next)} name={pieceName(hud.next)} /></span></div>
+              </div>
             </div>
             <div className="pitarea garea" ref={area}>
               <div className="pitfield gfield">
@@ -350,11 +373,12 @@ function PitGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: D
               </div>
             </div>
             <div className="pitpad">
-              <button name="pit-turn" className="secondary" disabled={off} {...press(() => round('z'))}><Icon d={I.blkTurn} /><span>Turn</span></button>
-              <button name="pit-side" className="secondary" disabled={off} {...press(() => round('y'))}><Icon d={I.pitSide} /><span>Tip side</span></button>
-              <button name="pit-over" className="secondary" disabled={off} {...press(() => round('x'))}><Icon d={I.pitOver} /><span>Tip over</span></button>
-              <button name="pit-drop" className="pitdrop" disabled={off} {...press(fall)}><Icon d={I.blkDrop} /><span>Drop</span></button>
+              <button name="pit-turn" className="secondary" disabled={off} {...press(() => round('z'))}><Icon d={I.blkTurn} /><span>Turn <kbd>Q</kbd></span></button>
+              <button name="pit-side" className="secondary" disabled={off} {...press(() => round('y'))}><Icon d={I.pitSide} /><span>Tip side <kbd>E</kbd></span></button>
+              <button name="pit-over" className="secondary" disabled={off} {...press(() => round('x'))}><Icon d={I.pitOver} /><span>Tip over <kbd>R</kbd></span></button>
+              <button name="pit-drop" className="pitdrop" disabled={off} {...press(fall)}><Icon d={I.blkDrop} /><span>Drop <kbd>Space</kbd></span></button>
             </div>
+            <div className="pitkeys" data-pitkeys><span><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> move</span><span><kbd>Shift</kbd> + <kbd>Q</kbd><kbd>E</kbd><kbd>R</kbd> turn back</span><span><kbd>F</kbd> one layer down</span><span><kbd>P</kbd> pause</span></div>
             <div className="gstatus" data-pitstatus aria-live="polite">{status}</div>
             <div className="gameacts">
               {duel ? (done ? null : ask
