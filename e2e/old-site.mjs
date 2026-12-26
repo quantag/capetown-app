@@ -33,6 +33,7 @@ try {
   await v.goto(`${OLD}/`); await v.waitForSelector('.movedpage h1');
   check('the old home page says that CapeTown has moved', (await v.textContent('.movedpage h1')) === 'CapeTown has moved' && await v.getAttribute('a[data-to=app]', 'href') === `${NEW}/` && await v.getAttribute('a[data-to=info]', 'href') === `${INFO}/`);
   check('with nothing of an old account for a visitor', await v.locator('button[name=movedback], input[type=email]').count() === 0);
+  check('both addresses in the text are links', (await v.locator('.movedpage p a').evaluateAll((l) => l.map((x) => x.href).join())) === `${NEW}/,${INFO}/`);
   await v.waitForTimeout(1500); check('and it stays there', v.url() === `${OLD}/`, v.url());
   await v.click('a[data-to=app]'); await v.waitForURL(`${NEW}/`); await v.context().close();
   await lands('/app', `${NEW}/`);

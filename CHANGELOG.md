@@ -3,6 +3,9 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.147.6 (2026-12-26)
+- The two addresses in the notice at the old address, capetown-app.site, are links.
+
 ## 1.147.5 (2026-12-25)
 - Fixed: a match of Preferans for three could end by itself for everybody at the end of a deal, mostly when one of the devices was slow.
 

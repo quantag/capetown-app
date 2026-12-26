@@ -993,6 +993,7 @@ export class Engine {
     this.pqChoice = { on: false, v: 0 };
     setPqChoice(false);
     this.pqMove = null;
+    this.takenAway = [];
     this.conversations.clear();
     this.contacts.clear();
     setToken(null);
@@ -1063,6 +1064,7 @@ export class Engine {
     for (const c of (await secureGet<Contact[]>('contacts')) ?? []) this.contacts.set(c.id, c.id === this.session?.user.id ? c : { ...c, email: '' });
     this.welcomePending = !!(await kvGet<boolean>('welcomePending'));
     this.profile = (await secureGet<Profile>('profile')) ?? { avatar: null, v: 0 };
+    this.takenAway = (await secureGet<typeof this.takenAway>('takenAway')) ?? [];
     this.blocked = new Set((await secureGet<string[]>('blocked')) ?? []);
     this.spentCodes = cleanSpentCodes(await secureGet<GameCode[]>('gamecodes-spent').catch(() => undefined));
     this.gameCodes = cleanGameCodes(await secureGet<GameCode[]>('gamecodes').catch(() => undefined), this.spentCodes);
@@ -1347,7 +1349,7 @@ export class Engine {
         this.checkPendingDevices().catch(console.error);
         if (this.session?.approved) this.resolvePqMove().catch(console.error);
         // Pick up anything that arrived while we were disconnected (e.g. a call invite while iOS had the tab suspended).
-        if (this.session?.approved) this.sync().then(() => this.flushOutbox()).then(() => { this.serveJoins().catch(console.error); this.resumeJoins(); this.checkListings().catch(console.error); this.screenUnproven().catch(console.error); this.dropUploads(); }).catch(console.error);
+        if (this.session?.approved) this.sync().then(() => this.flushOutbox()).then(() => { this.serveJoins().catch(console.error); this.resumeJoins(); void this.takeHistory(); this.checkListings().catch(console.error); this.screenUnproven().catch(console.error); this.dropUploads(); }).catch(console.error);
       } else if (m.t === 'inbox') {
         if (this.session?.approved) this.sync().catch(console.error);
       } else if (m.t === 'channel-join') {
@@ -2185,6 +2187,7 @@ export class Engine {
       case 'delete': {
         // Only the author can delete a message for everyone.
         const m = await getMessage<Message>(w.target);
+        if (!m && typeof w.target === 'string' && w.target.length <= 64) await this.noteTakenAway({ conv: convId, from: userId, id: w.target });
         if (!m || m.conv !== convId || m.from !== userId) return;
         await this.dropMessage(m);
         break;
@@ -2194,6 +2197,7 @@ export class Engine {
         // sender's own messages go, exactly as if each had been deleted for everyone; what I wrote stays mine.
         if (mine || c.kind !== 'direct' || c.hidden || typeof w.upTo !== 'number') return;
         for (const m of await listMessages<Message>(convId)) if (m.from === userId && m.at <= w.upTo) await this.dropMessage(m);
+        await this.noteTakenAway({ conv: convId, from: userId, upTo: w.upTo });
         break;
       }
       case 'rejoin': {
@@ -2621,11 +2625,9 @@ export class Engine {
       case 'history':
         c.hidden = true;
         if (mine && w.for === this.session?.deviceId) {
-          // Import after the inbox pass, outside the sync lock.
-          setTimeout(() => this.importHistory(w.file).catch((e) => {
-            console.error(e);
-            this.setSyncNote(`Could not import chat history: ${e.message}`);
-          }), 0);
+          // Import after the inbox pass, outside the sync lock. Kept until then: the app may be closed in between.
+          await secureSet('historyIn', w.file);
+          setTimeout(() => void this.takeHistory(), 0);
         }
         break;
       case 'profile': {
@@ -2753,9 +2755,44 @@ export class Engine {
     }
   }
 
-  private async importHistory(ref: FileRef): Promise<void> {
-    this.setSyncNote('Importing chat history from your other device…');
-    const blob = await downloadAndDecrypt(ref, false);
+  private takingHistory: Promise<void> | null = null;
+  /** Imports what another device of mine sent when this one was added, also when the app was closed before the end. */
+  private takeHistory(): Promise<void> {
+    return this.takingHistory ??= (async () => {
+      const ref = await secureGet<FileRef | null>('historyIn');
+      if (!ref) return;
+      let blob: Blob | undefined;
+      try {
+        this.setSyncNote('Importing chat history from your other device…');
+        blob = await downloadAndDecrypt(ref, false);
+        await this.importHistory(blob);
+      } catch (e) {
+        console.error(e);
+        this.setSyncNote(`Could not import chat history: ${(e as Error).message}`);
+        if (!blob && (e instanceof NetworkError || e instanceof TypeError)) return; // no connection: again at the next one
+      }
+      if ((await secureGet<FileRef | null>('historyIn'))?.id !== ref.id) return; // another one came meanwhile
+      await secureSet('historyIn', null);
+      this.takenAway = [];
+      await secureSet('takenAway', this.takenAway);
+    })().finally(() => { this.takingHistory = null; });
+  }
+
+  /**
+   * What people took back before this device had it: one message (id), or all of theirs in a chat up to a time. The
+   * old messages from my other device were packed earlier and may still hold them. Emptied after the import.
+   */
+  private takenAway: { conv: string; from: string; id?: string; upTo?: number }[] = [];
+  private async noteTakenAway(n: { conv: string; from: string; id?: string; upTo?: number }): Promise<void> {
+    this.takenAway = [...this.takenAway, n].slice(-2000);
+    await secureSet('takenAway', this.takenAway);
+  }
+  /** Only the author can take a message back, so the sender must fit as well. */
+  private wasTakenAway(m: Message): boolean {
+    return this.takenAway.some((n) => n.from === m.from && this.homeOf(n.conv) === this.homeOf(m.conv) && (n.id !== undefined ? n.id === m.id : m.at <= n.upTo!));
+  }
+
+  private async importHistory(blob: Blob): Promise<void> {
     const b = JSON.parse(await blob.text()) as {
       v: number;
       conversations: Pick<Conversation, 'id' | 'kind' | 'title' | 'userIds' | 'lastAt' | 'lastText' | 'saved' | 'archived' | 'timer' | 'icon' | 'iconV'>[];
@@ -2817,9 +2854,11 @@ export class Engine {
       }
     }
     let n = 0;
+    const thinner = new Set<string>(); // chats that lost a message: their line in the list may still show it
     for (const m of b.messages) {
       if (await getMessage(m.id)) continue;
       m.conv = this.homeOf(m.conv); // the other device may not have joined two chats with one person yet
+      if (this.wasTakenAway(m)) { thinner.add(m.conv); continue; }
       if (m.expires) {
         if (m.expires <= this.now()) continue;
         const hc = this.conversations.get(m.conv);
@@ -2830,6 +2869,7 @@ export class Engine {
       if (++n % 200 === 0) this.setSyncNote(`Importing chat history… ${n} messages`);
     }
     // The list line of each chat (time, "You:", ticks) from the messages that are now here.
+    for (const id of thinner) { const c = this.conversations.get(id); if (c) Object.assign(c, { lastText: '', lastMsgAt: undefined, lastMine: false, lastReadBy: [] }); }
     for (const cv of b.conversations) { const c = this.conversations.get(this.homeOf(cv.id)); if (c) await this.repairPreview(c); }
     await this.saveContacts();
     await this.saveConversations();
@@ -4435,6 +4475,21 @@ export class Engine {
   /** Messages written before the server confirmed the session at a fast start (null: confirmed). See fastStart. */
   private early: Set<string> | null = null;
   private flushing = false;
+  /** Texts taken back before the server had them, and those that were on their way at least once. */
+  private takenBack = new Set<string>();
+  private wasSent = new Set<string>();
+  private mayGo = (id: string) => () => { if (this.takenBack.has(id)) return false; this.wasSent.add(id); return true; };
+  /** Takes back a text that waits for the server. True when it is certain that nobody gets it. */
+  async takeBack(id: string): Promise<boolean> {
+    this.takenBack.add(id);
+    this.outbox = this.outbox.filter((o) => o.w.id !== id);
+    await secureSet('outbox', this.outbox);
+    const m = await getMessage<Message>(id);
+    if (m) await this.dropMessage(m);
+    await this.saveConversations();
+    this.emit();
+    return !this.wasSent.has(id);
+  }
   private async flushOutbox() {
     if (this.flushing || !this.outbox.length || this.status !== 'online') return;
     this.flushing = true;
@@ -4444,7 +4499,7 @@ export class Engine {
         let failed = false;
         try {
           // The receiver ignores a message id it already has, so a send whose answer was lost can't duplicate.
-          await this.sendWire(convId, w);
+          await this.sendWire(convId, w, false, false, this.mayGo(w.id));
         } catch (e) {
           if (e instanceof NetworkError) {
             // Still no connection: try again when it is back, and in a while in case nothing announces it.
@@ -4454,7 +4509,8 @@ export class Engine {
           console.warn('could not send a queued message', e);
           failed = true;
         }
-        this.outbox.shift();
+        // By its id: it may have been taken back meanwhile, and then another one is the first.
+        this.outbox = this.outbox.filter((o) => o.w.id !== w.id);
         await secureSet('outbox', this.outbox);
         const m = await getMessage<Message>(w.id);
         if (m) {
@@ -4489,7 +4545,7 @@ export class Engine {
       let queued = this.outbox.length > 0 || this.status !== 'online';
       if (!queued) {
         try {
-          await this.sendWire(convId, w);
+          await this.sendWire(convId, w, false, false, this.mayGo(w.id));
         } catch (e) {
           if (!(e instanceof NetworkError)) {
             // The server refused it: it leaves the chat again and the person is told why.
@@ -4502,6 +4558,7 @@ export class Engine {
           queued = true;
         }
       }
+      if (queued && this.takenBack.has(w.id)) return;
       if (queued) {
         this.outbox.push({ convId, w });
         this.early?.add(w.id);
@@ -6243,6 +6300,9 @@ export class Engine {
 
 export function deviceName(): string {
   const ua = navigator.userAgent;
+  // The Linux terminal client (apps/terminal) runs this engine too and brings the name its owner gave it.
+  const terminal = /^CapeTownTerminal\/.* name=(\S*)$/.exec(ua);
+  if (terminal) return decodeURIComponent(terminal[1]) || 'Terminal on Linux';
   const browser = /EdgiOS\/|Edg\//.test(ua) ? 'Edge' : /FxiOS\/|Firefox\//.test(ua) ? 'Firefox' : /CriOS\/|Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
   const os = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Mac OS/.test(ua) ? 'macOS' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : '';
   return `${browser}${os ? ' on ' + os : ''}`;

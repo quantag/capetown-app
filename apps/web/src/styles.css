@@ -2998,6 +2998,7 @@ button.prfcard:focus-visible { outline: 3px solid #ffd34d; outline-offset: 0; }
 /* The old address says that CapeTown has moved (ui/Moved.tsx). */
 .movedpage p { margin: 0; line-height: 1.5; }
 .movedpage h1 { font-size: 26px; }
+.movedpage p a { color: var(--accent-2); font-weight: 700; }
 .movedbtn { box-sizing: border-box; width: 100%; padding: 13px 16px; border-radius: 12px; background: var(--accent); color: #fff; font-weight: 700; text-decoration: none; }
 .movedbtn.second { background: transparent; color: var(--accent-2); border: 1px solid var(--border); }
 .movedsteps { margin: 0; padding-left: 22px; line-height: 1.5; }

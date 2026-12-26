@@ -11,6 +11,7 @@ import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import sharp from 'sharp';
 import { BUILD, RELEASES, VERSION, gamesPages } from './vite.config';
+import { LINUX, linuxInstaller, linuxVersion } from './info/linux';
 import { pages, render } from './info/pages';
 import * as gs from './src/lib/gamesSite';
 import { INFO_URL } from './src/lib/site';
@@ -34,6 +35,8 @@ const infoPages = (): Plugin => ({
     // Only the public files these pages use: no service worker, no app manifest, nothing of the messenger.
     for (const f of ['favicon.ico', 'icon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png', 'og.png']) copyFileSync(here(`public/${f}`), `${dir}/${f}`);
     copyFileSync(here('info/mountain.webp'), `${dir}/mountain.webp`);
+    // The terminal program for Linux (apps/terminal): its installer, and what an installed one asks once a day.
+    if (LINUX) { put('linux/install.sh', linuxInstaller()); put('linux/version.json', linuxVersion()); copyFileSync(here('info/terminal.webp'), `${dir}/terminal.webp`); }
     copyFileSync(here('node_modules/@fontsource-variable/mona-sans/files/mona-sans-latin-wdth-normal.woff2'), `${dir}/mona-sans.woff2`);
     mkdirSync(`${dir}/shots/small`, { recursive: true });
     for (const f of readdirSync(here('public/shots')).filter((x) => x.endsWith('.png'))) {

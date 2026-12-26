@@ -15,7 +15,7 @@ export function MovedPage({ back }: { back?: () => void }) {
       <div className="card">
         <img src="/icon.svg" width={72} height={72} alt="" />
         <h1>CapeTown has moved</h1>
-        <p>The messenger is now at <b>getcapetown.app</b>. Everything about it, and the free games, are at <b>getcapetown.com</b>.</p>
+        <p>The messenger is now at <a href={`${NEW_APP_URL}/`}>getcapetown.app</a>. Everything about it, and the free games, are at <a href={`${INFO_URL}/`}>getcapetown.com</a>.</p>
         <a className="movedbtn" data-to="app" href={`${NEW_APP_URL}/`}>Open the messenger</a>
         <a className="movedbtn second" data-to="info" href={`${INFO_URL}/`}>About CapeTown</a>
         {back && <button className="link" name="movedback" onClick={back}>Your chats at this old address</button>}

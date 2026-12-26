@@ -10,6 +10,7 @@
 import * as site from '../src/lib/site';
 import * as gs from '../src/lib/gamesSite';
 import * as guides from '../src/lib/guides';
+import { LINUX, LINUX_PATH, linuxPage } from './linux';
 import { TOPICS, type Topic } from './topics';
 
 export interface Release { version: string; date: string; notes: string[] }
@@ -43,7 +44,7 @@ const head = (path: string) => `<a class="skip" href="#main">Skip to the text</a
 const foot = () => `<footer class="foot"><div class="w">
   <div class="footgrid">
     <div><a class="brand" href="/"><img src="/icon.svg" width="36" height="36" alt="">CapeTown</a><p>${esc(site.MOTTO)}</p></div>
-    <div><h2>Messenger</h2><a href="${site.APP_OPEN_URL}">Open CapeTown</a><a href="/#features">Features</a><a href="/help/#install">Install the app</a><a href="/whats-new/">What’s new</a></div>
+    <div><h2>Messenger</h2><a href="${site.APP_OPEN_URL}">Open CapeTown</a><a href="/#features">Features</a><a href="/help/#install">Install the app</a>${LINUX ? `<a href="${LINUX_PATH}">Linux terminal</a>` : ''}<a href="/whats-new/">What’s new</a></div>
     <div><h2>Learn</h2><a href="/security/">How it protects you</a><a href="/security/#server">What the server knows</a><a href="/help/">Help</a></div>
     <div><h2>Looking for</h2>${TOPICS.map((t) => `<a href="${t.path}">${esc(t.nav)}</a>`).join('')}</div>
     <div><h2>Play</h2><a href="/games/">All games</a><a href="/games/fame/">Halls of fame</a></div>
@@ -229,6 +230,7 @@ const FAQ: [string, string][] = [
   ['How do I delete my account?', 'In CapeTown, in Settings. This cannot be undone.'],
   ['Who do I ask?', 'In CapeTown open Settings, Help, and press <b>Contact support</b>.'],
 ];
+if (LINUX) FAQ.splice(4, 0, ['Is there a version for the terminal?', `Yes, for Linux. It works with the keyboard only, also over SSH, and scripts can send messages with it. <a href="${LINUX_PATH}">How to install and use it</a>.`]);
 const strip = (t: string) => t.replace(/<[^>]+>/g, '');
 const help = (): Page => ({
   path: '/help/', title: 'CapeTown help: install the app, add devices, notifications', description: 'How to install CapeTown on iPhone, Android, Windows and Mac, add another device, get notifications, and what to do when you lose your phone.',
@@ -266,7 +268,7 @@ ${cta()}`,
 
 const missing = (): Page => ({ path: '/404', title: 'Page not found | CapeTown', description: 'This page does not exist.', body: `<section class="page lost"><div class="w"><h1>There is nothing at this address</h1><p class="lead">The page may have moved. The home page leads to everything else.</p><p class="acts"><a class="btn" href="/">Home page</a><a class="btn line" href="/help/">Help</a></p></div></section>` });
 
-export const pages = (releases: Release[]): Page[] => [home(), security(), ...TOPICS.map(topic), help(), news(releases), missing()];
+export const pages = (releases: Release[]): Page[] => [home(), security(), ...TOPICS.map(topic), ...(LINUX ? [linuxPage(cta())] : []), help(), news(releases), missing()];
 
 export const render = (p: Page): string => {
   const url = `${site.INFO_URL}${p.path}`, lost = p.path === '/404';
