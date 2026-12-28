@@ -20,3 +20,20 @@ const named = () => { const l = /^#[a-z]+$/.test(location.hash) && document.quer
 const tab = named() || document.getElementById(`os-${os}`);
 if (tab) tab.checked = true;
 addEventListener('hashchange', () => { const t = named(); if (t) t.checked = true; });
+
+// The visit: that this page was opened, from which site or link, and for how long. No cookie, nothing kept in the
+// browser, nothing from a browser that asks not to be tracked. The same as src/lib/visit.ts, which says more.
+const api = '%API%' || (/^(localhost|127\.)/.test(location.hostname) ? `http://${location.hostname}:8080` : '');
+if (api && !navigator.globalPrivacyControl && navigator.doNotTrack !== '1' && !profile && !listing) {
+  const say = (o) => fetch(`${api}/visit`, { method: 'POST', body: JSON.stringify(o), keepalive: true, credentials: 'omit', referrerPolicy: 'no-referrer' }).catch(() => {});
+  const q = new URLSearchParams(location.search), cut = (t) => (t ? t.slice(0, 80) : undefined);
+  let host = '', zone;
+  try { host = document.referrer ? new URL(document.referrer).hostname : ''; } catch { /* not an address */ }
+  try { zone = Intl.DateTimeFormat().resolvedOptions().timeZone; } catch { /* no zone */ }
+  const page = () => say({ k: 'page', n: location.pathname, r: host === location.hostname ? undefined : cut(host), s: cut(q.get('utm_source')) ?? (q.has('gclid') || q.has('gbraid') ? 'google-ads' : undefined), c: cut(q.get('utm_campaign')), z: zone });
+  let away = 0;
+  page();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { away = Date.now(); say({ k: 'stay' }); } else if (away && Date.now() - away > 30 * 60_000) page();
+  });
+}

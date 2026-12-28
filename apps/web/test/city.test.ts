@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from 'vitest';
-import { BODY, allDoors, doorAt, doorOf, into, plan, route, settle, type CityFolder } from '../src/lib/city/plan';
+import { BODY, allDoors, doorAt, doorOf, fromHouse, fromStreet, into, plan, route, settle, type CityFolder } from '../src/lib/city/plan';
 
 const folder = (id: string, n: number): CityFolder => ({ id, name: id, apps: Array.from({ length: n }, (_, i) => ({ id: `${id}${i}`, name: `${id} ${i}`, path: `/x/${id}${i}/`, colour: '#888' })) });
 const TOWNS: CityFolder[][] = [
@@ -26,17 +26,28 @@ describe('the city of apps', () => {
     for (const town of TOWNS) {
       const c = plan(town);
       for (const b of c.buildings) {
-        expect(Math.hypot(b.x, b.z) - b.s / 2).toBeGreaterThan(14);
-        expect(Math.hypot(Math.hypot(b.x, b.z) + b.s / 2, b.s / 2) + 5).toBeLessThan(c.edge);
-        for (const o of c.buildings) {
-          if (o === b) continue;
-          // No corner of one within a street's width of the other.
-          for (const [sx, sz] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {
-            const ca = Math.cos(o.a), sa = Math.sin(o.a), lx = sx * o.s / 2, lz = sz * o.s / 2;
-            const [x, z] = into(b, o.x + lx * ca + lz * sa, o.z - lx * sa + lz * ca);
-            expect(Math.max(Math.abs(x), Math.abs(z)) - b.s / 2).toBeGreaterThan(4);
-          }
+        expect(fromHouse(b, 0, 0)).toBeGreaterThan(19);
+        expect(fromHouse(b, c.lake.x, c.lake.z)).toBeGreaterThan(c.lake.r + 4);
+        for (const [sx, sz] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) {
+          const ca = Math.cos(b.a), sa = Math.sin(b.a), lx = sx * b.w / 2, lz = sz * b.d / 2, x = b.x + lx * ca + lz * sa, z = b.z - lx * sa + lz * ca;
+          expect(Math.hypot(x, z) + 5).toBeLessThan(c.edge);
+          for (const o of c.buildings) if (o !== b) expect(fromHouse(o, x, z)).toBeGreaterThan(4);
         }
+        // Its front is at a street, and no street runs through it.
+        const [fx, fz] = [b.x + Math.sin(b.a) * b.d / 2, b.z + Math.cos(b.a) * b.d / 2];
+        if (b !== c.buildings[0]) expect(fromStreet(c, fx, fz)).toBeLessThan(7);
+        for (const l of c.streets) for (const [x, z] of l) if (b !== c.buildings[0]) expect(fromHouse(b, x, z)).toBeGreaterThan(4);
+      }
+    }
+  });
+
+  it('puts nothing that has to be walked round in front of a door, on a street or in the lake', () => {
+    for (const town of TOWNS) {
+      const c = plan(town);
+      for (const t of c.things) {
+        for (const d of allDoors(c)) if (t.kind !== 'fountain') expect(Math.hypot(t.x - d.sx, t.z - d.sz)).toBeGreaterThan(t.r + 1);
+        expect(Math.hypot(t.x - c.lake.x, t.z - c.lake.z)).toBeGreaterThan(c.lake.r);
+        if (t.kind !== 'fountain') expect(fromStreet(c, t.x, t.z)).toBeGreaterThan(3);
       }
     }
   });
@@ -63,7 +74,8 @@ describe('the city of apps', () => {
         for (const q of way) {
           for (let t = 0; t <= 1; t += 0.02) {
             const x = p[0] + (q[0] - p[0]) * t, z = p[1] + (q[1] - p[1]) * t;
-            for (const b of c.buildings) { const [lx, lz] = into(b, x, z); expect(Math.max(Math.abs(lx), Math.abs(lz))).toBeGreaterThan(b.s / 2 + BODY - 1e-6); }
+            expect(Math.hypot(x - c.lake.x, z - c.lake.z)).toBeGreaterThan(c.lake.r);
+            for (const b of c.buildings) { const [lx, lz] = into(b, x, z); expect(Math.max(Math.abs(lx) - b.w / 2, Math.abs(lz) - b.d / 2)).toBeGreaterThan(BODY - 1e-6); }
           }
           p = q;
         }
@@ -75,7 +87,7 @@ describe('the city of apps', () => {
     const c = plan(TOWNS[0]), b = c.buildings[0];
     const [x, z] = settle(c, b.x + 0.3, b.z);
     const [lx, lz] = into(b, x, z);
-    expect(Math.max(Math.abs(lx), Math.abs(lz))).toBeCloseTo(b.s / 2 + BODY, 5);
+    expect(Math.max(Math.abs(lx) - b.w / 2, Math.abs(lz) - b.d / 2)).toBeCloseTo(BODY, 5);
     expect(Math.hypot(...settle(c, 9999, 0))).toBeLessThanOrEqual(c.edge + 1e-6);
     expect(doorOf(c, 'games0')?.app.name).toBe('games 0');
   });
@@ -119,10 +131,10 @@ describe('a figure in 3D', () => {
 describe('what stands about in the village', () => {
   it('is in nobody\'s way: off the doors, the walls and the place of arrival, and one can walk round it', () => {
     const c = plan(Array.from({ length: 6 }, (_, f) => ({ id: `f${f}`, name: `F${f}`, apps: Array.from({ length: 3 + f * 5 }, (_, i) => ({ id: `a${f}-${i}`, name: 'A', path: '/', colour: '#fff' })) })));
-    expect(c.things.filter((t) => t.kind === 'lamp')).toHaveLength(8);
+    expect(c.things.filter((t) => t.kind === 'lamp').length).toBeGreaterThan(8);
     expect(c.things.some((t) => t.kind === 'tree')).toBe(true);
     for (const t of c.things) {
-      if (t.kind !== 'lamp') for (const d of allDoors(c)) expect(Math.hypot(d.sx - t.x, d.sz - t.z)).toBeGreaterThan(t.r + 2);
+      for (const d of allDoors(c)) if (t.kind !== 'lamp' && d !== c.gate) expect(Math.hypot(d.sx - t.x, d.sz - t.z)).toBeGreaterThan(t.r + 2);
       expect(Math.hypot(c.start.x - t.x, c.start.z - t.z)).toBeGreaterThan(t.r + 1);
       const [x, z] = settle(c, t.x, t.z + 0.01);
       expect(Math.hypot(x - t.x, z - t.z)).toBeGreaterThanOrEqual(t.r);

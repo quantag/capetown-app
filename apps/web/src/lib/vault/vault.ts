@@ -4,7 +4,7 @@
 import { b64, enc, unb64, uuid } from '../bytes';
 import { isLocked, onLock } from '../applock';
 import {
-  asDevice, byCode, byPassword, bySlow, cleanHead, cleanRec, BOX_MAX, ENTRIES_MAX, FILE_MAX, VAULT_MAX, follows, heldKey, holdKey, KINDS, makeHead, NAME_MAX, newDevice, newEdit, openDevice, openFull, readA, readB, readCode, readRec, sealRec, slow, TEXT_MAX, wrapDevice,
+  asDevice, byCode, byPassword, bySlow, cleanHead, cleanRec, BOX_MAX, ENTRIES_MAX, FILE_MAX, VAULT_MAX, follows, heldKey, holdKey, KINDS, makeHead, NAME_MAX, newDevice, newEdit, openDevice, openFull, readA, readB, readCode, readDraft, readRec, sealDraft, sealRec, slow, TEXT_MAX, wrapDevice,
   type Closed, type Device, type Full, type Head, type Kind, type Open, type Rec, type Slow,
 } from './crypto';
 import { dbName } from '../accounts';
@@ -71,7 +71,30 @@ async function work<T>(f: (w: Work) => Promise<T>): Promise<T> {
   const n = locks, h = hand(), by = h && copied(h);
   try { return await f({ by, plain: plainHere, still: () => { if (locks !== n) throw new Shut(); } }); } finally { wipe(by); }
 }
-export function lock() { locks++; forget(); letGo(); if (ses) { ses.list.clear(); ses = null; emit(); } }
+
+/**
+ * An entry that was being changed when the Vault locked by itself. It stays in memory only, sealed with the key that the
+ * lock lets go, so it is as closed as the rest; the next opening gives it back once. Closing the window drops it.
+ */
+let typing: (() => Draft | null) | null = null, parked: { vault: string; k: string; box: Promise<string | null> } | null = null, drops = 0;
+/** Set by the window while an entry is open to be changed: what is typed and not saved, if anything. */
+export const whileTyping = (f: (() => Draft | null) | null) => { typing = f; };
+export const dropDraft = () => { drops++; typing = null; parked = null; };
+function park() {
+  const d = ses && !ses.readOnly ? typing?.() : null; typing = null;
+  if (ses && d) parked = { vault: ses.vault, k: ses.k, box: sealDraft(ses.vault, ses.k, ses.a, d).catch(() => null) };
+}
+export async function takeDraft(): Promise<Draft | null> {
+  const p = parked, o = ses, n = drops; if (!p || !isOpen() || !o) return null;
+  parked = null;
+  const box = p.vault === o.vault && p.k === o.k ? await p.box : null;
+  const d = box ? await readDraft(o.vault, o.k, o.a, box).catch(() => null) : null;
+  // Locked again meanwhile: it waits for the next opening.
+  if (n !== drops) return null;
+  if (d && ses !== o) { parked ??= p; return null; }
+  return d as Draft | null;
+}
+export function lock() { park(); locks++; forget(); letGo(); if (ses) { ses.list.clear(); ses = null; emit(); } }
 /** Something was pressed or typed in the Vault. */
 export const touch = () => { if (isOpen()) ses!.used = Date.now(); };
 export function isOpen(): boolean {

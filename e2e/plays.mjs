@@ -19,6 +19,7 @@ const PAST = 5900; // a little more than PLAY_MS in lib/plays.ts
 /** A page that notes what it sends to be counted. */
 async function mk(viewport = { width: 1100, height: 800 }, touch = false) {
   const p = await (await b.newContext({ viewport, hasTouch: touch })).newPage();
+  p.setDefaultTimeout(120_000); // Empires and the other 3D games start slowly where the processor draws them.
   p.on('pageerror', (e) => { if (e.message !== 'gis is not defined') errors.push(e.message); }); // Google's script may not load on a test machine
   p.sent = [];
   p.on('request', (r) => { if (r.url() === `${API}/plays` && r.method() === 'POST') p.sent.push({ body: r.postData(), auth: !!r.headers().authorization, ref: r.headers().referer }); });
@@ -29,7 +30,7 @@ const games = (p) => p.sent.map((x) => JSON.parse(x.body).game).join();
 try {
   // The server: a number per game, no account needed, only games it knows.
   const before = await all();
-  check('the server has a number for every game', Object.keys(before).length === 32 && Object.values(before).every((n) => Number.isInteger(n) && n >= 0));
+  check('the server has a number for every game', Object.keys(before).length === 34 && Object.values(before).every((n) => Number.isInteger(n) && n >= 0));
   const r = await add({ game: 'claim' });
   check('a game adds one and the answer is the new number', r.status === 200 && (await r.json()).n === before.claim + 1 && (await all()).claim === before.claim + 1);
   check('two at the same moment both count', (await Promise.all([add({ game: 'claim' }), add({ game: 'claim' })])).every((x) => x.ok) && (await all()).claim === before.claim + 3);
@@ -103,6 +104,8 @@ try {
         await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
         await p.keyboard.press('ArrowRight'); await p.waitForTimeout(400); await p.keyboard.press('ArrowUp');
         await p.waitForTimeout(PAST);
+        // A 3D game may still be drawing its first picture on a machine with no graphics card.
+        for (let i = 0; i < 20 && !p.sent.length; i++) { await p.keyboard.press('ArrowRight'); await p.waitForTimeout(1000); }
         if (games(p) !== id) bad.push(`${id}: ${games(p) || 'nothing'}`);
       }
       check(`played, each counts once: ${one.join(', ')}${bad.length ? ` (${bad.join('; ')})` : ''}`, bad.length === 0);

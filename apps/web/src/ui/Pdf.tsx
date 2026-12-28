@@ -13,7 +13,9 @@ import {
 import { deleteWork, dropSign, keepSign, listSigns, listWorks, loadWork, saveWork } from '../lib/pdf/store';
 import { Locked, drawPage, openPdf, type Opened } from '../lib/pdf/view';
 import { dateTime } from '../lib/time';
+import { useDisk, type DiskDoor } from './useDisk';
 import { I, Icon } from './icons';
+import { holdTouch } from './holdTouch';
 import './pdf.css';
 
 /** What the window that sends a PDF to a chat gets (ui/PdfInChats.tsx). `make` writes the file as it stands now. */
@@ -30,7 +32,7 @@ export interface Given { name: string; bytes: Uint8Array }
  * `Send`: in the messenger, the window that sends the PDF to a chat.
  */
 export default function Pdf({ guest = false, onClose, Send, given }: { guest?: boolean; onClose: () => void; Send?: ComponentType<SendProps>; given?: Given }) {
-  const [open, setOpen] = useState<Session | null>(null);
+  const [open, setOpen] = useState<Session | null>(null), disk = useDisk(guest);
   const [lock, setLock] = useState<{ again: boolean; name: string; give: (p: string | null) => void } | null>(null);
   const ask = useCallback((name: string) => (again: boolean) => new Promise<string | null>((give) => setLock({ again, name, give: (p) => { setLock(null); give(p); } })), []);
   const shut = useCallback((s: Session | null) => { for (const d of s?.docs ?? []) void d.doc.loadingTask.destroy().catch(() => {}); }, []);
@@ -41,9 +43,10 @@ export default function Pdf({ guest = false, onClose, Send, given }: { guest?: b
   return (
     <>
       {open
-        ? <Editor key={open.work.id} start={open} guest={guest} Send={Send} ask={ask} onBack={() => { shut(open); setOpen(null); }} onClose={onClose} />
-        : <Shelf guest={guest} given={handed.current} onTook={() => { handed.current = undefined; }} ask={ask} onOpen={setOpen} onClose={onClose} />}
+        ? <Editor key={open.work.id} disk={disk} start={open} guest={guest} Send={Send} ask={ask} onBack={() => { shut(open); setOpen(null); }} onClose={onClose} />
+        : <Shelf disk={disk} guest={guest} given={handed.current} onTook={() => { handed.current = undefined; }} ask={ask} onOpen={setOpen} onClose={onClose} />}
       {lock && <Password again={lock.again} name={lock.name} give={lock.give} />}
+      {disk.window}
     </>
   );
 }
@@ -83,10 +86,11 @@ const P = {
   left: <path d="M14.500 6 8.500 12l6 6" />, right: <path d="m9.500 6 6 6-6 6" />,
   copy: <><rect x="8.500" y="8.500" width="11" height="11" rx="2" /><path d="M15.500 8.500v-2a2 2 0 0 0-2-2h-7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h2" /></>,
 };
+const isPdfName = (name: string, type: string) => type === 'application/pdf' || /\.pdf$/i.test(name);
 const WHAT = 'Open a PDF to read it, sign it with a finger, write on it, and put its pages in order.';
 
 // ---------- the list ----------
-function Shelf({ guest, given, onTook, ask, onOpen, onClose }: { guest: boolean; given?: Given; onTook: () => void; ask: Ask; onOpen: (s: Session) => void; onClose: () => void }) {
+function Shelf({ disk, guest, given, onTook, ask, onOpen, onClose }: { disk: DiskDoor; guest: boolean; given?: Given; onTook: () => void; ask: Ask; onOpen: (s: Session) => void; onClose: () => void }) {
   const [list, setList] = useState<WorkInfo[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -107,6 +111,7 @@ function Shelf({ guest, given, onTook, ask, onOpen, onClose }: { guest: boolean;
     if (t.refused.length) return setErr(`"${t.refused[0]}" is too large: PDFs up to ${FILE_MAX / 1_000_000} MB can be opened.`);
     if (t.files[0]) await read(t.files[0].name, t.files[0].bytes);
   };
+  const fromDisk = async () => { setErr(null); const f = (await disk.open({ fits: isPdfName, maxBytes: FILE_MAX })).files[0]; if (f) await read(f.name, f.bytes); };
   const kept = (w: WorkInfo) => run('Opening…', async () => {
     const k = await loadWork(w.id);
     if (!k) throw new Error('This PDF is no longer on this device.');
@@ -123,6 +128,7 @@ function Shelf({ guest, given, onTook, ask, onOpen, onClose }: { guest: boolean;
         <div className="body">
           <div className="pfnew">
             <button name="pdf-open" disabled={!!busy} onClick={() => void pick()}><Icon d={P.plus} size={18} /> {busy ?? 'Open a PDF'}</button>
+            {disk.on && <button className="secondary" name="pdf-disk" disabled={!!busy} onClick={() => void fromDisk()}>Open from the Disk</button>}
             {guest && <button className="secondary" name="pdf-example" disabled={!!busy} onClick={() => void example()}>Try with an example</button>}
           </div>
           {err && <p className="error small" role="alert">{err}</p>}
@@ -173,7 +179,7 @@ function Password({ again, name, give }: { again: boolean; name: string; give: (
 interface Drawing { colour: string; pen: number; lines: number[][] }
 interface PageProps {
   page: Page; doc: PDFDocumentProxy; s: number; root: HTMLElement | null; marks?: Mark[]; live?: Mark | null; sel?: string | null; drawing?: Drawing | null;
-  api?: { down: (e: RPointerEvent, m: Mark, kind: 'move' | 'size') => void; move: (e: RPointerEvent) => void; up: (e: RPointerEvent) => void; act: (what: 'edit' | 'delete' | 'copy' | 'colour', m: Mark, colour?: string) => void; line: (page: Page, phase: 0 | 1 | 2, x: number, y: number) => void };
+  api?: { down: (e: RPointerEvent, m: Mark, kind: 'move' | 'size') => void; move: (e: RPointerEvent) => void; up: (e: RPointerEvent) => void; act: (what: 'edit' | 'delete' | 'copy' | 'colour', m: Mark, colour?: string) => void; line: (page: Page, phase: 0 | 1 | 2, x: number, y: number, pointer: number) => void };
 }
 /** A page of the file on a canvas, drawn when it comes near the visible part and let go when it is far away. */
 const Sheet = memo(function Sheet({ page, doc, s, root, marks, live, sel, drawing, api }: PageProps) {
@@ -193,7 +199,7 @@ const Sheet = memo(function Sheet({ page, doc, s, root, marks, live, sel, drawin
     const t = setTimeout(() => { job = drawPage(doc, page.n, c, width); job.done.then((ok) => { if (ok) { once.current = true; setState('ok'); } }, () => setState('bad')); }, once.current ? 240 : 0);
     return () => { clearTimeout(t); job?.stop(); };
   }, [near, width, doc, page.n]);
-  const sh = shown(page), drawOn = useRef(false);
+  const sh = shown(page);
   const at = (e: RPointerEvent) => { const r = e.currentTarget.getBoundingClientRect(); return intoPage(page, (e.clientX - (r.left + r.width / 2)) / s, (e.clientY - (r.top + r.height / 2)) / s); };
   return (
     <div ref={box} className="pfpage" data-page={page.id} data-drawn={state} style={{ width: sh.w * s, height: sh.h * s }}>
@@ -222,9 +228,9 @@ const Sheet = memo(function Sheet({ page, doc, s, root, marks, live, sel, drawin
         })}
         {api && drawing && (
           <svg className="pfdraw" data-draw viewBox={`0 0 ${page.w} ${page.h}`}
-            onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); drawOn.current = true; const p = at(e); api.line(page, 0, p.x, p.y); }}
-            onPointerMove={(e) => { if (!drawOn.current) return; for (const q of (e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent])) { const r = e.currentTarget.getBoundingClientRect(), p = intoPage(page, (q.clientX - (r.left + r.width / 2)) / s, (q.clientY - (r.top + r.height / 2)) / s); api.line(page, 1, p.x, p.y); } }}
-            onPointerUp={() => { if (drawOn.current) { drawOn.current = false; api.line(page, 2, 0, 0); } }} onPointerCancel={() => { if (drawOn.current) { drawOn.current = false; api.line(page, 2, 0, 0); } }}>
+            onPointerDown={(e) => { if (e.button || !e.isPrimary) return; e.currentTarget.setPointerCapture(e.pointerId); const p = at(e); api.line(page, 0, p.x, p.y, e.pointerId); }}
+            onPointerMove={(e) => { for (const q of (e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent])) { const r = e.currentTarget.getBoundingClientRect(), p = intoPage(page, (q.clientX - (r.left + r.width / 2)) / s, (q.clientY - (r.top + r.height / 2)) / s); api.line(page, 1, p.x, p.y, e.pointerId); } }}
+            onPointerUp={(e) => api.line(page, 2, 0, 0, e.pointerId)} onPointerCancel={(e) => api.line(page, 2, 0, 0, e.pointerId)}>
             {drawing.lines.length > 0 && <path d={inkPath({ w: 1, h: 1, pen: 1, lines: drawing.lines })} fill="none" stroke={drawing.colour} strokeWidth={drawing.pen} strokeLinecap="round" strokeLinejoin="round" />}
           </svg>
         )}
@@ -240,7 +246,7 @@ const PENS: [number, string][] = [[1.2, 'Fine'], [2.2, 'Medium'], [4, 'Bold']];
 const SIZES = [9, 10, 11, 12, 14, 18, 24, 36];
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
-function Editor({ start, guest, Send, ask, onBack, onClose }: { start: Session; guest: boolean; Send?: ComponentType<SendProps>; ask: Ask; onBack: () => void; onClose: () => void }) {
+function Editor({ disk, start, guest, Send, ask, onBack, onClose }: { disk: DiskDoor; start: Session; guest: boolean; Send?: ComponentType<SendProps>; ask: Ask; onBack: () => void; onClose: () => void }) {
   const [snap, setSnapState] = useState<Snap>({ pages: start.work.pages, marks: start.work.marks });
   const [name, setNameState] = useState(start.work.name), [naming, setNaming] = useState<string | null>(null);
   const [docs, setDocs] = useState(start.docs), files = useRef(start.files);
@@ -253,6 +259,8 @@ function Editor({ start, guest, Send, ask, onBack, onClose }: { start: Session; 
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const hist = useRef<{ list: Snap[]; at: number }>({ list: [{ pages: start.work.pages, marks: start.work.marks }], at: 0 });
   const snapR = useRef(snap), nameR = useRef(name), dirty = useRef(false), timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // The pointer that draws a line at this moment, and since when.
+  const inkBy = useRef<{ pointer: number; page: string; since: number } | null>(null);
   const lines = useRef(new Map<string, number[][]>()), style = useRef({ colour: COLOURS[0][0], size: 12 });
   const alive = useRef(true); useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const s = fit * z;
@@ -284,6 +292,7 @@ function Editor({ start, guest, Send, ask, onBack, onClose }: { start: Session; 
     const size = () => { const room = root.clientWidth - (root.clientWidth > 700 ? 48 : 12); if (room > 50) setFit(Math.min(1.45, room / widest)); };
     size(); const ro = new ResizeObserver(size); ro.observe(root); return () => ro.disconnect();
   }, [root, widest]);
+  const drag = useRef<{ id: number; kind: 'move' | 'size'; x: number; y: number; m: Mark; page: Page; cx: number; cy: number; d: number; now: Mark | null } | null>(null);
   const anchor = useRef<{ fx: number; fy: number; px: number; py: number } | null>(null);
   const zoom = useCallback((nz: number, cx?: number, cy?: number) => {
     if (!root) return;
@@ -293,16 +302,34 @@ function Editor({ start, guest, Send, ask, onBack, onClose }: { start: Session; 
   }, [root]);
   useLayoutEffect(() => { const a = anchor.current; if (!a || !root) return; anchor.current = null; root.scrollLeft = a.fx * root.scrollWidth - a.px; root.scrollTop = a.fy * root.scrollHeight - a.py; }, [z, root]);
   const zR = useRef(z); zR.current = z;
+  const drawR = useRef(!!draw); drawR.current = !!draw;
   useEffect(() => {
     if (!root) return;
     // Ctrl and the wheel, and two fingers: the pages grow and shrink, not the whole app.
     const wheel = (e: WheelEvent) => { if (!e.ctrlKey && !e.metaKey) return; e.preventDefault(); zoom(zR.current * Math.exp(-e.deltaY / 300), e.clientX, e.clientY); };
-    let pinch: { d: number; z: number } | null = null;
+    let pinch: { d: number; z: number; x: number; y: number } | null = null;
     const far = (e: TouchEvent) => Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-    const begun = (e: TouchEvent) => { pinch = e.touches.length === 2 ? { d: far(e), z: zR.current } : null; };
-    const moved = (e: TouchEvent) => { if (!pinch || e.touches.length !== 2) return; e.preventDefault(); zoom(pinch.z * far(e) / pinch.d, (e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2); };
+    const mid = (e: TouchEvent) => { const r = root.getBoundingClientRect(); return { x: (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left, y: (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top }; };
+    const begun = (e: TouchEvent) => {
+      // While drawing no finger scrolls: not on a page, not beside it. The style touch-action alone does not hold the iPhone back.
+      if (drawR.current && e.cancelable) e.preventDefault();
+      pinch = e.touches.length === 2 ? { d: Math.max(1, far(e)), z: zR.current, ...mid(e) } : null;
+      // The second finger of a pinch comes a moment after the first, which has begun a line by then: that line was not meant.
+      const by = inkBy.current;
+      if (pinch && by) { if (Date.now() - by.since < 400) lines.current.get(by.page)?.pop(); inkBy.current = null; setTick((n) => n + 1); }
+    };
+    const moved = (e: TouchEvent) => {
+      if ((drawR.current || drag.current) && e.cancelable) e.preventDefault();
+      if (!pinch || e.touches.length !== 2) return;
+      if (e.cancelable) e.preventDefault();
+      // What lay between the fingers stays between them: they move the pages as well as size them. The place is taken from
+      // the pages as they are shown now, so a step that is not shown yet is kept and only its goal moves on.
+      const m = mid(e), a = anchor.current ?? { fx: (root.scrollLeft + pinch.x) / root.scrollWidth, fy: (root.scrollTop + pinch.y) / root.scrollHeight, px: 0, py: 0 }, nz = clamp(pinch.z * far(e) / pinch.d, 0.4, 5);
+      pinch.x = m.x; pinch.y = m.y;
+      if (nz === zR.current) { anchor.current = null; root.scrollLeft = a.fx * root.scrollWidth - m.x; root.scrollTop = a.fy * root.scrollHeight - m.y; } else { anchor.current = { ...a, px: m.x, py: m.y }; setZ(nz); }
+    };
     const ended = () => { pinch = null; };
-    root.addEventListener('wheel', wheel, { passive: false }); root.addEventListener('touchstart', begun, { passive: true }); root.addEventListener('touchmove', moved, { passive: false }); root.addEventListener('touchend', ended); root.addEventListener('touchcancel', ended);
+    root.addEventListener('wheel', wheel, { passive: false }); root.addEventListener('touchstart', begun, { passive: false }); root.addEventListener('touchmove', moved, { passive: false }); root.addEventListener('touchend', ended); root.addEventListener('touchcancel', ended);
     return () => { root.removeEventListener('wheel', wheel); root.removeEventListener('touchstart', begun); root.removeEventListener('touchmove', moved); root.removeEventListener('touchend', ended); root.removeEventListener('touchcancel', ended); };
   }, [root, zoom]);
 
@@ -348,7 +375,6 @@ function Editor({ start, guest, Send, ask, onBack, onClose }: { start: Session; 
     try { const im = await pictureOf(new Blob([f.bytes], { type: f.type || (/\.png$/i.test(f.name) ? 'image/png' : /\.webp$/i.test(f.name) ? 'image/webp' : /\.gif$/i.test(f.name) ? 'image/gif' : 'image/jpeg') })); put((page, x, y) => { const w = Math.min(shown(page).w * 0.4, 240); return { id: id(), page: page.id, kind: 'image', x, y, rot: upright(page.turn), w, h: w * im.h / im.w, src: im.src }; }); }
     catch (e) { setErr(said(e, 'This picture could not be put in.')); }
   };
-  const drag = useRef<{ id: number; kind: 'move' | 'size'; x: number; y: number; m: Mark; page: Page; cx: number; cy: number; d: number; now: Mark | null } | null>(null);
   const sR = useRef(s); sR.current = s;
   const api = useMemo<NonNullable<PageProps['api']>>(() => ({
     down(e, m, kind) {
@@ -388,14 +414,17 @@ function Editor({ start, guest, Send, ask, onBack, onClose }: { start: Session; 
       if (what === 'colour' && colour && m.kind !== 'image') { style.current.colour = colour; return commit({ pages, marks: marks.map((x) => (x.id === m.id ? { ...m, colour } : x)) }); }
       if (what === 'copy') { const page = pages.find((p) => p.id === m.page); if (!page) return; const c = { ...m, id: id(), ...onPage(page, m.x + 14, m.y + 14) }; commit({ pages, marks: [...marks, c] }); setSel(c.id); }
     },
-    line(page, phase, x, y) {
+    // One pointer draws at a time; whatever else touches the page meanwhile draws nothing.
+    line(page, phase, x, y, pointer) {
       const all = lines.current, mine = all.get(page.id) ?? [];
-      if (phase === 0) { mine.push([x, y]); all.set(page.id, mine); } else if (phase === 1) mine[mine.length - 1]?.push(x, y);
+      if (phase === 0) { if (inkBy.current) return; inkBy.current = { pointer, page: page.id, since: Date.now() }; mine.push([x, y]); all.set(page.id, mine); }
+      else if (inkBy.current?.pointer !== pointer) return;
+      else if (phase === 1) mine[mine.length - 1]?.push(x, y); else inkBy.current = null;
       setTick((n) => n + 1);
     },
   }), [commit]);
   const drawDone = (keep: boolean) => {
-    const d = draw; setDraw(null);
+    const d = draw; setDraw(null); inkBy.current = null;
     const made: Mark[] = [];
     if (keep && d) for (const [page, ls] of lines.current) { const k = inkOf(ls, d.pen); if (k) made.push({ id: id(), page, kind: 'ink', x: k.x + k.ink.w / 2, y: k.y + k.ink.h / 2, rot: 0, w: k.ink.w, h: k.ink.h, ink: k.ink, colour: d.colour }); }
     lines.current = new Map();
@@ -440,8 +469,10 @@ function Editor({ start, guest, Send, ask, onBack, onClose }: { start: Session; 
     try { await saveFile(nameR.current, await make(), 'application/pdf'); if (alive.current) setNote('Saved as a file.'); } catch (e) { if (alive.current) setErr(said(e, 'The file could not be written.')); } finally { if (alive.current) setBusy(null); }
   };
 
+  const onDisk = async () => { setBox(null); setErr(null); const at = await disk.save(nameR.current, async () => new Blob([await make()], { type: 'application/pdf' })); if (at && alive.current) setNote(`Saved on the Disk: ${at}`); };
+
   // ---------- keys ----------
-  const top = !box && !typing && naming === null && !sending;
+  const top = !box && !typing && naming === null && !sending && !disk.window;
   useEffect(() => {
     if (!top) return;
     const on = (e: KeyboardEvent) => {
@@ -516,7 +547,7 @@ function Editor({ start, guest, Send, ask, onBack, onClose }: { start: Session; 
               <p><b>Sign</b> opens a field to write your signature with a finger, a pen or the mouse. It lands in the middle of the page you are looking at: drag it to its line, and pull the round corner to make it larger or smaller. A signature you keep is offered the next time, on all your devices.</p>
               <p><b>Text</b>, <b>Date</b>, <b>Tick</b> and <b>Cross</b> fill in a form the same way. <b>Draw</b> lets you write or mark anywhere on the pages until you press Done. <b>Picture</b> puts in a photo or a stamp. Press a thing you put on to move it, change its colour, make one more of it or take it off.</p>
               <p><b>Pages</b> turns pages, moves them, deletes them and adds the pages of another PDF.</p>
-              <p><b>Save</b> writes a new PDF with everything on it{Send ? ', as a file on your device or straight into a chat' : ''}. The file you opened is not changed. Typed words are put in as a sharp picture of them, so every alphabet comes out right; they cannot be selected as text in the saved file. A form keeps its fields; a digital signature the file already had no longer counts once the file is changed.</p>
+              <p><b>Save</b> writes a new PDF with everything on it{Send ? ', as a file on your device, onto your Disk or straight into a chat' : ''}. The file you opened is not changed. Typed words are put in as a sharp picture of them, so every alphabet comes out right; they cannot be selected as text in the saved file. A form keeps its fields; a digital signature the file already had no longer counts once the file is changed.</p>
               <p>Everything happens on your device: the file goes to no server.</p>
               <button name="pdf-about-ok" onClick={() => setBox(null)}>Got it</button>
             </div>
@@ -536,6 +567,7 @@ function Editor({ start, guest, Send, ask, onBack, onClose }: { start: Session; 
             <b>Save "{name}"</b>
             <p className="small muted">A new PDF is written on this device, with everything you put on it.</p>
             <button name="pdf-save-file" onClick={() => void asFile()}>Save as a file</button>
+            <button className="secondary" name="pdf-save-disk" onClick={() => void onDisk()}>Save to the Disk</button>
             {Send && <button className="secondary" name="pdf-save-send" onClick={() => { setBox(null); setSending(true); }}>Send to a chat</button>}
             <button className="link" onClick={() => setBox(null)}>Cancel</button>
           </div>
@@ -551,7 +583,8 @@ const NONE: number[][] = [];
 function SignPad({ guest, onUse, onClose }: { guest: boolean; onUse: (ink: Ink, colour: string) => void; onClose: () => void }) {
   const [signs, setSigns] = useState<Sign[]>([]);
   const [colour, setColour] = useState(COLOURS[0][0]), [keep, setKeep] = useState(true), [, setTick] = useState(0), [err, setErr] = useState<string | null>(null);
-  const lines = useRef<number[][]>([]), on = useRef(false), pad = useRef<SVGSVGElement>(null);
+  const lines = useRef<number[][]>([]), on = useRef<number | null>(null), pad = useRef<SVGSVGElement>(null);
+  useEffect(() => holdTouch(pad.current), []);
   useEffect(() => { let live = true; listSigns().then((l) => live && setSigns(l)).catch(() => {}); return () => { live = false; }; }, []);
   // The field is 600 by 240 units whatever its size on the screen.
   const at = (e: { clientX: number; clientY: number }) => { const r = pad.current!.getBoundingClientRect(); return [Math.round((e.clientX - r.left) / r.width * 6000) / 10, Math.round((e.clientY - r.top) / r.height * 2400) / 10]; };
@@ -573,9 +606,9 @@ function SignPad({ guest, onUse, onClose }: { guest: boolean; onUse: (ink: Ink, 
             </span>
           ))}</div>}
           <svg ref={pad} className="pfpad" data-pad viewBox="0 0 600 240" role="img" aria-label="Write your signature here"
-            onPointerDown={(e) => { if (e.button) return; e.currentTarget.setPointerCapture(e.pointerId); on.current = true; lines.current.push(at(e)); setTick((n) => n + 1); }}
-            onPointerMove={(e) => { if (!on.current) return; const l = lines.current[lines.current.length - 1]; for (const q of (e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent])) l.push(...at(q)); setTick((n) => n + 1); }}
-            onPointerUp={() => { on.current = false; }} onPointerCancel={() => { on.current = false; }}>
+            onPointerDown={(e) => { if (e.button || on.current !== null) return; e.currentTarget.setPointerCapture(e.pointerId); on.current = e.pointerId; lines.current.push(at(e)); setTick((n) => n + 1); }}
+            onPointerMove={(e) => { if (on.current !== e.pointerId) return; const l = lines.current[lines.current.length - 1]; for (const q of (e.nativeEvent.getCoalescedEvents?.() ?? [e.nativeEvent])) l.push(...at(q)); setTick((n) => n + 1); }}
+            onPointerUp={(e) => { if (on.current === e.pointerId) on.current = null; }} onPointerCancel={(e) => { if (on.current === e.pointerId) on.current = null; }}>
             <path d="M40 190h520" stroke="#b9c0c8" strokeWidth="1.5" strokeDasharray="2 7" strokeLinecap="round" />
             {any ? <path d={inkPath({ w: 1, h: 1, pen: 1, lines: lines.current })} fill="none" stroke={colour} strokeWidth={4.4} strokeLinecap="round" strokeLinejoin="round" /> : <text x="300" y="120" textAnchor="middle" fill="#9aa3ad" fontSize="20">Write here with a finger, a pen or the mouse</text>}
           </svg>

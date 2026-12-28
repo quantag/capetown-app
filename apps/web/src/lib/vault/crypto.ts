@@ -202,6 +202,9 @@ export const newEdit = () => randomId(12);
 export async function sealRec(vault: string, keys: Keys, id: string, v: number, e: string, a: Open, b: Closed): Promise<Rec> {
   return { id, v, e, k: keys.k, a: await seal(keys.now.a, padded(a), at('a', vault, keys.k, id, v, e)), b: await seal(keys.now.b, padded(b), at('b', vault, keys.k, id, v, e)) };
 }
+/** What was being typed when the Vault locked, under the key of the list: only opening the same Vault gives it back. */
+export const sealDraft = (vault: string, k: string, key: CryptoKey, x: unknown): Promise<string> => seal(key, enc.encode(JSON.stringify(x)), at('draft', vault, k));
+export const readDraft = async (vault: string, k: string, key: CryptoKey, box: string): Promise<unknown> => JSON.parse(dec.decode(await unseal(key, box, at('draft', vault, k))));
 export const readA = async (vault: string, key: CryptoKey, r: Rec): Promise<Open> => JSON.parse(dec.decode(await unseal(key, r.a, at('a', vault, r.k, r.id, r.v, r.e))));
 export const readB = async (vault: string, key: CryptoKey, r: Rec): Promise<Closed> => JSON.parse(dec.decode(await unseal(key, r.b, at('b', vault, r.k, r.id, r.v, r.e))));
 /** Both parts of an entry under any key of this vault. Null: it is not a whole entry of this vault. */

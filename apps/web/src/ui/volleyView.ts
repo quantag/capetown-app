@@ -20,7 +20,7 @@ function sheet(w: number, h: number, read = false): [HTMLCanvasElement, C] {
   return [cv, cv.getContext('2d', { willReadFrequently: read })!];
 }
 /** A row of numbers that is the same every time, for grains of sand and the like. */
-const seeded = (s: number) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+export const seeded = (s: number) => () => { s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 
 const FINE = 4;
 /** Draws large, takes one point out of four in each direction, and puts a dark line round it. */
@@ -132,20 +132,23 @@ function picture(who: Side, l: Look): HTMLCanvasElement {
 
 const TURNS = 12;
 const balls: HTMLCanvasElement[] = [];
+/** Three panels of blue and white bands, over the whole of the ball. */
+export function ballPanels(c: C) {
+  const third = (Math.PI * 2) / 3; c.fillStyle = '#ffffff'; c.fillRect(-BALL_R * 1.5, -BALL_R * 1.5, BALL_R * 3, BALL_R * 3);
+  for (let k = 0; k < 3; k++) {
+    c.save(); c.rotate(k * third); c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(10, -4, 20, -14); c.lineTo(30, 10); c.lineTo(2, 34); c.quadraticCurveTo(-6, 12, 0, 0); c.clip();
+    for (const [r, colour] of [[24, '#ffffff'], [20.5, '#2f7ff0'], [15.5, '#ffffff'], [10.5, '#1f66e0'], [5.5, '#ffffff']] as const) oval(c, 21, 12, r, r, colour);
+    c.restore();
+    c.save(); c.rotate(k * third); stroke(c, '#123a94', 1.3, (q) => { q.moveTo(0, 0); q.quadraticCurveTo(10, -4, 20, -14); }); c.restore();
+  }
+}
 /** The ball, turned: three panels of blue and white bands, so a third of a turn brings it back to itself. */
 function ballAt(a: number): HTMLCanvasElement {
   const third = (Math.PI * 2) / 3, n = Math.floor(((((a % third) + third) % third) / third) * TURNS) % TURNS;
   return balls[n] ??= bake(BALL_R * 2 + 4, BALL_R * 2 + 4, (c) => {
     const R = BALL_R; c.translate(R + 2, R + 2);
-    c.beginPath(); c.arc(0, 0, R, 0, 7); c.clip(); c.fillStyle = '#ffffff'; c.fillRect(-R, -R, R * 2, R * 2);
-    c.save(); c.rotate((n / TURNS) * third);
-    for (let k = 0; k < 3; k++) {
-      c.save(); c.rotate(k * third); c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(10, -4, 20, -14); c.lineTo(30, 10); c.lineTo(2, 34); c.quadraticCurveTo(-6, 12, 0, 0); c.clip();
-      for (const [r, colour] of [[24, '#ffffff'], [20.5, '#2f7ff0'], [15.5, '#ffffff'], [10.5, '#1f66e0'], [5.5, '#ffffff']] as const) oval(c, 21, 12, r, r, colour);
-      c.restore();
-      c.save(); c.rotate(k * third); stroke(c, '#123a94', 1.3, (q) => { q.moveTo(0, 0); q.quadraticCurveTo(10, -4, 20, -14); }); c.restore();
-    }
-    c.restore();
+    c.beginPath(); c.arc(0, 0, R, 0, 7); c.clip();
+    c.save(); c.rotate((n / TURNS) * third); ballPanels(c); c.restore();
     // The shadow side stays below, whichever way the ball is turned.
     c.globalCompositeOperation = 'multiply'; c.fillStyle = '#b9c4ea'; c.beginPath(); c.arc(0, 0, R + 1, 0, 7); c.arc(-3.500, -4.500, R - 0.500, 0, 7, true); c.fill('evenodd');
     c.globalCompositeOperation = 'source-over'; oval(c, -8, -9, 3.2, 2.1, '#ffffff', -0.7);
@@ -293,6 +296,16 @@ function things(): Set {
   };
 }
 
+/** The names stand in the sand under the feet, in the device's own letters. `k` is the pixels for one point of the court. */
+export function nameTags(out: C, g: Game, k: number, names?: (string | undefined)[]) {
+  names?.forEach((n, i) => {
+    if (!n) return;
+    const t = [...n].length > 16 ? `${[...n].slice(0, 15).join('')}…` : n;
+    out.font = `700 ${11 * k}px system-ui, sans-serif`; out.textAlign = 'center'; out.textBaseline = 'middle'; const w = out.measureText(t).width + 12 * k, x = Math.max(w / 2 + 2 * k, Math.min(out.canvas.width - w / 2 - 2 * k, g.players[i].x * k)), y = (GROUND + 15) * k;
+    out.fillStyle = 'rgba(21,32,58,.78)'; out.beginPath(); out.roundRect(x - w / 2, y - 8 * k, w, 16 * k, 5 * k); out.fill(); out.fillStyle = '#ffffff'; out.fillText(t, x, y + 0.5 * k);
+  });
+}
+
 interface Grain { x: number; y: number; vx: number; vy: number; t: number; c: string }
 export interface View { fit(): void; draw(g: Game, dt: number, now: number, names?: (string | undefined)[]): void; happened(g: Game, h: Happened): void; reset(): void }
 
@@ -359,13 +372,7 @@ export function volleyView(cv: HTMLCanvasElement): View {
     grains = grains.filter((q) => (q.t -= dt) > 0); for (const q of grains) { q.vy += 420 * dt; q.x += q.vx * dt; q.y = Math.min(GROUND + 6, q.y + q.vy * dt); c.fillStyle = q.c; c.fillRect(Math.round(q.x), Math.round(q.y), 2, 2); }
 
     const k = cv.width / W; out.imageSmoothingEnabled = false; out.drawImage(small, 0, 0, cv.width, cv.height);
-    // The names stand in the sand under the feet, in the device's own letters.
-    names?.forEach((n, i) => {
-      if (!n) return;
-      const t = [...n].length > 16 ? `${[...n].slice(0, 15).join('')}…` : n;
-      out.font = `700 ${11 * k}px system-ui, sans-serif`; out.textAlign = 'center'; out.textBaseline = 'middle'; const w = out.measureText(t).width + 12 * k, x = Math.max(w / 2 + 2 * k, Math.min(cv.width - w / 2 - 2 * k, g.players[i].x * k)), y = (GROUND + 15) * k;
-      out.fillStyle = 'rgba(21,32,58,.78)'; out.beginPath(); out.roundRect(x - w / 2, y - 8 * k, w, 16 * k, 5 * k); out.fill(); out.fillStyle = '#ffffff'; out.fillText(t, x, y + 0.5 * k);
-    });
+    nameTags(out, g, k, names);
   }
   const happened = (g: Game, h: Happened) => {
     if (h.hit) burst = { x: (h.hit.x + g.players[h.hit.by].x) / 2, y: (h.hit.y + g.players[h.hit.by].y - BODY_UP) / 2, t: 0 };

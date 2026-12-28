@@ -174,7 +174,8 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
     const lock = () => { try { void Promise.resolve(cv.requestPointerLock() as unknown).catch(() => {}); } catch { /* dragging turns */ } };
     let had = false;
     const lockChange = () => { if (locked()) had = true; else if (had) { had = false; press.current.mouse = false; held(false); pause(true); } };
-    const turned = (e: MouseEvent) => { const g = game.current; if (locked() && g && !paused.current && g.phase === 'play') turnBy(g, e.movementX * 0.0032); };
+    // Until the browser says that the mouse is taken in, a move is its own jump to the middle, not the hand's.
+    const turned = (e: MouseEvent) => { const g = game.current; if (had && locked() && g && !paused.current && g.phase === 'play') turnBy(g, e.movementX * 0.0032); };
     document.addEventListener('pointerlockchange', lockChange); cv.addEventListener('mousemove', turned);
     window.addEventListener('blur', away); document.addEventListener('visibilitychange', hidden);
 
@@ -191,7 +192,8 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
       if (mouse && !(e.buttons & FIRE)) return;
       try { cv.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ }
       drag = { id: e.pointerId, x: e.clientX, moved: 0, at: e.timeStamp, mouse, buttons: e.buttons, woke };
-      if (mouse && !woke) press.current.mouse = true;
+      // A click is one shot even when it is over, or the browser takes the mouse in, before the next step of the game.
+      if (mouse && !woke) press.current.mouse = press.current.tap = true;
       held(true); cv.focus();
       if (mouse && !locked()) lock();
     };

@@ -6,10 +6,11 @@ import type { Conversation } from '../lib/engine';
 import { needAccount } from '../lib/guest';
 import { engine, useEngine } from '../lib/host';
 import { listDevices } from '../lib/mediaPrefs';
-import { KINECT_URL, PAIR_HOW, SOURCES, sourceOf, type Shown, type Source } from '../lib/vr/depth';
+import { PAIR_HOW, SOURCES, sourceOf, type Shown, type Source } from '../lib/vr/depth';
+import { KINECT_URL, VR_GUIDE } from '../lib/vr/guide';
 import type { Join, Meeting, Other } from '../lib/vr/meet';
 import { POSE_MS, type Pose } from '../lib/vr/pose';
-import type { Kind, World } from '../lib/vr/world';
+import type { Kind, Pair, World } from '../lib/vr/world';
 import { Avatar } from './Avatar';
 import { convAvatar, convTitle } from './convNames';
 import { I, Icon } from './icons';
@@ -18,7 +19,7 @@ import './vr.css';
 /**
  * VR chat, a tool in Apps: the people of one chat meet in a room in three dimensions and talk. On a screen one
  * looks around by dragging and walks with the keys or the stick; a headset whose browser knows WebXR (Meta Quest and
- * others) goes inside with "Enter VR". Both kinds of visitor are in the same room and see each other.
+ * others) goes inside with "Enter VR". Without one, "3D view" shows a picture for each eye. Both kinds of visitor are in the same room and see each other.
  * Somebody with a depth sensor, or just a camera, can stand there as a figure in three dimensions (lib/vr/depth.ts).
  *
  * On the public page, and with "Look around alone", there is nobody else: the room, an example of a figure and a
@@ -29,10 +30,27 @@ const V = {
   goggles: <><path d="M3 9.500A2.500 2.500 0 0 1 5.500 7h13A2.500 2.500 0 0 1 21 9.500v5a2.500 2.500 0 0 1-2.500 2.500h-3.200a2 2 0 0 1-1.700-.900l-.500-.800a1.300 1.300 0 0 0-2.200 0l-.500.800a2 2 0 0 1-1.700.900H5.500A2.500 2.500 0 0 1 3 14.500z" /><path d="M7 11.500h2M15 11.500h2" /></>,
   figure: <><circle cx="12" cy="6.500" r="3" /><path d="M5.500 20.500c.500-4.500 3-7 6.500-7s6 2.500 6.500 7" /><path d="M3 3.500v3M3 3.500h3M21 3.500v3M21 3.500h-3" /></>,
   room: <><path d="M3.500 10.500 12 4l8.500 6.500V20h-17z" /><path d="M9.500 20v-5.500h5V20" /></>,
+  pair: <><rect x="2.500" y="6" width="8.500" height="12" rx="1.500" /><rect x="13" y="6" width="8.500" height="12" rx="1.500" /></>,
   people: <><circle cx="9" cy="8.500" r="3" /><path d="M3 19c.400-3.500 2.800-5.500 6-5.500s5.600 2 6 5.500M16 6a3 3 0 0 1 0 5.500M17.500 13.800c2 .700 3.200 2.500 3.500 5.200" /></>,
 };
 const STILL = () => import.meta.env.DEV && localStorage.getItem('capetown.vr.still') === '1';
 const INVITE_MS = 60_000;
+
+/**
+ * Depth without a headset: two pictures side by side (World.pair). Which way the eyes do it is the person's habit and
+ * the same on all their devices (lib/tools/kept.ts); how wide the pictures are belongs to this screen alone.
+ * Relaxed eyes cannot turn outwards, so two points that belong together must not be further apart than the eyes are,
+ * about 6 cm. A browser does not tell a screen's true size: a phone has about 155 of its pixels to an inch, a
+ * computer's screen about 100. Crossed eyes know no such limit, and a larger picture shows more.
+ */
+const PAIR_KEY = 'capetown.vr.pair', PAIR_MIN = 120, PAIR_MAX = 720;
+const pairWay = (): Pair => (localStorage.getItem(PAIR_KEY) === 'cross' ? 'cross' : 'apart');
+const touch = () => window.matchMedia('(pointer: coarse)').matches;
+const pairSize = (way: Pair): number => { const n = Number(localStorage.getItem(`capetown.vr.pairsize.${way}`)); return n >= PAIR_MIN && n <= PAIR_MAX ? n : way === 'cross' ? 420 : touch() ? 366 : 236; };
+const PAIR_HINT: Record<Pair, string> = {
+  apart: 'Look through the screen, as if at something far behind it, until a third dot stands between the two. The picture under it has depth. With a cardboard viewer, just look into it.',
+  cross: 'Look at a fingertip half way to the screen until a third dot stands between the two behind it. The picture under it has depth; then take the finger away.',
+};
 
 export default function VrChat({ guest = false, onClose, join, invite }: { guest?: boolean; onClose: () => void; join?: Join; /** Writes into the chat that the room is open. */ invite?: (convId: string) => Promise<void> }) {
   useEngine();
@@ -51,9 +69,10 @@ export default function VrChat({ guest = false, onClose, join, invite }: { guest
   const [camera, setCamera] = useState('');
   const [behind, setBehind] = useState(2.5);
   const [invited, setInvited] = useState(0);
+  const [pair, setPair] = useState<Pair | null>(null), [size, setSize] = useState(236), [hint, setHint] = useState(false), [drawn, setDrawn] = useState(false);
   const [q, setQ] = useState('');
   const canvas = useRef<HTMLCanvasElement>(null), preview = useRef<HTMLDivElement>(null);
-  const world = useRef<World | null>(null), meeting = useRef<Meeting | null>(null), shown = useRef<Shown | null>(null), alive = useRef(true), demo = useRef<Shown | null>(null), gen = useRef(0);
+  const world = useRef<World | null>(null), meeting = useRef<Meeting | null>(null), shown = useRef<Shown | null>(null), alive = useRef(true), demo = useRef<Shown | null>(null), gen = useRef(0), headset = useRef(false), told = useRef(false);
 
   const sync = useCallback(() => {
     const m = meeting.current, w = world.current; if (!m) return;
@@ -69,7 +88,7 @@ export default function VrChat({ guest = false, onClose, join, invite }: { guest
     const m = meeting.current; meeting.current = null; m?.close();
     world.current?.close(); world.current = null;
     if (!alive.current) return;
-    setRoom(null); setPeople([]); setSource(null); setPanel(null); setInside(null); setBusy(false);
+    setRoom(null); setPeople([]); setSource(null); setPanel(null); setInside(null); setBusy(false); setPair(null); setDrawn(false); told.current = false;
     if (why) setErr(why);
   }, []);
   useEffect(() => { alive.current = true; return () => { alive.current = false; leave(); }; }, [leave]);
@@ -83,9 +102,9 @@ export default function VrChat({ guest = false, onClose, join, invite }: { guest
       let w: World;
       try { w = makeWorld(canvas.current, { still: STILL(), onChange: () => setInside(w.inside()), ...(room.conv === null ? { start: [1.1, 3.9] as [number, number] } : {}) }); }
       catch { leave('This device cannot draw the room (no 3D graphics).'); return; }
-      world.current = w;
+      world.current = w; setDrawn(true);
       if (import.meta.env.DEV) Object.assign(window, { __vr: { world: w, meeting: () => meeting.current } });
-      void w.offers().then((k) => { if (!stop) setKinds(k); });
+      void w.offers().then((k) => { if (!stop) { headset.current = k.includes('vr'); setKinds(k); } });
       if (room.conv === null) {
         // Alone: an example of a figure by the table, and a small figure that walks round it.
         const ex = await sourceOf('example')!.start({});
@@ -121,11 +140,19 @@ export default function VrChat({ guest = false, onClose, join, invite }: { guest
     if (!join) { void needAccount('Meeting people in VR chat works with a free GateCape account.'); return; }
     setErr(null); setBusy(true);
     setRoom({ conv: c.id, title: convTitle(c) });
-    const my = ++gen.current;
+    const my = ++gen.current, m0 = () => meeting.current;
     try {
       const m = await join(c.id, {
         place: (id, pose) => world.current?.place(id, pose),
-        figure: (id, picture, how) => world.current?.figure(id, picture, how),
+        figure: (id, picture, how) => {
+          world.current?.figure(id, picture, how);
+          // Somebody stands there in 3D: who has no headset is told once that they can see it with depth.
+          if (!picture || headset.current || told.current || !world.current || world.current.paired()) return;
+          told.current = true;
+          const who = m0()?.people().find((p) => p.id === id)?.name;
+          const text = `${who ?? 'Somebody'} stands here as a figure in 3D. Press "3D view" to see it with depth, without a headset.`;
+          setSay((was) => was ?? text); setTimeout(() => { if (alive.current) setSay((was) => (was === text ? null : was)); }, 9000);
+        },
         change: () => { if (alive.current) sync(); },
         closed: (why) => { if (gen.current === my) leave(why); },
       });
@@ -147,6 +174,22 @@ export default function VrChat({ guest = false, onClose, join, invite }: { guest
     try { await world.current?.enter(k); setInside(world.current?.inside() ?? null); }
     catch { setSay(k === 'vr' ? 'The headset did not start. Put it on and try again.' : 'This view did not start on this device.'); }
   };
+
+  /** Into the two pictures, from one way of looking to the other, or back to the one picture. */
+  const showPair = (way: Pair | null) => {
+    const w = world.current; if (!w) return;
+    if (way) {
+      const n = pairSize(way);
+      if (way === 'cross') localStorage.setItem(PAIR_KEY, 'cross'); else localStorage.removeItem(PAIR_KEY);
+      setSize(n); w.pair(way, n); setPanel(null); setSay(null); setHint(true);
+      // A phone's screen is small: the browser's own bars go where the browser allows it.
+      if (!pair && touch()) void document.documentElement.requestFullscreen?.().catch(() => {});
+    } else { w.pair(null); setHint(false); if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {}); }
+    setPair(way);
+  };
+  const resize = (n: number) => { if (!pair) return; setSize(n); localStorage.setItem(`capetown.vr.pairsize.${pair}`, String(n)); world.current?.pair(pair, n); };
+  useEffect(() => { if (!hint) return; const t = setTimeout(() => setHint(false), 14_000); return () => clearTimeout(t); }, [hint, pair]);
+  useEffect(() => () => { if (pair && document.fullscreenElement) void document.exitFullscreen?.().catch(() => {}); }, [pair]);
 
   const showFigure = async (id: Source['id'] | null, opts: { camera?: string; behind?: number } = {}) => {
     const m = meeting.current; if (!m || figBusy) return;
@@ -194,7 +237,7 @@ export default function VrChat({ guest = false, onClose, join, invite }: { guest
 
   return (
     <div className="backdrop top" onClick={room ? undefined : onClose}>
-      <div className={`modal vrchat${room ? ' inroom' : ''}`} role="dialog" aria-label="VR chat" data-vr={!room ? 'start' : busy ? 'joining' : room.conv === null ? 'alone' : 'room'} data-people={here} data-mic={mic} data-figure={source ?? 'none'} data-inside={inside ?? 'screen'} onClick={(e) => e.stopPropagation()}>
+      <div className={`modal vrchat${room ? ' inroom' : ''}${pair ? ' two' : ''}`} role="dialog" aria-label="VR chat" data-vr={!room ? 'start' : busy ? 'joining' : room.conv === null ? 'alone' : 'room'} data-people={here} data-mic={mic} data-figure={source ?? 'none'} data-inside={inside ?? 'screen'} data-pair={pair ?? 'none'} onClick={(e) => e.stopPropagation()}>
         <header>
           {room && <button className="round flat" name="vr-leave" aria-label="Leave the room" title="Leave the room" onClick={() => leave()}><Icon d={I.back} /></button>}
           <b>{room ? room.title : 'VR chat'}</b>
@@ -216,12 +259,17 @@ export default function VrChat({ guest = false, onClose, join, invite }: { guest
                 {!found.length && <li className="muted small">{f ? 'No chats found.' : 'No chats yet. Start one with a person or a group first.'}</li>}
               </ul>
             </>}
+          <section className="vrguide" data-vr-guide>
+            <h4>How to start</h4>
+            {VR_GUIDE.map((g) => <details key={g.id} data-guide={g.id}><summary>{g.title}</summary><ol>{g.steps.map((x) => <li key={x.text}>{x.text}{x.link && <> <a href={x.link.href} target="_blank" rel="noopener noreferrer">{x.link.name}</a></>}</li>)}</ol>{g.note && <p className="small muted">{g.note}</p>}</details>)}
+          </section>
           <p className="small muted">Entering a room turns your microphone on. Voices, places and figures are encrypted like your calls: only the people of the chat can hear and see them.</p>
         </div>}
         {room && <div className="vrroom">
           <canvas ref={canvas} tabIndex={0} role="img" aria-label="The room: a terrace by the sea" />
           {busy && <p className="vrnote" role="status">Entering the room…</p>}
           {!busy && room.conv !== null && here === 0 && !say && <p className="vrnote" role="status">Nobody else is here yet.{invite ? ' Tell the chat that you are here.' : ''}</p>}
+          {pair && hint && <p className="vrnote long" role="status" data-pair-hint>{PAIR_HINT[pair]}</p>}
           {say && <p className="vrnote" role="status" data-say>{say}</p>}
           <p className="vrhelp small" aria-hidden="true">Drag to look around. Walk with W A S D or the arrows.</p>
           <div className="vrstick" onPointerDown={(e) => { stick.current = { id: e.pointerId, x: e.clientX, y: e.clientY }; e.currentTarget.setPointerCapture(e.pointerId); }} onPointerMove={stickMove} onPointerUp={stickEnd} onPointerCancel={stickEnd} aria-hidden="true"><span style={{ transform: `translate(${knob[0] * 26}px, ${knob[1] * 26}px)` }} /></div>
@@ -244,10 +292,19 @@ export default function VrChat({ guest = false, onClose, join, invite }: { guest
           </div>}
           <div className="vrbar">
             {room.conv !== null && <button className="round" name="vr-mic" aria-pressed={mic === 'on'} aria-label={mic === 'on' ? 'Mute' : 'Unmute'} title={mic === 'on' ? 'Mute' : 'Unmute'} disabled={busy} onClick={() => void toggleMic()}><Icon d={mic === 'on' ? I.mic : I.micOff} /></button>}
-            {room.conv !== null && <button className="round" name="vr-figure" aria-pressed={panel === 'figure'} aria-label="How the others see you" title="How the others see you" disabled={busy} onClick={() => setPanel(panel === 'figure' ? null : 'figure')}><Icon d={V.figure} /></button>}
+            {!pair && room.conv !== null && <button className="round" name="vr-figure" aria-pressed={panel === 'figure'} aria-label="How the others see you" title="How the others see you" disabled={busy} onClick={() => setPanel(panel === 'figure' ? null : 'figure')}><Icon d={V.figure} /></button>}
+            {pair && <>
+              <div className="vrways" role="group" aria-label="How you look at it">
+                <button name="vr-pair-apart" aria-pressed={pair === 'apart'} onClick={() => showPair('apart')}>Relaxed eyes</button>
+                <button name="vr-pair-cross" aria-pressed={pair === 'cross'} onClick={() => showPair('cross')}>Crossed eyes</button>
+              </div>
+              <input type="range" name="vr-pair-size" aria-label="Size of the pictures" title="Size of the pictures" min={PAIR_MIN} max={PAIR_MAX} step={6} value={size} onChange={(e) => resize(Number(e.target.value))} />
+              <button className="round" name="vr-pair-off" aria-label="Back to one picture" title="Back to one picture" onClick={() => showPair(null)}><Icon d={I.close} /></button>
+            </>}
+            {!pair && !kinds.includes('vr') && <button className="vrenter" name="vr-pair" disabled={!drawn} title="Two pictures side by side: with relaxed eyes you see depth, without a headset" onClick={() => showPair(pairWay())}><Icon d={V.pair} size={20} /> 3D view</button>}
             {kinds.includes('vr') && <button className="primary vrenter" name="vr-enter" onClick={() => void goInside('vr')}><Icon d={V.goggles} size={20} /> Enter VR</button>}
-            {kinds.includes('ar') && <button className="vrenter" name="vr-enter-ar" title="The people stand in your own room" onClick={() => void goInside('ar')}><Icon d={V.room} size={20} /> In my room</button>}
-            {!kinds.length && <span className="small vrnoxr" data-noxr>No headset found on this device</span>}
+            {!pair && kinds.includes('ar') && <button className="vrenter" name="vr-enter-ar" title="The people stand in your own room" onClick={() => void goInside('ar')}><Icon d={V.room} size={20} /> In my room</button>}
+            {!pair && !kinds.length && <span className="small vrnoxr" data-noxr>No headset found on this device</span>}
           </div>
         </div>}
       </div>

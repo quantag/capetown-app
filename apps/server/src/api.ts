@@ -17,7 +17,7 @@ import { signInBy, signInRoutes, SUSPENDED_WAY_SQL } from './signins.js';
 import { OUTSIDE_KINDS, OUTSIDE_PROOF, outsideIdentity, outsideOn, outsideRoutes } from './oidc.js';
 import { b64, deviceCertMessage, linkCode, parseChainCert, unb64, verifyDeviceChain, verifyEd25519 } from './crypto.js';
 import { notify, isOnline } from './hub.js';
-import { SHOWS_SQL } from './profiles.js';
+import { birthOf, SHOWS_SQL } from './profiles.js';
 import { hasPasskeys, passkeyRoutes, passkeyTicket, requireFresh } from './passkeys.js';
 import { activeRole, logAction, modRoutes } from './mod.js';
 import { sha256 } from './crypto.js';
@@ -29,6 +29,9 @@ import { cancelReset, pendingReset, resetGate } from './resets.js';
 import { STAFF_MESSAGE_MAX, staffMessageAllowed, channelRoutes, joinsServed, keptOut, mayChangeMembers } from './channels.js';
 import { fameRoutes } from './fame.js';
 import { playsRoutes } from './plays.js';
+import { appUseRoutes } from './appuse.js';
+import { attackRoutes } from './attacks.js';
+import { noteSignIn, visitRoutes } from './visits.js';
 import { cityRoutes } from './city.js';
 import { resetWeather, weatherRoutes } from './weather.js';
 import { resetSky, skyRoutes } from './sky.js';
@@ -89,7 +92,7 @@ export type { AttachmentMeta } from './files.js';
 // Upload quota: bytes and number of attachment upload links handed out per user in 24 hours (a fixed window that
 // starts with the first upload). Counted in the shared store; stops one account from filling the server's disk.
 const DAY_MS = 24 * 3600 * 1000;
-async function takeUploadQuota(userId: string, size: number): Promise<boolean> {
+export async function takeUploadQuota(userId: string, size: number): Promise<boolean> {
   if (!(await take(`up-n:${userId}`, config.maxUploadsPerDay, DAY_MS))) return false;
   if (await take(`up-b:${userId}`, config.maxUploadBytesPerDay, DAY_MS, size)) return true;
   await giveBack(`up-n:${userId}`);
@@ -257,6 +260,7 @@ export async function api(app: FastifyInstance) {
     // With passkeys on the account, Google alone is not enough: the app continues with /auth/passkey or /auth/recovery.
     const ticket = await passkeyTicket(userId);
     if (ticket) return { needsPasskey: true, ticket };
+    void noteSignIn(req, userId);
     return { token: await createSession(userId), user: await userInfo(userId) };
   });
 
@@ -273,6 +277,7 @@ export async function api(app: FastifyInstance) {
       const userId = await signInBy(kind, who.sub, { email: '', name: who.name, picture: '', label: who.label });
       const second = await passkeyTicket(userId);
       if (second) return { needsPasskey: true, ticket: second };
+      void noteSignIn(req, userId);
       return { token: await createSession(userId), user: await userInfo(userId) };
     });
   }
@@ -300,6 +305,7 @@ export async function api(app: FastifyInstance) {
       const userId = await signInBy('dev', email, { email, name: name ?? email.split('@')[0]!, picture: '' });
       const ticket = await passkeyTicket(userId);
       if (ticket) return { needsPasskey: true, ticket };
+      void noteSignIn(req, userId);
       return { token: await createSession(userId), user: await userInfo(userId) };
     });
   }
@@ -319,7 +325,7 @@ export async function api(app: FastifyInstance) {
     microsoft: outsideOn('microsoft') || undefined, orcid: outsideOn('orcid') || undefined,
     // The server can reach the iPhone app through Apple, and takes `ring` on a message.
     nativePush: nativePushOn() || undefined, ring: true,
-    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, softSend: true, staffSend: true, fame: true, seek: true, city: true, screenTime: config.screenTime, backend: true, adminApp: true, appUse: config.appUse, disk: config.disk.on || undefined, publicGallery: config.publicGallery, galleryShares: true, publicProfiles: config.publicProfiles, profilePage: config.publicProfiles, market: config.market.on || undefined, businesses: config.businesses || undefined, qrLink: true, ssh: config.sshRelay === 'off' ? undefined : config.sshRelay, mail: config.mailRelay === 'off' ? undefined : config.mailRelay, tester: config.testerRelay === 'off' ? undefined : config.testerRelay, db: config.dbRelay === 'off' ? undefined : config.dbRelay, calendarLine: config.calendarRelay === 'off' ? undefined : config.calendarRelay, checks: config.checks === 'off' ? undefined : config.checks, vpn: config.vpnRelay === 'off' ? undefined : config.vpnRelay, sky: config.sky.on || undefined,
+    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, softSend: true, staffSend: true, fame: true, seek: true, city: true, screenTime: config.screenTime, backend: true, adminApp: true, analytics: true, appUse: config.appUse, disk: config.disk.on || undefined, publicGallery: config.publicGallery, galleryShares: true, publicProfiles: config.publicProfiles, profilePage: config.publicProfiles, profileBirth: config.publicProfiles, market: config.market.on || undefined, businesses: config.businesses || undefined, qrLink: true, ssh: config.sshRelay === 'off' ? undefined : config.sshRelay, mail: config.mailRelay === 'off' ? undefined : config.mailRelay, tester: config.testerRelay === 'off' ? undefined : config.testerRelay, db: config.dbRelay === 'off' ? undefined : config.dbRelay, calendarLine: config.calendarRelay === 'off' ? undefined : config.calendarRelay, gitLine: config.gitRelay === 'off' ? undefined : config.gitRelay, diskPack: config.disk.on || undefined, checks: config.checks === 'off' ? undefined : config.checks, vpn: config.vpnRelay === 'off' ? undefined : config.vpnRelay, sky: config.sky.on || undefined,
     // A little under the limit: the sealed file is larger than the file itself.
     bigFiles: config.bigFilesUrl ? { url: config.bigFilesUrl, over: Math.floor(config.maxAttachmentBytes * 0.999), max: config.maxBigFileBytes } : undefined,
     // This server keeps post-quantum key packages apart from classical ones. An app must see this before it
@@ -333,6 +339,9 @@ export async function api(app: FastifyInstance) {
   channelRoutes(app);
   fameRoutes(app);
   playsRoutes(app);
+  visitRoutes(app);
+  attackRoutes(app);
+  appUseRoutes(app);
   cityRoutes(app);
   weatherRoutes(app);
   skyRoutes(app);
@@ -730,14 +739,14 @@ export async function api(app: FastifyInstance) {
     return { offers: body.offers, needs: body.needs, openToWork: body.openToWork };
   });
 
-  // What one public profile offers and needs, for its profile card. Anything else answers as if there were nothing.
+  // What one public profile offers and needs, for its profile card, and the date of birth if everyone may see it. Anything else answers as if there were nothing.
   app.get('/users/:id/services', { preHandler: requireUser }, async (req) => {
     const { id } = z.object({ id: UUID }).parse(req.params);
     const r = (await pool.query(
       `SELECT CASE WHEN ${SHOWS_SQL('offers')} THEN u.offers ELSE '{}' END AS offers, CASE WHEN ${SHOWS_SQL('needs')} THEN u.needs ELSE '{}' END AS needs,
-              u.open_to_work AND ${SHOWS_SQL('offers')} AS open_to_work
+              u.open_to_work AND ${SHOWS_SQL('offers')} AS open_to_work, u.page
          FROM users u WHERE u.id=$1 AND u.public AND u.username IS NOT NULL AND NOT u.unlisted AND NOT COALESCE(u.suspended_until > now(), false)`, [id])).rows[0];
-    return { offers: r?.offers ?? [], needs: r?.needs ?? [], openToWork: !!r?.open_to_work };
+    return { offers: r?.offers ?? [], needs: r?.needs ?? [], openToWork: !!r?.open_to_work, ...(config.publicProfiles ? birthOf(r?.page) : {}) };
   });
 
   // "Admin" or "Moderator" on a profile, for everybody to see. The role that counts right now, so none without a

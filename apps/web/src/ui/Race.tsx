@@ -58,7 +58,7 @@ const NET: Record<CardGame, ComponentType<NetProps>> = {
   ahoy: later<NetProps>('ahoy', () => Promise.all([import('./Ahoy'), import('../lib/ahoySession')]).then(([{ Ahoy }, { AhoySession }]) => ({ m, race, onClose }) => <Ahoy onClose={onClose} battle={{ open: (onChange) => new AhoySession(m.conv, m.id, race, onChange) }} />)),
   bomber: later<NetProps>('bomber', () => Promise.all([import('./Bomber'), import('../lib/bomberSession')]).then(([{ Bomber }, { BomberSession }]) => ({ m, race, onClose }) => <Bomber onClose={onClose} match={{ open: (onChange) => new BomberSession(m.conv, m.id, race, onChange) }} />)),
   preferans: later<NetProps>('preferans', () => Promise.all([import('./Preferans'), import('../lib/preferansSession')]).then(([{ Preferans }, { PreferansSession }]) => ({ m, race, onClose }) => <Preferans onClose={onClose} match={{ open: (onChange) => new PreferansSession(m.conv, m.id, race, onChange) }} />)),
-  volley: later<NetProps>('volley', () => Promise.all([import('./Volley'), import('../lib/volleySession')]).then(([{ Volley }, { VolleySession }]) => ({ m, race, onClose }) => <Volley onClose={onClose} match={{ open: (onChange) => new VolleySession(m.conv, m.id, race, onChange) }} />)),
+  volley: later<NetProps>('volley', () => Promise.all([import('./Volley'), import('../lib/volleySession')]).then(([{ Volley }, { VolleySession }]) => ({ m, race, onClose }) => <Volley grown={engine.isAged(18)} onClose={onClose} match={{ open: (onChange) => new VolleySession(m.conv, m.id, race, onChange) }} />)),
   buggies: later<NetProps>('buggies', () => Promise.all([import('./Buggies'), import('../lib/raceSession')]).then(([{ Buggies }, { RaceSession }]) => ({ m, race, onClose }) => {
     const track = race.track as TrackId;
     return <Buggies onClose={onClose} race={{ track, open: (onChange) => new RaceSession(m.conv, m.id, { ...race, track }, onChange) }} />;
@@ -86,7 +86,7 @@ export function RacePicker({ track, title, photo, onPick, onOutside, onClose }: 
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className={`modal gamemodal gamedialog g-${g}`} onClick={(e) => e.stopPropagation()} data-racestart={track}>
-        <GameHead game={g} fame={false} title={head(track)} onClose={onClose} />
+        <GameHead dialog game={g} fame={false} title={head(track)} onClose={onClose} />
         <div className="body">
           <p className="small muted">The chat gets a card with a Join button. {how} Choose the chat:</p>
           <input name="racewho" placeholder="Search your chats" value={q} onChange={(e) => setQ(e.target.value)} />

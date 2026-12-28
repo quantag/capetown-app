@@ -284,11 +284,14 @@ export function scoreOf(g: Game): number {
   const mine = g.score[g.me], theirs = g.score[1 - g.me];
   return g.winner === g.me ? 500 + 50 * (mine - theirs) + Math.max(0, Math.round(350 - g.t)) : 10 * mine;
 }
-export interface Kept { level: Level; best: Record<Level, number>; wins: Record<Level, number> }
+/** How the match looks: pixel art, or a painted beach with two sportswomen, offered to players of 18 and over only. */
+export type Look = 'classic' | 'beach';
+export const LOOKS: { id: Look; name: string }[] = [{ id: 'classic', name: 'Classic' }, { id: 'beach', name: 'Beach' }];
+export interface Kept { level: Level; look: Look; best: Record<Level, number>; wins: Record<Level, number> }
 /** What is kept on this device, looked at before it is used. */
 export function keptFrom(x: unknown): Kept {
-  const k = x as { level?: unknown; best?: Record<string, unknown>; wins?: Record<string, unknown> } | null | undefined;
+  const k = x as { level?: unknown; look?: unknown; best?: Record<string, unknown>; wins?: Record<string, unknown> } | null | undefined;
   const num = (v: unknown, max: number) => (typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= max ? v : 0);
   const all = (r: Record<string, unknown> | undefined, max: number) => Object.fromEntries(LEVELS.map((l) => [l.id, num(r?.[l.id], max)])) as Record<Level, number>;
-  return { level: isLevel(k?.level) ? k.level : 'easy', best: all(k?.best, SCORE_MAX), wins: all(k?.wins, 1e6) };
+  return { level: isLevel(k?.level) ? k.level : 'easy', look: k?.look === 'beach' ? 'beach' : 'classic', best: all(k?.best, SCORE_MAX), wins: all(k?.wins, 1e6) };
 }

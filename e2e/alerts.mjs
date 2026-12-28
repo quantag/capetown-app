@@ -40,6 +40,8 @@ try {
     ['the test alert', { t: 'alert', test: 1 }, 'GateCape server', 'Test alert. Server alerts arrive on this device.'],
     ['the whole server, from the check outside', { t: 'alert', out: 1, d: ['server'], u: [] }, 'GateCape server: problem', 'The server cannot be reached at all (checked from outside).'],
     ['the server is back', { t: 'alert', out: 1, d: [], u: ['server'] }, 'GateCape server: working again', 'The server can be reached again (checked from outside). Nothing else is reported.'],
+    ['many refused requests', { t: 'alert', attack: 12345 }, 'GateCape server: attack', '12,345 requests were refused within an hour, far more than usual. Apps, Tools, Analytics, Attacks shows which.'],
+    ['words in place of the number are not shown', { t: 'alert', attack: 'evil', d: [], u: [] }, 'GateCape server: working again', 'Everything is reported as working.'],
     ['the Monitor: a site of the person does not answer', { t: 'site', h: 'shop.example.com', s: 'down' }, 'GateCape Monitor', 'shop.example.com does not answer.'],
     ['the Monitor: it answers again', { t: 'site', h: 'shop.example.com:8443', s: 'up' }, 'GateCape Monitor', 'shop.example.com:8443 answers again.'],
     ['the Monitor: a certificate ends soon', { t: 'site', h: 'shop.example.com', s: 'cert', n: 3 }, 'GateCape Monitor', 'The certificate of shop.example.com ends in 3 days.'],

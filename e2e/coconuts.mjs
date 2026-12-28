@@ -75,6 +75,7 @@ try {
   check('a kept game is taken back, a made-up one is not', r.takes && r.bad);
 
   // The window and the keys.
+  check('with no account there is no choice of character', !(await p.$('.coconuts .cnwho')));
   check('a new game waits for a start', (await attr(p, 'coconuts')) === 'paused' && /Tap to start/.test(await p.textContent('.coconuts .ghint')));
   await p.keyboard.press('Space');
   check('Space starts it', (await attr(p, 'coconuts')) === 'play' && (await heard(p)).includes('start'));
@@ -113,9 +114,28 @@ try {
   await p.click('.coconuts button[name=cn-again]');
   check('New game starts from nothing', (await attr(p, 'coconuts')) === 'play' && (await num(p, 'score')) === 0 && (await attr(p, 'left')) === '6');
 
+  // Fifty or more: a dance with its own tune, then the number. It can be skipped, but not by the last taps of the game.
+  const last = (score) => set(p, { score, laid: score + 9, lost: 5, at: 0, nuts: [{ c: 2, p: 0.95, off: 0 }] });
+  await set(p, { score: 49, laid: 60, lost: 1, at: 0, nuts: [{ c: 0, p: 0.95, off: 0 }] }); await p.waitForSelector('.coconuts[data-encore=near]');
+  await p.waitForTimeout(4000); await last(50); await p.waitForSelector('.coconuts[data-coconuts=dance]');
+  const began = Date.now();
+  check('50 caught: the monkey dances first', /50 caught: time to dance/.test(await p.textContent('.coconuts [data-cnnote]')) && !(await p.$('.coconuts .gover')));
+  check('the dance has a tune of its own', await p.evaluate(() => window.__capetownMusic.encore && window.__capetownMusic.playing));
+  await p.waitForTimeout(2600); await shot(p, 'coconuts-dance');
+  await p.waitForSelector('.coconuts[data-coconuts=over]', { timeout: 15000 });
+  check(`then the number is shown (after ${((Date.now() - began) / 1000).toFixed(1)} s)`, Date.now() - began > 7000 && /50 coconuts caught/.test(await p.textContent('.coconuts .gover')));
+  await p.click('.coconuts button[name=cn-again]'); await last(80); await p.waitForSelector('.coconuts[data-coconuts=dance]');
+  await p.click('.coconuts canvas'); await p.waitForTimeout(100); const kept = await attr(p, 'coconuts'); await p.waitForTimeout(1300); await p.click('.coconuts canvas'); await p.waitForTimeout(150);
+  check('a tap skips the dance after a moment', kept === 'dance' && (await attr(p, 'coconuts')) === 'over');
+  await p.click('.coconuts button[name=cn-again]'); await last(49); await p.waitForSelector('.coconuts[data-coconuts=over]');
+  check('49 caught: no dance', /49 coconuts caught/.test(await p.textContent('.coconuts .gover')));
+  await p.click('.coconuts button[name=cn-again]'); await p.waitForTimeout(200);
+  check('the usual tune is back in a new game', await p.evaluate(() => !window.__capetownMusic.encore));
+
   // The picture: a coconut stands out on its way at every time of day, and the scene changes with the hundreds.
   const looks = await p.evaluate(async () => {
     const v = await import('/src/ui/coconutsView.ts'), m = await import('/src/lib/games/coconuts.ts');
+    await v.artReady();
     const lum = (d) => { const f = (x) => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(d[0]) + 0.7152 * f(d[1]) + 0.0722 * f(d[2]); };
     const out = [];
     for (let i = 0; i < v.LOOKS_N; i++) {

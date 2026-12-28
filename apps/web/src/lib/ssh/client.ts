@@ -157,6 +157,33 @@ export class Connection {
   }
 
   /**
+   * Connects, signs in, and stays while `use` runs, which may ask for git's two services, one after the other (for Git
+   * in Apps, lib/git/ssh.ts). The program builds the command itself from which of the two it is and the path, so
+   * nothing else can be run this way. The same checks as for a terminal: the server's key comes first, before the
+   * Vault is asked for anything.
+   */
+  async git(use: (run: (push: boolean, path: string, ready: (send: (b: Uint8Array) => void) => void, data: (b: Uint8Array) => void) => Promise<void>) => Promise<void>): Promise<void> {
+    try {
+      this.host.say('Connecting…');
+      await loadSsh();
+      const ssh = (this.ssh = new Ssh((b: Uint8Array<ArrayBuffer>) => this.put(b), (type: string, print: string) => this.checkKey({ type, print })));
+      if (this.server.via) await this.inside(ssh); else await this.line(ssh);
+      await ssh.handshake(this.known?.type);
+      this.host.say('Signing in…');
+      await this.signIn(ssh);
+      this.timer = setInterval(() => void this.ping(ssh), PING_MS);
+      this.host.open();
+      await use(async (push, path, ready, data) => {
+        await ssh.git(push, path, () => ready((b) => ssh.sub_write(b)), data);
+        if (this.why && !this.closed) throw new Error(this.why);
+      });
+    } catch (e: any) {
+      if (e instanceof GaveUp || (this.closed && !this.why)) throw new GaveUp('Not connected.');
+      throw new Error(this.why ?? words(e));
+    } finally { this.close(); }
+  }
+
+  /**
    * Connects, signs in, and opens a connection from the server onwards to `host`:`port` as the server sees them (what
    * "ssh -L" does), and stays until it ends. For DB, whose database often listens only on the server itself. `use` is
    * called once the server has opened it: it gets the way to send bytes, and `knock`, which sends a few bytes over one

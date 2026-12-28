@@ -4,6 +4,7 @@
 import { API_URL } from './apiUrl';
 import { onSfx } from './gameSound';
 import type { FameGameId } from './fame';
+import { visit } from './visit';
 
 /**
  * How often each game was played, by everybody together. The server keeps one number per game (plays.ts there).
@@ -26,8 +27,9 @@ export function readPlays(): void {
     .catch(() => { /* no connection: no number */ })
     .finally(() => { busy = null; });
 }
-/** One game began. */
-export function countPlay(game: FameGameId): void {
+/** One game began: counted, and a step of the visit (lib/visit.ts). */
+export function countPlay(game: FameGameId): void { visit('play', `g:${game}`); add(game); }
+function add(game: FameGameId): void {
   fetch(`${API_URL}/plays`, { ...plain, method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ game }), keepalive: true })
     .then(async (r) => { if (r.ok) { const { n } = (await r.json()) as { n: number }; all = { ...all, [game]: n }; for (const f of listeners) f(); } })
     .catch(() => { /* not counted then */ });
@@ -36,10 +38,10 @@ export function countPlay(game: FameGameId): void {
 /**
  * The same for a game between people, but sent some minutes later (2 to 10, by chance). Its start also passes
  * through the server as an encrypted message or a room, so a count sent at that moment would tell which game that
- * account has begun. An app closed before then leaves the game uncounted.
+ * account has begun; for the same reason it is no step of the visit. An app closed before then leaves the game uncounted.
  */
 export function countPlayLater(game: FameGameId): void {
-  setTimeout(() => countPlay(game), (2 + Math.random() * 8) * 60_000);
+  setTimeout(() => add(game), (2 + Math.random() * 8) * 60_000);
 }
 
 /** A game counts once somebody has been at it this long after the first press; a window opened by mistake does not. */

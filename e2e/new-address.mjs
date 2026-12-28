@@ -47,7 +47,7 @@ try {
     return r.headers.get('access-control-allow-origin') === origin;
   };
   check('the messenger may call everything', await allowed(APP, '/me') && await allowed(APP, '/fame/public') && await allowed(DEV, '/me'));
-  check('the information site: tables and play counts', await allowed(INFO, '/fame/public') && await allowed(INFO, '/plays', 'POST'));
+  check('the information site: tables and play counts', await allowed(INFO, '/fame/public') && await allowed(INFO, '/plays', 'POST') && await allowed(INFO, '/visit', 'POST'));
   const closed = await Promise.all(['/me', '/config', '/auth/passkey/login/options', '/fame/public/../me', '/fame', '/plays/'].map((x) => allowed(INFO, x)));
   check('the information site: nothing else', closed.every((x) => !x));
   check('strangers: nothing', !(await allowed('https://example.com', '/fame/public')) && !(await allowed('https://www.gatecape.com', '/plays')));

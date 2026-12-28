@@ -60,7 +60,6 @@
 .ctrowedit { display: flex; align-items: center; gap: 6px; min-width: 0; } .ctrowedit input.grow { flex: 1 1 130px; }
 .ctrowedit select { flex: 0 0 auto; width: 104px; } .ctrowedit input { min-width: 0; } .ctrowedit input[name$="-own"], .ctrowedit input[name="ct-extras-label"] { flex: 0 1 96px; width: 96px; }
 .ctadr { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: var(--card); }
-.ctday { display: flex; gap: 6px; flex: 1; min-width: 0; } .ctday input { width: 64px; flex: 0 0 64px; } .ctday select { flex: 1 1 auto; width: auto; min-width: 0; }
 .ctdaylabel { flex: 0 0 104px; font-size: 14px; color: var(--muted); }
 .cttwin { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--ct) 14%, var(--panel)); }
 .ctsave { display: flex; gap: 8px; position: sticky; bottom: -16px; padding: 10px 0 16px; margin-bottom: -16px; background: var(--panel); } .ctsave button { flex: 1; }

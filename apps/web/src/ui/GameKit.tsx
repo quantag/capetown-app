@@ -22,7 +22,7 @@ const FameTable = lazy(() => import('./Fame'));
  * mark, its name, "How to play", Close) and the small signs on the buttons. The look itself is in styles.css under
  * "Game windows: the shared look"; each game's own colour is the CSS variable --game, set there per game.
  */
-export type GameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors' | 'pit' | 'ahoy' | 'coconuts' | 'bomber' | 'hanoi' | 'volley' | 'homeguard' | 'kingdoms' | 'preferans' | 'trains' | 'builder' | 'pizza';
+export type GameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors' | 'pit' | 'ahoy' | 'coconuts' | 'bomber' | 'hanoi' | 'volley' | 'homeguard' | 'kingdoms' | 'empires' | 'preferans' | 'trains' | 'builder' | 'pizza' | 'penguins';
 
 /**
  * The head of a game window. `about` is the text that used to stand under the buttons: it opens from the (i) button.
@@ -30,13 +30,15 @@ export type GameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'b
  * `duel`: the game is played as a challenge, whose results belong to the chat and not to the hall.
  * `counted`: this head counts how often the game is played (lib/plays.ts). False where the game itself knows better
  * when one begins: the boards for two, and games over the network, where one match is one game for all its players.
+ * `dialog`: a window about the game and not the game (a challenge's table, an invitation, waiting, a hall of fame), so
+ * nothing was opened yet (lib/appUse.ts). Leaving it out there would list a challenge with its time.
  */
-export function GameHead({ game, title, about, fame = true, fameOpt, duel, counted = true, onClose }: { game: GameId; title: string; about?: ReactNode; fame?: boolean; fameOpt?: string | number; duel?: boolean; counted?: boolean; onClose: () => void }) {
+export function GameHead({ game, title, about, fame = true, fameOpt, duel, counted = true, dialog = false, onClose }: { game: GameId; title: string; about?: ReactNode; fame?: boolean; fameOpt?: string | number; duel?: boolean; counted?: boolean; dialog?: boolean; onClose: () => void }) {
   const [open, setOpen] = useState(false);
   const [hall, setHall] = useState(false);
   const [fm, setFm] = useState(fameState);
   useEffect(() => onFame(setFm), []);
-  useEffect(() => { appOpened('g', game); }, [game]);
+  useEffect(() => (dialog ? undefined : appOpened('g', game, !!duel)), [game, dialog, !!duel]);
   const fameOn = fm.on;
   // The end of a game (a game marks it with the sounds 'over' and 'win', also while the sounds are off): when the
   // result stands among the first ten of its hall, say so. Someone who is not listed is offered the table right

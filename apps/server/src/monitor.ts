@@ -25,9 +25,10 @@ import { once } from 'node:events';
 import { Redis } from 'ioredis';
 import * as webpush from 'web-push';
 import { config } from './config.js';
+import { ATTACK_SQL } from './attack-sql.js';
 import { pool } from './db.js';
 import { isPushEndpoint } from './push.js';
-import { type Alert, type Code, type Result, type State, CODES, emptyState, noteApiStart, step } from './monitor-core.js';
+import { type Alert, type Code, type Result, type State, CODES, emptyState, isWave, noteApiStart, step } from './monitor-core.js';
 
 const num = (name: string, fallback: number) => { const n = Number(process.env[name]); return Number.isFinite(n) && n > 0 ? n : fallback; };
 const site = config.corsOrigins[0];
@@ -46,7 +47,8 @@ const cfg = {
 };
 
 interface Sub { endpoint: string; p256dh: string; auth: string }
-interface Saved { state: State; subs: Sub[]; at: number }
+/** `attackAt`: when an alert about attacks went out last. */
+interface Saved { state: State; subs: Sub[]; at: number; attackAt?: number }
 
 const within = <T>(ms: number, p: Promise<T>): Promise<T> =>
   Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error('timeout')), ms).unref())]);
@@ -59,7 +61,7 @@ function load(): Saved {
     if (s && s.state && Array.isArray(s.subs)) {
       // The file is ours, but what it holds is still checked like anything read from outside the process.
       const subs = s.subs.filter((x) => x && typeof x.endpoint === 'string' && typeof x.p256dh === 'string' && typeof x.auth === 'string' && isPushEndpoint(x.endpoint));
-      return { state: { ...emptyState(), ...s.state }, subs, at: s.at ?? 0 };
+      return { state: { ...emptyState(), ...s.state }, subs, at: s.at ?? 0, attackAt: Number(s.attackAt) || 0 };
     }
   } catch { /* first run */ }
   return { state: emptyState(), subs: [], at: 0 };
@@ -244,6 +246,29 @@ async function seal(saved: Saved, now: number): Promise<void> {
   } catch (e) { log('cannot make the sealed alerts', { err: why(e) }); }
 }
 
+// ---------- attacks ----------
+
+/**
+ * Far more refused requests in the last hour than usual (attacks.ts keeps the sums): one push with the number and no
+ * address, at most one in six hours. Not a part that is down, so it is apart from the rest.
+ */
+const ATTACK_GAP = 6 * 3_600_000;
+let attackLooked = 0;
+async function attacks(saved: Saved, now: number): Promise<void> {
+  if (now - attackLooked < 5 * 60_000 || now - (saved.attackAt ?? 0) < ATTACK_GAP) return;
+  attackLooked = now;
+  // The hour before this one counts in full, this one as far as it goes.
+  const { rows } = await within(5000, pool.query(
+    `SELECT coalesce(max(s) FILTER (WHERE hour >= date_trunc('hour', now()) - interval '1 hour'), 0) AS n,
+            coalesce(sum(s) FILTER (WHERE hour < date_trunc('hour', now()) - interval '1 hour'), 0) / 168 AS usual
+       FROM (SELECT hour, sum(n) AS s FROM attack_sums WHERE hour >= date_trunc('hour', now()) - interval '169 hours' AND ${ATTACK_SQL} GROUP BY hour) x`));
+  const n = Number(rows[0].n);
+  if (!isWave(n, Number(rows[0].usual))) return;
+  const r = await send(saved, { t: 'alert', attack: n });
+  log('attack alert', { refused: n, devices: r.to, sent: r.sent });
+  if (r.sent) saved.attackAt = now;
+}
+
 // ---------- commands ----------
 
 async function round(saved: Saved): Promise<void> {
@@ -263,6 +288,7 @@ async function round(saved: Saved): Promise<void> {
     // between alerts (the time of this try is kept), without using up the hourly limit.
     if (r.to > 0 && r.sent === 0) Object.assign(saved.state, undo);
   }
+  await attacks(saved, now).catch(() => { /* the database is down: that alert is on its way */ });
   await seal(saved, now);
   saved.at = now;
   save(saved);

@@ -18,6 +18,8 @@ let next = 1;
 const watchers = new Set<() => void>();
 /** Whether a call, a recording or a message being played has the audio now. The games' music is silent meanwhile. */
 export const audioClaimed = () => claims.size > 0;
+/** How many have it: whoever holds it himself (the DJ app) sees by this that somebody else came. */
+export const audioClaims = (): number => claims.size;
 /** Tells when that changes. Returns the function that stops it. */
 export function onAudioClaim(f: () => void): () => void { watchers.add(f); return () => { watchers.delete(f); }; }
 function apply() {

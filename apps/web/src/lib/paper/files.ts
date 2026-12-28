@@ -101,7 +101,7 @@ export async function openFile(f: File): Promise<{ name: string; doc: PNode; not
   return { name, doc, note: lostWords(lost) };
 }
 
-const fileName = (p: Paper, ext: string) => `${p.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Document'}.${ext}`;
+export const fileName = (p: Pick<Paper, 'name'>, ext: string) => `${p.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Document'}.${ext}`;
 export const asFile = (p: Paper, kind: Kind): File => new File([kind === 'docx' ? toDocx(p) : toOdt(p)], fileName(p, KINDS[kind].ext), { type: KINDS[kind].mime });
 export function download(f: File): void {
   const url = URL.createObjectURL(f), a = document.createElement('a');

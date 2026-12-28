@@ -78,5 +78,16 @@ if (want('rest')) {
   await S.writeState(structuredClone(good)); wrongPrf = true; const no = await V.checkHere(); wrongPrf = false;
   check('a wrong answer of the check once: the wrapped secret stays', no === false && (await S.readState())!.face?.box === good.face!.box && await opens(PW));
 }
+if (want('draft')) {
+  // What was being typed when it locked: sealed in memory, given back once, only to the same Vault, and never stored.
+  const typed = { kind: 'file' as const, name: 'notes.txt', secret: 'half a line' }, open = async () => { await V.checkHere(); return V.openByPassword(PW); };
+  at = -1; V.lock(); await S.writeState(structuredClone(good)); await open(); V.whileTyping(() => typed); V.lock();
+  check('locked while typing: nothing is given while it is locked', (await V.takeDraft()) === null && !JSON.stringify(await S.readState()).includes('half a line'));
+  await open(); check('the next opening gives it back', JSON.stringify(await V.takeDraft()) === JSON.stringify(typed)); check('once', (await V.takeDraft()) === null);
+  V.whileTyping(() => typed); V.lock(); V.dropDraft(); await open(); check('not after the window was closed or the device wiped', (await V.takeDraft()) === null);
+  V.whileTyping(() => typed); V.lock(); await open(); { const t = V.takeDraft(); V.dropDraft(); V.lock(); check('not when the window closes while it is read', (await t) === null); await open(); check('and not at the next opening either', (await V.takeDraft()) === null); }
+  V.whileTyping(() => null); V.lock(); await open(); check('nothing typed: nothing kept', (await V.takeDraft()) === null);
+  V.whileTyping(() => typed); V.lock(); await S.eraseVault(); await V.create(PW, 'me'); check('another Vault does not get it', V.isOpen() && (await V.takeDraft()) === null); V.lock();
+}
 console.log(failed ? `${failed} FAILED` : 'all passed');
 process.exit(failed ? 1 : 0);

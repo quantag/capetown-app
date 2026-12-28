@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { config } from '../src/config.js';
 import { resetCounters } from '../src/shared.js';
-import { CALENDAR, calendarPort, resetTesterLimits, takeLine, testerPort, tlsHello } from '../src/tester.js';
+import { AI, CALENDAR, calendarPort, GIT, TESTER, resetTesterLimits, takeLine, testerPort, tlsHello } from '../src/tester.js';
 
 describe('what the Tester line passes', () => {
   it('only the first record of a TLS handshake opens it', () => {
@@ -54,6 +54,33 @@ describe('the numbers of the Tester line', () => {
     expect(await takeLine([['a', L]], 'y:443', CALENDAR)).toBe(null);
     expect(await takeLine([['a', L]], 'z:443', CALENDAR)).toBe('places');
     expect(await takeLine([['a', L]], 'y:443')).toBe(null);
+  });
+  it('MultiAI counts apart too, with the Tester\u2019s ports and longer lines', async () => {
+    for (let i = 0; i < 3; i++) expect(await takeLine([['a', L]], 'x:443')).toBe(null);
+    expect(await takeLine([['a', L]], 'x:443')).toBe('busy');
+    expect(await takeLine([['a', L]], 'x:443', AI)).toBe(null);
+    expect(AI.port(8443)).toBe(true);
+    expect(AI.port(25)).toBe(false);
+  });
+  it('Git counts apart from both, and has the Calendar\u2019s port', async () => {
+    for (let i = 0; i < 3; i++) expect(await takeLine([['a', L]], 'x:443')).toBe(null);
+    for (let i = 0; i < 3; i++) expect(await takeLine([['a', L]], 'x:443', CALENDAR)).toBe(null);
+    for (let i = 0; i < 3; i++) expect(await takeLine([['a', L]], 'x:443', GIT)).toBe(null);
+    expect(await takeLine([['a', L]], 'x:443', GIT)).toBe('busy');
+    await resetCounters();
+    expect(await takeLine([['a', L]], 'y:443', GIT)).toBe(null);
+    expect(await takeLine([['a', L]], 'z:443', GIT)).toBe('places');
+    expect(GIT.port).toBe(calendarPort);
+    expect(new Set([GIT, CALENDAR, AI, TESTER].map((k) => k.table)).size).toBe(4);
+  });
+  it('what each kind may carry', () => {
+    const MB = 1024 ** 2, of = (k: typeof AI) => [k.room.anybody.places, k.room.anybody.day, k.room.anybody.bytes / MB, k.room.sent / MB, k.room.got / MB, k.room.quietMs / 1000, k.room.lifeMs / 1000];
+    expect(of(TESTER)).toEqual([10, 500, 50, 1, 8, 30, 60]);
+    expect(of(CALENDAR)).toEqual(of(TESTER));
+    expect(of(GIT)).toEqual([6, 600, 500, 60, 110, 60, 600]);
+    expect(of(AI)).toEqual([5, 500, 50, 2, 8, 180, 600]);
+    expect(AI.room.admin).toBe(TESTER.room.admin);
+    expect(AI.room.address).toBe(TESTER.room.address);
   });
   it('the Calendar reaches port 443 alone', () => {
     expect(calendarPort(443)).toBe(true);

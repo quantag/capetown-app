@@ -230,5 +230,4 @@ export function daysIn(cards: Card[], from: number, to: number): { card: Card; b
   }
   return out;
 }
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-export const dayWords = (value: string): string => { const m = /^(\d{4}|-)-(\d{2})-(\d{2})$/.exec(value); return m ? `${+m[3]} ${MONTHS[+m[2] - 1]}${m[1] === '-' ? '' : ` ${m[1]}`}` : value; };
+export { birthWords as dayWords } from '../birth';

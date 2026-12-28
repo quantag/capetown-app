@@ -3,6 +3,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Imaging;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
@@ -10,8 +11,21 @@ using Microsoft.Kinect;
 
 namespace GateCape.Kinect
 {
-    /// <summary>The picture of the Kinect's depth camera: its size, and how wide and high it sees, in degrees.</summary>
-    static class Shape { public const int W = 512, H = 424; public const double Wide = 70.6, High = 60.0; }
+    /// <summary>A sensor's depth camera: its name, the size of its picture, and how wide and high it sees, in degrees.</summary>
+    sealed class Shape
+    {
+        public readonly string Name; public readonly int W, H; public readonly double Wide, High;
+        Shape(string name, int w, int h, double wide, double high) { Name = name; W = w; H = h; Wide = wide; High = high; }
+        /// <summary>The second Kinect: Kinect for Xbox One, Kinect for Windows v2.</summary>
+        public static readonly Shape Two = new Shape("Kinect for Xbox One", 512, 424, 70.6, 60.0);
+        /// <summary>The first Kinect: Kinect for Xbox 360, Kinect for Windows.</summary>
+        public static readonly Shape One = new Shape("Kinect for Xbox 360", 640, 480, 57.0, 43.0);
+        /// <summary>The first words to a page: what is on the other end.</summary>
+        public string Hello(string name = null)
+        {
+            return string.Format(CultureInfo.InvariantCulture, "{{\"gatecape-sensor\":1,\"name\":\"{0}\",\"w\":{1},\"h\":{2},\"wide\":{3},\"high\":{4}}}", name ?? Name, W, H, Wide, High);
+        }
+    }
 
     /// <summary>
     /// What the window knows of a sensor. Microsoft's library is named only in the class behind this, so the
@@ -21,29 +35,57 @@ namespace GateCape.Kinect
     {
         event Action<byte[], int> Frame;
         event Action<bool> Available;
+        /// <summary>Something went wrong that the person should read; null when it is over.</summary>
+        event Action<string> Problem;
         Func<bool> Wanted { get; set; }
-        Bitmap Picture { get; }
+        /// <summary>A copy of the picture that was handed over last, for the window.</summary>
+        Bitmap Shot();
+        Shape Shape { get; }
         void Start();
     }
 
+    /// <summary>Makes of one moment the bytes for the page, described in apps/web/src/lib/vr/depth.ts (HELPER).</summary>
+    sealed class Pack
+    {
+        public const int Head = 20;
+        readonly ImageCodecInfo jpeg = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
+        readonly EncoderParameters quality = new EncoderParameters(1);
+        public Pack() { quality.Param[0] = new EncoderParameter(Encoder.Quality, 82L); }
+
+        /// <summary>The colours (black where nobody is), the distances in millimetres (two bytes a point), which way is up, and the sensor's height in millimetres.</summary>
+        public byte[] Frame(Bitmap picture, byte[] mm, short upX, short upY, short upZ, ushort height)
+        {
+            int w = picture.Width, h = picture.Height;
+            byte[] colours;
+            using (var ms = new MemoryStream(48 * 1024)) { picture.Save(ms, jpeg, quality); colours = ms.ToArray(); }
+            var frame = new byte[Head + colours.Length + mm.Length];
+            frame[0] = (byte)'G'; frame[1] = (byte)'C'; frame[2] = (byte)'S'; frame[3] = (byte)'1';
+            Put16(frame, 4, w); Put16(frame, 6, h);
+            frame[8] = (byte)colours.Length; frame[9] = (byte)(colours.Length >> 8); frame[10] = (byte)(colours.Length >> 16); frame[11] = (byte)(colours.Length >> 24);
+            Put16(frame, 12, (ushort)upX); Put16(frame, 14, (ushort)upY); Put16(frame, 16, (ushort)upZ); Put16(frame, 18, height);
+            Buffer.BlockCopy(colours, 0, frame, Head, colours.Length);
+            Buffer.BlockCopy(mm, 0, frame, Head + colours.Length, mm.Length);
+            return frame;
+        }
+        static void Put16(byte[] b, int at, int v) { b[at] = (byte)v; b[at + 1] = (byte)(v >> 8); }
+    }
+
     /// <summary>
-    /// Reads the Kinect for Xbox One with Microsoft's driver (Kinect for Windows Runtime 2.0) and makes of each moment
+    /// Reads the second Kinect (Kinect for Xbox One, Kinect for Windows v2) with Microsoft's driver (Kinect for Windows Runtime 2.0) and makes of each moment
     /// one picture for the page: for every point of the depth camera (512 x 424) its distance and its colour, and
     /// only where the sensor recognises a person. The room behind the person never leaves this program.
     /// The Kinect shows its pictures as a mirror does; they are turned here, so the figure is seen as a camera sees.
     /// </summary>
     sealed class Sensor : ISource
     {
-        public const int W = Shape.W, H = Shape.H;
-        const int Head = 20;
+        public const int W = 512, H = 424;
         KinectSensor kinect; MultiSourceFrameReader reader; CoordinateMapper mapper;
         readonly ushort[] depth = new ushort[W * H];
         readonly byte[] who = new byte[W * H];
         readonly ColorSpacePoint[] where = new ColorSpacePoint[W * H];
         byte[] colour; int cw, ch;
         readonly Bitmap picture = new Bitmap(W, H, PixelFormat.Format32bppRgb);
-        readonly ImageCodecInfo jpeg = ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == ImageFormat.Jpeg.Guid);
-        readonly EncoderParameters quality = new EncoderParameters(1);
+        readonly Pack pack = new Pack();
         short upX, upY = 10000, upZ; ushort height; int count;
         /// <summary>A picture is ready: the bytes for the page, and how many people are in it.</summary>
         public event Action<byte[], int> Frame;
@@ -51,11 +93,12 @@ namespace GateCape.Kinect
         public event Action<bool> Available;
         /// <summary>Whether a picture is wanted at all; without a page nothing is worked out.</summary>
         public Func<bool> Wanted { get; set; } = () => true;
-        public Bitmap Picture { get { return picture; } }
+        public event Action<string> Problem { add { } remove { } }
+        public Bitmap Shot() { return (Bitmap)picture.Clone(); }
+        public Shape Shape { get { return Shape.Two; } }
 
         public void Start()
         {
-            quality.Param[0] = new EncoderParameter(Encoder.Quality, 82L);
             kinect = KinectSensor.GetDefault();
             if (kinect == null) throw new InvalidOperationException("no sensor");
             mapper = kinect.CoordinateMapper;
@@ -133,18 +176,8 @@ namespace GateCape.Kinect
             }
             finally { picture.UnlockBits(bits); }
 
-            byte[] colours;
-            using (var ms = new MemoryStream(48 * 1024)) { picture.Save(ms, jpeg, quality); colours = ms.ToArray(); }
-            var frame = new byte[Head + colours.Length + mm.Length];
-            frame[0] = (byte)'G'; frame[1] = (byte)'C'; frame[2] = (byte)'S'; frame[3] = (byte)'1';
-            Put16(frame, 4, W); Put16(frame, 6, H);
-            frame[8] = (byte)colours.Length; frame[9] = (byte)(colours.Length >> 8); frame[10] = (byte)(colours.Length >> 16); frame[11] = (byte)(colours.Length >> 24);
-            Put16(frame, 12, (ushort)upX); Put16(frame, 14, (ushort)upY); Put16(frame, 16, (ushort)upZ); Put16(frame, 18, height);
-            Buffer.BlockCopy(colours, 0, frame, Head, colours.Length);
-            Buffer.BlockCopy(mm, 0, frame, Head + colours.Length, mm.Length);
-            Frame?.Invoke(frame, people);
+            Frame?.Invoke(pack.Frame(picture, mm, upX, upY, upZ, height), people);
         }
-        static void Put16(byte[] b, int at, int v) { b[at] = (byte)v; b[at + 1] = (byte)(v >> 8); }
 
         public void Dispose()
         {

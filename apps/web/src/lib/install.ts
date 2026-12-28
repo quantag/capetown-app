@@ -6,6 +6,7 @@
  * install it; we keep that offer, and a press on Install takes it at once. Safari and Firefox let nobody but the
  * person start it, from the browser's own button, so there we point at that button.
  */
+import { visit } from './visit';
 import { nativeApp } from './nativeApp';
 import { wrapped } from './place';
 
@@ -32,6 +33,7 @@ export function watchInstall() {
   });
   window.addEventListener('appinstalled', () => {
     offer = null;
+    visit('install');
     setHere(true);
     emit();
   });

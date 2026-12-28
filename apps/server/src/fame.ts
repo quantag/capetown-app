@@ -48,6 +48,8 @@ export const FAME_GAMES: Record<string, Spec> = {
   cellars: { mode: 'score', opts: [''], max: 100_000, runs: true },
   // Crates counts the levels solved.
   crates: { mode: 'score', opts: [''], max: 500 },
+  // Penguins counts the penguins brought home in all levels together (lib/games/penguins.ts, ALL).
+  penguins: { mode: 'score', opts: [''], max: 110 },
   // Salvo: the harm done, and more for a win (lib/games/salvo.ts, SCORE_MAX).
   salvo: { mode: 'score', opts: ['easy', 'medium', 'hard'], max: 1100, runs: true },
   // Buggies: points for the race time and the place (lib/games/buggies.ts, SCORE_MAX).
@@ -68,6 +70,8 @@ export const FAME_GAMES: Record<string, Spec> = {
   volley: { mode: 'score', opts: ['easy', 'medium', 'hard'], max: 1400, runs: true },
   // Kingdoms: points for a won land, the fewer days the more (lib/games/kingdoms.ts, SCORE_MAX).
   kingdoms: { mode: 'score', opts: ['easy', 'medium', 'hard'], max: 2000, runs: true },
+  // Empires: points for a won land, the sooner the more (lib/games/empires.ts, SCORE_MAX).
+  empires: { mode: 'score', opts: ['easy', 'medium', 'hard'], max: 3600, runs: true },
   // Preferans: whists won in a match against the computer, by the size of the pool (lib/games/preferans.ts).
   preferans: { mode: 'score', opts: ['6', '10', '20'], max: 5000, runs: true },
   // Trains: the seconds until the last heart is gone (lib/games/trains.ts, SCORE_MAX).

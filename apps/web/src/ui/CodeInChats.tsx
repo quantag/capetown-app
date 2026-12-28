@@ -4,16 +4,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { closeLines, joined, lineTo, nameOf, parentOf, readRemote, servers, showOf, writeRemote, type Entry, type Line } from '../lib/code/server';
 import { rawFrom } from '../lib/ssh/sftp';
-import { DISK, childrenOf, closeDisk, diskNow, pathOf, readDisk, toDisk, writeDisk, type DiskNow, type Item } from '../lib/code/disk';
-import { VaultClosed } from '../lib/vault/apps';
-import { OPEN_BYTES, readBytes, type CodeFile } from '../lib/code/store';
+import { DISK, closeDisk, readDisk, remoteOf, writeDisk, type DiskNow, type Item } from '../lib/code/disk';
+import { OPEN_BYTES, readBytes, type CodeFile, type Remote } from '../lib/code/store';
 import Code, { type ServerSide } from './Code';
+import { DiskOpen, DiskSave } from './DiskFiles';
 import { I, Icon } from './icons';
 import './sheet.css';
 
 /** The code editor as the messenger has it: with the files of the person's servers, through the SSH client. */
-export default function CodeInChats({ onClose }: { onClose: () => void }) {
-  return <Code onClose={onClose} servers={SIDE} />;
+export default function CodeInChats({ onClose, first }: { onClose: () => void; /** Opened over Git for a file of a repository. The Disk's key is Git's then, and Git lets it go. */ first?: CodeFile }) {
+  const [side] = useState<ServerSide>(() => (first ? { ...SIDE, first, close: closeLines } : SIDE));
+  return <Code onClose={onClose} servers={side} />;
 }
 
 const D = {
@@ -113,60 +114,24 @@ function Picker({ onPick, onClose }: { onPick: (f: CodeFile) => void; onClose: (
   );
 }
 
-/** Leads to a file on the person's Disk, through its folders. The Vault asks for the Disk's key first. */
+/** Leads to a file on the person's Disk, in the window all apps share. */
 function DiskPicker({ onPick, onClose }: { onPick: (f: CodeFile) => void; onClose: () => void }) {
-  const [now, setNow] = useState<DiskNow | null>(null);
-  const [dir, setDir] = useState<string | null>(null);
-  const [say, setSay] = useState<string | null>('Opening the Disk…');
-  const [err, setErr] = useState<string | null>(null);
-  const live = useRef(true);
-  useEffect(() => {
-    diskNow().then((d) => { if (live.current) { setNow(d); setSay(null); } }, (e) => { if (!live.current) return; if (e instanceof VaultClosed) return onClose(); setErr(e.message); setSay(null); });
-    return () => { live.current = false; };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const open = async (i: Item) => {
-    if (!now) return;
-    setSay('Opening…'); setErr(null);
-    try {
-      const { remote, bytes: b } = await readDisk(now, i), r = readBytes(i.name, b);
-      if (!live.current) return;
-      if ('error' in r) return setErr(r.error);
-      onPick({ ...r.file, remote });
-    } catch (e: any) { if (live.current) setErr(e.message); } finally { if (live.current) setSay(null); }
+  const take = async (now: DiskNow, i: Item) => {
+    const { remote, bytes: b } = await readDisk(now, i), r = readBytes(i.name, b);
+    if ('error' in r) throw new Error(r.error);
+    const { file } = r;
+    return () => onPick({ ...file, remote });
   };
-  const path = now ? pathOf(now.items, dir) : [], here = now ? childrenOf(now.items, dir) : [];
-  const shown = `/${path.map((x) => x.name).join('/')}`;
-  return (
-    <div className="backdrop top" onClick={(e) => { e.stopPropagation(); onClose(); }}>
-      <div className="modal shshelf cdpick" role="dialog" aria-label="Open from the Disk" data-diskdir={now ? shown : undefined} onClick={(e) => e.stopPropagation()}>
-        <header>
-          <b className="grow">{now ? `Disk: ${shown}` : 'Open from the Disk'}</b>
-          <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
-        </header>
-        <div className="body">
-          {err && <p className="error small" role="alert">{err}</p>}
-          {say && <p className="small muted" role="status" data-say>{say}</p>}
-          {now && <>
-            {dir !== null && <button className="cdentry dir" name="code-up" disabled={!!say} onClick={() => setDir(path[path.length - 1]?.parent ?? null)}><Icon d={D.up} size={20} /><span className="grow">..</span></button>}
-            {here.map((i) => {
-              const big = !i.folder && i.size > OPEN_BYTES;
-              return (
-                <button key={i.id} className={`cdentry${i.folder ? ' dir' : ''}`} name="code-entry" data-entry={i.name} disabled={!!say || big} title={big ? 'Too large: files up to 4 MB can be opened' : undefined} onClick={() => (i.folder ? setDir(i.id) : void open(i))}>
-                  <Icon d={i.folder ? D.dir : D.file} size={20} /><span className="grow">{i.name}</span><span className="small muted">{i.folder ? '' : bytes(i.size)}</span>
-                </button>
-              );
-            })}
-            {here.length === 0 && <p className="small muted" data-empty>{dir === null ? 'Your Disk is empty. "Save to the Disk" in the menu of an open file puts it here.' : 'This folder is empty.'}</p>}
-            <p className="small muted">Your Disk from Apps, Tools. A file is opened on this device and changed on the Disk only when you press Save.</p>
-          </>}
-        </div>
-      </div>
-    </div>
-  );
+  return <DiskOpen wish={{ maxBytes: OPEN_BYTES }} take={take} onClose={onClose} />;
+}
+/** Puts a file of the device into a folder of the Disk. It is the Disk's file from then on. */
+function DiskSaver({ name, text, onSaved, onClose }: { name: string; text: string; onSaved: (r: Remote) => void; onClose: () => void }) {
+  const make = () => new Blob([text], { type: 'text/plain' });
+  return <DiskSave wish={{ name, make }} onSaved={(s) => void s.data.arrayBuffer().then((b) => remoteOf(s.now, s.item, new Uint8Array(b))).then(onSaved)} onClose={onClose} />;
 }
 
 const SIDE: ServerSide = {
-  Picker, DiskPicker, toDisk, show: showOf,
+  Picker, DiskPicker, DiskSaver, show: showOf,
   save: (remote, data, force, say) => (remote.server === DISK ? writeDisk(remote, data, force, say) : writeRemote(remote, data, force, say)),
   close: () => { closeLines(); closeDisk(); },
 };

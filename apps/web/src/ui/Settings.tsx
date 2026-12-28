@@ -23,11 +23,15 @@ import { ABOUT_MAX, URGENT_PER_HOUR, engine } from '../lib/engine';
 import { fileClear, fileStats } from '../lib/storage';
 
 const fmtBytes = (n: number) => (n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
+import { INFO_URL } from '../lib/site';
 import { I, Icon, Tile } from './icons';
 import { BUILD, RELEASES, VERSION } from '../lib/update';
 import { Passkeys } from './Passkeys';
 import { SignIns } from './SignIns';
 import { ServicesForm } from './Services';
+import { DayPick } from './DayPick';
+import { isBirth, type BirthFor } from '../lib/birth';
+import { myPage } from '../lib/page';
 import { Moderation } from './Moderation';
 import { Backend } from './Backend';
 import { ScreenTime } from './ScreenTime';
@@ -42,6 +46,7 @@ import { ScanDevice } from './LinkDevice';
 
 /** Businesses are fetched when their page is opened. */
 const Businesses = lazy(() => import('./Business'));
+const AppUse = lazy(() => import('./AppUse'));
 const FigureEditor = lazy(() => import('./FigureEditor'));
 
 interface Device { id: string; name: string; approved: boolean; approvedBy?: string | null; linkCode: string | null; signatureKey: string; lastSeen: string }
@@ -50,7 +55,7 @@ export type SettingsTab = 'calls' | 'contacts';
 
 /** The Settings tab: profile header, grouped rows, and sub-pages. */
 export function Settings({ onTab, start, onOpenChat, business }: { onTab?: (t: SettingsTab) => void; start?: 'profile' | 'help' | 'devices' | 'signins' | 'business'; onOpenChat?: (convId: string) => void; /** With start 'business': the one to open. */ business?: string }) {
-  const [page, setPage] = useState<'home' | 'profile' | 'devices' | 'notifications' | 'privacy' | 'blocked' | 'whatsnew' | 'stories' | 'delete' | 'storage' | 'passkeys' | 'signins' | 'applock' | 'moderation' | 'backend' | 'screentime' | 'help' | 'business'>(start ?? 'home');
+  const [page, setPage] = useState<'home' | 'profile' | 'devices' | 'notifications' | 'privacy' | 'blocked' | 'whatsnew' | 'stories' | 'delete' | 'storage' | 'passkeys' | 'signins' | 'applock' | 'moderation' | 'backend' | 'screentime' | 'appuse' | 'help' | 'business'>(start ?? 'home');
   const [movedSteps, setMovedSteps] = useState(false);
   const [store, setStore] = useState<{ count: number; bytes: number } | null>(null);
   const [, setAnimTick] = useState(0);
@@ -159,6 +164,7 @@ export function Settings({ onTab, start, onOpenChat, business }: { onTab?: (t: S
       <h5 className="grouptitle">About and status <Vis kind="chats" /></h5>
       <AboutForm onError={setError} />
       <p className="groupnote">A short line about you and one emoji next to your name. They go to the people who may see your photo, end-to-end encrypted.</p>
+      <BirthForm key={me.public && me.username ? 'public' : 'private'} onError={setError} />
       {engine.config.services && (
         <>
           <h5 className="grouptitle">Services {me.public && me.username && <Vis kind="public" />}</h5>
@@ -257,7 +263,9 @@ export function Settings({ onTab, start, onOpenChat, business }: { onTab?: (t: S
         {engine.config.passkeys && <Row icon={<Tile d={I.lock} color="#3d8a5f" />} label="Passkeys" onClick={() => setPage('passkeys')} />}
         <Row icon={<Tile d={I.lock} color="#5b6cff" />} label="App Lock" value={lockConfig() ? 'On' : 'Off'} onClick={() => setPage('applock')} />
         <Row icon={<Tile d={I.eye} color="#a695e7" />} label="Hide My Stories From" value={engine.storyHidden.size || 'Nobody'} onClick={() => setPage('stories')} />
+        {engine.config.appUse && !me.official && <Row icon={<Tile d={I.eye} color="#0f6e8c" />} label="App Use" onClick={() => setPage('appuse')} />}
       </div>
+      <p className="groupnote"><a data-privacypage href={`${INFO_URL}/privacy/`} target="_blank" rel="noopener noreferrer">What GateCape keeps about you</a></p>
     </>
   ));
 
@@ -266,6 +274,7 @@ export function Settings({ onTab, start, onOpenChat, business }: { onTab?: (t: S
   if (page === 'moderation') return sub('Moderation', <Moderation />);
   if (page === 'backend') return sub('Backend', <Backend />);
   if (page === 'business') return sub('Businesses', <Suspense fallback={<p className="groupnote">Loading…</p>}><Businesses start={business} onOpenChat={(id) => onOpenChat?.(id)} /></Suspense>);
+  if (page === 'appuse') return sub('App Use', <Suspense fallback={<p className="groupnote">Loading…</p>}><AppUse /></Suspense>);
   if (page === 'screentime') return sub('Screen Time', <ScreenTime />);
   if (page === 'applock') return sub('App Lock', <AppLock />);
 
@@ -615,6 +624,44 @@ function AboutForm({ onError }: { onError: (e: string | null) => void }) {
         <button disabled={!changed}>{saved && !changed ? 'Saved' : 'Save'}</button>
       </div>
     </form>
+  );
+}
+
+/** Date of birth in My Profile: optional, with or without the year, and seen by nobody else until I say so. */
+function BirthForm({ onError }: { onError: (e: string | null) => void }) {
+  const mine = engine.profile.birth ?? '', open = !!engine.config.profileBirth && !!engine.me!.public && !!engine.me!.username;
+  // Whether everyone sees it is known to the server alone: the page is erased there when the profile goes private.
+  const [onPage, setOnPage] = useState<boolean | null>(open ? null : false);
+  useEffect(() => { if (open) myPage().then((p) => setOnPage(!!p.birth)).catch((e) => onError(e.message)); }, [open]);
+  const kept: BirthFor = onPage ? 'everyone' : engine.profile.birthShown ? 'chats' : 'me';
+  const [draft, setDraft] = useState<{ day?: string; begun?: boolean; who?: BirthFor }>({});
+  const [busy, setBusy] = useState(false), [saved, setSaved] = useState(false);
+  const day = draft.day ?? mine, who = draft.who ?? kept, changed = day !== mine || !!draft.begun || (!!day && who !== kept);
+  const wrong = !!draft.begun || (!!day && !isBirth(day));
+  const save = async (birth: string | null, w: BirthFor) => {
+    onError(null); setBusy(true);
+    try { await engine.setBirth(birth, w); setOnPage(!!birth && w === 'everyone'); setDraft({}); setSaved(true); } catch (err: any) { onError(err.message); } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <h5 className="grouptitle">Date of birth <Vis kind={!mine || kept === 'me' ? 'me' : kept === 'chats' ? 'chats' : 'public'} /></h5>
+      <form className="group pad birthform" onSubmit={(e) => { e.preventDefault(); save(day || null, who); }}>
+        {/* Drawn anew when the date comes from another device or is removed. */}
+        <DayPick key={mine} name="birth" value={mine} onChange={(d, begun) => { setDraft({ ...draft, day: d, begun }); setSaved(false); }} />
+        <label><span className="muted small">Who sees it</span>
+          <select name="birthfor" value={who} disabled={onPage === null} onChange={(e) => { setDraft({ ...draft, who: e.target.value as BirthFor }); setSaved(false); }}>
+            <option value="me">Only me</option>
+            <option value="chats">People I chat with</option>
+            {open && <option value="everyone">Everyone, on my public page</option>}
+          </select></label>
+        <div className="row">
+          {mine ? <button type="button" className="link" name="birthremove" disabled={busy || onPage === null} onClick={() => save(null, 'me')}>Remove</button> : <span className="muted small">Optional</span>}
+          <button name="birthsave" disabled={!changed || wrong || busy || onPage === null}>{busy ? 'Saving…' : saved && !changed ? 'Saved' : 'Save'}</button>
+        </div>
+        {!!day && !draft.begun && wrong && <p className="error small">This day is not in the calendar, or not a date of birth.</p>}
+      </form>
+      <p className="groupnote">{who === 'everyone' ? '' : 'You can leave out the year. '}{who === 'everyone' ? 'Everyone can read it at your address, also without an account, and it is not encrypted there. Better leave out the year here.' : who === 'chats' ? 'It goes to the people you have a chat of two with, end-to-end encrypted, not to groups.' : 'Nobody else sees it. It is kept on your devices, end-to-end encrypted between them.'}</p>
+    </>
   );
 }
 

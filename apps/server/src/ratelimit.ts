@@ -3,6 +3,7 @@
 
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { createHash } from 'node:crypto';
+import { noteLimit } from './attacks.js';
 import { callerAddress } from './caller.js';
 import { config } from './config.js';
 import { count, resetCounters } from './shared.js';
@@ -38,6 +39,8 @@ const rules: Rule[] = [
   { name: 'sign-ins', match: (m, p) => m !== 'GET' && p.startsWith('/me/sign-ins'), max: 20, windowMs: 60 * MIN },
   { name: 'devices', match: (m, p) => m === 'POST' && p === '/devices', max: 20, windowMs: 60 * MIN },
   { name: 'upload', match: (m, p) => m === 'POST' && p === '/attachments', max: 120, windowMs: MIN },
+  // Many small files for the Disk in one request (disk.ts), up to 8 MB each time.
+  { name: 'disk-pack', match: (m, p) => m === 'POST' && p === '/disk/pack', max: 60, windowMs: MIN },
   // Reports: per address as well as per account (the per-account day limit is in mod.ts).
   { name: 'report', match: (m, p) => m === 'POST' && p === '/reports', max: 20, windowMs: 60 * MIN, byIp: true },
   { name: 'report-acct', match: (m, p) => m === 'POST' && p === '/reports', max: 10, windowMs: 60 * MIN },
@@ -51,8 +54,10 @@ const rules: Rule[] = [
   // The public page of the halls: read with no account, so counted per address. The answer is the same for everyone and kept ready.
   { name: 'fame-public', match: (m, p) => m === 'GET' && p === '/fame/public', max: 60, windowMs: MIN, byIp: true },
   // How often the games were played: no account, so per address. A person starts a few games in ten minutes.
-  // An app says which game or tool was opened (admin.ts): a person opens a few a minute at most.
-  { name: 'app-use', match: (m, p) => m === 'POST' && p === '/me/app-use', max: 60, windowMs: 10 * MIN },
+  // An app says which game or tool was opened, and for how long (appuse.ts): a few a minute at most.
+  { name: 'app-use', match: (_m, p) => p.startsWith('/me/app-use'), max: 120, windowMs: 10 * MIN },
+  // The steps of a visit (visits.ts): no account, so per address, which a school or an office may share.
+  { name: 'visit', match: (m, p) => m === 'POST' && p === '/visit', max: 300, windowMs: 10 * MIN, byIp: true },
   { name: 'plays-read', match: (m, p) => m === 'GET' && p === '/plays', max: 60, windowMs: MIN, byIp: true },
   { name: 'plays-add', match: (m, p) => m === 'POST' && p === '/plays', max: 60, windowMs: 10 * MIN, byIp: true },
   // The forecast of a town: no account, so per address. Few can want more towns than this.
@@ -82,6 +87,12 @@ const rules: Rule[] = [
   // Taking other devices' key packages: adding people to chats needs a few, emptying someone's supply needs many.
   { name: 'claim', match: (m, p) => m === 'POST' && p === '/key-packages/claim', max: 120, windowMs: MIN },
   { name: 'calls', match: (m, p) => m === 'POST' && p === '/calls/token', max: 60, windowMs: MIN },
+  // Where visitors of the village walk: one place every two seconds each, and many of them may share one address.
+  { name: 'city-ghost', match: (m, p) => m === 'POST' && p === '/city/ghost', max: 1200, windowMs: MIN, byIp: true },
+  { name: 'city-open', match: (m, p) => m === 'GET' && p === '/city/open', max: 60, windowMs: MIN, byIp: true },
+  // An administrator's view asks every two seconds.
+  { name: 'city-ghosts', match: (m, p) => m === 'GET' && p === '/city/ghosts', max: 90, windowMs: MIN },
+  { name: 'city-rooms', match: (m, p) => m === 'POST' && p === '/city/rooms', max: 60, windowMs: MIN },
   // A pass for the city of apps: one is needed per visit, and a new one seats the account anew.
   { name: 'city', match: (m, p) => m === 'POST' && p === '/city/pass', max: 30, windowMs: 60 * MIN },
 ];
@@ -121,6 +132,7 @@ export function rateLimit(app: FastifyInstance) {
     const i = waits.findIndex((w) => w > 0);
     if (i >= 0) {
       req.log.warn({ rule: mine[i]!.name }, 'rate limited');
+      noteLimit(req, mine[i]!.name);
       return reply.code(429).header('retry-after', waits[i]).send({ error: 'Too many requests. Please wait a moment and try again.' });
     }
   });

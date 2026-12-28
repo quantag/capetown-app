@@ -4,7 +4,7 @@
 import type { Tune } from './score';
 import * as P from './patches';
 import { castle, salon, still } from './tunesCalm';
-import { arcade, chase, hop, shanty, sortie, tiptoe } from './tunesFast';
+import { arcade, chase, fiesta, hop, shanty, sortie, tiptoe } from './tunesFast';
 
 /** The tunes themselves, all our own. How to read them: score.ts. */
 
@@ -197,5 +197,5 @@ const cellar: Tune = {
   },
 };
 
-export const TUNES = { beach, surf, cellar, arcade, hop, chase, sortie, shanty, tiptoe, castle, still, salon } satisfies Record<string, Tune>;
+export const TUNES = { beach, surf, cellar, arcade, hop, chase, sortie, shanty, tiptoe, castle, still, salon, fiesta } satisfies Record<string, Tune>;
 export type TuneId = keyof typeof TUNES;

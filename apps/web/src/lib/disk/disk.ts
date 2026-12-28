@@ -97,9 +97,9 @@ export function within(items: Item[], id: string): Item[] {
 }
 export const pathOf = (items: Item[], id: string | null): Item[] => { const out: Item[] = []; for (let x = items.find((i) => i.id === id), n = 0; x && n < 100; x = items.find((i) => i.id === x!.parent), n++) out.unshift(x); return out; };
 
-/** A name as it may stand in a list: no path signs, no control characters, not empty, not too long. */
+/** A name as it may stand in a list: no path signs, no control characters, no signs that turn the text round or are not to be seen (as ../bigFile.ts), not empty, not too long. */
 export function cleanName(t: string): string | null {
-  const n = t.replace(/[\x00-\x1f\x7f]/g, '').replace(/[\\/]/g, '_').trim().slice(0, NAME_MAX);
+  const n = t.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\\/]/g, '_').trim().slice(0, NAME_MAX);
   return n && n !== '.' && n !== '..' ? n : null;
 }
 const taken = (items: Item[], parent: string | null, name: string, but?: string) => items.some((i) => i.parent === parent && i.id !== but && i.name.toLowerCase() === name.toLowerCase());
@@ -141,13 +141,15 @@ export async function remove(items: Item[], which: Item[]): Promise<number> {
 }
 
 // ---------- files ----------
-/** Seals a file on this device, uploads it and writes it into the list. `onProgress` goes from 0 to 1. */
-export async function upload(o: Open, items: Item[], parent: string | null, file: File, onProgress?: (p: number) => void): Promise<void> {
+/** Seals a file on this device, uploads it and writes it into the list. `onProgress` goes from 0 to 1. Gives the id of its row. */
+export async function upload(o: Open, items: Item[], parent: string | null, file: File, onProgress?: (p: number) => void): Promise<string> {
   mine();
   const name = freeName(items, parent, cleanName(file.name) ?? 'file');
   // An upload that broke off would count against the room for a day: it is taken back at once where that is possible.
   const ref = await encryptAndUpload(file, onProgress, undefined, 'disk', (id) => { void api('DELETE', `/attachments/${id}`).catch(() => {}); });
-  await put(o, uuid(), { n: name, p: parent, t: file.lastModified || Date.now(), m: file.type || '', s: file.size, f: { id: ref.id, key: ref.key, nonce: ref.nonce, chunk: ref.chunk, sha256: ref.sha256 } }, { file: ref.id });
+  const id = uuid();
+  await put(o, id, { n: name, p: parent, t: file.lastModified || Date.now(), m: file.type || '', s: file.size, f: { id: ref.id, key: ref.key, nonce: ref.nonce, chunk: ref.chunk, sha256: ref.sha256 } }, { file: ref.id });
+  return id;
 }
 /** Fetches a file and opens it on this device. Nothing of it is kept here afterwards. */
 export async function download(i: Item, stop?: AbortSignal): Promise<Blob> {

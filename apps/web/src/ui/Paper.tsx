@@ -9,7 +9,7 @@ import {
   setLink, setMark, sizeImage, splitCell, stateOf, toggleHeaderRow, toggleList, toggleMark, undo, undoDepth, type Now,
 } from '../lib/paper/editor';
 import { PAGE_PX } from '../lib/paper/docx';
-import { KINDS, OPENS, asFile, download, imageFile, openFile, print, type Kind } from '../lib/paper/files';
+import { FILE_MAX, KINDS, OPENS, asFile, download, fileName, imageFile, openFile, print, type Kind } from '../lib/paper/files';
 import { NAME_MAX, SIZES, BODY_PT, blank, linkHref, wordCount, type Align, type PNode, type Paper as Doc, type PaperInfo } from '../lib/paper/model';
 import { deletePaper, listPapers, loadPaper, savePaper } from '../lib/paper/store';
 import { onToolsArrived } from '../lib/tools/changed';
@@ -17,6 +17,7 @@ import { onDocArrived } from '../lib/tools/docs';
 import { takeKept, type Work } from '../lib/handOver';
 import { dateTime } from '../lib/time';
 import { SaveWork } from './KeepWork';
+import { byEnding, useDisk, type DiskDoor } from './useDisk';
 import { I, Icon } from './icons';
 import './paper.css';
 
@@ -34,16 +35,16 @@ export interface SendProps { paper: Doc; onClose: () => void; onSent: (to: strin
  */
 export default function Paper({ guest = false, onClose, Send }: { guest?: boolean; onClose: () => void; Send?: ComponentType<SendProps> }) {
   const [doc, setDoc] = useState<{ paper: Doc; note: string } | null>(null);
-  const [turn, setTurn] = useState(0);
+  const [turn, setTurn] = useState(0), disk = useDisk(guest);
   /** The open document came anew from another device, or was deleted there. */
   const came = (id: string, gone: boolean) => {
     if (gone) return setDoc(null);
     loadPaper(id).then((d) => { if (d) { setDoc({ paper: d, note: '' }); setTurn((n) => n + 1); } }).catch(() => {});
   };
   useEffect(() => { const id = takeKept(); if (id) loadPaper(id).then((d) => { if (d) setDoc({ paper: d, note: '' }); }).catch(() => {}); }, []);
-  return doc
-    ? <Editor key={`${doc.paper.id} ${turn}`} start={doc.paper} onCame={came} note={doc.note} guest={guest} Send={Send} onBack={() => setDoc(null)} onClose={onClose} />
-    : <Shelf guest={guest} onOpen={(paper, note = '') => setDoc({ paper, note })} onClose={onClose} />;
+  return <>{doc
+    ? <Editor key={`${doc.paper.id} ${turn}`} disk={disk} start={doc.paper} onCame={came} note={doc.note} guest={guest} Send={Send} onBack={() => setDoc(null)} onClose={onClose} />
+    : <Shelf disk={disk} guest={guest} onOpen={(paper, note = '') => setDoc({ paper, note })} onClose={onClose} />}{disk.window}</>;
 }
 
 const P = {
@@ -71,7 +72,7 @@ const ALIGNED: [Align | null, string, ReactNode][] = [[null, 'Left', P.left], ['
 const WHAT = 'Texts with headings, lists, tables and pictures. Opens and saves Word (.docx) and OpenDocument (.odt) files.';
 
 // ---------- the list ----------
-function Shelf({ guest, onOpen, onClose }: { guest: boolean; onOpen: (d: Doc, note?: string) => void; onClose: () => void }) {
+function Shelf({ disk, guest, onOpen, onClose }: { disk: DiskDoor; guest: boolean; onOpen: (d: Doc, note?: string) => void; onClose: () => void }) {
   const [list, setList] = useState<PaperInfo[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -88,6 +89,7 @@ function Shelf({ guest, onOpen, onClose }: { guest: boolean; onOpen: (d: Doc, no
     setErr(null); setBusy(true);
     try { const o = await openFile(f); await make(o.name, o.doc, o.note); } catch (e: any) { setErr(e?.message ?? 'This file could not be opened.'); } finally { setBusy(false); }
   };
+  const fromDisk = async () => { setErr(null); const f = (await disk.open({ fits: byEnding(OPENS), maxBytes: FILE_MAX })).files[0]; if (f) await read(new File([f.bytes], f.name, { type: f.type })); };
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal ppshelf" onClick={(e) => e.stopPropagation()}>
@@ -96,6 +98,7 @@ function Shelf({ guest, onOpen, onClose }: { guest: boolean; onOpen: (d: Doc, no
           <div className="ppnew">
             <button name="paper-new" onClick={() => void make('Document')}><Icon d={P.plus} size={18} /> New document</button>
             <button className="secondary" name="paper-open" disabled={busy} onClick={() => file.current?.click()}>{busy ? 'Opening…' : 'Open a file'}</button>
+            {disk.on && <button className="secondary" name="paper-disk" disabled={busy} onClick={() => void fromDisk()}>Open from the Disk</button>}
             <input ref={file} type="file" name="paper-file" accept={OPENS} hidden onChange={(e) => { void read(e.target.files?.[0]); e.target.value = ''; }} />
           </div>
           {err && <p className="error small" role="alert">{err}</p>}
@@ -128,7 +131,7 @@ function Shelf({ guest, onOpen, onClose }: { guest: boolean; onOpen: (d: Doc, no
 // ---------- the document ----------
 type Menu = 'block' | 'size' | 'color' | 'back' | 'align' | 'table' | 'image' | 'more';
 
-function Editor({ start, note, guest, Send, onBack, onClose, onCame }: { start: Doc; note: string; guest: boolean; Send?: ComponentType<SendProps>; onBack: () => void; onClose: () => void; onCame: (id: string, gone: boolean) => void }) {
+function Editor({ disk, start, note, guest, Send, onBack, onClose, onCame }: { disk: DiskDoor; start: Doc; note: string; guest: boolean; Send?: ComponentType<SendProps>; onBack: () => void; onClose: () => void; onCame: (id: string, gone: boolean) => void }) {
   const [paper, setPaperState] = useState(start);
   const [, setTick] = useState(0);
   const [menu, setMenu] = useState<{ which: Menu; x: number; y: number } | null>(null);
@@ -138,11 +141,12 @@ function Editor({ start, note, guest, Send, onBack, onClose, onCame }: { start: 
   const [toKeep, setToKeep] = useState<Work | null>(null);
   const [sending, setSending] = useState<Doc | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [said, setSaid] = useState(note);
+  const [said, setSaid] = useState(note), [done, setDone] = useState('');
   const [words, setWords] = useState(() => wordCount(start.doc));
   const host = useRef<HTMLDivElement>(null), view = useRef<EditorView | null>(null), picture = useRef<HTMLInputElement>(null);
   const paperR = useRef(start), dirty = useRef(false), timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const setPaper = (p: Doc) => { paperR.current = p; setPaperState(p); };
+  useEffect(() => disk.cancel, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---------- keeping ----------
   /** The document as it stands now. */
@@ -217,6 +221,7 @@ function Editor({ start, note, guest, Send, onBack, onClose, onCame }: { start: 
   const ticked = (on: boolean, label: string) => `${on ? '✓ ' : ''}${label}`;
   const leave = (f: () => void) => () => { flush(); f(); };
   const save = (kind: Kind) => { try { flush(); download(asFile(current(), kind)); setErr(null); } catch (e: any) { setErr(e?.message ?? 'The file could not be made.'); } };
+  const toDisk = async (kind: Kind) => { flush(); setErr(null); const at = await disk.save(fileName(paperR.current, KINDS[kind].ext), () => asFile(current(), kind)); if (at) setDone(`Saved on the Disk: ${at}`); };
   const applyLink = (href: string | null) => { setLinkBox(null); run(setLink(href)); };
   const typed = link === null ? null : linkHref(/^[a-z][a-z0-9+.-]*:/i.test(link.trim()) ? link : link.trim() ? `https://${link.trim()}` : '');
   const block = BLOCKS.find((b) => b[0] === n?.block) ?? BLOCKS[0], al = ALIGNED.find((a) => a[0] === (n?.align ?? null)) ?? ALIGNED[0];
@@ -260,6 +265,7 @@ function Editor({ start, note, guest, Send, onBack, onClose, onCame }: { start: 
         <div className="ppfoot small" role="status">
           {err ? <span className="error">{err}</span>
             : said ? <><span className="ppsaid" data-lost>{said} Fonts, spacing and the page layout are made simple.</span><button className="link" name="paper-said-ok" onClick={() => setSaid('')}>OK</button></>
+            : done ? <><span className="ppsaid" data-done>{done}</span><button className="link" name="paper-done-ok" onClick={() => setDone('')}>OK</button></>
             : <><span data-words>{words === 1 ? '1 word' : `${words} words`}</span><span className="muted">{guest ? 'Draft in this browser' : 'Kept on your devices'}</span></>}
         </div>
         {toKeep && <SaveWork work={toKeep} onFile={() => { setToKeep(null); save('docx'); }} onClose={() => setToKeep(null)} />}
@@ -270,7 +276,7 @@ function Editor({ start, note, guest, Send, onBack, onClose, onCame }: { start: 
               <b>How it works</b>
               <p>Write on the page. The buttons above give the selected words a look, turn a line into a heading or a list, and put in links, pictures and tables. In a table, the Table button adds and removes rows and columns and joins cells.</p>
               <p>On a computer: Ctrl+B, Ctrl+I and Ctrl+U for bold, italic and underlined, Ctrl+Z takes a step back, Tab moves to the next cell or pushes a list item in, Ctrl+Enter begins a new page.</p>
-              <p>Under More you save the document as a Word file (.docx) or an OpenDocument file (.odt), the format of OpenOffice and LibreOffice, and print it or make a PDF. Files are made on your device.</p>
+              <p>Under More you save the document as a Word file (.docx) or an OpenDocument file (.odt), the format of OpenOffice and LibreOffice, and print it or make a PDF. Files are made on your device.{!guest && ' You can save it to your Disk as well: all your devices and the other apps open it from there.'}</p>
               <p>A file from another program opens with its text, headings, lists, tables, pictures and links. Headers and footers, footnotes, comments, text boxes and charts are left out, and you are told when a file had them. Fonts become one of three kinds, and spacing and the page layout are not kept. The page here is one long sheet: where pages end shows only in print.</p>
               <button name="paper-about-ok" onClick={() => setAbout(false)}>Got it</button>
             </div>
@@ -331,6 +337,8 @@ function Editor({ start, note, guest, Send, onBack, onClose, onCame }: { start: 
               {Send && item('Send to a chat…', () => { flush(); setSending(current()); }, false, 'send')}
               {item(`Save as a ${KINDS.docx.label}`, () => save('docx'), false, 'docx')}
               {item(`Save as an ${KINDS.odt.label}`, () => save('odt'), false, 'odt')}
+              {disk.on && item('Save to the Disk (.docx)', () => void toDisk('docx'), false, 'todisk')}
+              {disk.on && item('Save to the Disk (.odt)', () => void toDisk('odt'), false, 'todisk-odt')}
               {item('Print, or make a PDF', () => { const w = view.current; if (w) print(w.dom, paperR.current.name); }, false, 'print')}
             </>}
           </div>

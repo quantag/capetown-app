@@ -8,6 +8,7 @@ import { loadPublicProfile, type PublicPhoto, type PublicProfile } from '../lib/
 import { coverOf, playName, SITES, wantChat } from '../lib/page';
 import { loadShared } from '../lib/shareLink';
 import { INFO_URL } from '../lib/site';
+import { birthWords, isBirth } from '../lib/birth';
 import { Avatar } from './Avatar';
 import { BusinessInfo, BusinessMark } from './BusinessInfo';
 import { I, Icon } from './icons';
@@ -65,6 +66,7 @@ export function ProfilePage({ username, onSignIn }: { username: string; onSignIn
   const of = kind === 'all' ? list : list.filter((x) => isVideo(x) === (kind === 'videos')), shown = all ? of : of.slice(0, FIRST);
   const offers = p ? [...(p.services.openToWork ? ['Open to work'] : []), ...p.services.offers] : [];
   const sites = p ? SITES.filter((s) => s.ok.test(p.links[s.id] ?? '')) : [], games = p ? p.games.filter((g) => playName(g)) : [];
+  const birth = p && isBirth(p.birth) ? birthWords(p.birth) : '';
   /** Message, or a game they would play: through the sign-in and straight into the chat with them. */
   const message = () => { wantChat(username); onSignIn(); };
 
@@ -98,8 +100,9 @@ export function ProfilePage({ username, onSignIn }: { username: string; onSignIn
                 {p.business && <BusinessInfo b={p.business} />}
                 {p.business && <Suspense fallback={null}><BusinessShop id={p.business.id} /></Suspense>}
                 {sites.length > 0 && <div className="pplinks">{sites.map((s) => <a key={s.id} href={s.at(p.links[s.id])} target="_blank" rel="noopener noreferrer nofollow">{s.name} <Icon d={I.shareOut} size={14} /></a>)}</div>}
-                {(offers.length > 0 || p.services.needs.length > 0 || games.length > 0) && (
+                {(birth || offers.length > 0 || p.services.needs.length > 0 || games.length > 0) && (
                   <dl className="ppinfo">
+                    {birth && <div data-birth><dt>Date of birth</dt><dd>{birth}</dd></div>}
                     {offers.length > 0 && <div><dt>Offers</dt><dd>{offers.map((x) => <span key={x}>{x}</span>)}</dd></div>}
                     {p.services.needs.length > 0 && <div><dt>Looks for</dt><dd>{p.services.needs.map((x) => <span key={x}>{x}</span>)}</dd></div>}
                     {games.length > 0 && <div><dt>Plays</dt><dd className="ppgames">{games.map((g) => <button key={g} className="chip pick" name={`ppplay-${g}`} title={`Message ${p.name || p.username} to play`} onClick={message}>{playName(g)}</button>)}</dd></div>}

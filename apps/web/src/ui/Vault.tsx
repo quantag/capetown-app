@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { engine } from '../lib/host';
 import { keepFile } from '../lib/keepFile';
 import { dateTime } from '../lib/time';
@@ -11,9 +11,10 @@ import { fromCsv, hostOf, type Found } from '../lib/vault/csv';
 import { FaceCancelled, faceMaybe, faceName, rpId } from '../lib/vault/face';
 import { faceLogClear, faceLogHas, faceLogText, faceTry, logged, TRIES } from '../lib/vault/facelog';
 import {
-  addAll, backedUp, backup, bringBack, changeByFace, changePassword, checked, checkHere, checkup, create, deleted, IDLE, isOpen, join, keepHere, list, lock, movedSeen, moveFirst, moveNow, NoCheck, type NoWhy, others, readBackup, remove, removeForGood, rename, restore,
-  reveal, save, secretsOpen, setIdle, Shut, type Draft, type Entry, type Item, type Look, type Other, type Plan, type Saved,
+  addAll, backedUp, backup, bringBack, changeByFace, changePassword, checked, checkHere, checkup, create, deleted, dropDraft, IDLE, isOpen, join, keepHere, list, lock, movedSeen, moveFirst, moveNow, NoCheck, type NoWhy, others, readBackup, remove, removeForGood, rename, restore,
+  reveal, save, secretsOpen, setIdle, Shut, takeDraft, whileTyping, type Draft, type Entry, type Item, type Look, type Other, type Plan, type Saved,
 } from '../lib/vault/vault';
+import { findAll, marked } from '../lib/vault/find';
 import { makePassword, RECIPE, strength, WEAK } from '../lib/vault/words';
 import { I, Icon } from './icons';
 import { account, noFaceSays, vaultName, AskOther, NewMaster, NoHello, NO_HELP, says, Secret, setNoFace, Unlock, useCan, useSecrets, useVault } from './VaultOpen';
@@ -25,7 +26,7 @@ import { endLease } from '../lib/vault/apps';
  * site, and whoever watches the network, that it is there.
  */
 type Page =
-  | { p: 'list' } | { p: 'entry'; id: string } | { p: 'edit'; from: Entry | null; kind: Kind } | { p: 'settings' } | { p: 'deleted' } | { p: 'check' } | { p: 'import' } | { p: 'restore' } | { p: 'facelog' }
+  | { p: 'list' } | { p: 'entry'; id: string } | { p: 'edit'; from: Entry | null; kind: Kind; /** Typed before the Vault locked by itself. */ draft?: Draft } | { p: 'settings' } | { p: 'deleted' } | { p: 'check' } | { p: 'import' } | { p: 'restore' } | { p: 'facelog' }
   | { p: 'password' } | { p: 'move' } | { p: 'code'; code: string; /** What the code belongs to becomes real only when it is written down. */ first?: () => Promise<void> };
 const HOME: Page = { p: 'list' };
 const LOG: Page = { p: 'facelog' };
@@ -35,6 +36,7 @@ const KIND: Record<Kind, { one: string; many: string; secret: string }> = {
 };
 const S = {
   key: <><circle cx="8" cy="15" r="4" /><path d="M11 12l8.500-8.500M16 7l3 3M13.500 9.500l2 2" /></>,
+  up: <path d="M6 14.500l6-6 6 6" />, down: <path d="M6 9.500l6 6 6-6" />,
   more: I.more, dice: <><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M9 9h.01M15 9h.01M12 12h.01M9 15h.01M15 15h.01" /></>,
 };
 /** Only a web address becomes a link. Anything else (`javascript:` from somebody's file) stays text. */
@@ -42,20 +44,25 @@ const link = (site: string): string | null => { const h = hostOf(site); if (!h |
 
 export default function Vault({ onClose }: { onClose: () => void }) {
   const { at, again } = useVault(), [page, setPage] = useState<Page>(HOME), [note, setNote] = useState(''), [can, setCan] = useCan(), [lost, setLost] = useState('');
-  const dirty = useRef(false);
+  const dirty = useRef(false), place = useRef<string | null>(null);
   // A tool may have left the Vault open for a moment to keep a chosen password (lib/vault/apps.ts): not for this window.
   useState(() => endLease());
   const open = isOpen();
-  useEffect(() => { void engine.askVault().catch(() => {}); return () => lock(); }, []);
-  // Locked while a page was open: nothing of it stays.
-  useEffect(() => { if (!open && page.p !== 'code' && page.p !== 'list' && page.p !== 'restore' && page.p !== 'facelog') { dirty.current = false; setPage(HOME); } }, [open, page.p]);
+  useEffect(() => { void engine.askVault().catch(() => {}); return () => { dropDraft(); lock(); }; }, []);
+  // Locked while a page was open: nothing of it stays but the way back to it (vault.ts keeps what was typed, sealed).
+  useEffect(() => { if (!open && page.p !== 'code' && page.p !== 'list' && page.p !== 'restore' && page.p !== 'facelog') { place.current = page.p === 'entry' ? page.id : page.p === 'edit' ? page.from?.id ?? null : null; dirty.current = false; setPage(HOME); } }, [open, page.p]);
   useEffect(() => { if (!note) return; const t = setTimeout(() => setNote(''), note.length > 120 ? 15_000 : 6000); return () => clearTimeout(t); }, [note]);
   const sec = useSecrets(at);
   const leave = () => !dirty.current || confirm('Leave without saving?');
   const go = (p: Page) => { dirty.current = false; sec.setErr(''); setPage(p); };
   const close = () => { if (page.p === 'code') return; if (leave()) onClose(); };
   /** A Vault that the password alone opens moves to both as soon as it is open on a device that can. */
-  const opened = async (told?: string) => { setLost(''); const l = await again(); go(l && !l.both && can ? { p: 'move' } : HOME); if (told) setNote(told); };
+  const opened = async (told?: string) => { setLost(''); const l = await again(); if (told) setNote(told);
+    if (l && !l.both && can) return go({ p: 'move' });
+    const id = place.current, d = await takeDraft(); place.current = null;
+    if (d) { go({ p: 'edit', from: null, kind: d.kind, draft: d }); dirty.current = true; setNote('The Vault had locked. What you typed is still here, not saved yet.'); }
+    else go(id && list().some((x) => x.id === id) ? { p: 'entry', id } : HOME);
+  };
 
   let title = 'Vault', body: ReactNode = null, back: Page | null = null;
   if (!at) body = <p className="muted">One moment…</p>;
@@ -67,7 +74,7 @@ export default function Vault({ onClose }: { onClose: () => void }) {
   else switch (page.p) {
     case 'move': title = 'Two locks from now on'; body = <Move onMade={(code) => go({ p: 'code', code, first: async () => { await moveNow(); setNote('Done. Now save a new backup in the settings of the Vault, and delete the old backup files.'); } })} onLater={() => go(HOME)} onNone={() => setCan(false)} />; break;
     case 'entry': { const x = list().find((i) => i.id === page.id); if (!x) { back = HOME; body = <p className="muted">This entry is not here any more.</p>; break; } title = x.name; back = HOME; body = <View item={x} {...sec} say={setNote} onEdit={(from) => go({ p: 'edit', from, kind: from.kind })} onGone={() => go(HOME)} />; break; }
-    case 'edit': title = page.from ? `Change ${page.from.name}` : `New ${KIND[page.kind].one.toLowerCase().replace(/^ssh/, 'SSH')}`; back = page.from ? { p: 'entry', id: page.from.id } : HOME; body = <Edit from={page.from} kind={page.kind} withSecrets={sec.withSecrets} dirty={dirty} onDone={(id) => go({ p: 'entry', id })} />; break;
+    case 'edit': { const old = page.from ?? (page.draft?.id ? list().find((x) => x.id === page.draft!.id) : undefined); title = old ? `Change ${old.name}` : `New ${KIND[page.kind].one.toLowerCase().replace(/^ssh/, 'SSH')}`; back = old ? { p: 'entry', id: old.id! } : HOME; body = <Edit from={page.from} draft={page.draft} kind={page.kind} withSecrets={sec.withSecrets} dirty={dirty} onDone={(id) => go({ p: 'entry', id })} />; break; }
     case 'settings': title = 'Vault settings'; back = HOME; body = <Settings at={at} can={can} setCan={setCan} go={go} again={again} say={setNote} />; break;
     case 'deleted': title = 'Recently deleted'; back = { p: 'settings' }; body = <Deleted withSecrets={sec.withSecrets} />; break;
     case 'check': title = 'Password check'; back = HOME; body = <Check go={go} withSecrets={sec.withSecrets} />; break;
@@ -255,15 +262,53 @@ function Join({ o, can, withSecrets, onDone }: { o: Other; can: boolean; onDone:
 }
 
 // ---------- one entry ----------
-const SHOWN_MS = 30_000;
+/** A password is looked at. A text file is read: it stays while somebody does (person, 2026-12-28: three minutes with no use). */
+const SHOWN_MS = 30_000, READ_MS = 3 * 60_000;
+/** Search inside a shown text file. What is typed lives here only, and goes with the text when it is hidden. */
+function FileText({ text }: { text: string }) {
+  const [q, setQ] = useState(''), [at, setAt] = useState(0), box = useRef<HTMLSpanElement>(null);
+  const places = useMemo(() => findAll(text, q), [text, q]), pieces = useMemo(() => marked(text, places, at), [text, places, at]);
+  const step = (by: number) => { if (places.length) setAt((at + by + places.length) % places.length); };
+  // The current place comes to the middle of the text's own box, then the box into the window if it is not there.
+  useLayoutEffect(() => {
+    const b = box.current, m = b?.querySelector('mark[data-now]'); if (!b || !m) return;
+    const o = b.getBoundingClientRect(), r = m.getBoundingClientRect();
+    b.scrollTop += r.top - o.top - (b.clientHeight - r.height) / 2;
+    if (r.left < o.left || r.right > o.left + b.clientWidth) b.scrollLeft += r.left - o.left - b.clientWidth / 3;
+    m.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [places, at]);
+  return (
+    <>
+      <span className="vfind" role="search">
+        <input {...NO_HELP} type="search" name="vault-find" aria-label="Search in this file" placeholder="Search in this file" enterKeyHint="search" value={q}
+          onChange={(e) => { setQ(e.target.value); setAt(0); }} onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); step(e.shiftKey ? -1 : 1); } }} />
+        <button type="button" className="round flat" name="vault-find-back" aria-label="Previous match" title="Previous match" disabled={!places.length} onClick={() => step(-1)}><Icon d={S.up} size={20} /></button>
+        <button type="button" className="round flat" name="vault-find-next" aria-label="Next match" title="Next match" disabled={!places.length} onClick={() => step(1)}><Icon d={S.down} size={20} /></button>
+        <span className="small muted vfound" role="status" data-found>{!q ? '' : places.length ? `${at + 1} of ${places.length}` : 'Not found'}</span>
+      </span>
+      <span ref={box} className="vsecret long vfile" data-secret>{pieces.map((x, i) => (x.n === undefined ? x.s : <mark key={i} data-now={x.n === at || undefined}>{x.s}</mark>))}</span>
+    </>
+  );
+}
 function View({ item, withSecrets, say, onEdit, onGone }: { item: Item; say: (t: string) => void; onEdit: (e: Entry) => void; onGone: () => void } & Sec) {
-  const [seen, setSeen] = useState<Entry | null>(null), [sure, setSure] = useState(false), [was, setWas] = useState(false), k = KIND[item.kind];
+  const [seen, setSeen] = useState<Entry | null>(null), [sure, setSure] = useState(false), [was, setWas] = useState(false), [away, setAway] = useState(false), k = KIND[item.kind];
   useEffect(() => {
     if (!seen) return;
+    if (item.kind === 'file') {
+      // By the clock, not by a timer: a timer sleeps with the phone. In another app the text is covered, and it is there
+      // again at the same place for whoever comes back in time.
+      let last = Date.now();
+      // The Vault's own lock comes first (it may be set to one minute), and use never revives what has run out.
+      const look = () => { if (!isOpen() || Date.now() - last > READ_MS || Date.now() < last - 5000) { setSeen(null); return false; } setAway(document.hidden); return true; };
+      const use = () => { if (look()) last = Date.now(); }, USE = ['pointerdown', 'keydown', 'wheel', 'touchmove'] as const;
+      for (const e of USE) window.addEventListener(e, use, { capture: true, passive: true });
+      document.addEventListener('visibilitychange', look); const t = setInterval(look, 2000);
+      return () => { for (const e of USE) window.removeEventListener(e, use, { capture: true }); document.removeEventListener('visibilitychange', look); clearInterval(t); setAway(false); };
+    }
     const hide = () => setSeen(null), t = setTimeout(hide, SHOWN_MS), hid = () => { if (document.hidden) hide(); };
     document.addEventListener('visibilitychange', hid);
     return () => { clearTimeout(t); document.removeEventListener('visibilitychange', hid); };
-  }, [seen]);
+  }, [seen, item.kind]);
   const show = () => (seen ? setSeen(null) : withSecrets(async () => setSeen(await reveal(item.id))));
   const copy = (what: 'secret' | 'pass', name: string) => withSecrets(async () => { const e = await reveal(item.id); if (e) { await copy2(e[what] ?? ''); say(`${name} copied. Copy something else afterwards, so that it does not stay on the clipboard.`); } });
   const plain = (t: string, name: string) => copyPlain(t).then(() => say(`${name} copied.`)).catch(() => {});
@@ -271,10 +316,10 @@ function View({ item, withSecrets, say, onEdit, onGone }: { item: Item; say: (t:
   const url = link(item.site);
   const Line = ({ name, children, onCopy }: { name: string; children: ReactNode; onCopy?: () => void }) => <div className="vline"><span className="small muted">{name}</span><span className="vvalue">{children}</span>{onCopy && <button className="round flat" aria-label={`Copy ${name.toLowerCase()}`} title="Copy" onClick={onCopy}><Icon d={I.copy} size={20} /></button>}</div>;
   return (
-    <div className="ventry">
+    <div className={away ? 'ventry vaway' : 'ventry'}>
       {item.user && Line({ name: 'User name', children: item.user, onCopy: () => plain(item.user, 'User name') })}
       {item.kind === 'file' && item.size !== undefined && Line({ name: 'Size', children: sizeOf(item.size) })}
-      {item.kind !== 'note' && Line({ name: k.secret, onCopy: () => copy('secret', k.secret), children: <span className={`vsecret${item.kind === 'password' ? '' : item.kind === 'file' ? ' long vfile' : ' long'}`} data-secret>{seen ? seen.secret : '••••••••••••'}</span> })}
+      {item.kind !== 'note' && Line({ name: k.secret, onCopy: () => copy('secret', k.secret), children: seen && item.kind === 'file' ? <FileText text={seen.secret} /> : <span className={`vsecret${item.kind === 'password' ? '' : item.kind === 'file' ? ' long vfile' : ' long'}`} data-secret>{seen ? seen.secret : '••••••••••••'}</span> })}
       {seen?.pass && Line({ name: 'Passphrase', onCopy: () => copy('pass', 'Passphrase'), children: <span className="vsecret">{seen.pass}</span> })}
       {item.site && Line({ name: 'Site', children: url ? <a href={url} target="_blank" rel="noopener noreferrer">{hostOf(item.site)}</a> : item.site })}
       {item.print && Line({ name: 'Fingerprint', children: item.print })}
@@ -292,9 +337,11 @@ function View({ item, withSecrets, say, onEdit, onGone }: { item: Item; say: (t:
   );
 }
 
-function Edit({ from, kind, withSecrets, dirty, onDone }: { from: Entry | null; kind: Kind; dirty: { current: boolean }; onDone: (id: string) => void } & Sec) {
-  const [d, setD] = useState<Draft>(() => (from ? { id: from.id, kind, name: from.name, user: from.user, site: from.site, public: from.public, print: from.print, secret: from.secret, note: from.note, pass: from.pass } : { kind, name: '', user: '', site: '', secret: '', note: '' }));
+function Edit({ from, draft, kind, withSecrets, dirty, onDone }: { from: Entry | null; draft?: Draft; kind: Kind; dirty: { current: boolean }; onDone: (id: string) => void } & Sec) {
+  const [d, setD] = useState<Draft>(() => draft ?? (from ? { id: from.id, kind, name: from.name, user: from.user, site: from.site, public: from.public, print: from.print, secret: from.secret, note: from.note, pass: from.pass } : { kind, name: '', user: '', site: '', secret: '', note: '' }));
   const [make, setMake] = useState(false), [r, setR] = useState(RECIPE), [err, setErr] = useState(''), input = useRef<HTMLInputElement>(null);
+  const now = useRef(d); now.current = d;
+  useEffect(() => { whileTyping(() => (dirty.current ? now.current : null)); return () => whileTyping(null); }, []);
   const pick = async (f: File | undefined) => { if (!f) return; setErr(''); try { const secret = await readText(f); set({ secret, name: d.name.trim() ? d.name : f.name.slice(0, 200) }); } catch (e) { setErr(says(e)); } };
   const set = (x: Partial<Draft>) => { dirty.current = true; setD((o) => ({ ...o, ...x })); };
   const again = (x = r) => { setR(x); set({ secret: makePassword(x) }); };

@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { OWN_BAR } from '../lib/keyboard';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Ptr, type ReactNode } from 'react';
 import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
@@ -581,11 +582,6 @@ export function pasteText(text: string): string {
   const t = text.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '');
   return /^[^\n]*\n+$/.test(t) ? t.replace(/\n+$/, '') : t;
 }
-/**
- * Since iOS 26 an iPhone lays its bar with two arrows and a tick over the page, above the keyboard, and does not count
- * it in the visible height; a page can't switch it off. So room is left for it under the keys. Older iPhones count it.
- */
-const OWN_BAR = /iPhone|iPod/.test(navigator.userAgent) && typeof CSS !== 'undefined' && CSS.supports('anchor-name: --a');
 
 /** The keys a phone's keyboard has not. Arrows, Home and End depend on what the program in the terminal has asked for. */
 const KEYS: [string, string, string][] = [['Esc', '\x1b', 'Escape'], ['Tab', '\t', 'Tab'], ['ctrl', '', 'Ctrl'], ['alt', '', 'Alt'], ['←', 'D', 'Left'], ['↑', 'A', 'Up'], ['↓', 'B', 'Down'], ['→', 'C', 'Right'], ['/', '/', 'Slash'], ['|', '|', 'Pipe'], ['-', '-', 'Minus'], ['~', '~', 'Tilde'], ['Home', 'H', 'Home'], ['End', 'F', 'End'], ['PgUp', '\x1b[5~', 'Page up'], ['PgDn', '\x1b[6~', 'Page down']];

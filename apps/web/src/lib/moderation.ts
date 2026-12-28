@@ -19,7 +19,7 @@ export const reasonLabel = (id: string) => REASONS.find((r) => r.id === id)?.lab
 export interface ReportedAccount {
   target: { id: string; name: string; username: string | null; public: boolean; unlisted: boolean; picture: string; joined: string; suspended: boolean; offers?: string[]; needs?: string[]; openToWork?: boolean;
     /** Their public page as anybody sees it: the shown parts, and when they set a cover of their own. */
-    page?: { about: string; status: string; links: Record<string, string>; games: string[]; cover?: number } };
+    page?: { about: string; status: string; links: Record<string, string>; games: string[]; birth?: string; cover?: number } };
   reports: { id: string; reason: string; note: string; evidence: { text: string; at?: number; mine?: boolean }[]; at: string; channel?: { id: string; title: string; about: string; icon: string | null; listed: boolean }; media?: { id: string; file?: FileRef; thumb?: FileRef; caption?: string; dur?: number };
     /** About one listing in the Market; without `title` it is not there any more. */
     listing?: { id: string; title?: string; body?: string; price?: number | null; currency?: string; place?: string; kind?: string; photos?: number; state?: string; /** Of a business: who of it typed the listing. */ typedBy?: { id: string; name: string } } ;

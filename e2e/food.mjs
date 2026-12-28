@@ -4,13 +4,24 @@
 // Apps, Tools: Food. A meal typed in a line becomes diary entries with numbers from the table on the device; the
 // balance of the day, the advice, the person's own details; an entry changed, its food changed, deleted; something
 // the table does not have; the rough alcohol estimate with the country's limit and its warning; a dish named from a
-// photo by the model in the page; other days; a phone. And that nothing of it goes to any server.
+// photo by the model in the page; a receipt read off a photo; other days; a phone. And that nothing of it goes to any server.
 import { createRequire } from 'node:module';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL_ = process.env.APP_URL ?? 'http://localhost:5173', SHOTS = process.env.SHOTS ?? '/mnt/project-files/capetown/food';
 const API = process.env.API_URL ?? 'http://localhost:8080';
 const BURGER = fileURLToPath(new URL('./fixtures/food-drawn.jpg', import.meta.url));
+const MEAL = fileURLToPath(new URL('./fixtures/receipt-meal.jpg', import.meta.url)), SHOP = fileURLToPath(new URL('./fixtures/receipt-shop.jpg', import.meta.url));
+/** A picture as a camera hands it over: with the date it was taken, "2026:12:28 10:28:00". */
+const dated = (file, date) => {
+  const jpg = readFileSync(file), t = Buffer.alloc(8 + 18 + 18 + 20);
+  t.write('MM\0*', 0, 'latin1'); t.writeUInt32BE(8, 4);
+  t.writeUInt16BE(1, 8); t.writeUInt16BE(0x8769, 10); t.writeUInt16BE(4, 12); t.writeUInt32BE(1, 14); t.writeUInt32BE(26, 18);
+  t.writeUInt16BE(1, 26); t.writeUInt16BE(0x9003, 28); t.writeUInt16BE(2, 30); t.writeUInt32BE(20, 32); t.writeUInt32BE(44, 36); t.write(date, 44, 'latin1');
+  const head = Buffer.from([0xff, 0xe1, 0, 0]); head.writeUInt16BE(2 + 6 + t.length, 2);
+  return { name: 'photo.jpg', mimeType: 'image/jpeg', buffer: Buffer.concat([jpg.subarray(0, 2), head, Buffer.from('Exif\0\0', 'latin1'), t, jpg.subarray(2)]) };
+};
 const errors = [], sent = [];
 let opened;
 let ok = true;
@@ -30,7 +41,7 @@ async function tool(p, mobile) {
   if (mobile) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
   await p.click('button[name=folder-life]'); opened ??= sent.length; await p.click('button[name=tool-food]'); await p.waitForSelector(`${W}[data-food=ready]`);
 }
-const rows = (p, part) => p.$$eval(`${W} [data-part=${part}] button[name=food-row] .fdtitle`, (l) => l.map((x) => x.textContent));
+const rows = (p, part) => p.$$eval(`${W} button[name=food-row][data-kind=${part === 'drinks' ? 'drink' : 'food'}] .fdtitle`, (l) => l.map((x) => x.textContent));
 const kcal = (p) => p.$eval(`${W} [data-kcal]`, (x) => +x.dataset.kcal);
 const add = async (p, text, count) => {
   const before = (await p.$$(`${W} button[name=food-row]`)).length;
@@ -86,6 +97,11 @@ try {
   check('it is added with one\'s own numbers', (await rows(A, 'drinks')).includes('kvass') && /500 ml/.test(await A.textContent(`${W} button[name=food-row]:has-text("kvass")`)));
   await shot(A, 'day');
 
+  await add(A, 'Capuchino', 1);
+  check('a misspelled word finds its drink', (await rows(A, 'drinks')).includes('Coffee, Cappuccino'));
+  await add(A, 'Big Morning Farmer', 1);
+  check('an item of McDonald\'s by its name', (await rows(A, 'food')).includes("Big Morning Farmer (McDonald's)") && /194 g534/.test((await A.textContent(`${W} button[name=food-row]:has-text("Big Morning")`)).replace(/\s+(?=\d+$)/, '')));
+
   // Too much of something
   await add(A, '1.5 l cola, 100 g candy', 2);
   check('too much sugar is said in words', (await meter(A, 'sugar')).state === 'over' && /over/.test((await meter(A, 'sugar')).text) && /Too much sugar/.test(await A.textContent(`${W} .fdadvice li[data-about=sugar]`)), JSON.stringify(await meter(A, 'sugar')));
@@ -132,10 +148,34 @@ try {
   await shot(A, 'photo');
   const withFood = A.locator('.fdphoto button[name=food-seen]', { hasNotText: 'not in the table' }).first();
   if (await withFood.count()) {
-    await withFood.click(); await A.waitForSelector('input[name=food-amount]');
+    check('a photo with no date: one is asked', (await A.getAttribute('.fdwhen', 'data-when')) === 'asked' && (await A.inputValue('input[name=when-time]')) === '');
+    await withFood.click(); check('and nothing is added without it', /Give the day and the time/.test(await A.textContent('.fdphoto .error')) && (await rows(A, 'food')).length === before);
+    await A.click('button[name=when-now]'); await withFood.click(); await A.waitForSelector('input[name=food-amount]');
     check('the dish picked is an entry whose amount is asked', (await A.inputValue('input[name=food-amount]')) !== '' && (await rows(A, 'food')).length === before + 1);
     await A.click('button[name=food-save]'); await A.waitForSelector('.fddialog', { state: 'detached' });
   } else check('a guess leads to a food of the table', false, seen.join(' | '));
+  // A receipt
+  const lines = () => A.$$eval('.fdbill li', (l) => l.map((x) => `${x.dataset.on} ${x.querySelector('.fdtitle').textContent}: ${x.querySelector('.small').textContent}`));
+  await A.setInputFiles('input[name=food-file]', MEAL); await A.waitForSelector('.fdbill', { timeout: 90_000 });
+  const meal = await lines();
+  check('a receipt of a meal is read, everything ticked', JSON.stringify(meal) === JSON.stringify(['yes 2 \u00d7 Cappuccino: Coffee, Cappuccino · 400 ml', 'yes Schnitzel: Chicken fillet, breaded · 120 g', 'yes Pommes: Potato, french fries · 110 g', 'yes Pils 0,5l: Beer · 500 ml', 'yes Apfelkuchen: Pie, apple · 150 g']), JSON.stringify(meal));
+  await shot(A, 'receipt');
+  await A.uncheck('.fdbill li:nth-child(4) input[name=bill-on]');
+  await A.click('.fdbill li:nth-child(2) button[name=bill-item]'); await A.fill('input[name=bill-look]', 'pork chop'); await A.click('button[name=bill-pick]'); await A.click('.fdbill li:nth-child(2) button[name=bill-item]'); await A.fill('input[name=bill-amount]', '180');
+  check('an item is changed', /^yes Schnitzel: Pork, chop.* · 180 g$/.test((await lines())[1]), (await lines())[1]);
+  const count0 = (await A.$$(`${W} button[name=food-row]`)).length;
+  check('only what is ticked is added', (await A.textContent('button[name=bill-add]')) === 'Add 4');
+  // The day on the drawn receipt is long ago, so the day is asked for (test/food.test.ts has the other days).
+  check('a receipt of long ago does not decide the day by itself', (await A.getAttribute('.fdwhen', 'data-when')) === 'asked');
+  await A.click('button[name=bill-add]'); check('it is asked when that was', /Give the day and the time/.test(await A.textContent('.fdbill .error')));
+  await A.click('button[name=when-now]'); await A.click('button[name=bill-add]'); await A.waitForSelector('.fdbill', { state: 'detached' });
+  await A.waitForFunction(([n]) => [...document.querySelectorAll('.modal.food button[name=food-row]')].some((x) => /Pie, apple/.test(x.textContent)) && document.querySelectorAll('.modal.food button[name=food-row]').length !== n, [count0]);
+  check('they are in the diary, the beer is not', (await rows(A, 'food')).some((x) => /^Pork, chop/.test(x)) && !(await rows(A, 'drinks')).includes('Coffee, espresso'));
+  await A.setInputFiles('input[name=food-file]', SHOP); await A.waitForSelector('.fdbill', { timeout: 90_000 });
+  const shop = await lines();
+  check('a shop\'s receipt lying on its side, in Ukrainian: read, nothing ticked by itself', shop.length === 4 && shop.every((x) => x.startsWith('no ')) && /Milk/.test(shop[0]) && /Bread/.test(shop[1]) && /Cheese/.test(shop[2]) && /Banana/.test(shop[3]) && (await A.isDisabled('button[name=bill-add]')), JSON.stringify(shop));
+  await A.click('button[name=bill-dish]'); await A.waitForSelector('.fdphoto[data-photo=ready]', { timeout: 60_000 });
+  check('a receipt can be looked at as a dish', !(await A.$('.fdbill'))); await A.click('.fdphoto header button[aria-label=Close]');
   await A.setInputFiles('input[name=food-file]', { name: 'x.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('no picture') });
   await A.waitForSelector(`${W} .error`); check('a file that is no picture is said', /not a picture/.test(await A.textContent(`${W} .error`)));
 
@@ -162,13 +202,45 @@ try {
   check('after a reload the diary is there', (await kcal(A)) === total && /of about 2,380 kcal/.test(await A.textContent(`${W} .fdenergy`)), await kcal(A));
   check('the window fits', await fits(A));
 
+  // Meals: by day and time, each one changed, moved, deleted; and photos with their own date
+  const D = await open({ viewport: { width: 1200, height: 1000 }, locale: 'en-US' }, `meals${s}@x.com`);
+  const cards = (p) => p.$$eval(`${W} .fdmeal`, (l) => l.map((x) => `${x.closest('[data-list-day]')?.dataset.listDay ?? ''} ${x.dataset.meal} ${x.querySelectorAll('button[name=food-row]').length}`.trim()));
+  const day = (back) => { const d = new Date(); d.setDate(d.getDate() - back); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const closed = () => D.waitForSelector('.fddialog', { state: 'detached' });
+  await D.setInputFiles('input[name=food-file]', dated(MEAL, `${day(3).replaceAll('-', ':')} 19:42:10`)); await D.waitForSelector('.fdbill', { timeout: 90_000 });
+  check('a photo\'s own date and time are taken', (await D.getAttribute('.fdwhen', 'data-when')) === 'photo' && (await D.inputValue('input[name=when-day]')) === day(3) && (await D.inputValue('input[name=when-time]')) === '19:42', await D.inputValue('input[name=when-time]'));
+  await shot(D, 'photo-date');
+  await D.click('button[name=bill-add]'); await closed(); await D.waitForFunction((d) => document.querySelector('.fdday span').dataset.day === d, day(3)); await D.waitForSelector(`${W} .fdmeal`);
+  check('the meal stands on that day at that time', JSON.stringify(await cards(D)) === '["19:42 5"]' && /Dinner/.test(await D.textContent(`${W} .fdmeal`)), JSON.stringify(await cards(D)));
+  await D.click('button[name=food-view-all]'); await D.waitForSelector(`${W} [data-list-day]`);
+  await D.click('button[name=food-clock]'); await D.fill('input[name=food-at]', '00:05'); await add(D, '2 eggs and a coffee', 2);
+  check('typed for another time; all meals stand by day, the newest first', JSON.stringify(await cards(D)) === JSON.stringify([`${day(0)} 00:05 2`, `${day(3)} 19:42 5`]), JSON.stringify(await cards(D)));
+  await D.click(`${W} [data-list-day="${day(0)}"] button[name=food-meal]`); await D.fill('input[name=meal-more]', 'an apple'); await D.click('button[name=meal-add]'); await D.waitForFunction(() => document.querySelectorAll('.fddialog button[name=food-row]').length === 3);
+  check('more is added to a meal', (await cards(D))[0] === `${day(0)} 00:05 3`, (await cards(D))[0]); await shot(D, 'meal');
+  await D.fill('input[name=meal-day]', ''); await D.click('button[name=meal-save]'); await D.waitForSelector('.fddialog .error'); check('a meal needs its day', /Give the day/.test(await D.textContent('.fddialog .error')));
+  await D.fill('input[name=meal-day]', day(1)); await D.fill('input[name=meal-time]', '08:30'); await D.click('button[name=meal-save]'); await closed();
+  check('a whole meal is moved to another day and time', JSON.stringify(await cards(D)) === JSON.stringify([`${day(1)} 08:30 3`, `${day(3)} 19:42 5`]), JSON.stringify(await cards(D)));
+  await D.click(`${W} button[name=food-row]:has-text("Apple")`); await D.click('button[name=food-change]'); check('while another food is looked for, the present one stays named', /Apple/.test(await D.textContent('[data-entry-name]'))); await D.click('button[name=food-keep]');
+  await D.fill('input[name=food-day]', day(2)); await D.fill('input[name=food-time]', '16:10'); await D.click('button[name=food-save]'); await closed();
+  check('one entry is moved out of a meal', JSON.stringify(await cards(D)) === JSON.stringify([`${day(1)} 08:30 2`, `${day(2)} 16:10 1`, `${day(3)} 19:42 5`]), JSON.stringify(await cards(D)));
+  await shot(D, 'all-meals');
+  await D.click(`${W} [data-list-day="${day(3)}"] button[name=food-meal]`); await D.click('button[name=meal-delete]'); check('deleting a meal asks once more', /Delete all 5/.test(await D.textContent('button[name=meal-delete]'))); await D.click('button[name=meal-delete]'); await closed();
+  await D.reload(); await D.waitForSelector('.sidebar'); await tool(D, false); await D.click('button[name=food-view-all]'); await D.waitForSelector(`${W} [data-list-day]`);
+  check('it is all kept', JSON.stringify(await cards(D)) === JSON.stringify([`${day(1)} 08:30 2`, `${day(2)} 16:10 1`]), JSON.stringify(await cards(D)));
+  await D.click(`${W} [data-list-day="${day(1)}"] button[name=food-open-day]`); await D.waitForSelector(`${W} [data-kcal]`); check('a day is opened from the list', (await D.textContent(`${W} .fdday span`)) === 'Yesterday' && (await cards(D)).length === 1 && await fits(D));
+
   // A phone
   const P = await open({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'en-US' }, `foodp${s}@x.com`);
   await add(P, '200 g pasta, a glass of red wine', 2);
   check('on a phone: a meal, and the window fits', (await rows(P, 'food'))[0] === 'Pasta, cooked' && (await rows(P, 'drinks'))[0] === 'Wine, red' && await fits(P));
   check('on a phone: with no country the limit is asked for, the warning stays', /Choose your country/.test(await P.textContent(`${W} .fdblood`)) && /Do not drive anyway/.test(await P.textContent(`${W} .fdblood`)));
   await shot(P, 'phone');
+  await P.setInputFiles('input[name=food-file]', MEAL); await P.waitForSelector('.fdbill', { timeout: 90_000 });
+  check('on a phone: the receipt fits', await P.evaluate(() => { const m = document.querySelector('.fdbill'), body = m.querySelector('.body'); return m.getBoundingClientRect().right <= innerWidth + 1 && body.scrollWidth <= body.clientWidth + 1; })); await shot(P, 'phone-receipt'); await P.click('.fdbill header button[aria-label=Close]');
   await P.click(`${W} button[name=food-row]:has-text("Wine")`); check('on a phone: the entry fits', await P.evaluate(() => document.querySelector('.fddialog').getBoundingClientRect().right <= innerWidth + 1)); await shot(P, 'phone-entry');
+  // With the keyboard up: the visible part is small, Delete and Save stay in it (main.tsx sets these from the real one).
+  const kept = await P.evaluate(() => { const r = document.documentElement; r.style.setProperty('--app-height', '430px'); r.classList.add('kb-open'); document.querySelector('.fdover').classList.add('fdkeys'); const b = document.querySelector('button[name=food-save]').getBoundingClientRect(), t = document.querySelector('input[name=food-time]').getBoundingClientRect(), m = document.querySelector('.fddialog').getBoundingClientRect(); return { save: b.bottom <= 430 - 62 && b.top > 0, time: t.right <= m.right - 10 }; });
+  check('on a phone: with the keyboard up Save is in sight above the iPhone\'s bar, the time inside the window', kept.save && kept.time, JSON.stringify(kept)); await shot(P, 'phone-keyboard');
 } catch (e) { console.error(e); ok = false; }
 check('no page errors', errors.length === 0, errors.join(' | '));
 await b.close();

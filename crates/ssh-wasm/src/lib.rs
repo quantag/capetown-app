@@ -360,15 +360,41 @@ impl Ssh {
     /// here: what they mean is read by the page (lib/ssh/sftp.ts), which trusts nothing the server sends. `on_ready()`
     /// is called once the server agreed; `on_data(bytes)` may answer with a promise, and the server waits for it.
     pub async fn subsystem(&self, name: String, on_ready: Function, on_data: Function) -> Result<(), JsValue> {
+        self.stream(name, false, on_ready, on_data).await
+    }
+
+    /// Git's two services, whose input and output are both a stream: `push` asks for "git-receive-pack", else it is
+    /// "git-upload-pack". The command is built here and nothing else can be run this way: a path has only the signs
+    /// below, none of which means anything to a shell inside the quotes. What the service prints as errors (at most
+    /// 4 KB) is part of the error when it ends without having answered. `sub_write` and `sub_close` are for it too.
+    pub async fn git(&self, push: bool, path: String, on_ready: Function, on_data: Function) -> Result<(), JsValue> {
+        let fine = !path.is_empty()
+            && path.len() <= 300
+            && !path.starts_with('-')
+            && path.chars().all(|c| c.is_ascii_alphanumeric() || "._/-".contains(c));
+        if !fine {
+            return Err(fail("This path of a repository cannot be asked for."));
+        }
+        let service = if push { "git-receive-pack" } else { "git-upload-pack" };
+        self.stream(format!("{service} '{path}'"), true, on_ready, on_data).await
+    }
+
+    async fn stream(&self, what: String, command: bool, on_ready: Function, on_data: Function) -> Result<(), JsValue> {
         let channel = {
             let g = self.handle.lock().await;
             let h = g.as_ref().ok_or_else(|| fail("not connected"))?;
             h.channel_open_session().await.map_err(fail)?
         };
         let (mut read, write) = channel.split();
-        write.request_subsystem(true, name).await.map_err(fail)?;
+        if command {
+            write.exec(true, what).await.map_err(fail)?;
+        } else {
+            write.request_subsystem(true, what).await.map_err(fail)?;
+        }
         let mut write = Some(write);
         let mut ready = false;
+        let mut answered = false;
+        let mut said: Vec<u8> = Vec::new();
         while let Some(m) = read.wait().await {
             match m {
                 ChannelMsg::Success if !ready => {
@@ -381,14 +407,24 @@ impl Ssh {
                     call(&on_ready, &[]).await?;
                 }
                 ChannelMsg::Data { data } if ready => {
+                    answered = true;
                     call(&on_data, &[Uint8Array::from(&data[..]).into()]).await?;
                 }
+                ChannelMsg::ExtendedData { data, .. } if command => {
+                    let room = 4096usize.saturating_sub(said.len()).min(data.len());
+                    said.extend_from_slice(&data[..room]);
+                }
                 ChannelMsg::Failure if !ready => return Err(fail("The server does not offer this to this user.")),
+                // A command may say why it failed after the end of its output.
+                ChannelMsg::Eof if command && !answered => {}
                 ChannelMsg::Close | ChannelMsg::Eof => break,
                 _ => {}
             }
         }
         self.sub.borrow_mut().take();
+        if command && !answered && !said.is_empty() {
+            return Err(fail(format!("said: {}", String::from_utf8_lossy(&said))));
+        }
         Ok(())
     }
 

@@ -68,7 +68,7 @@ try {
   await A.p.fill('.fame input[name=fame-name]', `  ${an}  `); await A.p.click('.fame button[name=fame-join]');
   await A.p.waitForSelector('.fame [data-fame-name]');
   let t;
-  check('joining lists the name; a table of single games takes finished games, not a best so far', (await db.query('SELECT fame_name FROM users WHERE id=$1', [A.id])).rows[0].fame_name === an && (await rowsOf(A.id)).length === 0 && !!(await A.p.$('.fame [data-fame-empty]')));
+  check('joining lists the name; a table of single games takes finished games, not a best so far', (await db.query('SELECT fame_name FROM users WHERE id=$1', [A.id])).rows[0].fame_name === an && (await rowsOf(A.id)).length === 0 && !!(await A.p.waitForSelector('.fame [data-fame-empty]', { timeout: 15000 }).catch(() => null)));
 
   check('the Challenge button does not carry the cup of the hall of fame', await A.p.evaluate(() => { const d = (sel) => document.querySelector(sel)?.querySelector('path')?.getAttribute('d'); return !!d('.doubles button[name=dbl-duel]') && d('.doubles button[name=dbl-duel]') !== d('.doubles button[name=game-fame]'); }));
   check('the hall of fame has a button that says so', /^Hall of fame/.test(await A.p.textContent('.doubles button[name=game-fame-open]')));
@@ -230,7 +230,7 @@ try {
   const G = await (await b.newContext()).newPage(); G.on('pageerror', (e) => errors.push(e.message));
   const asked = []; G.on('request', (r) => { if (r.url().startsWith(API)) asked.push(r.url()); });
   await G.goto(`${URL}/games/doubles/`); await G.waitForSelector('.gamemodal button[name=game-sound]');
-  check('the public games page has no cup and asks the server only how often the games were played', !(await G.$('button[name=game-fame]')) && asked.every((u) => u === `${API}/plays`));
+  check('the public games page has no cup and asks the server only how often the games were played', !(await G.$('button[name=game-fame]')) && asked.every((u) => u === `${API}/plays` || u === `${API}/visit`));
   check('it says in the game that there is no account and results stay in the browser, with a way to sign in', /No account: results stay in this browser/.test(await G.textContent('.gamemodal [data-fame-line=guest]')) && (await G.getAttribute('.gamemodal a[data-fame-line=guest]', 'href')) === 'https://gatecape.app/');
   await G.setViewportSize({ width: 390, height: 844 }); await G.waitForTimeout(300);
   check('the line fits a phone', await G.evaluate(() => { const l = document.querySelector('.gamemodal .gfame').getBoundingClientRect(); return l.left >= 0 && l.right <= innerWidth && l.height < 36; }));

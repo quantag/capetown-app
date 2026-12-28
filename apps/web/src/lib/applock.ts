@@ -185,11 +185,12 @@ export async function resetLockAfterSignIn(): Promise<void> {
 
 // ---------- locking by time ----------
 export function startLockTimer() {
-  const used = () => { if (!locked) lastUse = Date.now(); };
-  for (const e of ['pointerdown', 'keydown', 'touchstart'] as const) window.addEventListener(e, used, { capture: true, passive: true });
   const check = () => {
     if (config && !locked && config.idle > 0 && Date.now() - lastUse > config.idle * 60_000 && !busy()) lockNow();
   };
+  // The time is looked at first: after a sleep the first press or scroll comes before the timer, and must not revive it.
+  const used = () => { check(); if (!locked) lastUse = Date.now(); };
+  for (const e of ['pointerdown', 'keydown', 'touchstart', 'touchmove', 'wheel'] as const) window.addEventListener(e, used, { capture: true, passive: true });
   setInterval(check, 5000);
   document.addEventListener('visibilitychange', check);
 }

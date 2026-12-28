@@ -119,10 +119,37 @@ try {
   await A.waitForFunction(() => document.querySelector('input[name=vault-name]')?.value === 'prod.env'); await shot(A, 'file-add'); await A.click('button[name=vault-save]'); await A.waitForSelector('button[name=vault-download]');
   check('a text file is kept under its name, hidden', (await A.textContent('[data-secret]')) === '••••••••••••' && /\d+ bytes/.test(await A.textContent('.ventry')));
   await A.click('button[name=vault-show]'); await A.waitForFunction(() => document.querySelector('[data-secret]')?.textContent.includes('TOKEN=')); await shot(A, 'file');
+  // Search inside it.
+  const found = (p, t) => p.waitForFunction((t) => document.querySelector('[data-found]')?.textContent === t, t, { timeout: 5000 }).then(() => true, () => false);
+  await A.fill('input[name=vault-find]', 'ZEBRAFILE'); check('a search marks every match, letter case aside', (await found(A, '1 of 2')) && (await A.$$eval('[data-secret] mark', (l) => l.map((m) => m.textContent).join())) === 'zebrafile,zebrafile' && (await A.textContent('[data-secret]')) === FILE);
+  await A.press('input[name=vault-find]', 'Enter'); check('Enter goes to the next one', await found(A, '2 of 2')); await A.click('button[name=vault-find-next]'); check('after the last comes the first', await found(A, '1 of 2'));
+  await A.click('button[name=vault-find-back]'); check('and back', await found(A, '2 of 2')); await A.fill('input[name=vault-find]', '.*'); check('signs are looked for as they are', await found(A, 'Not found'));
+  await A.click('button[name=vault-show]'); check('hidden, the search is gone too', !(await A.$('input[name=vault-find]'))); await A.click('button[name=vault-show]'); check('and is empty the next time', (await A.inputValue('input[name=vault-find]')) === '');
+  // Reading keeps it open: three minutes with no use hide it, and the way back from another app does not.
+  const shown = () => A.evaluate(() => !!document.querySelector('[data-secret]')?.textContent.includes('TOKEN=')), sight = (h) => A.evaluate((h) => { Object.defineProperty(document, 'hidden', { value: h, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); }, h);
+  await A.hover('[data-secret]');
+  for (let i = 0; i < 3; i++) { await later(A, 150_000); await A.mouse.wheel(0, 20); await A.waitForTimeout(2300); } check('a file that is being scrolled stays for longer than the lock and the three minutes', await shown());
+  await sight(true); check('in another app it is covered', (await A.$eval('[data-secret]', (e) => getComputedStyle(e).visibility)) === 'hidden'); await later(A, 60_000); await sight(false); check('and back after a minute it is there', (await shown()) && (await A.$eval('[data-secret]', (e) => getComputedStyle(e).visibility)) === 'visible');
+  await sight(true); await later(A, 181_000); await sight(false); await A.waitForTimeout(200); check('back after more than three minutes it is hidden', !(await shown()));
+  await A.click('button[name=vault-show]'); await A.waitForFunction(() => document.querySelector('[data-secret]')?.textContent.includes('TOKEN=')); await later(A, 181_000); await A.waitForTimeout(2500); check('three minutes with no use hide it', !(await shown()));
+  // After a sleep a scroll comes before any timer: it revives nothing. And a shorter lock of the Vault wins.
+  const show = async () => { await A.click('button[name=vault-show]'); await A.waitForFunction(() => document.querySelector('[data-secret]')?.textContent.includes('TOKEN=')); };
+  /** The clock jumps and something happens in the same moment, before a timer can run; then the page gets a moment to draw. */
+  const jump = (ms, what) => A.evaluate(async ({ ms, what }) => { const now = Date.now; Date.now = () => now() + ms; if (what === 'wheel') window.dispatchEvent(new WheelEvent('wheel')); else document.dispatchEvent(new Event('visibilitychange')); await new Promise((r) => setTimeout(r, 100)); return !!document.querySelector('[data-secret]')?.textContent.includes('TOKEN='); }, { ms, what });
+  await show(); check('a scroll right after a long sleep does not bring it back', !(await jump(200_000, 'wheel')));
+  await back(A); await A.click('button[name=vault-settings]'); await A.selectOption('select[name=vault-idle]', '1'); await A.waitForTimeout(300); await back(A); await A.click('.vrow[data-entry="prod.env"] button[name=vault-item]'); await show();
+  check('with a lock of one minute, two minutes away close it at once', !(await jump(120_000, 'sight'))); await A.waitForSelector('.vlock'); await enter(A, PW); await A.waitForSelector('button[name=vault-download]');
+  await back(A); await A.click('button[name=vault-settings]'); await A.selectOption('select[name=vault-idle]', '5'); await A.waitForTimeout(300); await back(A); await A.click('.vrow[data-entry="prod.env"] button[name=vault-item]'); await A.waitForSelector('button[name=vault-show]');
+  // Locked while something is typed: it is there again.
+  await A.click('button[name=vault-edit]'); await A.fill('textarea[name=vault-secret]', FILE + 'HALF=zebrafile'); await later(A, 6 * 60_000); await A.waitForSelector('.vlock', { timeout: 12_000 }); check('locked while typing: nothing of it is on the page', !(await A.content()).includes('HALF='));
+  await enter(A, PW); await A.waitForSelector('textarea[name=vault-secret]'); check('what was typed is there again', (await A.inputValue('textarea[name=vault-secret]')) === FILE + 'HALF=zebrafile' && /not saved yet/.test(await A.textContent('.vsay')));
+  await back(A); await A.waitForSelector('button[name=vault-show]'); await later(A, 6 * 60_000); await A.waitForSelector('.vlock', { timeout: 12_000 }); await enter(A, PW); check('and the way back leads to the entry', !!(await A.waitForSelector('button[name=vault-download]'))); await A.click('button[name=vault-show]'); await A.waitForFunction(() => document.querySelector('[data-secret]')?.textContent.includes('TOKEN='));
   const [fd] = await Promise.all([A.waitForEvent('download'), A.click('button[name=vault-download]')]);
   check('and comes back as the same file', fd.suggestedFilename() === 'prod.env' && readFileSync(await fd.path(), 'utf8') === FILE);
   await A.click('button[name=vault-edit]'); await A.fill('textarea[name=vault-secret]', FILE + 'MORE=1\n'); await A.click('button[name=vault-save]'); await A.click('button[name=vault-show]');
   check('it can be changed here', await A.waitForFunction(() => document.querySelector('[data-secret]')?.textContent.includes('MORE=1'), null, { timeout: 5000 }).then(() => true, () => false)); await back(A);
+  // The clock of this page is far ahead by now; the other device would take its questions for old ones.
+  await A.reload(); await A.waitForSelector('.sidebar'); await vault(A); await enter(A, PW); await A.waitForSelector('.vrow');
 
   // A second device of the same person, a phone.
   const P = await (await b.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 })).newPage(); watch(P); const g = await face(P); P.on('dialog', (d) => d.accept());

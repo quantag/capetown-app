@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { DirectionalLight, HemisphereLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 import { PARTS, keepLook, lookFor, myLook, wordOf, type Look, type LookKey } from '../lib/figure/look';
-import { makeFigure, type Figure } from './figure3d';
+import { loadPeople, makeFigure, type Figure } from './figure3d';
 import { I, Icon } from './icons';
 import './figure.css';
 
@@ -25,8 +25,8 @@ export default function FigureEditor({ onClose, onSaved, shownToOthers }: { onCl
     let renderer: WebGLRenderer;
     try { renderer = new WebGLRenderer({ canvas: c, antialias: true, alpha: true }); } catch { setPlain(true); return; }
     const scene = new Scene(), camera = new PerspectiveCamera(30, 1, 0.1, 50);
-    scene.add(new HemisphereLight('#ffffff', '#7c8a70', 2.1)); const sun = new DirectionalLight('#fff1d2', 1.7); sun.position.set(-3, 6, 5); scene.add(sun);
-    camera.position.set(0, 1.25, 5.4); camera.lookAt(0, 1.02, 0);
+    scene.add(new HemisphereLight('#ffffff', '#8c8a78', 2.7)); const sun = new DirectionalLight('#fff1d2', 2.3); sun.position.set(-3, 6, 5); scene.add(sun);
+    camera.position.set(0, 1.2, 4.6); camera.lookAt(0, 0.96, 0);
     let fig: Figure | null = null, word = '', closed = false, phase = 0, last = performance.now();
     // A machine that is driven by a test draws only when something changed.
     const still = navigator.webdriver === true;
@@ -43,8 +43,9 @@ export default function FigureEditor({ onClose, onSaved, shownToOthers }: { onCl
     };
     let frame = 0;
     const loop = () => { draw(); frame = requestAnimationFrame(loop); };
-    const timer = still ? setInterval(draw, 300) : undefined;
-    if (!still) loop(); else draw();
+    let timer: ReturnType<typeof setInterval> | undefined;
+    // The figure's shapes are fetched when the editor is opened.
+    loadPeople().then(() => { if (closed) return; if (still) { draw(); timer = setInterval(draw, 300); } else loop(); }, () => { if (!closed) setPlain(true); });
     return () => { closed = true; cancelAnimationFrame(frame); clearInterval(timer); fig?.close(); renderer.dispose(); };
   }, []);
   const drag = useRef<{ id: number; x: number } | null>(null);

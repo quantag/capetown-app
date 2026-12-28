@@ -3,7 +3,7 @@
 
 /**
  * The pages of the information site, gatecape.com: plain HTML written by the build (vite.info.config.ts), with
- * no messenger code, no account and no connection to the server. The words that the app's own home page also has
+ * no messenger code and no account. Their one word to the server is the note of a visit (info.js). The words that the app's own home page also has
  * come from src/lib/site.ts and src/lib/guides.ts, so the two cannot drift apart. The rules for wording stand in
  * site.ts: only what is live, no promise of perfect security, nothing claimed about other messengers.
  */

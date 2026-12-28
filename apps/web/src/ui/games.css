@@ -314,6 +314,7 @@ html.light .mfboard:not(.won):not(.lost) .mfc.shut:not([data-s="flag"]):hover { 
   .gamemodal.volley .body > .vbstats { position: absolute; z-index: 2; left: calc(8px + env(safe-area-inset-left)); top: 124px; width: 104px; margin: 0; }
   .gamemodal.volley .vbstats .gameacts button { min-height: 34px; padding: 0 8px; font-size: 13px; }
   .gamemodal.volley .body > .vbpeople { position: absolute; z-index: 2; right: calc(8px + env(safe-area-inset-right)); top: 96px; width: 116px; flex-direction: column; margin: 0; }
+  .gamemodal.volley .body > .vblooks { left: auto; right: calc(8px + env(safe-area-inset-right)); top: 182px; width: 116px; flex-direction: row; }
   .gamemodal.volley[data-volley=play] :is(.vblevels, .vbstats, .vbpeople) { display: none; }
   .gamemodal.volley .body > .vbpads { position: absolute; z-index: 2; left: calc(10px + env(safe-area-inset-left)); right: calc(10px + env(safe-area-inset-right)); bottom: calc(12px + env(safe-area-inset-bottom)); padding: 0; pointer-events: none; }
   .gamemodal.volley .vbpads > :not(.grow) { pointer-events: auto; opacity: .88; } .gamemodal.volley .vbpad { width: 144px; height: 100px; } .gamemodal.volley .vbjump { width: 104px; height: 104px; }}
@@ -501,3 +502,65 @@ button.prfcard:focus-visible { outline: 3px solid #ffd34d; outline-offset: 0; }
 
 @media (max-height: 500px) and (orientation: landscape) { .pizza .pztop { flex-direction: column; justify-content: center; } .pizza .pztop > [name=pz-way] { margin: 0; } .pzdash { flex-direction: column; justify-content: center; gap: 8px; } .pzdash .pzsign { flex: none; width: 100%; min-height: 76px; padding: 6px 8px; font-size: 12.5px; } .pzsign canvas { width: 50px !important; height: 50px !important; } .pzsign span > b { font-size: 14px; } .pizza .pzgear { width: 100%; height: 44px; flex-direction: row; } .pzpad { width: 190px; height: 122px; } .pzcard { padding: 10px 14px; gap: 7px; } .pznews { flex-direction: row; } .pznews canvas { width: 54px !important; height: 54px !important; }}
 
+
+/* Penguins: the field, the card before a level, the row of jobs. */
+.penguins .garea { --ratio: 16 / 11; touch-action: none; overscroll-behavior: contain; }
+.penguins .gfield { position: relative; border-radius: 16px; overflow: hidden; box-shadow: 0 0 0 1px color-mix(in srgb, var(--game) 30%, var(--border)), 0 12px 30px rgba(0, 0, 0, .3); }
+.penguins .gfield canvas { display: block; width: 100%; height: 100%; cursor: pointer; touch-action: none; outline: none; }
+.penguins .pgcard { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4; display: flex; flex-direction: column; gap: 6px; align-items: center; text-align: center; width: max-content; max-width: 86%; padding: 14px 20px 16px; border-radius: 18px; color: #fff; background: rgba(22, 32, 58, .9); box-shadow: 0 10px 30px rgba(0, 0, 0, .35); }
+.penguins .pgcard b { font-size: 19px; font-weight: 800; } .penguins .pgcard span { font-size: 14.5px; } .penguins .pgcard button { margin-top: 6px; display: inline-flex; align-items: center; justify-content: center; gap: 7px; font-weight: 700; background: var(--game); color: #fff; }
+.pgstars { display: inline-flex; gap: 4px; } .pgstars i { width: 34px; height: 34px; background: color-mix(in srgb, var(--text) 22%, transparent); clip-path: polygon(50% 3%, 62% 36%, 97% 38%, 69% 59%, 79% 93%, 50% 73%, 21% 93%, 31% 59%, 3% 38%, 38% 36%); } .pgstars i.on { background: #ffc21a; }
+.pgjobs { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; align-self: stretch; }
+.pgjobs button { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; min-width: 0; min-height: 58px; padding: 6px 2px 5px; border: 0; border-radius: 13px; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--text); font-size: 12.5px; font-weight: 650; touch-action: manipulation; }
+.pgjobs button b { position: absolute; top: 4px; right: 6px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px; font-size: 12px; line-height: 18px; text-align: center; background: color-mix(in srgb, var(--text) 16%, transparent); font-variant-numeric: tabular-nums; }
+.pgjobs button.on { background: var(--game); color: var(--game-ink, #fff); box-shadow: 0 4px 14px color-mix(in srgb, var(--game) 45%, transparent); } .pgjobs button.on b { background: rgba(255, 255, 255, .28); }
+.pgjobs button:disabled { opacity: .38; }
+.penguins .gameacts > button.on { box-shadow: inset 0 0 0 2px var(--game); }
+.penguins .gstatus { min-height: 2.6em; }
+@media (max-width: 760px) and (orientation: portrait) { .pgjobs { gap: 4px; } .pgjobs button { min-height: 60px; font-size: 11.5px; } .gamemodal.penguins .body > .garea { flex: none; } }
+@media (max-height: 500px) and (orientation: landscape) {
+  .backdrop.top:has(> .gamemodal.penguins) { padding: 0; } .gamemodal.penguins { width: 100vw; max-width: none; height: 100vh; height: 100dvh; max-height: none; border-radius: 0; }
+  .penguins .gstatus, .gamemodal.penguins > .gfame { display: none; }
+  .gamemodal.penguins .body { display: grid; grid-template-columns: 138px minmax(0, 1fr) 138px; grid-template-rows: minmax(0, 1fr) auto; gap: 6px 8px; padding: 0 8px 8px; }
+  .penguins .pgtop { grid-column: 1; grid-row: 1 / 3; flex-direction: column; flex-wrap: nowrap; justify-content: center; align-items: stretch; } .penguins .pgtop .gstat { min-width: 0; }
+  .gamemodal.penguins .body > .garea { grid-column: 2; grid-row: 1 / 3; height: 100%; min-height: 0; aspect-ratio: auto; }
+  .pgjobs { grid-column: 3; grid-row: 1; grid-auto-flow: row; grid-template-columns: 1fr 1fr; align-content: center; } .pgjobs button { min-height: 44px; }
+  .gamemodal.penguins .gameacts { grid-column: 3; grid-row: 2; gap: 4px; } .gamemodal.penguins .gameacts > button { flex: 1 1 30%; min-height: 34px; padding: 0 4px; } .gamemodal.penguins .gameacts > button > span:not(.gbi) { display: none; }
+}
+
+/* Empires: the land takes the window; under it the small map, what is chosen with its buttons, and the quick ones. */
+.gamemodal.empires { width: min(1280px, 100vw - 16px); max-width: 1280px; height: min(900px, 100dvh - 16px); --em-line: rgba(214, 178, 110, .45); --em-ink: #f3e8d0; --em-dim: #cbbd9f; }
+.gamemodal.empires .body { padding: 0 10px 10px; gap: 8px; overflow: hidden; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
+.gamemodal.empires .body > .garea.emmap { aspect-ratio: auto; width: auto; height: 100%; min-height: 0; max-width: none; margin: 0; padding: 0; }
+.empires .emmap .gfield { width: 100%; height: 100%; aspect-ratio: auto; background: #10161c; border-radius: 10px; overflow: hidden; position: relative; }
+.empires .emmap canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: none; } .empires[data-placing]:not([data-placing=""]) .emover { cursor: crosshair; }
+.embar { display: flex; align-items: center; gap: 6px 16px; padding: 6px 12px; border-radius: 10px; background: linear-gradient(#3a2d20, #261c13); border: 1px solid var(--em-line); color: var(--em-dim); font-size: 14px; }
+.emres { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; } .emres b { color: var(--em-ink); font-size: 16px; font-variant-numeric: tabular-nums; min-width: 2.2ch; } .emres i { width: 12px; height: 12px; border-radius: 50%; background: #d1495b; } .emres.wood i { background: #a87440; border-radius: 3px; } .emres.gold i { background: #f0c14a; transform: rotate(45deg); border-radius: 2px; } .emres.pop i { background: #7fb0ef; border-radius: 6px 6px 2px 2px; } .emres.pop.full b { color: #ff9a86; }
+.emclock { margin-left: auto; font-variant-numeric: tabular-nums; }
+.empanel { display: grid; grid-template-columns: 132px minmax(0, 1fr) 216px; gap: 10px; align-items: stretch; padding: 8px; border-radius: 10px; background: linear-gradient(#3a2d20, #261c13); border: 1px solid var(--em-line); color: var(--em-ink); }
+.emmini { width: 132px; height: 132px; } .emmini canvas { width: 100%; height: 100%; display: block; border-radius: 6px; border: 1px solid var(--em-line); box-sizing: border-box; cursor: pointer; touch-action: none; background: #0a0e14; }
+.emcard { display: flex; flex-direction: column; gap: 8px; min-width: 0; } .emwho { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .emwho b { font: 700 18px Georgia, 'Times New Roman', serif; } .emwho span { font-size: 14px; color: var(--em-dim); }
+.emdo { display: flex; flex-wrap: wrap; gap: 6px; align-content: flex-start; position: relative; }
+.gamemodal.empires .empanel button, .gamemodal.empires .emmap .gover button { margin: 0; min-height: 44px; border-radius: 8px; border: 1px solid var(--em-line); background: #a8662c; color: #fff8e8; padding: 4px 12px; font-weight: 600; font-size: 14.5px; }
+.gamemodal.empires .empanel button.secondary, .gamemodal.empires .emmap .gover button.secondary { background: #4a3a29; color: var(--em-ink); }
+.empires .empanel button:disabled { opacity: .5; } .empires .emdo button { display: inline-flex; flex-direction: column; align-items: flex-start; justify-content: center; line-height: 1.25; } .empires .emdo button small { font-weight: 500; font-size: 12.5px; color: #f0cf8a; } .empires .emdo button[aria-disabled=true] { color: #b3a68c; background: #35291d; } .empires .emdo button[aria-disabled=true] small { color: #c99a80; }
+.emqueue { flex-basis: 100%; height: 6px; border-radius: 3px; background: #17110b; overflow: hidden; } .emqueue i { display: block; height: 100%; background: #f0c14a; }
+.gamemodal.empires .emacts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; align-content: center; margin: 0; } .gamemodal.empires .emacts button { padding: 4px 6px; } .emacts .gbi { display: none; }
+.gamemodal.empires .gnote.emnote { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); bottom: auto; width: max-content; max-width: calc(100% - 20px); margin: 0; min-height: 0; padding: 7px 14px; border: 0; border-radius: 9px; background: rgba(28, 22, 15, .9); color: #fff4dc; font-size: 15px; font-weight: 600; z-index: 2; }
+.empires .emmap .gover { z-index: 3; gap: 10px; background: rgba(16, 14, 12, .72); color: #fff8e8; } .empires .emmap .gover b { color: #fff8e8; text-shadow: 0 2px 8px rgba(0, 0, 0, .7); } .empires .emmap .gover span { text-shadow: 0 1px 5px rgba(0, 0, 0, .8); color: #e8dcc2; max-width: 34em; } .emlevels { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; } .emlevels button { display: inline-flex; flex-direction: column; align-items: center; min-width: 96px; } .emlevels small { font-weight: 500; font-size: 12.5px; }
+@media (max-width: 760px) {
+  .gamemodal.empires { width: 100%; max-width: none; height: 100%; } .gamemodal.empires .body { padding: 0 0 max(6px, env(safe-area-inset-bottom)); gap: 5px; }
+  .empires .emmap .gfield { border-radius: 0; } .embar { margin: 0 6px; padding: 5px 9px; gap: 4px 10px; font-size: 0; justify-content: space-between; } .embar b, .embar .emclock { font-size: 15px; } .emclock { margin-left: 0; }
+  .empanel { margin: 0 6px; padding: 6px; gap: 6px 8px; grid-template-columns: 92px minmax(0, 1fr); } .emmini { width: 92px; height: 92px; } .emacts { grid-column: 1 / -1; }
+  .emcard { min-height: 154px; gap: 6px; } .emwho b { font-size: 16px; } .emwho span { font-size: 13.5px; } .empires .emdo { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; } .emqueue { grid-column: 1 / -1; }
+  .gamemodal.empires .empanel .emdo button { padding: 3px 8px; font-size: 14px; } .gamemodal.empires .emacts { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; } .gamemodal.empires .empanel .emacts button { padding: 2px; font-size: 13px; }
+}
+@media (max-width: 760px) and (max-height: 700px) { .gamemodal.empires .gfame:not(.fameinvite) { display: none; } }
+/* Held sideways: the land beside a narrow column. */
+@media (max-height: 500px) and (orientation: landscape) {
+  .backdrop.top:has(> .gamemodal.empires) { padding: 0; } .gamemodal.empires { width: 100%; max-width: none; height: 100%; max-height: none; border: 0; border-radius: 0; padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  .empires .ghead { padding: 2px 6px; min-height: 36px; } .gamemodal.empires .gfame:not(.fameinvite) { display: none; }
+  .gamemodal.empires .body { grid-template-columns: minmax(0, 1fr) 246px; grid-template-rows: auto minmax(0, 1fr); padding: 0 4px 4px; gap: 4px; } .gamemodal.empires .body > .garea.emmap { grid-row: 1 / 3; grid-column: 1; } .embar { grid-column: 2; font-size: 0; padding: 4px 8px; margin: 0; gap: 4px 6px; justify-content: space-between; } .embar b { font-size: 13px; min-width: 0; } .embar .emclock { display: none; } .emres { gap: 3px; }
+  .empanel { grid-column: 2; margin: 0; padding: 5px; gap: 5px; grid-template-columns: 74px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; overflow: hidden; } .emmini { width: 74px; height: 74px; } .emcard { min-height: 0; overflow-y: auto; } .emwho b { font-size: 14px; } .emwho span { font-size: 12.5px; }
+  .gamemodal.empires .empanel .emdo button { min-height: 36px; font-size: 13px; padding: 2px 7px; } .empires .emdo { display: grid; grid-template-columns: 1fr; gap: 4px; } .gamemodal.empires .emacts { grid-column: 1 / -1; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; } .gamemodal.empires .empanel .emacts button { min-height: 34px; padding: 2px; font-size: 13px; }
+}

@@ -9,6 +9,7 @@ import {
   type ModMe, type ReportedAccount, type SuspendedAccount, type TeamMember, type LogRow, type Totals,
 } from '../lib/moderation';
 import { coverOf, playName, SITES } from '../lib/page';
+import { birthWords, isBirth } from '../lib/birth';
 import { Avatar } from './Avatar';
 import { GalleryMedia } from './Gallery';
 import { AllScreenTime } from './ScreenTime';
@@ -260,12 +261,13 @@ function ModPage({ username, page }: { username: string; page: NonNullable<Repor
     return () => { gone = true; if (url) URL.revokeObjectURL(url); };
   }, [username, page.cover]);
   const links = SITES.filter((s) => page.links[s.id]);
-  if (!page.cover && !page.about && !page.status && !links.length && !page.games.length) return null;
+  if (!page.cover && !page.about && !page.status && !links.length && !page.games.length && !page.birth) return null;
   return (
     <div className="small modservices modpage" data-modpage>
       {page.cover ? <div><span className="muted">Cover of their own: </span>{cover ? <img className="modcover" src={cover} alt="The cover of this person's page" /> : 'loading…'}</div> : null}
       {page.status && <div><span className="muted">Status: </span>{page.status}</div>}
       {page.about && <div><span className="muted">About: </span>{page.about}</div>}
+      {isBirth(page.birth) && <div><span className="muted">Date of birth: </span>{birthWords(page.birth)}</div>}
       {!!links.length && <div><span className="muted">Links: </span>{links.map((s) => `${s.name} ${page.links[s.id]}`).join(' · ')}</div>}
       {!!page.games.length && <div><span className="muted">Plays: </span>{page.games.map(playName).filter(Boolean).join(' · ')}</div>}
     </div>

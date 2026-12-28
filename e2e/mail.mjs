@@ -29,7 +29,7 @@ const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwA
 const LETTERS = [
   `From: =?UTF-8?B?${Buffer.from('Ben M\u00fcller').toString('base64')}?= <ben\x40example.org>\nTo: ann\x40example.org\nSubject: =?UTF-8?B?${Buffer.from('Gr\u00fc\u00dfe aus K\u00f6ln').toString('base64')}?=\nDate: Mon, 21 Dec 2026 09:30:00 +0000\nMessage-ID: <one\x40example.org>\nContent-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: 8bit\n\nHallo Ann,\nsch\u00f6ne Gr\u00fc\u00dfe! See https://example.org/photos?id=1 for the pictures.\n.a line that starts with a dot\nBen\n`,
   `From: "Your Bank" <service\x40bank.example>\nTo: ann\x40example.org, carl\x40example.org\nCc: dora\x40example.org\nReply-To: desk\x40elsewhere.example\nSubject: Please confirm your account\nDate: Tue, 22 Dec 2026 10:00:00 +0000\nMessage-ID: <two\x40bank.example>\nMIME-Version: 1.0\nContent-Type: multipart/related; boundary="rel"\n\n--rel\nContent-Type: multipart/alternative; boundary="alt"\n\n--alt\nContent-Type: text/html; charset=utf-8\n\n<html><head><style>body{background:url(${TRACK}/style.png)}</style><script>parent.__pwned=1;top.__pwned=1</script></head><body onload="parent.__pwned=2"><p id="hello">Dear customer, <b>please confirm</b>.</p><img src="${TRACK}/pixel.gif" width="1" height="1"><img src="x" onerror="parent.__pwned=3"><img id="logo" src="cid:logo@bank"><div style="background-image:url('${TRACK}/bg.png')">soon</div><a id="bad" href="http://evil.example/login?next=1">https://bank.example/login</a> <a href="javascript:parent.__pwned=4">click</a> <a href="mailto:help\x40bank.example">write us</a><form action="${TRACK}/form"><input name="password"><button>Send</button></form><iframe src="${TRACK}/frame"></iframe><svg><image href="${TRACK}/svg.png"/></svg><link rel="stylesheet" href="${TRACK}/sheet.css"><meta http-equiv="refresh" content="0;url=${TRACK}/refresh"></body></html>\n\n--alt--\n--rel\nContent-Type: image/png\nContent-ID: <logo@bank>\nContent-Disposition: inline; filename="logo.png"\nContent-Transfer-Encoding: base64\n\n${PNG}\n--rel--\n`,
-  `From: Carl <carl\x40example.org>\nTo: Ann <ann\x40example.org>\nSubject: The notes\nDate: Wed, 23 Dec 2026 11:00:00 +0000\nMessage-ID: <three\x40example.org>\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary="mix"\n\n--mix\nContent-Type: text/plain; charset=utf-8\n\nHere are the notes about the harbour.\n\n--mix\nContent-Type: text/plain; name="notes.txt"\nContent-Disposition: attachment; filename="notes.txt"\nContent-Transfer-Encoding: base64\n\n${Buffer.from('the notes of the meeting').toString('base64')}\n--mix\nContent-Type: application/octet-stream\nContent-Disposition: attachment; filename="setup.exe"\nContent-Transfer-Encoding: base64\n\nTVqQAAMAAAAE\n--mix\nContent-Type: text/calendar; method=REQUEST; charset=utf-8\n\nBEGIN:VCALENDAR\nVERSION:2.0\nMETHOD:REQUEST\nBEGIN:VEVENT\nUID:harbour-walk-1\nDTSTART:20270412T090000Z\nDTEND:20270412T100000Z\nSUMMARY:Harbour walk\nEND:VEVENT\nEND:VCALENDAR\n--mix--\n`,
+  `From: Carl <carl\x40example.org>\nTo: Ann <ann\x40example.org>\nSubject: The notes\nDate: Wed, 23 Dec 2026 11:00:00 +0000\nMessage-ID: <three\x40example.org>\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary="mix"\n\n--mix\nContent-Type: text/plain; charset=utf-8\n\nHere are the notes about the harbour.\n\n--mix\nContent-Type: text/plain; name="notes.txt"\nContent-Disposition: attachment; filename="notes.txt"\nContent-Transfer-Encoding: base64\n\n${Buffer.from('the notes of the meeting').toString('base64')}\n--mix\nContent-Type: application/octet-stream\nContent-Disposition: attachment; filename*=UTF-8''setup%E2%80%8B.exe%20\nContent-Transfer-Encoding: base64\n\nTVqQAAMAAAAE\n--mix\nContent-Type: text/calendar; method=REQUEST; charset=utf-8\n\nBEGIN:VCALENDAR\nVERSION:2.0\nMETHOD:REQUEST\nBEGIN:VEVENT\nUID:harbour-walk-1\nDTSTART:20270412T090000Z\nDTEND:20270412T100000Z\nSUMMARY:Harbour walk\nEND:VEVENT\nEND:VCALENDAR\n--mix--\n`,
 ];
 const cert = certificates();
 const box = mailbox(LETTERS), imap = await imapd(box, cert.good), smtp = await smtpd(box, cert.good);
@@ -149,6 +149,21 @@ await ann.click('button[name=ics-close]');
 await ann.click('button[name=mail-file]:has-text("setup.exe")');
 check('a program is saved only after a warning', /can run a program/.test(await ann.textContent('.mlask')));
 await ann.click('.mlask button.secondary');
+// The Disk: a file of a letter goes there, and from there into a letter.
+const making = ann.evaluate(async () => { const d = await import('/src/lib/disk/disk.ts'); return !!(await d.makeDisk()).open; }); await unlock(ann);
+check('a Disk is made', await making);
+await ann.evaluate(async () => (await import('/src/lib/vault/vault.ts')).lock());
+await ann.click('button[name=mail-file-disk][aria-label="Save notes.txt to the Disk"]'); await unlock(ann); await ann.waitForSelector('.dfwin[data-diskdir="/"]');
+await ann.click('button[name=diskfiles-save]');
+check('a file of a letter is saved to the Disk', (await (await ann.waitForSelector('[data-mailondisk]')).textContent()) === 'Saved on the Disk: /notes.txt');
+await ann.click('button[name=mail-file-disk][aria-label="Save setup.exe to the Disk"]');
+check('a program goes to the Disk only after the same warning', /can run a program/.test(await ann.textContent('.mlask')) && !(await ann.$('.dfwin')));
+await ann.click('button[name=mail-fileyes]'); await ann.waitForSelector('.dfwin[data-diskdir="/"]'); await ann.click('button[name=diskfiles-save]'); await ann.waitForSelector('[data-mailondisk]:has-text("/setup.exe")');
+// The Vault answers for its key by itself only for some seconds after it was opened; on a slow machine it asks again.
+const reading = ann.evaluate(async () => (await (await import('/src/lib/disk/files.ts')).diskNow()).items.map((i) => `${i.name} ${i.mime}`).sort().join('|'));
+if (await Promise.race([reading.then(() => false), ann.waitForSelector('.vaskbox', { timeout: 60_000 }).then(() => true, () => false)])) await unlock(ann);
+const kinds = await reading;
+check('the kind that the sender named is not kept', kinds === 'notes.txt application/octet-stream|setup.exe application/octet-stream', kinds);
 
 // ---------- answering ----------
 await ann.click('button[name=mail-reply]');
@@ -168,7 +183,9 @@ await ann.click('button[name=mail-replyall]');
 check('an answer that the letter sends elsewhere than to its sender says so', /goes to desk\x40elsewhere\.example, not to the sender\u2019s address service\x40bank\.example/.test(await ann.textContent('[data-mailaway]').catch(() => '')));
 check('an answer to all leaves oneself out', (await ann.inputValue('input[name=mail-to]')) === 'desk\x40elsewhere.example' && (await ann.inputValue('input[name=mail-cc]')) === 'carl\x40example.org, dora\x40example.org');
 check('a letter that came in HTML only is quoted by its words', /wrote:\n> Dear customer, please confirm\./.test(await ann.inputValue('textarea[name=mail-text]')) && !/pwned|<p|url\(/.test(await ann.inputValue('textarea[name=mail-text]')));
-await ann.click('button[name=mail-writeclose]');
+await ann.click('button[name=mail-attach-disk]'); await ann.waitForSelector('.dfwin[data-diskdir="/"]'); await ann.click('.dfwin [data-entry="notes.txt"]'); await ann.click('button[name=diskfiles-open]');
+check('a file of the Disk is put into a letter, and the key is not asked for again', /notes\.txt.*24 B/.test((await (await ann.waitForSelector('[data-mailattached]')).innerText()).replace(/\s+/g, ' ')) && !(await ann.$('.vaskbox')));
+await ann.click('button[name=mail-writeclose]'); await ann.click('button[name=mail-leave]');
 
 // ---------- a new letter with a file ----------
 await ann.click('button[name=mail-write]');

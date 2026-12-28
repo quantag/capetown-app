@@ -13,6 +13,7 @@ import * as gs from './src/lib/gamesSite';
 import { gameGroups, toolGroups } from './src/lib/appGroups';
 import * as ts from './src/lib/toolsSite';
 import * as cs from './src/lib/citySite';
+import { VR_GUIDE, type Guide } from './src/lib/vr/guide';
 import { translateFiles } from './vite.translate';
 import { depthFiles } from './vite.depth';
 import { foodFiles } from './vite.food';
@@ -127,6 +128,8 @@ const seoHtml = (): Plugin => ({
  * and a search engine reads each game's page without running anything. sitemap.xml is written from the same list.
  */
 interface PublicPage { title: string; description: string; keywords: string[]; url: string; image: string; small: boolean; ld: unknown; main: string; more: [title: string, text: string] }
+/** How to start with a tool, step by step. Its window has the same; kept out of lib/toolsSite.ts, which is a part of the messenger's first download. */
+const GUIDES: Record<string, Guide[] | undefined> = { vr: VR_GUIDE };
 const free = { isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } };
 /** Puts one page's words into the built file: the tags for search engines and link previews, and the text itself. */
 const fill = (html: string, p: PublicPage): string => {
@@ -177,7 +180,7 @@ const toolPage = (address: string): PublicPage => {
   return {
     title: ts.toolSeoTitle(t), description: ts.toolSeoDescription(t), keywords: [t.name, `${t.name} online`, `${t.name} free`, ...(t.account ? [t.kind] : [`${t.name} no account`, ...ts.TOOLS_KEYWORDS])], url: ts.toolUrl(t.id), image: `${site.INFO_URL}${ts.toolShot(t.id)}`, small: true,
     ld: { '@context': 'https://schema.org', '@type': 'WebApplication', name: t.name, url: ts.toolUrl(t.id), description: t.lead, image: `${site.INFO_URL}${ts.toolShot(t.id)}`, operatingSystem: 'Web browser (Android, iOS, Windows, macOS, Linux)', applicationCategory: t.id === 'synth' ? 'MultimediaApplication' : 'BusinessApplication', ...free, publisher: { '@type': 'Organization', name: 'GateCape', url: `${site.INFO_URL}/` } },
-    main: `<section class="lhero ghero"><div class="lwrap gseoone"><p class="leyebrow">GateCape Tools</p><h1>${esc(t.name)}</h1><p class="llead">${esc(t.lead)}</p><img src="${ts.toolShot(t.id)}" alt="Screenshot of ${esc(t.name)}" width="812" height="812" />${t.account ? `<p>${esc(ts.TOOLS_TRY)} ${esc(t.tries ?? '')}</p><p><a class="gbtn" href="${site.inApp(`tools/${t.id}/`)}">Open in GateCape</a></p><ul>${t.account.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}<h2>How ${esc(t.name)} works</h2><p>${esc(t.how)}</p>${t.account || t.asks ? '' : `<p>${esc(ts.TOOLS_PRIVATE)}</p>`}<p><a href="${ts.TOOLS_PATH}">All tools</a></p></div></section>`,
+    main: `<section class="lhero ghero"><div class="lwrap gseoone"><p class="leyebrow">GateCape Tools</p><h1>${esc(t.name)}</h1><p class="llead">${esc(t.lead)}</p><img src="${ts.toolShot(t.id)}" alt="Screenshot of ${esc(t.name)}" width="812" height="812" />${t.account ? `<p>${esc(ts.TOOLS_TRY)} ${esc(t.tries ?? '')}</p><p><a class="gbtn" href="${site.inApp(`tools/${t.id}/`)}">Open in GateCape</a></p><ul>${t.account.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}<h2>How ${esc(t.name)} works</h2><p>${esc(t.how)}</p>${(GUIDES[t.id] ?? []).map((g) => `<h2>${esc(g.title)}</h2><ol>${g.steps.map((x) => `<li>${esc(x.text)}${x.link ? ` <a href="${x.link.href}" rel="noopener noreferrer">${esc(x.link.name)}</a>` : ''}</li>`).join('')}</ol>${g.note ? `<p>${esc(g.note)}</p>` : ''}`).join('')}${t.account || t.asks ? '' : `<p>${esc(ts.TOOLS_PRIVATE)}</p>`}<p><a href="${ts.TOOLS_PATH}">All tools</a></p></div></section>`,
     more,
   };
 };
@@ -358,8 +361,8 @@ export default defineConfig({
   define: { __ON_INFO__: JSON.stringify(site.ON_INFO), __BUILD__: JSON.stringify(BUILD), __VERSION__: JSON.stringify(VERSION), __RELEASES__: JSON.stringify(RELEASES) },
   worker: { format: 'es' },
   // A library that only a worker loads is not seen when the dev server looks through the code at its start; found later, it
-  // makes the page load anew in the middle of work (and of a test). PhotoEdit's depth worker loads this one.
-  optimizeDeps: { include: ['onnxruntime-web/wasm'] },
+  // makes the page load anew in the middle of work (and of a test). PhotoEdit's depth worker loads the first one, Git's the others.
+  optimizeDeps: { include: ['onnxruntime-web/wasm', 'isomorphic-git', 'buffer', 'pako', 'diff3'] },
   build: { target: 'es2022', sourcemap: true, rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), games: fileURLToPath(new URL('./games/index.html', import.meta.url)), shared: fileURLToPath(new URL('./shared/index.html', import.meta.url)), windowsSignIn: fileURLToPath(new URL('./windows-signin/index.html', import.meta.url)) } } },
   server: { port: 5173 },
   test: { environment: 'node' },

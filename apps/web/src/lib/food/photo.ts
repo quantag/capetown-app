@@ -5,6 +5,7 @@ import type { ImageClassifier } from '@mediapipe/tasks-vision';
 import { isGuest, needAccount } from '../guest';
 import type { Food } from './find';
 import { MODEL } from './model';
+import { READ, readUrl } from './readFiles';
 import type { Table } from './table';
 
 /**
@@ -24,6 +25,8 @@ export interface Seen {
   food?: Food; near?: true;
 }
 const CACHE = 'capetown-food', WASM = '/mediapipe/wasm';
+/** What this version keeps there: the model of dishes, and the files that read a receipt (./read.ts). */
+const OURS = new Set([MODEL.url, ...Object.values(READ).map(readUrl)]);
 let loading: Promise<ImageClassifier> | null = null;
 
 /** The model is run only when it is byte for byte the file this version was built with, whether fetched now or kept before. */
@@ -48,7 +51,7 @@ async function modelBytes(onProgress?: (mb: number) => void): Promise<Uint8Array
   }
   if (n !== MODEL.bytes || !(await whole(out))) throw new Error('The photo model could not be loaded. Check the connection and try again.');
   // Old models leave when a new one is kept.
-  if (cache) { for (const k of await cache.keys()) await cache.delete(k); await cache.put(MODEL.url, new Response(out.slice(), { headers: { 'content-type': 'application/octet-stream' } })).catch(() => {}); }
+  if (cache) { for (const k of await cache.keys()) if (!OURS.has(new URL(k.url).pathname)) await cache.delete(k); await cache.put(MODEL.url, new Response(out.slice(), { headers: { 'content-type': 'application/octet-stream' } })).catch(() => {}); }
   return out;
 }
 export const modelKept = async (): Promise<boolean> => !!(await (await caches.open(CACHE).catch(() => null))?.match(MODEL.url).catch(() => undefined));

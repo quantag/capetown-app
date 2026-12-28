@@ -96,6 +96,7 @@ const setVar = async (p, name, value) => { const row = p.locator(`.tsvar[data-va
 // ---------- a suite: requests, checks, a value passed on ----------
 const ann = await mk(`tester-ann-${s}@example.com`, { viewport: { width: 1300, height: 900 } });
 await guard(ann);
+// What is kept is written a moment after the page shows it, so a check of it waits.
 // The development server reloads the page once when it meets a new package; that must not fall into a step.
 await ann.evaluate(() => import('/src/lib/vault/vault.ts')).catch(() => {}); await ann.waitForTimeout(2000); await ann.waitForSelector('.sidebar');
 await tool(ann);
@@ -103,7 +104,7 @@ check('the Tester opens empty and sends nothing by itself', await ann.isVisible(
 await ann.click('button[name=tester-new]'); await ann.waitForSelector('[data-tester=suite]');
 await ann.fill('input[name=tester-name]', 'Shop API'); await ann.locator('input[name=tester-name]').blur();
 await setVar(ann, 'base', BASE);
-check('a new suite has a variable for the address of the service', (await keptOf(ann)).suites[0]?.vars[0]?.value === BASE && (await keptOf(ann)).suites[0].name === 'Shop API');
+check('a new suite has a variable for the address of the service', await until(async () => (await keptOf(ann)).suites[0]?.vars[0]?.value === BASE && (await keptOf(ann)).suites[0].name === 'Shop API'));
 
 await request(ann, { name: 'Health', url: '{{base}}/health', status: '200', checks: [{ on: 'json', name: 'status', op: 'is', value: 'up' }, { on: 'json', name: 'items.length', op: 'over', value: '2' }, { on: 'header', name: 'content-type', op: 'has', value: 'json' }, { on: 'time', op: 'under', value: '5000' }] });
 await send(ann);
@@ -121,7 +122,7 @@ await request(ann, { name: 'The item of the user', url: '{{base}}/items/{{user}}
 await backToSuite(ann);
 await request(ann, { name: 'Broken on purpose', url: '{{base}}/broken', status: '200', checks: [{ on: 'json', name: 'error', op: 'missing' }] });
 await backToSuite(ann);
-check('what was typed into a request is kept when its page is left', (await keptOf(ann)).suites[0].steps.length === 4 && (await keptOf(ann)).suites[0].steps[1].headers[0][1] === 'Bearer {{key}}' && (await keptOf(ann)).suites[0].steps[1].take.length === 2);
+check('what was typed into a request is kept when its page is left', await until(async () => (await keptOf(ann)).suites[0].steps.length === 4 && (await keptOf(ann)).suites[0].steps[1].headers[0][1] === 'Bearer {{key}}' && (await keptOf(ann)).suites[0].steps[1].take.length === 2));
 
 // {{key}} is a secret. There is no Vault yet: it is asked for at the run and kept nowhere.
 await ann.click('button[name=tester-addsecret]');
@@ -136,6 +137,7 @@ check('the suite runs: three pass and the broken one fails', await until(async (
 check('the secret went to the service, and a value of the answer went into the next request', seen.some((q) => q.url === '/login' && q.headers.authorization === 'Bearer key-of-the-shop-77' && q.body === '{"user":"ann"}' && q.headers['content-type'] === 'application/json') && seen.at(-2)?.url === '/items/42' && seen.at(-2).headers['x-token'] === 't-123');
 check('the failed request says what failed', (await ann.textContent('button[name=tester-step][data-step="Broken on purpose"]')).includes('Status is 200'));
 if (SHOTS) await ann.screenshot({ path: `${SHOTS}/tester-suite.png` });
+await until(async () => { const k = await keptOf(ann); return Object.keys(k.last[k.suites[0].id]?.steps ?? {}).length === 4; });
 { const k = await keptOf(ann), l = k.last[k.suites[0].id];
   check('kept are the marks of the run, and no secret', Object.values(l.steps).filter((x) => x.ok).length === 3 && !JSON.stringify(k).includes('key-of-the-shop') && !JSON.stringify(k).includes('t-123') && k.suites[0].vars.find((v) => v.name === 'key').secret === true && !k.suites[0].vars.find((v) => v.name === 'key').vault); }
 await ann.click('button[name=tester-step][data-step="Sign in"]'); await ann.waitForSelector('[data-result]');
@@ -160,6 +162,7 @@ check('with a Vault the secret is offered to be kept there', await ann.isChecked
 await ann.fill('input[name=tester-secret]', 'key-of-the-shop-77'); await ann.click('button[name=tester-secretok]');
 await unlock(ann);
 check('the run goes on after the Vault took the secret', await until(async () => (await marks(ann)) === 'ok ok ok bad' && !(await ann.$('button[name=tester-stop]'))));
+await until(async () => !!(await keptOf(ann)).suites[0].vars.find((v) => v.name === 'key').vault);
 const entry = (await keptOf(ann)).suites[0].vars.find((v) => v.name === 'key').vault;
 check('the suite holds only the id of the Vault entry', /^[0-9a-f-]{36}$/.test(entry ?? '') && !JSON.stringify(await keptOf(ann)).includes('key-of-the-shop'));
 const logins = () => seen.filter((q) => q.url === '/login').length;
@@ -240,6 +243,7 @@ const collection = {
 await ann.setInputFiles('input[name=tester-file]', { name: 'orders.postman_collection.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(collection)) });
 await ann.waitForSelector('[data-tester=suite]');
 const notes = await ann.textContent('[data-notes]').catch(() => '');
+await until(async () => (await keptOf(ann)).suites[1]?.steps.length === 2);
 const brought = (await keptOf(ann)).suites[1];
 check('a Postman collection opens as a suite with its folders, requests and checks', brought?.name === 'Orders of the shop' && brought.steps.map((x) => `${x.method} ${x.name}`).join('|') === 'GET Orders / List|POST Orders / Add' && brought.steps[0].checks[0].value === '200');
 check('its token is not taken, and its scripts are neither kept nor run, and the Tester says so', !JSON.stringify(brought).includes('token-in-the-file') && !JSON.stringify(brought).includes('pwned') && /One script was not brought in and will not run/.test(notes) && /One secret/.test(notes) && await ann.evaluate(() => window.__pwned === undefined));

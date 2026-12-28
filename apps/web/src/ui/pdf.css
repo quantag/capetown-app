@@ -34,7 +34,7 @@
 .pfbar { position: absolute; left: 50%; top: calc(100% + 16px); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); box-shadow: 0 4px 16px rgba(0, 0, 0, .28); cursor: default; color-scheme: normal; }
 .pfbar > button:not(.pfdot) { flex: none; width: 34px; height: 34px; min-width: 0; padding: 0; display: grid; place-items: center; border-radius: 50%; background: none; color: var(--text); } .pfbar > button:not(.pfdot):hover { background: var(--hover); }
 .pfbar .pfdot { width: 24px; height: 24px; }
-.pfdraw { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; touch-action: none; cursor: crosshair; } .pfscroll.drawing .pfmark { pointer-events: none; }
+.pfdraw { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; touch-action: none; cursor: crosshair; } .pfscroll.drawing { touch-action: none; } .pfscroll.drawing .pfmark { pointer-events: none; }
 
 .pffoot { display: flex; gap: 12px; flex: none; align-items: center; min-height: 40px; padding: 3px 8px max(3px, env(safe-area-inset-bottom)) 14px; border-top: 1px solid var(--border); } .pffoot .grow { flex: 1; min-width: 0; } .pffoot .error { margin: 0; } .pffoot .link { flex: none; padding: 2px 8px; }
 .pfat { flex: 1; min-width: 0; width: auto; padding: 6px 0; background: none; color: var(--text); font: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pfat:hover { text-decoration: underline; }

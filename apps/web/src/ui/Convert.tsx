@@ -13,6 +13,7 @@ import { first, read, write, type Choice } from '../lib/convert/store';
 import { CODECS, SUMS, Unreadable, codec, decode, encode, readToken, sums, type Out } from '../lib/convert/text';
 import { saveFile } from '../lib/files/device';
 import { onToolsArrived } from '../lib/tools/changed';
+import { useDisk, type DiskDoor } from './useDisk';
 import { I, Icon } from './icons';
 import './convert.css';
 
@@ -52,7 +53,7 @@ interface Item {
 export default function Convert({ guest = false, onClose }: { guest?: boolean; onClose: () => void }) {
   const [choice, setChoice] = useState<Choice | null>(null);
   const [tab, setTab] = useState<'files' | 'text'>('files');
-  const here = useRef(true), latest = useRef<Choice | null>(null);
+  const here = useRef(true), latest = useRef<Choice | null>(null), disk = useDisk(guest);
 
   useEffect(() => {
     here.current = true;
@@ -75,9 +76,10 @@ export default function Convert({ guest = false, onClose }: { guest?: boolean; o
           <button role="tab" name="cv-tab-text" className={tab === 'text' ? 'on' : ''} aria-selected={tab === 'text'} onClick={() => setTab('text')}>Text</button>
         </div>
         {/* Both stay alive, so that a look at the other one stops no video and loses no text. */}
-        {choice && <div className="body" hidden={tab !== 'files'}><Files choice={choice} change={change} guest={guest} /></div>}
-        {choice && <div className="body" hidden={tab !== 'text'}><Text choice={choice} change={change} /></div>}
+        {choice && <div className="body" hidden={tab !== 'files'}><Files choice={choice} change={change} guest={guest} disk={disk} /></div>}
+        {choice && <div className="body" hidden={tab !== 'text'}><Text choice={choice} change={change} disk={disk} /></div>}
       </div>
+      {disk.window}
     </div>
   );
 }
@@ -87,7 +89,7 @@ function Pick<T extends string | number>({ name, label, value, of, set }: { name
 }
 
 // ---------- pictures, videos, sound ----------
-function Files({ choice, change, guest }: { choice: Choice; change: (f: (c: Choice) => Choice) => void; guest: boolean }) {
+function Files({ choice, change, guest, disk }: { choice: Choice; change: (f: (c: Choice) => Choice) => void; guest: boolean; disk: DiskDoor }) {
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -154,6 +156,10 @@ function Files({ choice, change, guest }: { choice: Choice; change: (f: (c: Choi
   };
   const stop = () => { stopped.current = true; run.current?.stop(); };
   const save = (i: Item) => { if (i.out) void saveFile(i.name!, i.out, i.out.type).catch(() => setNote('The file could not be saved.')); };
+  /** Where on the Disk a finished file went, for a moment. */
+  const [kept, setKept] = useState<string | null>(null);
+  const fromDisk = async () => { setNote(null); const got = await disk.open({ fits: (name, type) => !!kindOf(name, type), many: FILES_MAX }); if (got.files.length) add(got.files.map((f) => new File([f.bytes], f.name, { type: f.type }))); };
+  const toDisk = async (i: Item) => { if (!i.out) return; setKept(null); setNote(null); const at = await disk.save(i.name!, () => i.out!); if (at) setKept(`Saved on the Disk: ${at}`); };
   const done = items.filter((i) => i.state === 'done' && i.out), waiting = items.filter((i) => i.state === 'wait').length;
   const saveAll = async () => {
     setNote(null);
@@ -199,7 +205,7 @@ function Files({ choice, change, guest }: { choice: Choice; change: (f: (c: Choi
               </select>
             </label>
             {i.state === 'done'
-              ? <button name="cv-save" className="cvsave" onClick={() => save(i)}><Icon d={S.down} size={19} /> Save</button>
+              ? <span className="cvsaves"><button name="cv-save" className="cvsave" onClick={() => save(i)}><Icon d={S.down} size={19} /> Save</button>{disk.on && <button name="cv-save-disk" className="link small" onClick={() => void toDisk(i)}>Save to the Disk</button>}</span>
               : <button className="round flat" name="cv-drop" aria-label={`Take out ${i.file.name}`} title="Take out" disabled={i.state === 'work'} onClick={() => put((l) => l.filter((x) => x.id !== i.id))}><Icon d={I.close} size={20} /></button>}
           </div>;
         })}</div>
@@ -219,6 +225,8 @@ function Files({ choice, change, guest }: { choice: Choice; change: (f: (c: Choi
           {!busy && <button className="link" name="cv-clear" onClick={() => { put(() => []); setNote(null); }}>Clear</button>}
         </div>
       </>}
+    {disk.on && <button className={items.length ? 'link' : 'secondary'} name="cv-disk" disabled={items.length >= FILES_MAX} onClick={() => void fromDisk()}>{items.length ? 'Add from the Disk' : 'Open from the Disk'}</button>}
+    {kept && <p className="small muted" role="status" data-cv-kept>{kept}</p>}
     {note && <p className="small error" role="alert" data-cv-note>{note}</p>}
     <p className="small muted cvsay">
       Files are converted on this device and go to no server. The place, the device and the time that a camera wrote into a file are left out of the new one.
@@ -233,7 +241,7 @@ function Files({ choice, change, guest }: { choice: Choice; change: (f: (c: Choi
 
 // ---------- text ----------
 const TEXT_MAX = 2_000_000, FILE_IN_MAX = 8_000_000, SHOW_MAX = 200_000;
-function Text({ choice, change }: { choice: Choice; change: (f: (c: Choice) => Choice) => void }) {
+function Text({ choice, change, disk }: { choice: Choice; change: (f: (c: Choice) => Choice) => void; disk: DiskDoor }) {
   const [dir, setDir] = useState<'encode' | 'decode'>('encode');
   const [text, setText] = useState('');
   const [file, setFile] = useState<{ name: string; bytes: Uint8Array<ArrayBuffer> } | null>(null);
@@ -269,10 +277,11 @@ function Text({ choice, change }: { choice: Choice; change: (f: (c: Choice) => C
     if (got.out?.file) return;
     setFile(null); setText(out.slice(0, TEXT_MAX)); setDir(dir === 'encode' ? 'decode' : 'encode');
   };
-  const save = () => {
-    const f = got.out?.file;
-    void saveFile(f ? 'decoded.bin' : dir === 'encode' ? `${file?.name ?? 'text'}.${c.id}.txt` : 'decoded.txt', f ?? new Blob([out], { type: 'text/plain;charset=utf-8' })).catch(() => setNote('The file could not be saved.'));
-  };
+  const outFile = (): [string, Uint8Array<ArrayBuffer> | Blob] => { const f = got.out?.file; return [f ? 'decoded.bin' : dir === 'encode' ? `${file?.name ?? 'text'}.${c.id}.txt` : 'decoded.txt', f ?? new Blob([out], { type: 'text/plain;charset=utf-8' })]; };
+  const save = () => { const [name, data] = outFile(); void saveFile(name, data).catch(() => setNote('The file could not be saved.')); };
+  const [kept, setKept] = useState<string | null>(null);
+  const fromDisk = async () => { const f = (await disk.open({ maxBytes: FILE_IN_MAX })).files[0]; if (f) await open(new File([f.bytes], f.name, { type: f.type })); };
+  const toDisk = async () => { const [name, data] = outFile(); setKept(null); setNote(null); const at = await disk.save(name, () => (data instanceof Blob ? data : new Blob([data], { type: 'application/octet-stream' }))); if (at) setKept(`Saved on the Disk: ${at}`); };
 
   return <div className="cvtext">
     <div className="cvpick">
@@ -287,6 +296,7 @@ function Text({ choice, change }: { choice: Choice; change: (f: (c: Choice) => C
       <div className="cvhead"><b>{dir === 'encode' ? 'Text' : c.name}</b>
         <input ref={input} type="file" name="cv-text-file" hidden onChange={(e) => { void open(e.target.files?.[0]); e.target.value = ''; }} />
         {(dir === 'decode' || c.bytes) && <button className="link" name="cv-open" onClick={() => input.current?.click()}>Open a file</button>}
+        {disk.on && (dir === 'decode' || c.bytes) && <button className="link" name="cv-open-disk" onClick={() => void fromDisk()}>From the Disk</button>}
         {(text || file) && <button className="link" name="cv-empty" onClick={() => { setText(''); setFile(null); setNote(null); }}>Clear</button>}
       </div>
       {file && dir === 'encode'
@@ -300,12 +310,14 @@ function Text({ choice, change }: { choice: Choice; change: (f: (c: Choice) => C
       <div className="cvhead"><b>{dir === 'encode' ? c.name : 'Text'}</b>
         {out && <button className="link" name="cv-copy" onClick={() => copy(out)}>{copied ? 'Copied' : 'Copy'}</button>}
         {out && <button className="link" name="cv-save-text" onClick={save}>{got.out?.file ? 'Save as a file' : 'Save'}</button>}
+        {out && disk.on && <button className="link" name="cv-save-text-disk" onClick={() => void toDisk()}>To the Disk</button>}
       </div>
       <textarea name="cv-out" aria-label="Result" readOnly spellCheck={false} placeholder="The result appears here" value={out.length > SHOW_MAX ? out.slice(0, SHOW_MAX) : out} />
       {out.length > SHOW_MAX && <p className="small muted">Shown: the first {SHOW_MAX.toLocaleString('en')} of {out.length.toLocaleString('en')} signs. Copy and Save take all of them.</p>}
       {got.out?.file && <p className="small muted" data-not-text>This is no text but {sizeWords(got.out.file.length)} of other data, perhaps a picture or a key. It is shown as hex; Save as a file gives you the bytes.</p>}
       {got.err && !token && <p className="small error" role="alert" data-cv-err>{got.err}</p>}
     </div>
+    {kept && <p className="small muted" role="status" data-cv-kept>{kept}</p>}
     {note && <p className="small error" role="alert">{note}</p>}
 
     {token && <section className="cvtoken" data-token aria-label="Token">

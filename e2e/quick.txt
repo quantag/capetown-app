@@ -43,6 +43,8 @@ limits
 @ ^(apps/server/|crates/|apps/web/src/lib/(engine|storage)\.ts$|e2e/(run-all\.sh|quick\.txt|ui\.mjs)$) : key-change reset-delay rejoin block applock vault ssh code-server mail tester db calendar-subs settings-transfer docs-transfer history-choice once-history housekeeping delete-account public-channel channel moderation monitor alerts vpn files
 # The tools that keep their secrets in the Vault share its calls.
 @ ^apps/web/src/lib/(vault|ssh|mail|vpn|tools)(/|\.) : vault ssh mail vpn settings-transfer docs-transfer code-server db
+# Git: its line, the way of many files to the Disk, and the program for SSH.
+@ ^(apps/server/src/(tester|disk|files)\.ts|apps/web/src/lib/(git|disk|ssh)/|apps/web/src/ui/Git|crates/ssh-wasm/) : git disk-pack disk code-disk
 # DB: the PostgreSQL client, its line on the server, TLS and the SSH tunnel.
 @ ^(apps/server/src/pg\.ts|apps/web/src/lib/db/|apps/web/src/ui/Db\.|crates/(tls|ssh)-wasm/) : db settings-transfer ssh mail
 # The code editor: its files on the device, and on servers through the SSH client.
@@ -52,20 +54,27 @@ limits
 @ ^apps/web/(src/ui/ChatView\.tsx|vite(\.info)?\.config\.ts|package\.json)$ : pdf
 # PhotoEdit: its work on pixels, its 3D part and the files the build puts beside the site.
 @ ^apps/web/(src/lib/photoedit/|vite\.depth\.ts$|models/) : photoedit tools-try
-# The Disk's files are opened by the code editor too.
-@ ^apps/web/src/lib/disk/ : disk code-disk
+# The Disk's files are opened by the other tools too, through one pair of windows.
+@ ^apps/web/src/(lib/disk/|ui/(DiskFiles|useDisk)\.) : disk code-disk disk-apps mail
+@ ^apps/web/src/ui/(Paper|Sheet|Pdf|PhotoEdit|Ebook|Convert|Dj)\.tsx$ : disk-apps
 # The Calendar fetches calendars by address through a kind of the Tester's line.
 @ ^(apps/server/src/tester\.ts|apps/web/src/lib/(tester|calendar)/) : tester calendar-subs calendar-file
 # eBook: the readers of the formats and the page that shows a book.
 @ ^apps/web/src/(lib/ebook/|ui/[Ee]book) : ebook
+# DJ: its sound, its window and what it shares with other apps.
+@ ^apps/web/src/(lib/dj/|ui/dj) : dj
 # Food: its table, its model and the tool that builds the table.
 @ ^(apps/web/src/(lib/food/|ui/[Ff]ood|assets/food)|apps/web/(models/food/|vite\.food)|tools/food/) : food
 # Math: its engine has files of many names.
 @ ^apps/web/src/(lib/math/|ui/Math) : math
+# MultiAI: its engine has files of many names, and its line to services of one's own is a kind of the Tester's.
+@ ^apps/(web/src/(lib/(multiai/|tester/)|ui/MultiAi)|server/src/tester\.ts$) : multiai
 # Business accounts: the server module, the web pages and what the engine does for their chats.
 @ ^(apps/server/src/business\.ts$|apps/web/src/(lib/business|ui/Business)) : business
 # Market: its server module and window, and the shops of businesses in it.
 @ ^(apps/server/src/(market|business)\.ts$|apps/web/src/(lib/market/|ui/Market)) : market market-shop
+# What a profile holds, who gets it, and the same on all devices of its owner.
+@ ^apps/(web/src/(lib/(birth|page|engine)|ui/(Settings|Profile|ProfilePage|DayPick))\.|server/src/profiles\.ts) : birth about profile-link contacts
 # Sign-out, wipe and reload.
 @ ^apps/web/src/(lib/(session|applock|wipe)|ui/(Main|App))\. : scrollpos accounts session-end signout-no-stores
 # The text client stands in for the stores that engine.ts imports.
@@ -75,6 +84,7 @@ limits
 # the server lets through, and so do the others from profile-link on (every test that starts clears the limits,
 # which is wrong for a test that waits to be refused); official and screentime read lists that are cut once the
 # database holds many accounts.
+! app-use
 ! official
 ! screentime
 ! session-end
@@ -90,10 +100,24 @@ limits
 # wake counts the pushes of its own devices against the clock and passed only alone, on two machines.
 ! wake
 
+# Tests that draw 3D or a whole field of a game: a build's machine has no graphics card and draws them with the
+# processor, so beside others they fail and are run twice. The number is the limit in seconds (300 without one).
+! city 600
+! city-people 900
+! cellars 600
+! empires 600
+! vr 600
+! rules 600
+! games-site 600
+! plays 600
+
 # By hand, one name per line: tests for the fix being released that the rules above would miss.
 disk
 signout-no-stores
 # The public pages' tools: what decides that a tool opens there with no account and where it asks for the sign-in.
 @ ^apps/web/src/(lib/(guest|guestHost|host|toolsSite)\.ts|ui/(toolList|GamesSite|AccountAsk|[A-Za-z]+Try)\.tsx)$ : tools-try apps-site
+# Analytics: the visits, on the plain pages, the games and tools, and the messenger.
+@ ^apps/(server/src/(attacks|attack-sql|ratelimit)\.ts|web/src/(lib/analytics/|ui/Analytics)) : attacks alerts analytics
+@ ^apps/(server/src/(visits|zones|appuse|admin)\.ts|web/(info/info\.js|src/(lib/(visit|appUse|plays)\.ts|ui/(Admin|Analytics|AppUse|adminKit)|lib/(games|tools)Site\.ts))) : analytics admin app-use games-site new-address
 # The city of apps: the town on gatecape.com, and signed-in people who see each other in it.
 @ (lib/city|ui/city|ui/City|lib/citySite|server/src/city\.ts) : city city-people

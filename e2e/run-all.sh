@@ -23,7 +23,7 @@ mkdir -p "$SHOTS" 2>/dev/null || { sudo -n mkdir -p "$SHOTS" && sudo -n chown -R
 export DATABASE_URL=${DATABASE_URL:-postgres://capetown:capetown@localhost:5432/capetown}
 export REDIS_URL=${REDIS_URL:-redis://localhost:6379}
 export LIVEKIT_API_KEY=${LIVEKIT_API_KEY:-devkey} LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET:-secret}
-export DEV_LOGIN=1 NODE_ENV=test PQ_KEY_PACKAGES=1 SCREEN_TIME=1 APP_USE=1 SSH_RELAY=all SSH_RELAY_PRIVATE=1 MAIL_RELAY=all TESTER_RELAY=all DB_RELAY=all CALENDAR_RELAY=all MICROSOFT_CLIENT_ID=00000000-0000-4000-8000-00000000e2e0 CHECKS=all VPN_RELAY=all
+export DEV_LOGIN=1 NODE_ENV=test PQ_KEY_PACKAGES=1 SCREEN_TIME=1 APP_USE=1 VISITS=1 ATTACK_ADDRESSES=1 ATTACKS_HOST=/tmp/e2e/attacks-host.json SSH_RELAY=all SSH_RELAY_PRIVATE=1 MAIL_RELAY=all TESTER_RELAY=all DB_RELAY=all CALENDAR_RELAY=all GIT_RELAY=all AI_RELAY=all MICROSOFT_CLIENT_ID=00000000-0000-4000-8000-00000000e2e0 CHECKS=all VPN_RELAY=all
 # The messenger's second address and the information site, as in deploy/docker-compose.yml (new-address.mjs).
 export CORS_ORIGINS=http://localhost:5173,https://capetown-app.site,https://gatecape.app,https://getcapetown.app PASSKEY_ORIGINS=http://localhost:5173,https://capetown-app.site,https://gatecape.app,https://getcapetown.app
 export WEBAUTHN_RP_ID=localhost INFO_ORIGIN=https://gatecape.com,https://getcapetown.com
@@ -167,7 +167,9 @@ run_one() {
   local name=$1 out="$LOGS/$1.log" code
   # Every test comes from this one address; each starts with fresh request limits (route exists only with DEV_LOGIN).
   curl -s -o /dev/null -X POST http://localhost:8080/dev/reset-limits || true
-  timeout "${E2E_TIMEOUT:-300}" node "e2e/$name.mjs" > "$out" 2>&1
+  # "! name 900" in e2e/quick.txt gives a test its own limit in seconds.
+  local limit; limit=$(awk -v n="$name" '$1=="!" && $2==n {print $3; exit}' e2e/quick.txt 2>/dev/null)
+  timeout "${E2E_TIMEOUT:-${limit:-300}}" node "e2e/$name.mjs" > "$out" 2>&1
   code=$?
   if [ $code -ne 0 ]; then echo "exit code $code" >> "$out"; return 1; fi
   if grep -qE '(^|[^A-Za-z])FAIL([^A-Za-z]|$)' "$out"; then return 1; fi
@@ -196,7 +198,7 @@ if [ "$JOBS" -gt 1 ]; then
     if timed_one "$t"; then echo "PASS  $t"; continue; fi
     cp "$LOGS/$t.log" "$LOGS/$t.first.log"
     if timed_one "$t"; then echo "PASS  $t (second try)"; continue; fi
-    echo "FAIL  $t"; tail -15 "$LOGS/$t.log" | sed 's/^/      /'
+    echo "FAIL  $t"; { grep -a ": false\|^FAIL" "$LOGS/$t.log" | head -10; echo "..."; tail -15 "$LOGS/$t.log"; } | sed 's/^/      /'
     failed+=("$t")
   done
   side_one() { if timed_one "$1"; then echo "PASS  $1"; else cp "$LOGS/$1.log" "$LOGS/$1.first.log"; echo "$1" >> "$LOGS/again.txt"; fi; }
@@ -217,7 +219,7 @@ for t in "${alone[@]}"; do
     cp "$LOGS/$t.log" "$LOGS/$t.first.log"
     if timed_one "$t"; then echo "PASS  $t (second try)"; continue; fi
   fi
-  echo "FAIL  $t"; tail -15 "$LOGS/$t.log" | sed 's/^/      /'
+  echo "FAIL  $t"; { grep -a ": false\|^FAIL" "$LOGS/$t.log" | head -10; echo "..."; tail -15 "$LOGS/$t.log"; } | sed 's/^/      /'
   failed+=("$t")
 done
 

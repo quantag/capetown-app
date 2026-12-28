@@ -53,7 +53,7 @@ try {
   await run(B, 'python', '', 200);
   await call(B, 'POST', '/fame/web', { on: true }); // any change of who is shown makes the public answer anew
   let t = await tables();
-  check('the public answer has every table', Object.keys(t).length === 54 && Array.isArray(t['chess/']) && Array.isArray(t['salvo/hard']));
+  check('the public answer has every table', Object.keys(t).length === 58 && Array.isArray(t['chess/']) && Array.isArray(t['salvo/hard']));
   check('it leaves out who was not asked', JSON.stringify(t['python/']) === JSON.stringify([{ name: bn, v: 200 }]) && t['mines/medium'].length === 0 && t['crates/'].length === 0);
   const raw = await open();
   check('it carries names and numbers only, and may be kept for half a minute', raw.status === 200 && /max-age=30/.test(raw.cache) && !raw.text.includes(A.id) && !raw.text.includes(B.id) && !/"(id|me|at|user_id|email|username)"/.test(raw.text));
@@ -80,12 +80,13 @@ try {
   for (const [name, viewport] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]]) {
     const ctx = await b.newContext({ viewport, hasTouch: name === 'phone' });
     const p = await ctx.newPage(); p.on('pageerror', (e) => errors.push(e.message));
-    const asked = []; p.on('request', (r) => { if (!r.url().startsWith(URL) && !r.url().startsWith('data:')) asked.push(`${r.method()} ${r.url()}`); });
+    // The steps of a visit are told with no sign of who it is (e2e/analytics.mjs looks at them).
+    const asked = []; p.on('request', (r) => { if (!r.url().startsWith(URL) && !r.url().startsWith('data:') && !(r.method() === 'POST' && r.url() === `${API}/visit` && !r.headers().authorization && !r.headers().cookie)) asked.push(`${r.method()} ${r.url()}`); });
     await p.goto(`${URL}/games/`); await p.waitForSelector('a.gplay[data-game]');
     check(`${name}: the games list asks the server nothing`, asked.length === 0);
     await p.click('.ghero a[data-nav-fame]');
     await p.waitForSelector('[data-fame-site=all] [data-fame-card=python] .fchamp b');
-    check(`${name}: the halls open from the games page under their own address`, new globalThis.URL(p.url()).pathname === '/games/fame/' && /^Halls of fame/.test(await p.title()) && (await p.locator('[data-fame-card]').count()) === 31);
+    check(`${name}: the halls open from the games page under their own address`, new globalThis.URL(p.url()).pathname === '/games/fame/' && /^Halls of fame/.test(await p.title()) && (await p.locator('[data-fame-card]').count()) === 33);
     check(`${name}: the champion of each game is named`, (await p.textContent('[data-fame-card=python] .fchamp')).includes(an) && (await p.textContent('[data-fame-card=python] .fchamp .res')) === '300' && /No champion yet/.test(await p.textContent('[data-fame-card=mines] [data-fame-champ=small]')) && (await p.textContent('[data-fame-card=mines] [data-fame-champ=medium]')).includes('1:35'));
     check(`${name}: nothing sideways`, await p.evaluate(() => document.querySelector('.gsite').scrollWidth <= innerWidth));
     await p.screenshot({ path: `${SHOTS}/web-halls-${name}.png` }).catch(() => {});

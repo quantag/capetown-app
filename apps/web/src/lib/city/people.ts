@@ -8,11 +8,11 @@
  * Who somebody is does not travel in it at all: the name comes from the pass the server signed (lib/city/meet.ts).
  */
 export interface Place { x: number; z: number; /** The way the person faces, as a figure's turn. */ face: number; walking: boolean }
-export interface Person extends Place { /** Of this visit only. */ id: string; /** "@username", or '' for somebody who shows none. */ name: string }
+export interface Person extends Place { /** Of this visit only. */ id: string; /** "@username", or '' for somebody who shows none. */ name: string; /** An administrator of the service, by the server's word in the pass: drawn with an aura. */ aura?: boolean; /** Drawn pale and see-through: only in an administrator's own view. */ ghost?: boolean; /** Only a dark spot on the ground, no figure: likewise only in an administrator's own view. */ shadow?: boolean }
 
 export const PACKET = 6;
 /** At most this many packets a second are taken from one sender, and this many people are shown. */
-export const TAKEN_A_SECOND = 15, SHOWN = 40;
+export const TAKEN_A_SECOND = 15, SHOWN = 40, SHOWN_ADMIN = 120;
 /** How often a place is told: while walking, and while standing. */
 export const TELL_MS = 125, TELL_STILL_MS = 1000;
 
@@ -39,6 +39,8 @@ export interface Meet {
   unseen: boolean;
   /** Tell the others where one stands. Does nothing for somebody unseen. */
   tell(p: Place): void;
+  /** An administrator who can be seen: walks with an aura and sees everybody. `hidden`: how many walk unseen. */
+  admin: boolean; hidden: number;
   /** Called whenever somebody moved, came or left. */
   onPeople(l: (people: Person[]) => void): void;
   close(): void;

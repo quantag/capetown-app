@@ -4,6 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { engine } from '../lib/engine';
 import { ABOUT_LEN, myPage, nameOn, pageOf, PLAY, playName, savePage, SITES, STATUS_LEN, type Page, type Part, type WholePage } from '../lib/page';
+import { birthWords, isBirth } from '../lib/birth';
 import { I, Icon } from './icons';
 import { PageCover } from './PageCover';
 
@@ -24,7 +25,7 @@ export function PageForm({ onError }: { onError: (m: string | null) => void }) {
   const [typed, setTyped] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [cover, setCover] = useState<number | undefined>();
-  useEffect(() => { myPage().then(({ cover, ...x }) => { setCover(cover); setP(x); setSaved(JSON.stringify(x)); setTyped(x.links); }).catch((e) => onError(e.message)); }, []);
+  useEffect(() => { myPage().then(({ cover, birth: _, ...x }) => { setCover(cover); setP(x); setSaved(JSON.stringify(x)); setTyped(x.links); }).catch((e) => onError(e.message)); }, []);
   if (!p) return <p className="groupnote">Loading…</p>;
   const links: Record<string, string> = {};
   let bad = '';
@@ -85,13 +86,15 @@ export function PageOf({ userId }: { userId: string }) {
     ['offers', 'Offers', [...(p.openToWork ? ['Open to work'] : []), ...p.offers].join(', ')], ['needs', 'Looks for', p.needs.join(', ')],
     ['games', 'Plays', p.games.map(playName).filter(Boolean).join(', ')],
   ];
+  const birth = p.birth && isBirth(p.birth) ? birthWords(p.birth) : '';
   const off = (['name', 'photo', 'online', 'gallery'] as Part[]).filter((k) => !p.show[k]);
   const filled = rows.filter((r) => r[2]);
-  if (!filled.length && !off.length) return null;
+  if (!filled.length && !off.length && !birth) return null;
   return (
     <div className="group pad adminpage" data-adminpage>
       <b className="small">Public page, as admins see it{p.public ? '' : ' (profile is private)'}</b>
       {filled.map(([k, label, v]) => <div key={k} className="small"><span className="muted">{label}:</span> {v} {!p.show[k] && <span className="browsetag">Hidden</span>}</div>)}
+      {birth && <div className="small"><span className="muted">Date of birth:</span> {birth}</div>}
       {off.length > 0 && <div className="small muted">Switched off: {off.map((k) => (k === 'gallery' ? 'photos' : k)).join(', ')}</div>}
     </div>
   );

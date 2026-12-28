@@ -6,6 +6,7 @@
  * The server only ever sees ciphertext; every conversation (1:1 included) is an MLS group
  * whose members are devices with credential identity "userId:deviceId".
  */
+import { isAged, isBirth, type BirthFor } from './birth';
 import { NET_MOVE_MAX } from './games/salvoNet';
 import { DOUBLE_WINDOW, endAfter, gameName, isGameKind, lastMover, legalNext, LEFT_AFTER, MAX_MOVES, toMove, type Game, type GameKind } from './games';
 import { duelFrom, duelName, duelSpec, PROG_EVERY, LIVE_MAX_MEMBERS, LIVE_MAX_SENDS, liveFrom, MAX_SCORES, newSeed, optName, resultFrom, resultText, type Duel, type DuelGameId, type DuelResult, type Live } from './games/duel';
@@ -261,6 +262,10 @@ export interface Contact {
   /** Their "about" line and emoji status, as they shared them with me. */
   about?: string;
   status?: string;
+  /** Their date of birth (lib/birth.ts), if they show it to the people they chat with. */
+  birth?: string;
+  /** The version of their profile that said so (Profile.v), apart from avatarV, which any device or chat of theirs moves. */
+  birthV?: number;
   /** Profile photo the contact shared over MLS (data URL), and its version. null = they removed it. */
   avatar?: string | null;
   avatarV?: number;
@@ -286,6 +291,9 @@ export interface Profile {
   /** A short line about me, and one emoji as my status. Both travel with the photo, end-to-end encrypted. */
   about?: string;
   status?: string;
+  /** My date of birth (lib/birth.ts). It stays on my devices unless `birthShown`: then the people I chat with get it. */
+  birth?: string;
+  birthShown?: boolean;
 }
 export const ABOUT_MAX = 100;
 /** One emoji (it may be made of several code points), nothing else. */
@@ -523,7 +531,7 @@ type Wire =
   /** The picture of a group or channel (null: removed). `v` is when it was set; the newer one wins. */
   | { t: 'icon'; icon: string | null; v: number }
   | { t: 'call'; id: string; at: number; action: 'invite' | 'end' | 'move'; callId: string; video: boolean; to?: string; toCallId?: string; mode?: CallMode }
-  | { t: 'profile'; avatar: string | null; v: number; about?: string | null; status?: string | null }
+  | { t: 'profile'; avatar: string | null; v: number; about?: string | null; status?: string | null; /** Left out where it is not for this chat to know. */ birth?: string | null; /** The version of the profile `birth` is from. */ birthV?: number; /** To my own devices only. */ birthShown?: boolean }
   | { t: 'history'; for: string; file: FileRef }
   /** To my own devices only: whom I hide my stories and photos from. `v` 0: chosen before the devices told each other. `ask`: send me yours. */
   | { t: 'hidden'; v: number; ids: string[]; ask?: boolean }
@@ -699,6 +707,7 @@ export class Engine {
       const me = await api('GET', '/me');
       this.session = { ...s, user: me.user, deviceId: me.device?.id ?? s.deviceId, approved: me.device?.approved ?? false, linkCode: me.device?.linkCode, passkeyOffer: !!me.passkeyOffer && s.passkeyOffer !== false };
       this.role = me.role === 'admin' || me.role === 'moderator' ? me.role : 'user';
+      this.roleKnown = true;
       if (me.suspended) {
         // Suspended: nothing is loaded or connected, and nothing is erased. The screen says until when and why.
         this.noteSuspended(me.suspended);
@@ -789,6 +798,7 @@ export class Engine {
       }
       this.session = { ...this.session!, user: me.user, approved: true, linkCode: me.device.linkCode, passkeyOffer: !!me.passkeyOffer && s.passkeyOffer !== false };
       this.role = me.role === 'admin' || me.role === 'moderator' ? me.role : 'user';
+      this.roleKnown = true;
       await kvSet('session', this.session);
       if (!opened) await online();
       else this.emit();
@@ -1238,6 +1248,8 @@ export class Engine {
   // ---------- roles and suspension ----------
   /** My role, as the server counts it right now (a role needs a passkey on the account). */
   role: 'user' | 'moderator' | 'admin' = 'user';
+  /** False until the server has said the role in this window. */
+  roleKnown = false;
   /** This account is suspended by a moderator: until when (null: until lifted) and why. Nothing local is erased. */
   suspended: Suspension | null = null;
   private suspTimer?: ReturnType<typeof setInterval>;
@@ -2874,10 +2886,20 @@ export class Engine {
             avatar: w.avatar, v: w.v,
             about: w.about === undefined ? this.profile.about : cleanAbout(w.about),
             status: w.status === undefined ? this.profile.status : isOneEmoji(w.status) ? w.status : undefined,
+            ...(w.birth === undefined ? { birth: this.profile.birth, birthShown: this.profile.birthShown } : isBirth(w.birth) ? { birth: w.birth, birthShown: w.birthShown === true } : {}),
           };
           await secureSet('profile', this.profile);
           this.emit();
+          setTimeout(() => this.shareProfile().catch(console.error), 0); // what this device may still have to take back or pass on
           break;
+        }
+        // The date of birth goes by the version of their profile, not by when this was sent: neither a clock that is
+        // ahead nor an old device may bring back a date they took back. Only in the chat of two; a group says nothing
+        // of it. The same version counts again, since blocking and unblocking do not make a new one.
+        if (!mine && ct && c.kind === 'direct' && w.birth !== undefined && typeof w.birthV === 'number' && w.birthV >= (ct.birthV ?? 0)) {
+          ct.birth = isBirth(w.birth) ? w.birth : undefined;
+          ct.birthV = w.birthV;
+          await this.saveContacts();
         }
         if (mine || !ct || !okImage || !(w.v > (ct.avatarV ?? 0))) break;
         ct.avatar = w.avatar;
@@ -3052,6 +3074,12 @@ export class Engine {
         if ((ct.avatarV ?? 0) > (have.avatarV ?? 0)) {
           have.avatar = ct.avatar;
           have.avatarV = ct.avatarV;
+          have.about = cleanAbout(ct.about);
+          have.status = isOneEmoji(ct.status) ? ct.status : undefined;
+        }
+        if ((ct.birthV ?? 0) > (have.birthV ?? 0)) {
+          have.birth = isBirth(ct.birth) ? ct.birth : undefined;
+          have.birthV = ct.birthV;
         }
         // My own photo for them: the contact may already be known here before the history arrives.
         if ((ct.myPhotoV ?? 0) > (have.myPhotoV ?? 0) && (ct.myPhoto === undefined || validOwnPhoto(ct.myPhoto))) {
@@ -3710,6 +3738,7 @@ export class Engine {
   // ---------- profile photo ----------
   profile: Profile = { avatar: null, v: 0 };
   private sharingProfile = false;
+  private shareProfileAgain = false;
 
   /**
    * Sets (or with null removes) my own photo for a contact. Only I see it; the contact is never told, the server
@@ -3772,10 +3801,13 @@ export class Engine {
     }
   }
 
+  /** Always above the last one, also when that came from a device of mine whose clock is ahead. */
+  private nextProfileV(): number { return Math.max(Date.now(), this.profile.v + 1); }
+
   /** My "about" line and emoji status. They go to the same people as my photo, by the same privacy rule. */
   async setAbout(about: string, status: string | null) {
     if (status && !isOneEmoji(status)) throw new Error('The status is one emoji.');
-    this.profile = { ...this.profile, about: cleanAbout(about), status: status || undefined, v: Date.now() };
+    this.profile = { ...this.profile, about: cleanAbout(about), status: status || undefined, v: this.nextProfileV() };
     await secureSet('profile', this.profile);
     this.emit();
     await this.shareProfile();
@@ -3787,8 +3819,35 @@ export class Engine {
     return userId === this.me?.id ? this.profile.status : this.contacts.get(userId)?.status;
   }
 
+  /**
+   * My date of birth and who sees it (lib/birth.ts); null removes it. The public page comes first: if the server
+   * cannot be reached, nothing has changed and the form says so.
+   */
+  async setBirth(birth: string | null, who: BirthFor) {
+    if (birth !== null && !isBirth(birth)) throw new Error('This is not a date of birth.');
+    if (birth && who === 'everyone' && !(this.config.profileBirth && this.me?.public && this.me.username)) throw new Error('Everyone can see it only on a public profile with a @username.');
+    // Always asked, also when this device believes the profile is private: it may not have heard of a change yet.
+    if (this.config.profileBirth) await api('POST', '/me/birth', { birth: who === 'everyone' ? birth : null });
+    this.profile = { ...this.profile, birth: birth ?? undefined, birthShown: !!birth && who !== 'me', v: this.nextProfileV() };
+    await secureSet('profile', this.profile);
+    this.emit();
+    await this.shareProfile();
+  }
+  /** Whether I am at least that old by my own date of birth, whoever may see it. Answered here; nothing is sent. No date, or one without its year: no. */
+  isAged(years: number): boolean { return isAged(this.profile.birth, years); }
+  /** Their date of birth, if they show it to me as somebody they chat with. */
+  birthOf(userId: string): string | undefined {
+    return userId === this.me?.id ? (this.profile.birthShown ? this.profile.birth : undefined) : this.contacts.get(userId)?.birth;
+  }
+  /** Whether my date of birth may go to this chat: a chat of two that I have accepted, with nobody I blocked. */
+  private birthAllowed(c: Conversation): boolean {
+    if (!this.profile.birthShown || !this.profile.birth || c.kind !== 'direct' || c.hidden || c.request) return false;
+    const other = c.userIds.find((u) => u !== this.me!.id);
+    return !!other && !this.blocked.has(other) && (!c.viaLink || this.isContact(other));
+  }
+
   async setAvatar(avatar: string | null) {
-    this.profile = { ...this.profile, avatar, v: Date.now() };
+    this.profile = { ...this.profile, avatar, v: this.nextProfileV() };
     await secureSet('profile', this.profile);
     this.emit();
     await this.publishPublicAvatar();
@@ -3799,22 +3858,27 @@ export class Engine {
   private async shareProfile() {
     this.sharePresence().catch(console.error);
     this.shareGallery().catch(console.error);
-    if (!this.profile.v || this.sharingProfile || !this.session?.approved) return;
+    if (!this.profile.v || !this.session?.approved) return;
+    // A change made while the last one is still going out must not be left lying: it may take something back.
+    if (this.sharingProfile) { this.shareProfileAgain = true; return; }
     this.sharingProfile = true;
+    this.shareProfileAgain = false;
     try {
+      await this.syncProfile().catch((e) => console.warn('profile not sent to my other devices', e));
       for (const c of this.conversations.values()) {
         if (c.left || c.userIds.length < 2) continue;
         // In a channel only those who post show a photo; a subscriber sends the others nothing about themselves.
         if (c.isChannel && !this.canPost(c)) continue;
         const allowed = this.photoAllowed(c);
-        const key = `${this.profile.v}:${allowed ? 1 : 0}:${[...c.userIds].sort().join(',')}`;
+        const birth = this.birthAllowed(c);
+        const key = `${this.profile.v}:${allowed ? 1 : 0}${birth ? 'b' : ''}:${[...c.userIds].sort().join(',')}`;
         if (c.profileSent === key) continue;
-        if (!allowed && !c.profileSent) {
+        if (!allowed && !birth && !c.profileSent) {
           c.profileSent = key; // never sent here: nothing to withdraw
           continue;
         }
         try {
-          await this.sendWire(c.id, { t: 'profile', avatar: allowed ? this.profile.avatar : null, about: allowed ? this.profile.about ?? null : null, status: allowed ? this.profile.status ?? null : null, v: Date.now() }); // newer than anything sent before, so a withdrawal and a re-share both apply
+          await this.sendWire(c.id, { t: 'profile', avatar: allowed ? this.profile.avatar : null, about: allowed ? this.profile.about ?? null : null, status: allowed ? this.profile.status ?? null : null, ...(c.kind === 'direct' ? { birth: birth ? this.profile.birth! : null, birthV: this.profile.v } : {}), v: Date.now() }); // newer than anything sent before, so a withdrawal and a re-share both apply
           c.profileSent = key;
         } catch (e) {
           console.warn('profile not sent to', c.id, e);
@@ -3824,6 +3888,18 @@ export class Engine {
     } finally {
       this.sharingProfile = false;
     }
+    if (this.shareProfileAgain) await this.shareProfile();
+  }
+  /**
+   * My profile for my other devices: photo, About, status and date of birth, with its own version, so that the
+   * newest counts everywhere. A device that did not know of a change would tell people the old state again.
+   */
+  private async syncProfile(): Promise<void> {
+    const self = this.ownDevicesGroup(), p = this.profile, key = `own:${p.v}`;
+    if (!self || self.profileSent === key) return;
+    await this.sendWire(self.id, { t: 'profile', avatar: p.avatar, about: p.about ?? null, status: p.status ?? null, birth: p.birth ?? null, birthShown: !!p.birthShown, v: p.v });
+    self.profileSent = key;
+    await this.saveConversations();
   }
 
   nameOf(userId: string): string {

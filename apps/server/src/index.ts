@@ -12,8 +12,10 @@ import { schedule, type Turns } from './jobs.js';
 import { leaveNodes, nodeId, startNode } from './node.js';
 import { startShared } from './shared.js';
 import { KEEP_DAYS } from './screentime.js';
-import { KEEP_DAYS as USE_DAYS } from './admin.js';
+import { KEEP_DAYS as USE_DAYS, tidyUse } from './appuse.js';
 import { LINES_DAYS } from './ssh.js';
+import { SOURCE_DAYS, SUM_DAYS, readHost, tidyAttacks } from './attacks.js';
+import { KEEP_DAYS as VISIT_DAYS, tidyVisits } from './visits.js';
 import { startHub } from './hub.js';
 import { expire, startFiles, sweep } from './files.js';
 
@@ -120,6 +122,14 @@ schedule('calendar-lines', HOUR, async () => {
   await pool.query(`DELETE FROM calendar_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
   return count(`SELECT count(*)::int AS n FROM calendar_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
 }, app.log, { turns });
+schedule('ai-lines', HOUR, async () => {
+  await pool.query(`DELETE FROM ai_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+  return count(`SELECT count(*)::int AS n FROM ai_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+}, app.log, { turns });
+schedule('git-lines', HOUR, async () => {
+  await pool.query(`DELETE FROM git_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+  return count(`SELECT count(*)::int AS n FROM git_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+}, app.log, { turns });
 schedule('vpn-lines', HOUR, async () => {
   await pool.query(`DELETE FROM vpn_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
   return count(`SELECT count(*)::int AS n FROM vpn_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
@@ -138,9 +148,23 @@ schedule('screentime', HOUR, async () => {
   return count(`SELECT count(*)::int AS n FROM screen_time WHERE day < current_date - $1::int`, [KEEP_DAYS]);
 }, app.log, { turns });
 schedule('app-use', HOUR, async () => {
-  await pool.query(`DELETE FROM app_use WHERE day < current_date - $1::int`, [USE_DAYS]);
-  return count(`SELECT count(*)::int AS n FROM app_use WHERE day < current_date - $1::int`, [USE_DAYS]);
+  await tidyUse();
+  return (await count(`SELECT count(*)::int AS n FROM app_use WHERE day < current_date - $1::int`, [USE_DAYS]))
+    + (await count(`SELECT count(*)::int AS n FROM app_opens WHERE day < current_date - $1::int`, [USE_DAYS]));
 }, app.log, { turns });
+schedule('visits', HOUR, async () => {
+  await tidyVisits();
+  return (await count(`SELECT count(*)::int AS n FROM visits WHERE day < current_date - $1::int`, [VISIT_DAYS]))
+    + (await count(`SELECT count(*)::int AS n FROM visit_sums WHERE day < current_date - $1::int`, [VISIT_DAYS]));
+}, app.log, { turns });
+
+schedule('attacks', HOUR, async () => {
+  await tidyAttacks();
+  return (await count(`SELECT count(*)::int AS n FROM attack_sums WHERE hour < now() - make_interval(days => $1)`, [SUM_DAYS]))
+    + (await count(`SELECT count(*)::int AS n FROM attack_sources WHERE day < (now() AT TIME ZONE 'utc')::date - $1::int`, [SOURCE_DAYS]));
+}, app.log, { turns });
+// Every node reads the count of its own host, so this job is not shared out.
+schedule('attacks-host', 5 * 60_000, readHost, app.log);
 
 // Encrypted files: gone 30 days after upload, or as soon as their own time has passed (stories). Files kept for
 // Saved Messages have no deadline: they stay until their owner deletes them or the account. Every node does this

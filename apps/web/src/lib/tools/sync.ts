@@ -52,6 +52,8 @@ const TOOLS: { items: () => Promise<ToolItem[]>; take: (list: ToolItem[]) => Pro
   { items: async () => (await import('../tester/store')).testerItems(), take: async (list) => (list.some((i) => i.k === 'tester.suite') ? (await import('../tester/store')).takeTester(list) : false) },
   // The databases of DB, their kept statements and certificates; loaded when needed, like the Tester's.
   { items: async () => (await import('../db/store')).dbItems(), take: async (list) => (list.some((i) => i.k.startsWith('db.')) ? (await import('../db/store')).takeDb(list) : false) },
+  // The accounts of Git and the name in one's commits; the tokens are in the Vault, the repositories on the Disk.
+  { items: async () => (await import('../git/store')).gitItems(), take: async (list) => (list.some((i) => i.k.startsWith('git.')) ? (await import('../git/store')).takeGit(list) : false) },
   // The signatures kept in the PDFs tool; its store is fetched when needed.
   { items: async () => (await import('../pdf/store')).pdfItems(), take: async (list) => (list.some((i) => i.k === 'pdf.signs') ? (await import('../pdf/store')).takePdf(list) : false) },
   // The shelf of eBook: which books, where the person stopped, the bookmarks. The files of the books stay on their device.
@@ -62,13 +64,17 @@ const TOOLS: { items: () => Promise<ToolItem[]>; take: (list: ToolItem[]) => Pro
   { items: async () => (await import('../convert/store')).convertItems(), take: async (list) => (list.some((i) => i.k === 'convert') ? (await import('../convert/store')).takeConvert(list) : false) },
   // What the Tuner is set to: the instrument, its tuning, the pitch of A.
   { items: async () => (await import('../tuner/store')).tunerItems(), take: async (list) => (list.some((i) => i.k === 'tuner') ? (await import('../tuner/store')).takeTuner(list) : false) },
+  // The settings of DJ, and the cue points and beats of tracks by their fingerprints.
+  { items: async () => (await import('../dj/store')).djItems(), take: async (list) => (list.some((i) => i.k === 'dj' || i.k === 'dj.track') ? (await import('../dj/store')).takeDj(list) : false) },
   // The worksheets of Math; loaded when needed.
   { items: async () => (await import('../math/store')).mathItems(), take: async (list) => (list.some((i) => i.k === 'math.sheet') ? (await import('../math/store')).takeMath(list) : false) },
+  // The AIs, chats and characters of MultiAI, and which entry of the Vault holds which key; its topics go with the documents below.
+  { items: async () => (await import('../multiai/store')).multiAiItems(), take: async (list) => (list.some((i) => i.k.startsWith('multiai.')) ? (await import('../multiai/store')).takeMultiAi(list) : false) },
 ];
 // The stores of the documents and ./kept.ts are fetched when first needed: they bring the formulas of the spreadsheet
 // and the sounds of the games along, which the first download of the app does without.
 let docs: Promise<DocSync[]> | null = null;
-const DOCS = (): Promise<DocSync[]> => (docs ??= Promise.all([import('../sheet/sheet').then((m) => m.sheetDocs), import('../synth/store').then((m) => m.tapeDocs), import('../paper/store').then((m) => m.paperDocs), import('../contacts/store').then((m) => m.contactDocs), import('../food/store').then((m) => m.foodDocs), import('./kept').then((m) => m.keptDocs)]).catch((e) => { docs = null; throw e; }));
+const DOCS = (): Promise<DocSync[]> => (docs ??= Promise.all([import('../sheet/sheet').then((m) => m.sheetDocs), import('../synth/store').then((m) => m.tapeDocs), import('../paper/store').then((m) => m.paperDocs), import('../contacts/store').then((m) => m.contactDocs), import('../food/store').then((m) => m.foodDocs), import('../multiai/store').then((m) => m.topicDocs), import('./kept').then((m) => m.keptDocs)]).catch((e) => { docs = null; throw e; }));
 const OWED = 'tools-owed', PIECE = 100_000, ITEMS_MAX = 5000, WANT_MAX = 12;
 
 /** Something changed here and has not gone out yet. Kept, so that a closed app sends it at its next start. */

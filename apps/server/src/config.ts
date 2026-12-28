@@ -136,6 +136,11 @@ export const config = {
    * and when in the Admin app. Off unless set to 1, like screen time and for the same reason.
    */
   appUse: env('APP_USE', '0') === '1',
+  /** Visits (visits.ts): where visitors come from and what they do, with no account and no cookie. Off unless set to 1. */
+  visits: env('VISITS', '0') === '1',
+  /** Attacks (attacks.ts): sums are always kept; the addresses behind very many refusals only when this is 1. The file is the host's own count. */
+  attackAddresses: env('ATTACK_ADDRESSES', '0') === '1',
+  attacksHost: env('ATTACKS_HOST', '/host-attacks/sums.json'),
   /** A sign-in that has no approved device behind it ends after this many days. */
   sessionDays: Number(env('SESSION_DAYS', '30')),
   /**
@@ -199,6 +204,10 @@ export const config = {
   dbRelay: oneOf('DB_RELAY', ['admin', 'all', 'off']),
   /** The same line for the Calendar's calendars of other services (tester.ts, CALENDAR), who may use it: admin, all, or off. */
   calendarRelay: oneOf('CALENDAR_RELAY', ['admin', 'all', 'off']),
+  /** The same line for MultiAI's services of a person's own choice (tester.ts, AI), who may use it: admin, all, or off. */
+  aiRelay: oneOf('AI_RELAY', ['admin', 'all', 'off']),
+  /** The same line for Git, to GitHub and other git servers over https (tester.ts, GIT), who may use it: admin, all, or off. */
+  gitRelay: oneOf('GIT_RELAY', ['admin', 'all', 'off']),
   /**
    * The line to people's own OpenVPN servers, for the SSH client (vpn.ts), who may use it: admin, all, or off. And its
    * caps for an account that is no admin: lines at a time, hours a line may last, bytes a day in both directions.

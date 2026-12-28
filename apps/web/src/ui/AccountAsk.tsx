@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { onNeedAccount } from '../lib/guest';
 import { inApp } from '../lib/site';
+import { visit } from '../lib/visit';
 
 /**
  * On the public pages: the question that comes when a tool is asked for something that needs an account (lib/guest.ts).
@@ -11,7 +12,7 @@ import { inApp } from '../lib/site';
  */
 export function AccountAsk({ tool }: { tool?: string }) {
   const [what, setWhat] = useState<string | null>(null);
-  useEffect(() => onNeedAccount(setWhat), []);
+  useEffect(() => onNeedAccount((w) => { visit('ask', tool && `t:${tool}`); setWhat(w); }), [tool]);
   useEffect(() => { setWhat(null); }, [tool]);
   if (!what) return null;
   return (

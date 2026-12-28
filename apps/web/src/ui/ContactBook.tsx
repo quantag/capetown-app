@@ -10,6 +10,7 @@ import { keepFile } from '../lib/keepFile';
 import { squarePhoto } from '../lib/photo';
 import { onToolsArrived } from '../lib/tools/changed';
 import { ADDRESS_TYPES, CARDS_MAX, DATE_TYPES, LIST_MAX, MAIL_TYPES, NETWORKS, NOTE_MAX, PHONE_TYPES, blank, dayWords, doubles, empty, indexOf, join, nameOf, networkName, nextDay, ownName, phoneKey, social, socialUrl, sortKey, twin, typeName, type Address, type Card } from '../lib/contacts/card';
+import { DayPick } from './DayPick';
 import { parseCsv, toGoogleCsv, toOutlookCsv } from '../lib/contacts/csv';
 import { dropCards, loadCards, saveCard, saveCards } from '../lib/contacts/store';
 import { keep, weigh, type Found } from '../lib/contacts/take';
@@ -306,15 +307,6 @@ function TypePick({ value, known, name, onChange }: { value: string; known: stri
     <select name={name} aria-label="Kind" value={own ? '+' : value} onChange={(e) => onChange(e.target.value === '+' ? '' : e.target.value)}>{known.map((t) => <option key={t} value={t}>{typeName(t)}</option>)}<option value="+">Own label…</option></select>
     {own && <input name={`${name}-own`} aria-label="Own label" placeholder="Label" maxLength={40} value={value} autoFocus={!value} onChange={(e) => onChange(e.target.value)} />}
   </>;
-}
-function DayPick({ value, name, onChange }: { value: string; name: string; onChange: (v: string) => void }) {
-  const m = /^(\d{4}|-)-(\d{2})-(\d{2})$/.exec(value), [d, setD] = useState(m ? String(+m[3]) : ''), [mo, setMo] = useState(m ? String(+m[2]) : ''), [y, setY] = useState(m && m[1] !== '-' ? m[1] : '');
-  const set = (nd: string, nm: string, ny: string) => { setD(nd); setMo(nm); setY(ny); onChange(nd && nm ? `${/^\d{4}$/.test(ny) ? ny : '-'}-${nm.padStart(2, '0')}-${nd.padStart(2, '0')}` : ''); };
-  return <span className="ctday">
-    <input name={`${name}-day`} aria-label="Day" placeholder="Day" inputMode="numeric" maxLength={2} value={d} onChange={(e) => set(e.target.value.replace(/\D/g, ''), mo, y)} />
-    <select name={`${name}-month`} aria-label="Month" value={mo} onChange={(e) => set(d, e.target.value, y)}><option value="">Month</option>{['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'].map((n, i) => <option key={n} value={i + 1}>{n}</option>)}</select>
-    <input name={`${name}-year`} aria-label="Year, if you know it" placeholder="Year" inputMode="numeric" maxLength={4} value={y} onChange={(e) => set(d, mo, e.target.value.replace(/\D/g, ''))} />
-  </span>;
 }
 function Edit({ card, fresh, from, cards, groups, onBack, onSaved }: { card: Card; fresh: boolean; from?: string; cards: Card[]; groups: string[]; onBack: () => void; onSaved: (c: Card, said?: string) => void }) {
   const [c, setC] = useState<Card>(card), [more, setMore] = useState(!!(card.prefix || card.middle || card.suffix || card.nick)), [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false), [newGroup, setNewGroup] = useState('');

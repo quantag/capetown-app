@@ -45,8 +45,8 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   if (hold && !opts?.early) await hold;
   const res = await fetch(API_URL + path, {
     method,
-    headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    headers: { ...(body !== undefined ? { 'content-type': body instanceof Uint8Array ? 'application/octet-stream' : 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body instanceof Uint8Array ? (body as Uint8Array<ArrayBuffer>) : body !== undefined ? JSON.stringify(body) : undefined,
   }).catch(() => {
     // The browser only says "Failed to fetch": offline, or the server is restarting.
     throw new NetworkError();
@@ -74,14 +74,22 @@ export interface ServerConfig {
   adminApp?: boolean;
   /** The server notes which game or tool an account opens, for the Admin app (lib/appUse.ts). */
   appUse?: boolean;
+  /** The server has the visits for the Analytics app (its visits.ts); whether they are noted is said there. */
+  analytics?: boolean;
   /** The server has the Disk of Apps, Tools (its disk.ts). */
   disk?: boolean;
+  /** It takes many small files for the Disk in one request (POST /disk/pack). */
+  diskPack?: boolean;
+  /** The server has the line of Git (tester.ts, GIT), and who may use it. */
+  gitLine?: 'admin' | 'all';
   /** The server keeps the Public part of profile galleries (older servers don't send this). */
   publicGallery?: boolean;
   /** The server keeps links to single private photos and videos (older servers don't send this). */
   galleryShares?: boolean;
   /** The server shows public profiles to people with no account (older servers don't send this). */
   publicProfiles?: boolean; profilePage?: boolean;
+  /** A public page can carry a date of birth (older servers don't send this). */
+  profileBirth?: boolean;
   /** The server has business accounts (older servers don't send this). */
   businesses?: boolean;
   /** The server has a line for the SSH client, and who may use it (older servers don't send this). */

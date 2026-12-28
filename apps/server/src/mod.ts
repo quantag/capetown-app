@@ -11,7 +11,7 @@ import { kickUntilGone, type KickLog } from './calls.js';
 import { pool, tx } from './db.js';
 import { MAY_OPEN, dropMediaFiles } from './gallery.js';
 import { notify } from './hub.js';
-import { shows } from './profiles.js';
+import { birthOf, shows } from './profiles.js';
 import { hasPasskeys } from './passkeys.js';
 import { SUSPENDED_WAY_SQL } from './signins.js';
 
@@ -249,7 +249,7 @@ export async function modRoutes(app: FastifyInstance) {
           ...(r.public && !r.unlisted && r.username ? { page: {
             about: shows(r.page, 'about') ? r.page?.about ?? '' : '', status: shows(r.page, 'status') ? r.page?.status ?? '' : '',
             links: shows(r.page, 'links') ? r.page?.links ?? {} : {}, games: shows(r.page, 'games') ? r.page?.games ?? [] : [],
-            ...(r.cover_at ? { cover: Number(r.cover_at) } : {}) } } : {}) },
+            ...birthOf(r.page), ...(r.cover_at ? { cover: Number(r.cover_at) } : {}) } } : {}) },
         reports: [],
       }));
       t.reports.push({ id: r.id, reason: r.reason, note: r.note ?? '', evidence: r.evidence ?? [], at: r.created_at,

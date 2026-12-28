@@ -24,9 +24,11 @@ namespace GateCape.Kinect
         readonly TcpListener listener = new TcpListener(IPAddress.Loopback, Port);
         readonly object gate = new object();
         readonly AutoResetEvent fresh = new AutoResetEvent(false);
-        TcpClient page; string hello; byte[] next; volatile bool closed;
+        TcpClient page; volatile string hello; byte[] next; volatile bool closed;
         /// <summary>A page came or went; the argument is its site, or null.</summary>
         public event Action<string> Changed;
+        /// <summary>The first words to the next page: they name the sensor that is plugged in now.</summary>
+        public string Hello { set { hello = value; } }
         public bool Watched { get { lock (gate) return page != null; } }
 
         public Wire(IEnumerable<string> allowed, string helloText)

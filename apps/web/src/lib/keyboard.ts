@@ -34,3 +34,9 @@ export function dropFieldWithKeyboard(vv: VisualViewport) {
   vv.addEventListener('resize', look);
   document.addEventListener('visibilitychange', look);
 }
+
+/**
+ * Since iOS 26 an iPhone lays its bar with two arrows and a tick over the page, above the keyboard, and does not count
+ * it in the visible height; a page can't switch it off. So room is left for it. Older iPhones count it.
+ */
+export const OWN_BAR = /iPhone|iPod/.test(navigator.userAgent) && typeof CSS !== 'undefined' && CSS.supports('anchor-name: --a');

@@ -8,11 +8,17 @@ import { advise, known, needs, salt, sum, type Me, type Needs } from '../lib/foo
 import { find, type Food as TableFood } from '../lib/food/find';
 import { LIMITS, LIMITS_READ, limitOf, type Limit } from '../lib/food/limits';
 import { N } from '../lib/food/n';
-import { guess } from '../lib/food/parse';
+import { guess, type Guess } from '../lib/food/parse';
+import { mealsOf, moved, type Meal } from '../lib/food/meals';
+import { takenAt } from '../lib/food/taken';
+import { CHAINS_READ } from '../lib/food/chains';
 import { MODEL_MB, modelKept, see, square, type Seen } from '../lib/food/photo';
-import { dayOf, dropEntries, entriesOf, readMe, saveEntries, writeMe, NAME_MAX, type Entry } from '../lib/food/store';
+import { readText } from '../lib/food/read';
+import { eatenAt, receiptOf, type Receipt } from '../lib/food/receipt';
+import { dayOf, isDay, dropEntries, entriesOf, newestDays, readMe, saveEntries, writeMe, NAME_MAX, type Entry } from '../lib/food/store';
 import { perMl, strength, table as loadTable, type Table } from '../lib/food/table';
 import { isGuest, needAccount } from '../lib/guest';
+import { OWN_BAR } from '../lib/keyboard';
 import { H24 } from '../lib/time';
 import { I, Icon } from './icons';
 import './food.css';
@@ -26,14 +32,21 @@ import './food.css';
  * That estimate is never leave to drive: it always says that it is rough and that one should not drive anyway
  * (the person's own wording for this tool, 2026-12-28).
  *
+ * A photo of a receipt is read instead (lib/food/read.ts, lib/food/receipt.ts), and the person ticks what they had.
+ *
+ * What was eaten together is one meal (lib/food/meals.ts). The meals stand in the day, and all of them by day in a list of
+ * their own; each one can be opened, changed, moved and deleted. A photo's own date and hour become the meal's
+ * (lib/food/taken.ts); where neither the photo nor the receipt has one, the person is asked, never is it silently now.
+ *
  * It is the same with an account and on the public page. There naming a photo asks for the sign-in (lib/food/photo.ts).
  */
-const DAY_MS = 86_400_000, TICK_MS = 60_000;
+const DAY_MS = 86_400_000, TICK_MS = 60_000, DAYS_SHOWN = 14;
+/** The windows over the diary; on an iPhone room is left for its own bar above the keyboard. */
+const OVER = `backdrop top fdover${OWN_BAR ? ' fdkeys' : ''}`;
 const F = {
   cam: <><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.500" /></>,
   person: <><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.600-7 8-7s8 3 8 7" /></>,
   left: <path d="m14.500 5-7 7 7 7" />, right: <path d="m9.500 5 7 7-7 7" />,
-  glass: <path d="M6 3.500h12l-1.500 17h-9zM6.600 9.500h10.800" />,
   plate: <><circle cx="12" cy="12" r="8.500" /><circle cx="12" cy="12" r="4.500" /></>,
 };
 const hm = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', ...H24 });
@@ -53,23 +66,33 @@ function entryOf(f: TableFood, grams: number, t: number, day: string, id: string
   return { id, day, t, name: f.name.slice(0, NAME_MAX), g, ...(f.drink ? { ml: Math.round(g / perMl(f)), drink: true as const } : {}), n: f.n.map((x) => (x * g) / 100), f: f.i };
 }
 
-type Dialog = { d: 'edit'; e: Entry } | { d: 'own'; name: string; drink: boolean } | { d: 'me' } | { d: 'photo'; url: string; seen: Seen[] | null; mb?: number; err?: string } | null;
+type Dialog = { d: 'edit'; e: Entry } | { d: 'meal'; ids: string[] } | { d: 'own'; name: string; drink: boolean; at?: number } | { d: 'me' } | { d: 'photo'; url: string; taken?: number; seen: Seen[] | null; reading?: true; mb?: number; err?: string } | { d: 'receipt'; url: string; taken?: number; r: Receipt; photo: Blob } | null;
 
 export default function Food({ onClose }: { guest?: boolean; onClose: () => void }) {
   const [now, setNow] = useState(() => Date.now());
   const today = dayOf(now);
   const [day, setDay] = useState(today);
   const [list, setList] = useState<Entry[] | null>(null);
+  /** The list of all meals, when it is shown in place of a day. */
+  const [every, setEvery] = useState<{ entries: Entry[]; more: boolean } | null>(null);
+  const shownDays = useRef(0);
+  const [clock, setClock] = useState<string | null>(null);
   const [me, setMe] = useState<Me>({});
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [missing, setMissing] = useState<string[]>([]);
   const [dialog, setDialog] = useState<Dialog>(null);
+  const showing = useRef<Dialog>(null); showing.current = dialog;
   const here = useRef(true), tab = useRef<Table | null>(null), file = useRef<HTMLInputElement>(null);
 
   // The day before is read too: a glass at eleven at night is still in the blood after midnight.
-  const load = useCallback((d: string) => entriesOf([shift(d, -1), d]).then((l) => { if (here.current) setList(l); }, (e) => { if (here.current) setErr(e.message); }), []);
+  const load = useCallback(async (d: string) => {
+    try {
+      const l = await entriesOf([shift(d, -1), d]), all = shownDays.current ? await newestDays(shownDays.current) : null;
+      if (here.current) { setList(l); setEvery(shownDays.current ? all : null); }
+    } catch (e) { if (here.current) setErr((e as Error).message); }
+  }, []);
   useEffect(() => {
     here.current = true;
     void readMe().then((m) => { if (here.current) setMe(m); });
@@ -89,9 +112,21 @@ export default function Food({ onClose }: { guest?: boolean; onClose: () => void
   const seenAt = day === today ? now : noon(day) + DAY_MS / 2 - 1;
   const blood = useMemo(() => course((list ?? []).filter((e) => e.n[N.alcohol] > 0).map((e) => ({ t: e.t, grams: e.n[N.alcohol] })), me, seenAt, legal), [list, me, seenAt, legal]);
 
-  /** When something entered now was eaten: now on today, at noon on another day. */
-  const when = () => (day === today ? Date.now() : noon(day));
-  const keep = async (entries: Omit<Entry, 'v'>[]) => { const kept = await saveEntries(entries); await load(day); return kept; };
+  /** When something typed was eaten: at the time that was set, else now on today, at noon on another day. */
+  const when = () => (clock ? atTime(day, clock, noon(day)) : day === today ? Date.now() : noon(day));
+  /** Saves, and shows the day it went to. */
+  const keep = async (entries: Omit<Entry, 'v'>[]) => {
+    const kept = await saveEntries(entries), to = kept[0]?.day ?? day;
+    if (to === day || shownDays.current) await load(day); else setDay(to);
+    return kept;
+  };
+  const showAll = (days: number) => {
+    if (days && isGuest()) { needAccount('A diary over the days is kept in the GateCape app, with a free account.'); return; }
+    shownDays.current = days; setClock(null); setMissing([]); setErr(null);
+    if (!days) setEvery(null);
+    if (day === today) void load(day); else setDay(today);
+  };
+  const openDay = (d: string) => { showAll(0); setDay(d); };
   const add = async () => {
     const typed = text.trim();
     if (!typed || busy) return;
@@ -100,75 +135,121 @@ export default function Food({ onClose }: { guest?: boolean; onClose: () => void
       const t = tab.current ?? (tab.current = await loadTable()), got = guess(t.foods, typed), at = when();
       const found = got.filter((g) => g.food);
       if (found.length) await keep(found.map((g, i) => entryOf(g.food!, g.grams, at + i, day)));
-      setMissing(got.filter((g) => !g.food).map((g) => g.text));
+      setMissing(got.filter((g) => !g.food).map((g) => g.text)); if (found.length) setClock(null);
       if (!got.length) setErr('Write what you ate or drank, like "2 eggs and a coffee".'); else setText('');
     } catch (e) { setErr((e as Error).message); } finally { if (here.current) setBusy(false); }
   };
-  const photo = async (f: File | undefined) => {
+  /** A photo: a receipt is read; anything else is looked at as a dish. `dish`: the person said that it is no receipt. */
+  const photo = async (f: Blob | undefined, dish = false) => {
     if (!f) return;
     setErr(null);
     let url = '';
+    const mine = (d: Dialog) => d?.d === 'photo' && d.url === url;
     try {
       const t = tab.current ?? (tab.current = await loadTable()), picture = await square(f);
+      const taken = await takenAt(f).catch(() => undefined), its = taken === undefined ? {} : { taken };
       url = picture.toDataURL('image/jpeg', 0.8);
-      setDialog({ d: 'photo', url, seen: null });
-      const seen = await see(picture, t, (mb) => { if (here.current) setDialog((d) => (d?.d === 'photo' ? { ...d, mb } : d)); });
-      if (here.current) setDialog((d) => (d?.d === 'photo' ? { d: 'photo', url, seen } : d));
+      const step = (next: Dialog) => { if (here.current) setDialog((d) => (mine(d) ? next : d)); };
+      setDialog({ d: 'photo', url, ...its, seen: null, ...(dish ? {} : { reading: true as const }) });
+      if (!dish) {
+        // A photo whose text cannot be read may still show a dish.
+        const lines = await readText(f).catch((e) => { console.warn('receipt', e); return []; }), r = lines.length ? receiptOf(t.foods, lines) : null;
+        if (r) { step({ d: 'receipt', url, ...its, r, photo: f }); return; }
+        // Closed meanwhile: then the larger model need not be fetched.
+        if (!mine(showing.current)) return;
+        step({ d: 'photo', url, ...its, seen: null });
+      }
+      const seen = await see(picture, t, (mb) => { if (here.current) setDialog((d) => (mine(d) ? { ...(d as Extract<Dialog, { d: 'photo' }>), seen: null, mb } : d)); });
+      step({ d: 'photo', url, ...its, seen });
     } catch (e) {
       const m = (e as Error).message;
-      if (here.current) setDialog((d) => (d?.d === 'photo' ? { ...d, seen: [], err: m } : d)); if (!url) setErr(m);
+      if (here.current) setDialog((d) => (d && mine(d) ? { d: 'photo', url, ...(d.d === 'photo' && d.taken !== undefined ? { taken: d.taken } : {}), seen: [], err: m } : d)); if (!url) setErr(m);
     }
   };
-  const pick = async (s: Seen) => {
-    if (!s.food) { setDialog({ d: 'own', name: s.dish, drink: false }); return; }
-    try { const [e] = await keep([entryOf(s.food, s.food.usual, when(), day)]); setDialog({ d: 'edit', e }); } catch (e) { setDialog(null); setErr((e as Error).message); }
+  /** What was ticked on a receipt goes into the diary at the time that stands in its window. */
+  const addAll = async (picked: { food: TableFood; grams: number }[], at: number) => {
+    await keep(picked.map((p, i) => entryOf(p.food, p.grams, at + i, dayOf(at))));
+    setDialog(null);
   };
+  const pick = async (s: Seen, at: number) => {
+    if (!s.food) { setDialog({ d: 'own', name: s.dish, drink: false, at }); return; }
+    try { const [e] = await keep([entryOf(s.food, s.food.usual, at, dayOf(at))]); setDialog({ d: 'edit', e }); } catch (e) { setDialog(null); setErr((e as Error).message); }
+  };
+  const drop = async (l: Entry[]) => { await dropEntries(l); await load(day); };
 
-  const foods = mine.filter((e) => !e.drink), drinks = mine.filter((e) => e.drink);
+  const meals = useMemo(() => mealsOf(mine), [mine]), all = useMemo(() => (every ? mealsOf(every.entries) : []), [every]);
+  const days = useMemo(() => [...new Set(all.map((m) => m.day))].reverse(), [all]);
+  // The open meal as it is now: its entries are changed one by one from its window.
+  const openMeal = dialog?.d === 'meal' ? dialog.ids : null;
+  const parts = openMeal ? (every?.entries ?? list ?? []).filter((e) => openMeal.includes(e.id)).sort((a, b) => a.t - b.t) : [];
+  const card = (m: Meal) => <MealCard key={m.id} m={m} onMeal={() => setDialog({ d: 'meal', ids: m.list.map((e) => e.id) })} onOpen={(e) => setDialog({ d: 'edit', e })} />;
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal food" role="dialog" aria-label="Food" data-food={list ? 'ready' : 'wait'} onClick={(e) => e.stopPropagation()}>
         <header>
           <b>Food</b>
-          <nav className="fdday" aria-label="Day">
-            <button className="round flat" name="food-prev" aria-label="The day before" onClick={() => { if (isGuest()) needAccount('A diary over the days is kept in the GateCape app, with a free account.'); else setDay(shift(day, -1)); }}><Icon d={F.left} /></button>
+          {!every && <nav className="fdday" aria-label="Day">
+            <button className="round flat" name="food-prev" aria-label="The day before" onClick={() => { if (isGuest()) needAccount('A diary over the days is kept in the GateCape app, with a free account.'); else { setClock(null); setDay(shift(day, -1)); } }}><Icon d={F.left} /></button>
             <span data-day={day} aria-live="polite">{dayWords(day, today)}</span>
-            <button className="round flat" name="food-next" aria-label="The day after" disabled={day >= today} onClick={() => setDay(shift(day, 1))}><Icon d={F.right} /></button>
-          </nav>
+            <button className="round flat" name="food-next" aria-label="The day after" disabled={day >= today} onClick={() => { setClock(null); setDay(shift(day, 1)); }}><Icon d={F.right} /></button>
+          </nav>}
           <button className="round flat" name="food-me" aria-label="About you" title="About you" onClick={() => setDialog({ d: 'me' })}><Icon d={F.person} /></button>
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <div className="body">
+          <div className="seg fdviews" role="group" aria-label="What is shown"><button name="food-view-day" className={every ? '' : 'on'} aria-pressed={!every} onClick={() => { if (every) showAll(0); }}>One day</button><button name="food-view-all" className={every ? 'on' : ''} aria-pressed={!!every} onClick={() => { if (!every) showAll(DAYS_SHOWN); }}>All meals</button></div>
           <form className="fdadd" onSubmit={(e) => { e.preventDefault(); void add(); }}>
             <input name="food-text" value={text} maxLength={400} onChange={(e) => setText(e.target.value)} placeholder="2 eggs, toast with butter, coffee" aria-label="What did you eat or drink?" autoComplete="off" enterKeyHint="done" />
             <button type="submit" name="food-add" disabled={busy || !text.trim()}>Add</button>
-            <button type="button" className="secondary fdcam" name="food-photo" aria-label="Recognise a photo" title="Recognise a photo" onClick={() => { if (isGuest()) needAccount('Recognising a photo works in the GateCape app, with a free account.'); else file.current?.click(); }}><Icon d={F.cam} /></button>
+            <button type="button" className="secondary fdcam" name="food-photo" aria-label="Photo of a dish or a receipt" title="Photo of a dish or a receipt" onClick={() => { if (isGuest()) needAccount('Recognising a photo works in the GateCape app, with a free account.'); else file.current?.click(); }}><Icon d={F.cam} /></button>
             <input ref={file} type="file" name="food-file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void photo(f); }} />
           </form>
+          <p className="small muted fdclock">{clock === null
+            ? <>Eaten {day === today ? 'now' : `${dayWords(day, today)} at 12:00`}. <button className="link" name="food-clock" onClick={() => setClock(day === today ? timeOf(Date.now()) : '12:00')}>Another time</button></>
+            : <><label>Eaten {day === today ? 'today' : dayWords(day, today)} at <input type="time" name="food-at" value={clock} onChange={(e) => setClock(e.target.value)} /></label>{day === today && <button className="link" name="food-clock-now" onClick={() => setClock(null)}>Now</button>}</>}</p>
           {err && <p className="error small" role="alert">{err}</p>}
           {missing.map((m) => <p key={m} className="small fdmiss" role="status">The table has no "{m}". <button className="link" name="food-own" onClick={() => { setMissing((l) => l.filter((x) => x !== m)); setDialog({ d: 'own', name: m, drink: false }); }}>Add it with your own numbers</button></p>)}
 
-          {!known(me) && <p className="small muted fdhint">The numbers below are for an average adult. <button className="link" name="food-me-hint" onClick={() => setDialog({ d: 'me' })}>Say your weight, height and age</button> for your own.</p>}
-          <Balance total={total} need={need} late={late} />
-          {advice.length > 0 && <ul className="fdadvice" aria-label="Advice">{advice.map((a) => <li key={a.about} data-way={a.way} data-about={a.about}><b>{a.way === 'high' ? 'Too much' : a.way === 'low' ? 'Too little' : 'Good'}</b><span>{a.words}</span></li>)}</ul>}
-          {blood && <Blood c={blood} at={seenAt} live={day === today} limit={limit} legal={legal} fresh={!!me.fresh} onCountry={() => setDialog({ d: 'me' })} />}
-
-          <Part title="Food" icon={F.plate} list={foods} empty="Nothing eaten yet." onOpen={(e) => setDialog({ d: 'edit', e })} />
-          <Part title="Drinks" icon={F.glass} list={drinks} empty="Nothing to drink yet." onOpen={(e) => setDialog({ d: 'edit', e })} />
-          <p className="small muted">Numbers per food: <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener noreferrer">USDA FoodData Central</a>, survey foods 2021-2023. Daily values: EFSA and WHO for healthy adults. They are averages and no medical advice. Your diary stays on your devices.</p>
+          {every ? <>
+            {!days.length && <p className="muted">No meals yet. Type what you ate, or add a photo.</p>}
+            {days.map((d) => { const l = all.filter((m) => m.day === d); return (
+              <section key={d} className="fdaday" data-list-day={d} aria-label={dayWords(d, today)}>
+                <h3><button className="link" name="food-open-day" onClick={() => openDay(d)}>{dayWords(d, today)}{d.slice(0, 4) !== today.slice(0, 4) && ` ${d.slice(0, 4)}`}</button><span className="muted">{Math.round(l.reduce((a, m) => a + m.kcal, 0)).toLocaleString('en')} kcal</span></h3>
+                {l.map(card)}
+              </section>); })}
+            {every.more && <button className="secondary" name="food-older" onClick={() => { shownDays.current += DAYS_SHOWN; void load(day); }}>Earlier days</button>}
+          </> : <>
+            {!known(me) && <p className="small muted fdhint">The numbers below are for an average adult. <button className="link" name="food-me-hint" onClick={() => setDialog({ d: 'me' })}>Say your weight, height and age</button> for your own.</p>}
+            <Balance total={total} need={need} late={late}>
+              <section className="fdmeals" aria-label="Meals">
+                <h3><Icon d={F.plate} size={18} />Meals</h3>
+                {!meals.length && <p className="muted small">Nothing eaten or drunk yet.</p>}
+                {meals.map(card)}
+              </section>
+            </Balance>
+            {advice.length > 0 && <ul className="fdadvice" aria-label="Advice">{advice.map((a) => <li key={a.about} data-way={a.way} data-about={a.about}><b>{a.way === 'high' ? 'Too much' : a.way === 'low' ? 'Too little' : 'Good'}</b><span>{a.words}</span></li>)}</ul>}
+            {blood && <Blood c={blood} at={seenAt} live={day === today} limit={limit} legal={legal} fresh={!!me.fresh} onCountry={() => setDialog({ d: 'me' })} />}
+          </>}
+          <p className="small muted">Numbers per food: <a href="https://fdc.nal.usda.gov/" target="_blank" rel="noopener noreferrer">USDA FoodData Central</a>, survey foods 2021-2023. McDonald's items: its numbers for Germany as of {CHAINS_READ}, what it does not state is estimated. Daily values: EFSA and WHO for healthy adults. They are averages and no medical advice. Your diary stays on your devices.</p>
         </div>
       </div>
-      {dialog?.d === 'edit' && <Edit e={dialog.e} table={tab.current} onClose={() => setDialog(null)} onSave={async (e) => { await keep([e]); setDialog(null); }} onDrop={async (e) => { await dropEntries([e]); await load(day); setDialog(null); }} />}
-      {dialog?.d === 'own' && <Own name={dialog.name} at={when()} day={day} onClose={() => setDialog(null)} onSave={async (e) => { await keep([e]); setDialog(null); }} />}
+      {openMeal && parts.length > 0 && <MealBox parts={parts} table={tab.current} today={today} onClose={() => setDialog(null)}
+        onOpen={(e) => setDialog({ d: 'edit', e })}
+        onAdd={async (found, m) => { const kept = await saveEntries(found.map((g, i) => entryOf(g.food!, g.grams, m.t + i, m.day))); setDialog({ d: 'meal', ids: [...openMeal, ...kept.map((e) => e.id)] }); await load(day); }}
+        onMove={async (l) => { await keep(l); setDialog(null); }} onDrop={async (l) => { await drop(l); setDialog(null); }} />}
+      {dialog?.d === 'edit' && <Edit e={dialog.e} table={tab.current} today={today} onClose={() => setDialog(null)} onSave={async (e) => { await keep([e]); setDialog(null); }} onDrop={async (e) => { await drop([e]); setDialog(null); }} />}
+      {dialog?.d === 'own' && <Own name={dialog.name} at={dialog.at ?? when()} onClose={() => setDialog(null)} onSave={async (e) => { await keep([e]); setDialog(null); }} />}
       {dialog?.d === 'me' && <About me={me} onClose={() => setDialog(null)} onSave={async (m) => { await writeMe(m); setMe(m); setDialog(null); }} />}
-      {dialog?.d === 'photo' && <Photo p={dialog} onClose={() => setDialog(null)} onPick={pick} onType={() => setDialog(null)} />}
+      {dialog?.d === 'photo' && <Photo p={dialog} now={now} onClose={() => setDialog(null)} onPick={pick} onType={() => setDialog(null)} />}
+      {dialog?.d === 'receipt' && <Bill url={dialog.url} taken={dialog.taken} r={dialog.r} table={tab.current!} now={now} onClose={() => setDialog(null)} onAdd={addAll} onDish={() => void photo(dialog.photo, true)} />}
     </div>
   );
 }
 
 // ---------- the balance of the day ----------
 interface Meter { key: string; name: string; value: number; unit: string; min?: number; max?: number; digits?: number }
-function Balance({ total, need, late }: { total: number[]; need: Needs; late: boolean }) {
+/** The energy, then the day's meals (`children`), then each nutrient. */
+function Balance({ total, need, late, children }: { total: number[]; need: Needs; late: boolean; children: ReactNode }) {
   const kcal = Math.round(total[N.kcal]), over = kcal > need.kcal * 1.1;
   const meters: Meter[] = [
     { key: 'fat', name: 'Fat', value: total[N.fat], unit: 'g', min: need.fatMin, max: need.fatMax },
@@ -182,15 +263,18 @@ function Balance({ total, need, late }: { total: number[]; need: Needs; late: bo
     ...(total[N.caffeine] > 0 ? [{ key: 'caffeine', name: 'Caffeine', value: total[N.caffeine], unit: 'mg', max: need.caffeineMax }] : []),
     ...(total[N.alcohol] > 0 ? [{ key: 'alcohol', name: 'Alcohol', value: total[N.alcohol], unit: 'g' }] : []),
   ];
-  return (
-    <section className="fdbalance" aria-label="Balance of the day">
+  return (<>
+    <section className="fdbalance" aria-label="Energy of the day">
       <div className="fdenergy" data-state={over ? 'over' : 'in'}>
         <p><b data-kcal={kcal}>{kcal.toLocaleString('en')}</b> of about {need.kcal.toLocaleString('en')} kcal{over && <em> · over</em>}</p>
         <div className="fdbar" role="img" aria-label={`${kcal} of ${need.kcal} kcal`}><i style={{ width: `${Math.min(100, (kcal / (need.kcal * 1.25)) * 100)}%` }} /><u style={{ left: '80%' }} /></div>
       </div>
+    </section>
+    {children}
+    <section className="fdbalance" aria-label="Balance of the day">
       <div className="fdmeters">{meters.map((m) => <MeterRow key={m.key} m={m} late={late} />)}</div>
     </section>
-  );
+  </>);
 }
 /**
  * One nutrient: its amount in words, and a bar where a day's value is known. The bar is as long as the amount against
@@ -268,31 +352,83 @@ function Curve({ c, at, live, legal }: { c: Course; at: number; live: boolean; l
   );
 }
 
-// ---------- the lists ----------
-function Part({ title, icon, list, empty, onOpen }: { title: string; icon: ReactNode; list: Entry[]; empty: string; onOpen: (e: Entry) => void }) {
-  const kcal = Math.round(list.reduce((a, e) => a + e.n[N.kcal], 0));
+// ---------- the meals ----------
+const Rows = ({ list, onOpen }: { list: Entry[]; onOpen: (e: Entry) => void }) => <>{list.map((e) => (
+  <button key={e.id} className="fdrow" name="food-row" data-kind={e.drink ? 'drink' : 'food'} onClick={() => onOpen(e)}>
+    <span className="grow"><span className="fdtitle">{e.name}</span><span className="small muted">{amountOf(e)}{e.n[N.alcohol] > 0.5 ? ` · ${round(e.n[N.alcohol])} g alcohol` : ''}</span></span>
+    <b>{Math.round(e.n[N.kcal])}</b>
+  </button>))}</>;
+function MealCard({ m, onMeal, onOpen }: { m: Meal; onMeal: () => void; onOpen: (e: Entry) => void }) {
   return (
-    <section className="fdpart" aria-label={title} data-part={title.toLowerCase()}>
-      <h3><Icon d={icon} size={18} />{title}{list.length > 0 && <span className="muted">{kcal.toLocaleString('en')} kcal</span>}</h3>
-      {!list.length && <p className="muted small">{empty}</p>}
-      {list.map((e) => (
-        <button key={e.id} className="fdrow" name="food-row" onClick={() => onOpen(e)}>
-          <time>{hm(e.t)}</time>
-          <span className="grow"><span className="fdtitle">{e.name}</span><span className="small muted">{amountOf(e)}{e.n[N.alcohol] > 0.5 ? ` · ${round(e.n[N.alcohol])} g alcohol` : ''}</span></span>
-          <b>{Math.round(e.n[N.kcal])}</b>
-        </button>
-      ))}
-    </section>
+    <article className="fdmeal" data-meal={hm(m.t)} aria-label={`${m.name} at ${hm(m.t)}`}>
+      <button className="fdmealhead" name="food-meal" aria-label={`Change ${m.name.toLowerCase()} at ${hm(m.t)}`} onClick={onMeal}><time>{hm(m.t)}</time><span className="grow">{m.name}</span><b>{Math.round(m.kcal).toLocaleString('en')} kcal</b><span className="fdedit">Edit</span></button>
+      <Rows list={m.list} onOpen={onOpen} />
+    </article>
+  );
+}
+/** One meal: its day and time for all of it at once, its entries one by one, more for it, or all of it deleted. */
+function MealBox({ parts, table, today, onClose, onOpen, onAdd, onMove, onDrop }: { parts: Entry[]; table: Table | null; today: string; onClose: () => void; onOpen: (e: Entry) => void; onAdd: (l: Guess[], m: Meal) => Promise<void>; onMove: (l: Entry[]) => Promise<void>; onDrop: (l: Entry[]) => Promise<void> }) {
+  const m: Meal = { ...mealsOf(parts)[0], list: parts, kcal: parts.reduce((a, e) => a + e.n[N.kcal], 0) };
+  const [day, setDay] = useState(m.day), [time, setTime] = useState(timeOf(m.t));
+  const [more, setMore] = useState(''), [sure, setSure] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
+  const run = async (f: () => Promise<void>) => { setBusy(true); setErr(null); try { await f(); } catch (e) { setErr((e as Error).message); } setBusy(false); };
+  const same = day === m.day && time === timeOf(m.t);
+  const add = () => run(async () => {
+    const got = table ? guess(table.foods, more) : [], found = got.filter((g) => g.food), not = got.filter((g) => !g.food).map((g) => g.text);
+    if (found.length) await onAdd(found, m);
+    setMore(not.join(', '));
+    if (not.length || !got.length) setErr(not.length ? `The table has no "${not.join('", "')}".` : 'Write what you ate or drank, like "2 eggs and a coffee".');
+  });
+  const save = () => run(async () => {
+    if (same) { onClose(); return; }
+    const t = momentOf(day, time, today);
+    if (t === null) throw new Error(WHEN_WRONG);
+    await onMove(moved(m, day, t));
+  });
+  return (
+    <div className={OVER} onClick={(x) => { x.stopPropagation(); onClose(); }}>
+      <div className="modal fddialog" role="dialog" aria-label="Meal" onClick={(x) => x.stopPropagation()}>
+        <header><b>{m.name}</b><span className="muted" data-meal-kcal={Math.round(m.kcal)}>{Math.round(m.kcal).toLocaleString('en')} kcal</span><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <div className="body">
+          <div className="fdtwo"><DayTime name="meal" day={day} time={time} today={today} onDay={setDay} onTime={setTime} /></div>
+          <div className="fdpart"><Rows list={parts} onOpen={onOpen} /></div>
+          <form className="fdadd" onSubmit={(e) => { e.preventDefault(); if (more.trim() && !busy) void add(); }}><input name="meal-more" value={more} maxLength={400} onChange={(e) => setMore(e.target.value)} placeholder="Add to this meal" aria-label="Add to this meal" autoComplete="off" enterKeyHint="done" /><button type="submit" className="secondary" name="meal-add" disabled={busy || !more.trim()}>Add</button></form>
+          {err && <p className="error small" role="alert">{err}</p>}
+          <div className="row fdbuttons"><button className="danger" name="meal-delete" disabled={busy} onClick={() => { if (sure) void run(() => onDrop(parts)); else setSure(true); }}>{sure ? `Delete all ${parts.length}?` : 'Delete meal'}</button><span className="grow" /><button name="meal-save" disabled={busy} onClick={() => void save()}>Save</button></div>
+        </div>
+      </div>
+    </div>
   );
 }
 
 // ---------- changing an entry ----------
 const timeOf = (t: number) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
 const atTime = (day: string, hhmm: string, was: number) => { const m = /^(\d\d):(\d\d)$/.exec(hhmm); return m ? new Date(`${day}T${m[1]}:${m[2]}:00`).getTime() : was; };
-function Edit({ e, table, onClose, onSave, onDrop }: { e: Entry; table: Table | null; onClose: () => void; onSave: (e: Omit<Entry, 'v'>) => Promise<void>; onDrop: (e: Entry) => Promise<void> }) {
+const WHEN_WRONG = 'Give the day and the time, not later than today.';
+/** A day and a time from their fields; null: one is missing or wrong, or the day is still to come. */
+const momentOf = (day: string, time: string, today: string): number | null => (isDay(day) && day <= today && /^\d\d:\d\d$/.test(time) ? atTime(day, time, 0) : null);
+/** The two fields for when something was eaten. A diary over the days needs the account, so on the public page there is only the time. */
+function DayTime({ name, day, time, today, onDay, onTime }: { name: string; day: string; time: string; today: string; onDay: (d: string) => void; onTime: (t: string) => void }) {
+  return <>
+    {!isGuest() && <label className="field"><span className="small muted">Day</span><input name={`${name}-day`} type="date" max={today} value={day} onChange={(x) => onDay(x.target.value)} /></label>}
+    <label className="field"><span className="small muted">Time</span><input name={`${name}-time`} type="time" value={time} onChange={(x) => onTime(x.target.value)} /></label>
+  </>;
+}
+/** When what is on a photo was eaten: as the photo says, or the receipt, or the person, who is asked when neither does. */
+function useWhen(now: number, taken?: number, printed?: number) {
+  const known = taken ?? printed, [day, setDay] = useState(known === undefined ? '' : dayOf(known)), [time, setTime] = useState(known === undefined ? '' : timeOf(known));
+  const today = dayOf(now), at = momentOf(day, time, today), set = (t: number) => { setDay(dayOf(t)); setTime(timeOf(t)); };
+  const other = taken !== undefined && printed !== undefined && Math.abs(taken - printed) > 60_000 && at !== null && Math.abs(at - printed) >= 60_000 ? printed : undefined;
+  const words = known === undefined ? <><b>When did you eat this?</b> This photo carries no date. </> : taken !== undefined ? <>Day and time are the photo's. </> : <>Day and time are the receipt's. </>;
+  return { at, box: <div className="fdwhen" data-when={known === undefined ? 'asked' : taken !== undefined ? 'photo' : 'receipt'}>
+    <p className="small">{words}{known === undefined && <button className="link" name="when-now" onClick={() => set(Date.now())}>Just now</button>}{other !== undefined && <button className="link" name="when-printed" onClick={() => set(other)}>Take the receipt's: {dayOf(other) === day ? '' : `${dayWords(dayOf(other), today)}, `}{hm(other)}</button>}</p>
+    <div className="fdtwo"><DayTime name="when" day={day} time={time} today={today} onDay={setDay} onTime={setTime} /></div>
+  </div> };
+}
+function Edit({ e, table, today, onClose, onSave, onDrop }: { e: Entry; table: Table | null; today: string; onClose: () => void; onSave: (e: Omit<Entry, 'v'>) => Promise<void>; onDrop: (e: Entry) => Promise<void> }) {
   const [food, setFood] = useState<TableFood | null>(() => (e.f !== undefined && table?.foods[e.f]?.name === e.name ? table.foods[e.f] : null));
   const [amount, setAmount] = useState(String(Math.round(e.ml ?? e.g)));
-  const [time, setTime] = useState(timeOf(e.t));
+  const [day, setDay] = useState(e.day), [time, setTime] = useState(timeOf(e.t));
   const [look, setLook] = useState<string | null>(null);
   const [vol, setVol] = useState(() => (food && food.n[N.alcohol] > 0.3 ? String(round(((e.n[N.alcohol] / e.g) * 100 * perMl(food)) / 0.789)) : ''));
   const [err, setErr] = useState<string | null>(null);
@@ -312,24 +448,27 @@ function Edit({ e, table, onClose, onSave, onDrop }: { e: Entry; table: Table | 
   }, [food, grams, vol, e, per]);
   const save = async () => {
     if (!(grams >= 1 && grams <= 20_000)) { setErr('Give an amount between 1 and 20,000.'); return; }
-    try { await onSave({ id: e.id, day: e.day, t: atTime(e.day, time, e.t), name: food ? food.name : e.name, g: Math.round(grams), ...(drink ? { ml: Math.round(grams / per), drink: true as const } : {}), n, ...(food ? { f: food.i } : {}) }); } catch (x) { setErr((x as Error).message); }
+    const t = day === e.day && time === timeOf(e.t) ? e.t : momentOf(day, time, today);
+    if (t === null) { setErr(WHEN_WRONG); return; }
+    try { await onSave({ id: e.id, day, t, name: food ? food.name : e.name, g: Math.round(grams), ...(drink ? { ml: Math.round(grams / per), drink: true as const } : {}), n, ...(food ? { f: food.i } : {}) }); } catch (x) { setErr((x as Error).message); }
   };
   return (
-    <div className="backdrop top fdover" onClick={(x) => { x.stopPropagation(); onClose(); }}>
+    <div className={OVER} onClick={(x) => { x.stopPropagation(); onClose(); }}>
       <div className="modal fddialog" role="dialog" aria-label="Entry" onClick={(x) => x.stopPropagation()}>
         <header><b>{drink ? 'Drink' : 'Food'}</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
           {look === null
             ? <p className="fdwhat"><b data-entry-name>{food ? food.name : e.name}</b>{table && <button className="link" name="food-change" onClick={() => setLook('')}>Not this? Change</button>}</p>
             : <>
-              <input name="food-look" autoFocus value={look} onChange={(x) => setLook(x.target.value)} placeholder="Type the food or drink" aria-label="Find another food" autoComplete="off" />
+              <p className="fdwhat"><span>Now: <b data-entry-name>{food ? food.name : e.name}</b></span><button className="link" name="food-keep" onClick={() => setLook(null)}>Keep it</button></p>
+              <input name="food-look" autoFocus value={look} onChange={(x) => setLook(x.target.value)} placeholder="Type another food or drink" aria-label="Find another food" autoComplete="off" />
               <div className="fdfound">{found.map((f) => <button key={f.i} name="food-pick" className="fdrow" onClick={() => { setFood(f); setLook(null); setAmount(String(Math.round(f.drink ? f.usual / perMl(f) : f.usual))); setVol(f.n[N.alcohol] > 0.3 ? String(strength(f)) : ''); }}><span className="grow"><span className="fdtitle">{f.name}</span></span><b>{Math.round(f.n[N.kcal])}</b><span className="small muted">kcal in 100 g</span></button>)}{look.trim().length > 1 && !found.length && <p className="small muted">Nothing like that in the table.</p>}</div>
             </>}
           <div className="fdtwo">
             <label className="field"><span className="small muted">Amount, {drink ? 'ml' : 'g'}</span><input name="food-amount" inputMode="decimal" value={amount} onChange={(x) => setAmount(x.target.value)} /></label>
-            <label className="field"><span className="small muted">Time</span><input name="food-time" type="time" value={time} onChange={(x) => setTime(x.target.value)} /></label>
             {vol !== '' && <label className="field"><span className="small muted">Strength, % vol.</span><input name="food-vol" inputMode="decimal" value={vol} onChange={(x) => setVol(x.target.value)} /></label>}
           </div>
+          <div className="fdtwo"><DayTime name="food" day={day} time={time} today={today} onDay={setDay} onTime={setTime} /></div>
           {food && food.portions.length > 0 && <div className="fdchips" role="group" aria-label="Usual amounts">{food.portions.map(([words, g]) => <button key={words} name="food-portion" className="secondary" aria-pressed={Math.abs(g - grams) < 1} onClick={() => setAmount(String(Math.round(drink ? g / per : g)))}>{words.replace(/^1 /, '')}<span className="muted"> {Math.round(drink ? g / per : g)} {drink ? 'ml' : 'g'}</span></button>)}</div>}
           <p className="fdsum" data-entry-kcal={Math.round(n[N.kcal])}><b>{Math.round(n[N.kcal])} kcal</b> · protein {round(n[N.protein])} g · fat {round(n[N.fat])} g · carbohydrates {round(n[N.carbs])} g, of them sugar {round(n[N.sugar])} g{n[N.alcohol] > 0.5 ? ` · alcohol ${round(n[N.alcohol])} g` : ''}</p>
           {err && <p className="error small" role="alert">{err}</p>}
@@ -341,7 +480,7 @@ function Edit({ e, table, onClose, onSave, onDrop }: { e: Entry; table: Table | 
 }
 
 /** Something the table does not have, with the numbers from its package. */
-function Own({ name, at, day, onClose, onSave }: { name: string; at: number; day: string; onClose: () => void; onSave: (e: Omit<Entry, 'v'>) => Promise<void> }) {
+function Own({ name, at, onClose, onSave }: { name: string; at: number; onClose: () => void; onSave: (e: Omit<Entry, 'v'>) => Promise<void> }) {
   const [v, setV] = useState({ name, amount: '', kcal: '', protein: '', fat: '', carbs: '', sugar: '', vol: '' });
   const [drink, setDrink] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -354,11 +493,11 @@ function Own({ name, at, day, onClose, onSave }: { name: string; at: number; day
     if (per.some((x) => !Number.isFinite(x) || x < 0) || per[0] > 900 || per.slice(1, 5).some((x) => x > 100) || per[5] > 96 || per[4] > per[3] + 0.01) { setErr('These numbers cannot be right for 100 g. Check them against the package.'); return; }
     const alcohol = drink ? per[5] * 0.789 : 0, water = drink ? Math.max(0, 100 - per[3] - per[1] - per[2] - alcohol) : 0;
     const n = [per[0], per[1], per[2], 0, per[3], per[4], 0, 0, alcohol, water, 0].map((x) => (x * g) / 100);
-    try { await onSave({ id: crypto.randomUUID(), day, t: at, name: v.name.trim().slice(0, NAME_MAX), g: Math.round(g), ...(drink ? { ml: Math.round(g), drink: true as const } : {}), n }); } catch (x) { setErr((x as Error).message); }
+    try { await onSave({ id: crypto.randomUUID(), day: dayOf(at), t: at, name: v.name.trim().slice(0, NAME_MAX), g: Math.round(g), ...(drink ? { ml: Math.round(g), drink: true as const } : {}), n }); } catch (x) { setErr((x as Error).message); }
   };
   const field = (k: keyof typeof v, label: string, mode: 'decimal' | 'text' = 'decimal') => <label className="field"><span className="small muted">{label}</span><input name={`own-${k}`} inputMode={mode} value={v[k]} onChange={set(k)} /></label>;
   return (
-    <div className="backdrop top fdover" onClick={(x) => { x.stopPropagation(); onClose(); }}>
+    <div className={OVER} onClick={(x) => { x.stopPropagation(); onClose(); }}>
       <div className="modal fddialog" role="dialog" aria-label="Your own food" onClick={(x) => x.stopPropagation()}>
         <header><b>Your own numbers</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
@@ -389,7 +528,7 @@ function About({ me, onClose, onSave }: { me: Me; onClose: () => void; onSave: (
   };
   const limit = limitOf(m.country);
   return (
-    <div className="backdrop top fdover" onClick={(x) => { x.stopPropagation(); onClose(); }}>
+    <div className={OVER} onClick={(x) => { x.stopPropagation(); onClose(); }}>
       <div className="modal fddialog" role="dialog" aria-label="About you" onClick={(x) => x.stopPropagation()}>
         <header><b>About you</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
@@ -416,25 +555,83 @@ function About({ me, onClose, onSave }: { me: Me; onClose: () => void; onSave: (
 }
 
 // ---------- a photo ----------
-function Photo({ p, onClose, onPick, onType }: { p: Extract<Dialog, { d: 'photo' }>; onClose: () => void; onPick: (s: Seen) => void; onType: () => void }) {
-  const [kept, setKept] = useState(true);
+function Photo({ p, now, onClose, onPick, onType }: { p: Extract<Dialog, { d: 'photo' }>; now: number; onClose: () => void; onPick: (s: Seen, at: number) => void; onType: () => void }) {
+  const [kept, setKept] = useState(true), [err, setErr] = useState<string | null>(null);
+  const when = useWhen(now, p.taken);
   useEffect(() => { void modelKept().then(setKept); }, []);
   return (
-    <div className="backdrop top fdover" onClick={(x) => { x.stopPropagation(); onClose(); }}>
+    <div className={OVER} onClick={(x) => { x.stopPropagation(); onClose(); }}>
       <div className="modal fddialog fdphoto" role="dialog" aria-label="What is on the photo" data-photo={p.seen ? 'ready' : 'wait'} onClick={(x) => x.stopPropagation()}>
         <header><b>What is on the photo?</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
           <img src={p.url} alt="Your photo" />
-          {!p.seen && <p className="muted" role="status">{p.mb !== undefined && p.mb < MODEL_MB - 0.5 ? `Loading the model, once: ${Math.round(p.mb)} of ${MODEL_MB} MB…` : kept ? 'Looking…' : `Loading the model, once (${MODEL_MB} MB)…`}</p>}
+          {!p.seen && <p className="muted" role="status">{p.reading ? 'Looking for a receipt…' : p.mb !== undefined && p.mb < MODEL_MB - 0.5 ? `Loading the model, once: ${Math.round(p.mb)} of ${MODEL_MB} MB…` : kept ? 'Looking…' : `Loading the model, once (${MODEL_MB} MB)…`}</p>}
           {p.err && <p className="error small" role="alert">{p.err}</p>}
           {p.seen && !p.err && !p.seen.length && <p className="muted">Nothing on this photo looks like a dish the model knows.</p>}
+          {p.seen && p.seen.length > 0 && when.box}
+          {err && when.at === null && <p className="error small" role="alert">{err}</p>}
           {p.seen?.map((s) => (
-            <button key={s.dish} className="fdrow" name="food-seen" onClick={() => onPick(s)}>
+            <button key={s.dish} className="fdrow" name="food-seen" onClick={() => { if (when.at === null) setErr(WHEN_WRONG); else onPick(s, when.at); }}>
               <span className="grow"><span className="fdtitle">{s.dish}</span><span className="small muted">{!s.food ? 'not in the table: add your own numbers' : s.near ? `counted as: ${s.food.name}` : s.food.name === s.dish ? `${Math.round(s.food.n[0])} kcal in 100 g` : s.food.name}</span></span>
               <span className="small muted">{Math.round(s.sure * 100)}%</span>
             </button>
           ))}
           {p.seen && <p className="small muted">The model guesses the dish and is often wrong; the amount is yours to set. The photo stays on this device and is not kept. <button className="link" name="food-type" onClick={onType}>None of these: type it</button></p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- a receipt ----------
+interface Line { text: string; count: number; food: TableFood | null; amount: string; on: boolean }
+/** What a receipt says: each line with the food it was taken for and its amount. The person ticks, corrects and adds. */
+function Bill({ url, taken, r, table, now, onClose, onAdd, onDish }: { url: string; taken?: number; r: Receipt; table: Table; now: number; onClose: () => void; onAdd: (l: { food: TableFood; grams: number }[], at: number) => Promise<void>; onDish: () => void }) {
+  const shown = (f: TableFood, g: number) => String(Math.round(f.drink ? g / perMl(f) : g));
+  const [lines, setLines] = useState<Line[]>(() => r.items.map((i) => ({ text: i.text, count: i.count, food: i.food, amount: i.food ? shown(i.food, i.grams) : '', on: !!i.food && !r.shop })));
+  const [open, setOpen] = useState<number | null>(null), [look, setLook] = useState('');
+  const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
+  const change = (at: number, x: Partial<Line>) => setLines((l) => l.map((o, i) => (i === at ? { ...o, ...x } : o)));
+  const gramsOf = (l: Line) => (+l.amount.replace(',', '.') || 0) * (l.food ? perMl(l.food) : 1);
+  const found = useMemo(() => (look.trim() ? find(table.foods, look, 6, true) : []), [look, table]);
+  const picked = lines.filter((l) => l.on && l.food), kcal = Math.round(picked.reduce((a, l) => a + (l.food!.n[N.kcal] * gramsOf(l)) / 100, 0));
+  const when = useWhen(now, taken, eatenAt(r, now));
+  const add = async () => {
+    if (picked.some((l) => !(gramsOf(l) >= 1 && gramsOf(l) <= 20_000))) { setErr('Give each amount between 1 and 20,000.'); return; }
+    const at = when.at;
+    if (at === null) { setErr(WHEN_WRONG); return; }
+    setBusy(true); setErr(null);
+    try { await onAdd(picked.map((l) => ({ food: l.food!, grams: gramsOf(l) })), at); } catch (e) { setErr((e as Error).message); setBusy(false); }
+  };
+  return (
+    <div className={OVER} onClick={(x) => { x.stopPropagation(); onClose(); }}>
+      <div className="modal fddialog fdphoto fdbill" role="dialog" aria-label="Receipt" onClick={(x) => x.stopPropagation()}>
+        <header><b>Receipt</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <div className="body">
+          <img src={url} alt="Your receipt" />
+          <p className="small muted">{r.shop ? 'Tick what you ate or drank of this. Amounts are usual portions.' : 'Untick what was not yours. Press an item to change it.'}</p>
+          {when.box}
+          <ul>{lines.map((l, i) => (
+            <li key={i} data-on={l.on ? 'yes' : 'no'}>
+              <div className="fditem">
+                <input type="checkbox" name="bill-on" aria-label={l.text} checked={l.on} disabled={!l.food} onChange={(e) => change(i, { on: e.target.checked })} />
+                <button className="fdrow" name="bill-item" aria-expanded={open === i} onClick={() => { setOpen(open === i ? null : i); setLook(''); }}>
+                  <span className="grow"><span className="fdtitle">{l.count > 1 ? `${l.count} \u00d7 ` : ''}{l.text}</span><span className="small muted">{l.food ? `${l.food.name} · ${l.amount || 0} ${l.food.drink ? 'ml' : 'g'}` : 'not in the table: press to find it'}</span></span>
+                  {l.food && <b>{Math.round((l.food.n[N.kcal] * gramsOf(l)) / 100)}</b>}
+                </button>
+              </div>
+              {open === i && <div className="fdfix">
+                {l.food && <label className="field"><span className="small muted">Amount, {l.food.drink ? 'ml' : 'g'}</span><input name="bill-amount" inputMode="decimal" value={l.amount} onChange={(e) => change(i, { amount: e.target.value })} /></label>}
+                {l.food && l.food.portions.length > 0 && <div className="fdchips" role="group" aria-label="Usual amounts">{l.food.portions.map(([words, g]) => <button key={words} name="bill-portion" className="secondary" aria-pressed={Math.abs(g * l.count - gramsOf(l)) < 1} onClick={() => change(i, { amount: shown(l.food!, g * l.count) })}>{l.count > 1 ? `${l.count} \u00d7 ` : ''}{words.replace(/^1 /, '')}</button>)}</div>}
+                <input name="bill-look" value={look} onChange={(e) => setLook(e.target.value)} placeholder={l.food ? 'Another food or drink' : 'Type the food or drink'} aria-label="Find another food" autoComplete="off" />
+                {found.length > 0 && <div className="fdfound">{found.map((f) => <button key={f.i} name="bill-pick" className="fdrow" onClick={() => { change(i, { food: f, amount: shown(f, f.usual * l.count), on: true }); setOpen(null); setLook(''); }}><span className="grow"><span className="fdtitle">{f.name}</span></span><span className="small muted">{Math.round(f.n[N.kcal])} kcal in 100 g</span></button>)}</div>}
+                {look.trim().length > 1 && !found.length && <p className="small muted">Nothing like that in the table.</p>}
+              </div>}
+            </li>
+          ))}</ul>
+          {err && <p className="error small" role="alert">{err}</p>}
+          <p className="small muted">The photo stays on this device and is not kept. <button className="link" name="bill-dish" onClick={onDish}>Not a receipt? Name the dish</button></p>
+          <div className="row fdbuttons"><span className="grow muted" data-bill-kcal={kcal}>{kcal.toLocaleString('en')} kcal</span><button name="bill-add" disabled={busy || !picked.length} onClick={() => void add()}>{picked.length ? `Add ${picked.length}` : 'Add'}</button></div>
         </div>
       </div>
     </div>

@@ -7,7 +7,7 @@ import { dbName } from '../lib/accounts';
 import { FaceCancelled, faceMaybe, faceName } from '../lib/vault/face';
 import { ask, type Question } from '../lib/vault/lend';
 import {
-  allowPlain, begunHere, checked, checkedThere, checkHere, closeSecrets, keepHere, look, lock, openByFace, ownHere, NoCheck, type NoWhy, onVault, openByCode, openByPassword, openOnce, refuseNewer, secretsAgain, Shut, secretsOpen, setBegun, touch, type Look,
+  allowPlain, begunHere, checked, checkedThere, checkHere, closeSecrets, dropDraft, keepHere, look, lock, openByFace, ownHere, NoCheck, type NoWhy, onVault, openByCode, openByPassword, openOnce, refuseNewer, secretsAgain, Shut, secretsOpen, setBegun, touch, type Look,
 } from '../lib/vault/vault';
 import { COMMON_SAYS, isCommon, makeMaster, masterFault, masterWeak } from '../lib/vault/words';
 import { I, Icon } from './icons';
@@ -99,9 +99,11 @@ export function useVault(): { at: Look | null; again: () => Promise<Look | null>
     const used = () => touch();
     // Out of sight: what was shown is hidden, and the next secret asks again.
     const hid = () => { if (document.hidden) { closeSecrets(); draw(); } };
-    const wiped = () => lock();
-    window.addEventListener('pointerdown', used, true); window.addEventListener('keydown', used, true); document.addEventListener('visibilitychange', hid); engine.wipeListeners.add(wiped);
-    return () => { live.current = false; off(); window.removeEventListener('pointerdown', used, true); window.removeEventListener('keydown', used, true); document.removeEventListener('visibilitychange', hid); engine.wipeListeners.delete(wiped); };
+    const wiped = () => { dropDraft(); lock(); };
+    // Reading is use too: a wheel or a finger that scrolls, not only a press.
+    const USE = ['pointerdown', 'keydown', 'wheel', 'touchmove'] as const;
+    for (const e of USE) window.addEventListener(e, used, { capture: true, passive: true }); document.addEventListener('visibilitychange', hid); engine.wipeListeners.add(wiped);
+    return () => { live.current = false; off(); for (const e of USE) window.removeEventListener(e, used, { capture: true }); document.removeEventListener('visibilitychange', hid); engine.wipeListeners.delete(wiped); };
   }, [again]);
   return { at, again };
 }

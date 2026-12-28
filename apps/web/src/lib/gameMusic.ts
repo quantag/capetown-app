@@ -17,8 +17,8 @@ import type { TuneId } from './music/tunes';
  * it. The note button in the head of the window turns it off for all games; the choice is kept on this device.
  */
 const TUNE: Record<GameId, TuneId> = {
-  volley: 'beach', buggies: 'surf', cellars: 'cellar', ahoy: 'shanty', homeguard: 'tiptoe', kingdoms: 'castle',
-  bricks: 'arcade', blocks: 'arcade', pit: 'arcade', python: 'hop', maze: 'hop', coconuts: 'hop', trains: 'hop', pizza: 'hop',
+  volley: 'beach', buggies: 'surf', cellars: 'cellar', ahoy: 'shanty', homeguard: 'tiptoe', kingdoms: 'castle', empires: 'castle',
+  bricks: 'arcade', blocks: 'arcade', pit: 'arcade', python: 'hop', maze: 'hop', coconuts: 'hop', trains: 'hop', pizza: 'hop', penguins: 'hop',
   rooftops: 'chase', claim: 'chase', bomber: 'chase', skyguard: 'sortie', rotors: 'sortie', salvo: 'sortie',
   builder: 'still', doubles: 'still', mines: 'still', sudoku: 'still', fives: 'still', crates: 'still', hanoi: 'still',
   solitaire: 'salon', preferans: 'salon', chess: 'salon', checkers: 'salon', reversi: 'salon',
@@ -47,8 +47,14 @@ const HUSH = 3500;
 /** A game that counts down: the tune begins anew with the count, and its band comes in when the game does. */
 const CUE: Partial<Record<GameId, { count: string; go: string }>> = { buggies: { count: 'count', go: 'race' } };
 
+/**
+ * A tune for a special end of a game, heard once from its beginning while the window says so (data-<game>="dance").
+ * It is computed when the window says that such an end is near (data-encore="near"), so that it starts on the beat.
+ */
+const ENCORE: Partial<Record<GameId, TuneId>> = { coconuts: 'fiesta' };
+
 /** What the music does now, for tests. */
-const state = { game: '', playing: false, level: () => 0 };
+const state = { game: '', playing: false, encore: false, level: () => 0 };
 if (import.meta.env.DEV) (globalThis as unknown as { __capetownMusic?: unknown }).__capetownMusic = state;
 
 function compute(id: TuneId): { done: Promise<{ rate: number; intro: number; left: Float32Array<ArrayBuffer>; right: Float32Array<ArrayBuffer> }>; stop: () => void } {
@@ -67,6 +73,7 @@ export function playMusic(game: GameId, win: HTMLElement): () => void {
   const id = TUNE[game], loud = SOFT.includes(id) ? VOLUME * 0.7 : VOLUME;
   if (typeof AudioContext === 'undefined' || typeof Worker === 'undefined') return () => {};
   let ctx: AudioContext | null = null, out: GainNode | null = null, src: AudioBufferSourceNode | null = null, job: ReturnType<typeof compute> | null = null, tune: { buf: AudioBuffer; intro: number } | null = null;
+  let encore: { buf: AudioBuffer; intro: number } | null = null, encoreJob: ReturnType<typeof compute> | null = null;
   let live = true, failed = false, hushed = false, playing = false, stood = '', hush: ReturnType<typeof setTimeout> | undefined, sleep: ReturnType<typeof setTimeout> | undefined;
   state.game = game;
 
@@ -90,11 +97,20 @@ export function playMusic(game: GameId, win: HTMLElement): () => void {
       update();
     }).catch(() => { job = null; failed = true; });
   };
-  /** Lets the tune sound from this second on. */
-  const from = (at: number) => {
-    if (!ctx || !out || !tune) return;
-    src?.stop();
-    src = ctx.createBufferSource(); src.buffer = tune.buf; src.loop = true; src.loopStart = tune.intro; src.loopEnd = tune.buf.duration;
+  const prepare = () => {
+    const extra = ENCORE[game];
+    if (!extra || encore || encoreJob || !on || !ctx || win.dataset.encore !== 'near') return;
+    encoreJob = compute(extra);
+    encoreJob.done.then(({ rate, left, right }) => {
+      if (!live || !ctx) return;
+      const buf = ctx.createBuffer(2, left.length, rate); buf.copyToChannel(left, 0); buf.copyToChannel(right, 1); encore = { buf, intro: 0 };
+    }).catch(() => { /* the dance goes on to the usual tune */ });
+  };
+  /** Lets the tune sound from this second on; the encore only once. */
+  const from = (at: number, t = tune) => {
+    if (!ctx || !out || !t) return;
+    src?.stop(); state.encore = t === encore;
+    src = ctx.createBufferSource(); src.buffer = t.buf; src.loop = t !== encore; src.loopStart = t.intro; src.loopEnd = t.buf.duration;
     src.connect(out); src.start(0, at);
   };
   const stands = () => {
@@ -106,12 +122,16 @@ export function playMusic(game: GameId, win: HTMLElement): () => void {
       // A new race after a finished one does not wait for the silence to pass.
       if (now === cue.count) { hushed = false; clearTimeout(hush); }
     }
+    if (now !== was && now === 'dance' && encore) { hushed = false; clearTimeout(hush); from(0, encore); }
+    else if (state.encore && was === 'dance' && now !== 'over') from(tune?.intro ?? 0);
+    else if (state.encore && was === 'over' && now !== 'over') from(tune?.intro ?? 0);
     update();
   };
   const fade = (to: number) => { if (!ctx || !out) return; const g = out.gain, t = ctx.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(to, t + FADE); };
   const update = () => {
     const want = wanted();
     if (want && !src) return make();
+    prepare();
     if (!ctx || want === playing) return;
     playing = want; state.playing = want;
     clearTimeout(sleep);
@@ -128,7 +148,7 @@ export function playMusic(game: GameId, win: HTMLElement): () => void {
   // A phone holds sound back until a touch has ended, and after a call an iPhone may leave the audio "interrupted".
   const wake = () => { if (playing && ctx && ctx.state !== 'running') void ctx.resume().catch(() => {}); };
   const watch = new MutationObserver(stands);
-  watch.observe(win, { attributes: true, attributeFilter: [`data-${game}`] });
+  watch.observe(win, { attributes: true, attributeFilter: [`data-${game}`, 'data-encore'] });
   const offs = [
     onMusic(update), onAudioClaim(update),
     onSfx((s) => {
@@ -142,7 +162,7 @@ export function playMusic(game: GameId, win: HTMLElement): () => void {
   stands();
   return () => {
     live = false; playing = false; state.playing = false; state.game = ''; state.level = () => 0;
-    clearTimeout(hush); clearTimeout(sleep); watch.disconnect(); offs.forEach((f) => f()); job?.stop();
+    clearTimeout(hush); clearTimeout(sleep); watch.disconnect(); offs.forEach((f) => f()); job?.stop(); encoreJob?.stop(); state.encore = false;
     document.removeEventListener('visibilitychange', update);
     window.removeEventListener('pointerup', wake, true); window.removeEventListener('keydown', wake, true);
     void ctx?.close().catch(() => {});

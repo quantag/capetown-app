@@ -41,10 +41,10 @@ export function target(url: string): Target {
 }
 
 /** The request as it goes over the wire. */
-export function requestBytes(a: Ask, t: Target = target(a.url)): Uint8Array {
+export function requestBytes(a: Ask, t: Target = target(a.url), max = SENT_MAX): Uint8Array {
   if (!(METHODS as readonly string[]).includes(a.method) && !(DAV_METHODS as readonly string[]).includes(a.method)) throw new HttpError('This kind of request cannot be sent.', 'request');
   const body = a.method === 'GET' || a.method === 'HEAD' ? new Uint8Array(0) : enc.encode(a.body);
-  if (body.length > SENT_MAX) throw new HttpError('The body is larger than 512 KB.', 'request');
+  if (body.length > max) throw new HttpError(max === SENT_MAX ? 'The body is larger than 512 KB.' : 'This is more than can be sent at once.', 'request');
   const lines: [string, string][] = [['Host', t.authority]], have = new Set<string>();
   for (const [k0, v0] of a.headers) {
     const k = k0.trim(), v = v0.trim();
@@ -95,6 +95,12 @@ class Reader {
     const out = this.buf.subarray(0, n); this.buf = this.buf.subarray(out.length);
     return out;
   }
+  /** What has come, or what comes next, at most `max` bytes. Null: the end. */
+  async some(max = Infinity): Promise<Uint8Array | null> {
+    if (!this.buf.length && !(await this.more())) return null;
+    const out = this.buf.subarray(0, max); this.buf = this.buf.subarray(out.length);
+    return out;
+  }
   /** Everything until the end, at most `max` bytes. */
   async rest(max: number): Promise<{ data: Uint8Array; cut: boolean }> {
     while (this.buf.length <= max && (await this.more())) { /* gathering */ }
@@ -114,9 +120,8 @@ const TEXTUAL = /^(text\/|application\/(json|xml|javascript|x-www-form-urlencode
 /** Whether bytes with no named kind read as text. */
 const looksText = (b: Uint8Array) => { const s = b.subarray(0, 2000); let odd = 0; for (const c of s) if (c === 0 || (c < 9) || (c > 13 && c < 32 && c !== 27)) odd++; return odd === 0; };
 
-/** Reads one answer. `head`: the request was a HEAD, so no body follows. */
-export async function readAnswer(wire: Wire, head = false): Promise<Omit<Got, 'ms' | 'connectMs'>> {
-  const r = new Reader(wire);
+/** The first lines of an answer: its status and headers. */
+async function readHead(r: Reader): Promise<{ status: number; reason: string; headers: [string, string][] }> {
   let status = 0, reason = '', headers: [string, string][] = [];
   for (let round = 0; ; round++) {
     const first = await r.line(8192);
@@ -135,6 +140,12 @@ export async function readAnswer(wire: Wire, head = false): Promise<Omit<Got, 'm
     // "Go on" and the like come before the real answer.
     if (status >= 200 || status === 101 || round > 4) break;
   }
+  return { status, reason, headers };
+}
+/** Reads one answer. `head`: the request was a HEAD, so no body follows. */
+export async function readAnswer(wire: Wire, head = false): Promise<Omit<Got, 'ms' | 'connectMs'>> {
+  const r = new Reader(wire);
+  const { status, reason, headers } = await readHead(r);
   const h = (n: string) => headers.find(([k]) => k === n)?.[1];
   let data = new Uint8Array(0), cut = false;
   if (!head && status >= 200 && status !== 204 && status !== 304) {
@@ -180,4 +191,36 @@ export async function send(a: Ask, open: (t: Target) => Promise<Wire>): Promise<
     const got = await readAnswer(wire, a.method === 'HEAD');
     return { ...got, ms: Math.round(performance.now() - connected), connectMs: Math.round(connected - began) };
   } finally { wire.close(); }
+}
+
+/** The most one request of `sendStream` may carry. */
+export const STREAM_SENT_MAX = 1_800_000;
+/**
+ * Sends one request and gives its answer piece by piece as it comes (MultiAI: an answer that is still being written).
+ * The connection is closed when the pieces were read to their end, or when the reader stops early.
+ */
+export async function sendStream(a: Ask, open: (t: Target) => Promise<Wire>): Promise<{ status: number; headers: [string, string][]; body: AsyncGenerator<Uint8Array> }> {
+  const t = target(a.url), bytes = requestBytes(a, t, STREAM_SENT_MAX), wire = await open(t);
+  try {
+    await wire.write(bytes);
+    const r = new Reader(wire), { status, headers } = await readHead(r), h = (n: string) => headers.find(([k]) => k === n)?.[1];
+    const packed = (h('content-encoding') ?? 'identity').trim().toLowerCase();
+    if (packed && packed !== 'identity') throw new HttpError('The service sent a packed answer, which was not asked for.');
+    const chunked = /\bchunked\b/i.test(h('transfer-encoding') ?? ''), length = h('content-length');
+    async function* pieces(): AsyncGenerator<Uint8Array> {
+      const part = async function* (n: number) { while (n > 0) { const b = await r.some(n); if (!b) throw new HttpError('The service closed the connection in the middle of its answer.'); n -= b.length; yield b; } };
+      try {
+        if (status === 204 || status === 304) return;
+        if (chunked) for (;;) {
+          const l = await r.line(1024), size = l === null ? NaN : parseInt(l.split(';')[0].trim(), 16);
+          if (!Number.isFinite(size) || size < 0) throw new HttpError('The answer is broken (its pieces cannot be read).');
+          if (!size) return;
+          yield* part(size); await r.line(8);
+        }
+        if (length !== undefined && /^\d+$/.test(length)) return yield* part(Number(length));
+        for (;;) { const b = await r.some(); if (!b) return; yield b; }
+      } finally { wire.close(); }
+    }
+    return { status, headers, body: pieces() };
+  } catch (e) { wire.close(); throw e; }
 }

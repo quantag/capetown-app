@@ -18,7 +18,8 @@ import { GREY_NONE, figureFrom, greyOf, type Figure } from './pose';
  * The sources:
  *   camera   any ordinary camera. The person is cut out on this device (the same model as the call backgrounds) and
  *            stands in the room as a cut-out with a slight roundness: no real depth, but it needs no gadget.
- *   kinect   a Kinect for Xbox One (the second Kinect) on a Windows computer. A browser cannot read it, so a small
+ *   kinect   a Kinect on a Windows computer: the one for Xbox One (the second Kinect) or the one for Xbox 360
+ *            (the first). A browser cannot read it, so a small
  *            program of ours (apps/kinect, "GateCape Kinect") reads it with Microsoft's driver and hands every
  *            picture to this page on the same computer (see HELPER below). Real depth, only the people the
  *            sensor recognises, and the floor, so the figure stands at its true height.
@@ -147,11 +148,10 @@ const pair: Source = {
  * keeps its fine shape on its way through the video; when the person leaves that span, it moves with them.
  */
 /** Where the program is downloaded. */
-export const KINECT_URL = 'https://github.com/quantag/capetown-app/releases/download/kinect/GateCape-Kinect.zip';
 export const HELPER = 'ws://127.0.0.1:47370', HELPER_HEAD = 20, HELPER_MAX = 1024 * 640;
 const SPAN = 1.75, STEP = 0.25;
 const kinect: Source = {
-  id: 'kinect', name: 'Kinect', hint: 'Kinect for Xbox One on this Windows computer, through the GateCape Kinect program.',
+  id: 'kinect', name: 'Kinect', hint: 'Kinect for Xbox One or for Xbox 360 on this Windows computer, through the GateCape Kinect program.',
   async start() {
     const [picture, x] = board();
     const ws = new WebSocket(HELPER); ws.binaryType = 'arraybuffer';

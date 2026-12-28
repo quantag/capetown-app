@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { find, fit, fold, ready, words, type Food } from './find';
+import { find, fit, fold, ready, spelled, words, type Food } from './find';
 import { perMl } from './table';
 
 /**
@@ -85,7 +85,7 @@ function one(f: Food, typed: string): number {
 }
 
 function look(table: Food[], text: string): { food: Food | null; others: Food[]; sure: boolean } {
-  const list = find(table, text, 8), food = list[0] ?? null, q = words(text);
+  const list = find(table, text, 8), food = list[0] ?? null, q = words(spelled(table, text));
   // Sure: every word that was typed is in the name, and the name is not about much else.
   const sure = !!food && q.every((w) => fit([w], food) > 0) && (() => { const all = ready(food).all!; let hit = 0; for (const w of all) if (q.some((x) => w === x || (x.length >= 4 && w.startsWith(x)))) hit++; return hit / all.size >= 0.75; })();
   return { food, others: list.slice(1), sure };

@@ -961,6 +961,12 @@ button[title="Menu"] { position: relative; }
 .aboutform input { flex: 1; min-width: 0; }
 .statusbtn { width: 42px; height: 42px; border-radius: 50%; padding: 0; background: var(--card); font-size: 20px; flex: none; }
 .aboutform .emojipicker { height: 280px; }
+/* A day with or without its year (ui/DayPick.tsx): My Profile and Contacts. */
+.ctday { display: flex; gap: 6px; flex: 1; min-width: 0; } .ctday input { width: 64px; flex: 0 0 64px; } .ctday select { flex: 1 1 auto; width: auto; min-width: 0; }
+.birthform { display: flex; flex-direction: column; gap: 10px; }
+.birthform label { display: flex; align-items: center; gap: 10px; }
+.birthform label select { flex: 1; min-width: 0; }
+.birthform .row { justify-content: space-between; align-items: center; }
 
 /* animated emoji */
 .animemoji { position: relative; display: inline-block; width: 1.25em; height: 1.25em; vertical-align: middle; cursor: pointer; }
@@ -1581,6 +1587,11 @@ html.light .mfc.shut:not([data-s="flag"]):not(.wrong) { background: color-mix(in
 }
 /* Coconuts: the beach on a canvas; under it, for fingers, one wide button for each of the four chutes. */
 .coconuts .garea { --ratio: 4 / 3; touch-action: none; overscroll-behavior: contain; } .coconuts .gnote { white-space: nowrap; }
+/* The choice of character, for players of 18 and over: on the sand, before a game and in a pause. */
+.coconuts .cnwho { position: absolute; left: 50%; bottom: 10px; z-index: 3; transform: translateX(-50%); display: flex; gap: 8px; padding: 5px; border-radius: 18px; background: color-mix(in srgb, var(--panel) 80%, transparent); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.coconuts .gover .cnwho { position: static; transform: none; margin-top: 8px; }
+.coconuts .cnwho button { display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 2px 14px 2px 6px; border-radius: 14px; border: 2px solid transparent; background: transparent; color: var(--text); font-weight: 700; }
+.coconuts .cnwho button.on { border-color: var(--game); background: color-mix(in srgb, var(--game) 24%, transparent); } .coconuts .cnwho canvas { width: 40px; height: 40px; }
 .coconuts .cnpad { display: none; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
 .coconuts .cnpad button { height: 58px; padding: 0; border: 0; border-radius: 18px; display: flex; align-items: center; justify-content: center; background: linear-gradient(#ef5f4c, #cf3f31); color: #fff; box-shadow: inset 0 2px 0 rgba(255, 255, 255, .35), inset 0 -3px 0 rgba(0, 0, 0, .2); touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .coconuts .cnpad button.on { background: linear-gradient(#ffcf5a, #f0a52c); color: #3a1f0e; }
@@ -1746,7 +1757,7 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 .gamemodal.sudoku, .g-sudoku { --game: #3f9a5c; } .gamemodal.maze, .g-maze { --game: #d9a520; --game-ink: #201600; } .gamemodal.blocks, .g-blocks { --game: #4f7fd0; }
 .gamemodal.claim, .g-claim { --game: #8f6adb; } .gamemodal.skyguard, .g-skyguard { --game: #56708f; } .gamemodal.fives, .g-fives { --game: #d0604e; }
 .gamemodal.solitaire, .g-solitaire { --game: #2e8b62; } .gamemodal.python, .g-python { --game: #86ad2b; --game-ink: #121a05; } .gamemodal.rooftops, .g-rooftops { --game: #b5653a; }
-.g-synth { --game: #1f4fe0; } .gamemodal.cellars, .g-cellars { --game: #a8322a; } .gamemodal.crates, .g-crates { --game: #b07c3c; } .gamemodal.salvo, .g-salvo { --game: #b8434f; } .gamemodal.buggies, .g-buggies { --game: #e0632b; } .gamemodal.pit, .g-pit { --game: #7a63d8; } .gamemodal.rotors, .g-rotors { --game: #2f8f83; } .gamemodal.ahoy, .g-ahoy { --game: #1c7fae; } .gamemodal.coconuts, .g-coconuts { --game: #c9762b; } .gamemodal.homeguard, .g-homeguard { --game: #b23a44; } .gamemodal.bomber, .g-bomber { --game: #3f9a24; } .gamemodal.volley, .g-volley { --game: #2f7ff0; } .gamemodal.hanoi, .g-hanoi { --game: #1b6f60; } .gamemodal.kingdoms, .g-kingdoms { --game: #2a5bc4; } .gamemodal.pizza, .g-pizza { --game: #c8372d; } .gamemodal.trains, .g-trains { --game: #c8443f; } .gamemodal.builder, .g-builder { --game: #3c9a48; }
+.g-synth { --game: #1f4fe0; } .gamemodal.cellars, .g-cellars { --game: #a8322a; } .gamemodal.crates, .g-crates { --game: #b07c3c; } .gamemodal.salvo, .g-salvo { --game: #b8434f; } .gamemodal.buggies, .g-buggies { --game: #e0632b; } .gamemodal.pit, .g-pit { --game: #7a63d8; } .gamemodal.rotors, .g-rotors { --game: #2f8f83; } .gamemodal.ahoy, .g-ahoy { --game: #1c7fae; } .gamemodal.coconuts, .g-coconuts { --game: #c9762b; } .gamemodal.homeguard, .g-homeguard { --game: #b23a44; } .gamemodal.bomber, .g-bomber { --game: #3f9a24; } .gamemodal.volley, .g-volley { --game: #2f7ff0; } .gamemodal.hanoi, .g-hanoi { --game: #1b6f60; } .gamemodal.kingdoms, .g-kingdoms { --game: #2a5bc4; } .gamemodal.empires, .g-empires { --game: #8a5a2b; } .gamemodal.pizza, .g-pizza { --game: #c8372d; } .gamemodal.trains, .g-trains { --game: #c8443f; } .gamemodal.builder, .g-builder { --game: #3c9a48; } .gamemodal.penguins, .g-penguins { --game: #2f8fc4; }
 .gamemodal { --game-ink: #fff; --game-soft: color-mix(in srgb, var(--game) 14%, var(--card)); --game-text: color-mix(in srgb, var(--game) 58%, var(--text));
   position: relative; width: min(600px, 100vw - 24px); max-width: none; max-height: min(960px, 100vh - 24px); max-height: min(960px, 100dvh - 24px); overflow: hidden; border-radius: 22px;
   border-color: color-mix(in srgb, var(--game) 28%, var(--border)); box-shadow: 0 24px 70px rgba(0, 0, 0, .5);
@@ -1845,6 +1856,9 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 .folderfront .gmark { width: 46px; height: 46px; border-radius: 14px; }
 .folderfront .gmark.plain { color: var(--muted); background: color-mix(in srgb, var(--text) 10%, transparent); }
 /* The way into the city of apps, over the folders. */
+.useline { display: grid; grid-template-columns: 86px 1fr auto; gap: 8px; align-items: baseline; padding: 9px 14px; }
+.useline > :last-child { white-space: nowrap; }
+.useline + .useline { border-top: 1px solid var(--border); }
 .cityway { display: flex; align-items: center; gap: 12px; width: calc(100% - 24px); margin: 12px 12px 0; padding: 12px 14px; border-radius: 20px; text-align: left; color: #fff; background: radial-gradient(120% 160% at 0 50%, #ff9d4a55 0, transparent 55%), linear-gradient(90deg, #0a3442, #03141c); }
 .cityway > span:nth-child(2) { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; } .cityway .rowtitle { font-size: 16px; font-weight: 750; } .cityway .small { font-size: 12.5px; color: #b9cdd2; }
 .citywaygate { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 14px; background: #ff9d4a; color: #2b1a00; flex: none; }

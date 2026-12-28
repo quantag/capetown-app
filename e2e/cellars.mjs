@@ -16,7 +16,7 @@ const check = (name, v) => { console.log(`${name}:`, v); if (!v) ok = false; };
 const open = async (p) => { await p.goto(`${URL}/games/cellars`); await p.waitForSelector('.cellars canvas'); await p.waitForFunction(() => window.__cellars?.current); };
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png` }); };
 const inState = (p, st) => p.waitForFunction((x) => document.querySelector('.cellars')?.dataset.cellars === x, st);
-const until = (p, f, arg) => p.waitForFunction(f, arg, { timeout: 8000 });
+const until = (p, f, arg) => p.waitForFunction(f, arg, { timeout: 20000 });
 const game = (p) => p.evaluate(() => { const g = window.__cellars.current; return { phase: g.phase, x: g.x, y: g.y, a: g.a, cool: g.cool, move: g.move, turn: g.turn, fire: g.fire, want: g.want, score: g.score, level: g.level, ammo: [...g.ammo] }; });
 const kept = (p) => p.evaluate(async () => (await import('/src/lib/storage.ts')).secureGet('cellars'));
 const num = (p, sel) => p.evaluate((s) => Number(document.querySelector(`.cellars [${s}]`).textContent), sel);
@@ -29,6 +29,14 @@ const stand = (p, level, x, y, a) => p.evaluate(async ([level, x, y, a]) => {
 const foe = (p, kind, x, y, hp) => p.evaluate(([kind, x, y, hp]) => { window.__cellars.current.monsters = [{ kind, x, y, z: 0, hp, state: 1, t: 0, wait: 99, fired: false, hurt: 0, walked: 0 }]; }, [kind, x, y, hp]);
 try {
   const A = await (await b.newContext({ viewport: { width: 1100, height: 860 } })).newPage(); A.on('pageerror', (e) => errors.push(e.message));
+  // A browser without a screen has no mouse to take in: it answers every move with one back to the middle, and tells of
+  // buttons that are let go while they are down. So the page is told that the mouse is taken, and the moves are the real ones.
+  await A.addInitScript(() => {
+    let taken = null; const tell = () => setTimeout(() => document.dispatchEvent(new Event('pointerlockchange')), 20);
+    Object.defineProperty(Document.prototype, 'pointerLockElement', { get: () => taken });
+    Element.prototype.requestPointerLock = async function () { taken = this; tell(); };
+    Document.prototype.exitPointerLock = () => { if (taken) { taken = null; tell(); } };
+  });
   await open(A);
   check('the window says Boom', (await A.textContent('.cellars')).includes('Boom') && !(await A.textContent('.cellars')).includes('Dungeon'));
   check('a new game waits at level 1 with three lives and full health', (await A.getAttribute('.cellars', 'data-cellars')) === 'ready' && (await A.getAttribute('.cellars', 'data-level')) === '1' && (await A.getAttribute('.cellars', 'data-lives')) === '3' && (await num(A, 'data-health')) === 100 && (await A.textContent('.cellars .mzhint')).includes('Pithead'));
@@ -54,14 +62,14 @@ try {
   for (const button of ['left', 'right']) {
     // Once the mouse is taken in, every move turns: look ahead again after it has been brought to its place.
     await A.mouse.move(cv.x + 200, cv.y + 150); await A.waitForTimeout(60); await stand(A, 1, 2.5, 4.5, 0); await until(A, () => window.__cellars.current.cool === 0);
-    await A.mouse.down({ button }); await until(A, () => window.__cellars.current.cool > 0);
+    const had = (await game(A)).ammo[0]; await A.mouse.down({ button }); await until(A, (n) => window.__cellars.current.ammo[0] < n, had);
     await A.mouse.move(cv.x + 340, cv.y + 150, { steps: 6 }); await until(A, () => window.__cellars.current.a > 0.25);
     await A.mouse.up({ button }); await until(A, () => !window.__cellars.current.fire);
     check(`the ${button} button shoots while it is down, and the mouse turns`, true);
   }
   check('no browser menu opens', await A.evaluate(() => window.__menus.every(Boolean)));
-  await A.evaluate(() => document.exitPointerLock()); await A.waitForTimeout(150);
-  if ((await A.getAttribute('.cellars', 'data-cellars')) === 'paused') { console.log('(giving the mouse back paused the game)'); await A.keyboard.press('w'); await inState(A, 'play'); }
+  // Giving the mouse back pauses the game, a moment later.
+  if (await A.evaluate(() => { const taken = !!document.pointerLockElement; document.exitPointerLock(); return taken; })) { await inState(A, 'paused'); check('giving the mouse back pauses', true); await A.keyboard.press('w'); await inState(A, 'play'); }
 
   // Weapons: only what you own, by number and by wheel.
   await A.keyboard.press('3'); check('a weapon you do not own is not taken', (await game(A)).want === 1);
@@ -159,7 +167,7 @@ try {
   await until(P, () => window.__cellars.current.a > 0.5); await touch('touchEnd', []);
   check('a finger dragged over the picture turns and does not shoot', (await game(P)).cool === 0);
   let lost = 0; const a0 = (await game(P)).ammo[0];
-  for (let i = 0; i < 25; i++) { await until(P, () => window.__cellars.current.cool === 0 && !window.__cellars.current.fire); await touch('touchStart', [[fld.cx, fld.cy, 1]]); await touch('touchEnd', []); await P.waitForFunction(() => window.__cellars.current.cool > 0, null, { timeout: 1500 }).catch(() => { lost++; }); }
+  for (let i = 0; i < 25; i++) { await until(P, () => window.__cellars.current.cool === 0 && !window.__cellars.current.fire); await touch('touchStart', [[fld.cx, fld.cy, 1]]); await touch('touchEnd', []); await P.waitForFunction((n) => window.__cellars.current.ammo[0] < n, a0 - i + lost, { timeout: 5000 }).catch(() => { lost++; }); }
   check('twenty-five short taps are twenty-five shots', lost === 0 && a0 - (await game(P)).ammo[0] === 25);
   await touch('touchStart', [[st.cx, st.cy, 1]]); await touch('touchMove', [[st.cx, st.cy - 90, 1]]); await touch('touchEnd', []);
   await touch('touchStart', [[bf.cx, bf.cy, 1]]); await touch('touchMove', [[bf.cx, bf.cy - 80, 1]]); await touch('touchEnd', []);

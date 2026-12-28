@@ -61,6 +61,11 @@ Nothing is used for tracking or advertising. Everything below is **linked to the
 | User Content, Gameplay Content | Results of people who join a hall of fame | App Functionality |
 | User Content, Other User Content | Services offered and needed, public channel entries, and what a person attaches to a report, which staff can read | App Functionality |
 
+- **App use** (`APP_USE`) is Product Interaction, **linked** to the user, for Analytics: which game or tool an account opened,
+  when to a quarter of an hour and about how long, not of people who switched it off, kept 90 days. Not tracking in
+  Apple's sense: nothing goes to or comes from another company. Declare it before it is switched on.
+- **Visits** (`VISITS`, Analytics) are Product Interaction too, **not linked** to the user: pages and apps opened, with no
+  account and no address. Declare them when they are switched on.
 - **Screen time.** Apple describes Product Interaction as "app launches, taps, clicks [...] or other information
   about how the user interacts with the app"; time in the app fits there better than under Other Usage Data
   ("any other data about user activity in the app"). It counts for Analytics as well, because the administrators

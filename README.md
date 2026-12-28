@@ -82,7 +82,18 @@ See `docs/DEVELOPMENT.md` for running locally and `deploy/README.md` for product
 - Screen time, only if the operator switched it on (`SCREEN_TIME`, off by default): for each account and day, how long the app was open and in use, kept for 90 days. No times of day, no
   devices, nothing about what was done. Each person sees their own in Settings; an admin sees everyone's, also of
   people who hide when they are online. That an admin looked is kept in the staff log.
-- App use, only if the operator switched it on (`APP_USE`, off by default): for each account, game or tool and day, how many times it was opened and when last, kept for 90 days. Nothing of what was done inside. The administrator reads it by name, in the Admin app.
+- App use, only if the operator switched it on (`APP_USE`, off by default) and never of people who switched it
+  off in Settings: which game or tool the account opened, when to a quarter of an hour, and how long in bands, kept for 90 days.
+  Of games and rooms for several people only the day. Nothing of what was done inside. The administrator reads it by name
+  (Analytics, Admin); each person sees their own in Settings, and switching it off there deletes it at once.
+- Visits, only if the operator switched them on (`VISITS`, off by default): for each visit to the information site or the
+  messenger, the day, the site or link it came from, the country by the browser's time zone, the language, the kind of
+  device, roughly how long it took, and its steps in order: pages, apps opened, games begun, the sign-in screen, whether
+  somebody signed in or made an account. After the sign-in, opened apps are only added up per day for everybody together (while app use is on, the visit ends there). No account, network address or cookie is kept with it. A visit is recognised by a keyed hash of
+  the address and the browser's name, which is only in memory or Redis; its key changes every day. Kept for 90 days.
+- Attacks: per hour, how many sign-ins, scans and other requests were refused, by kind; no address and nothing that was
+  sent, kept for 90 days. Only if the operator switched it on (`ATTACK_ADDRESSES`, off by default): the network addresses
+  behind 50 or more refused sign-ins or scans within an hour, with the day and the number, kept for 14 days and tied to no account.
 - Files over 100 MB do not come here. They go through a Share-IT server (`BIG_FILES_URL`; ours is share-it.site), in parts
   sealed on the sender's device. That server sees the size, the time and the network addresses of who uploads and who
   downloads, never the content, the name or the chat. The parts are deleted after 7 days at the latest.

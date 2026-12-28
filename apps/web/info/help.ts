@@ -12,6 +12,7 @@
  * src/lib/site.ts hold: only what is live, no promise of perfect security, nothing claimed about other messengers.
  */
 import { PRIVACY_READY } from './legal';
+import { wayRows } from './whole';
 import * as site from '../src/lib/site';
 import { TERMINAL, TERMINAL_HELP, TERMINAL_PATH, terminalParts, terminalSection } from './terminal';
 import { HELP_PATH, MOVED_PLATFORMS, PLATFORMS, installSection } from './platforms';
@@ -49,6 +50,19 @@ const RFC = (n: number, text: string) => `<a href="https://www.rfc-editor.org/rf
 
 /** The technical description. Each group: its place on the page, its heading, its rows. */
 const SPECS: [id: string, title: string, rows: [string, string][]][] = [
+  // What the apps share. Every row was checked against the code on 2026-12-28; when another app learns to use the Disk or
+  // the Vault, or a program for Windows is offered again, change the row. How the apps work together comes from whole.ts.
+  ['platform', 'The platform', [
+    ['One account', 'The same account opens the messenger, the tools, the games and the pages of a business, on all your devices. Your @username and your profile are the same everywhere'],
+    ['One Vault', 'Mail, the SSH client, VPN, DB, Git, Monitor, Tester, Money, MultiAI and the calendars you follow by a secret address keep their passwords and keys in the Vault, and the key of your Disk lies there too. An app asks the Vault when it needs one'],
+    ['One Disk', 'Encrypted storage for files and folders, the same on all your devices. Documents, Spreadsheet, PDFs, PhotoEdit, Convert and the Code editor open files from the Disk and save them there, eBook opens books and DJ opens music from it, MultiAI reads files from it, Mail takes attachments from it and saves them to it, and Git keeps its repositories there as folders. Each asks your Vault for the key of the Disk and lets it go when you close the app. The device stays a second place for files everywhere'],
+    ['The same on every device', 'Your devices pass on to each other, encrypted, your calendar, tasks and contacts, documents, spreadsheets, the settings of the apps and the best results of the games. What belongs to one device stays there: App Lock, the choice of camera and microphone, and the files of PDFs and books'],
+    ['Talking is built in', 'Chats and calls are in the same app as the tools and games. A PDF or an edited photo goes to a chat from its tool, a call is scheduled in the chat it belongs to, and games for two or more have a chat and a voice call of their own'],
+    ['Work on the device', 'Documents, spreadsheets, PDFs, photos, conversions, translations and mathematics are worked on in the browser on your device, not on our server'],
+    ['Nothing to install', 'The messenger, the tools and the games need nothing but a browser, and an app is loaded when it is first opened. Only two extras are programs: the client for the terminal, and the one that connects a Kinect to VR chat. On gatecape.com the games and tools can be tried; saving in a tool and acting in your name need an account'],
+    ['For a business', 'A page with a @name of its own, a team with the roles Owner, Admin and Staff, a shop in the Market, and one chat for each customer that the whole team sees'],
+  ]],
+  ['together', 'How the apps work together', wayRows()],
   ['chats', 'Messages', [
     ['Protocol', `${RFC(9420, 'Messaging Layer Security (MLS, RFC 9420)')}, the open standard of the Internet Engineering Task Force, in chats of two and in groups alike. Every chat is end-to-end encrypted; there is no unencrypted mode`],
     ['Library', 'OpenMLS, open source, written in Rust and compiled to WebAssembly. It runs on your device'],
@@ -110,7 +124,7 @@ const SPECS: [id: string, title: string, rows: [string, string][]][] = [
 ];
 
 const specifications = () => `<h2 id="specifications">Specifications</h2>
-<p>The technical description of GateCape: what it is built on and how every part is encrypted. ${esc(site.SECURITY_SUB)} What is not covered stands under <a href="#limits">Limits</a>.</p>
+<p>The technical description of GateCape: what the platform gives, what it is built on and how every part is encrypted. ${esc(site.SECURITY_SUB)} What is not covered stands under <a href="#limits">Limits</a>.</p>
 ${SPECS.map(([id, title, rows]) => `<h3 id="${id}">${title}</h3>\n${table(rows)}`).join('\n')}
 <h2 id="server">What the server knows</h2>
 <div class="knows">

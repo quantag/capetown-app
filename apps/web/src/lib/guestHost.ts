@@ -14,7 +14,7 @@ const known: Record<string, unknown> = {
   version: 0, subscribe: () => () => {}, // A window may ask who "I" am to tell my things from other people's: nobody else is here.
   me: { id: 'guest', name: '' }, role: 'user',
   // What the server allows: here everything looks allowed, and the server is never reached (lib/guest.ts).
-  config: { mail: 'all', ssh: 'all', vpn: 'all', checks: 'all', tester: 'all', disk: true, calendarLine: true },
+  config: { mail: 'all', ssh: 'all', vpn: 'all', checks: 'all', tester: 'all', disk: true, calendarLine: true, gitLine: 'all', diskPack: true },
   conversations: new Map(), contacts: new Map(), blocked: new Set(), games: [], duels: [],
   nameOf: () => 'Somebody', avatarOf: () => undefined, iconOf: () => undefined, isOwnPhoto: () => false, isContact: () => false, canForwardTo: () => false, statusOf: () => undefined,
   scheduledCalls: () => [], givenTasks: async () => [], refreshPresence: async () => {},

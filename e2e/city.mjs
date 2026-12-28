@@ -66,6 +66,7 @@ try {
     check(`${name}: Enter opens the city, and now its program is here`, at(p) === '/city/' && asked.some((u) => /three/.test(u)) && (await p.title()).startsWith('GateCape Village'));
     await p.waitForTimeout(1200); await shot(p, `${name}-arrive`);
     check(`${name}: one arrives on the square, at no door`, (await p.getAttribute('.city', 'data-near')) === '' && !(await p.$('.cyopen')));
+    check(`${name}: no VR button where there is no headset`, !(await p.$('button[name=cityvr]')));
     check(`${name}: the stick for the thumb is there on a phone only`, (await p.isVisible('.cystick')) === (name === 'phone'));
 
     // Places lists every door; choosing one walks there.
@@ -110,6 +111,46 @@ try {
     await p.context().close();
   }
 
+  // ---------- a headset's browser ----------
+  // No headset here: the browser only says that it has one, and writes down how it was asked to start.
+  const head = await (await b.newContext({ viewport: { width: 1280, height: 800 } })).newPage();
+  head.on('pageerror', (e) => errors.push(e.message));
+  await head.addInitScript(() => { window.__xr = []; Object.defineProperty(navigator, 'xr', { value: { isSessionSupported: async (m) => m === 'immersive-vr', requestSession: async (mode) => { window.__xr.push({ mode, pressed: navigator.userActivation?.isActive === true }); throw new Error('no headset in this test'); }, addEventListener() {}, removeEventListener() {} }, configurable: true }); });
+  await head.goto(`${SITE}/`); await head.click('.enter a'); await head.waitForSelector('.city[data-city=ready]');
+  check('in a headset the village offers one large button, Enter VR', await head.isVisible('button[name=cityvr]') && (await head.locator('button[name=cityvr]').boundingBox()).height >= 90);
+  check('nothing starts the headset before a press', (await head.evaluate(() => window.__xr.length)) === 0);
+  await head.click('button[name=cityvr]');
+  check('the press asks the headset for the village all around', await head.waitForFunction(() => window.__xr.length === 1 && window.__xr[0].mode === 'immersive-vr' && window.__xr[0].pressed, null, { timeout: 5000 }).then(() => true, () => false));
+  check('a headset that does not start says so, and the village on the page goes on', await head.waitForSelector('.cyvr p:has-text("did not start")', { timeout: 5000 }).then(() => true, () => false) && (await head.getAttribute('.city', 'data-city')) === 'ready');
+  await shot(head, 'headset-button');
+  await head.close();
+  // ---------- where a visitor walks ----------
+  // Told to a server that takes it, and to no other. The server is played here: the page's policy names the real one.
+  for (const has of [false, true]) {
+    const page = await (await b.newContext({ bypassCSP: true, viewport: { width: 900, height: 700 } })).newPage(), said = []; let asks = 0;
+    await page.route(/\/city\/open$/, (r) => { asks++; return has ? r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"ghosts":true}' }) : r.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: '{}' }); });
+    await page.route(/\/city\/ghost$/, (r) => { said.push({ body: r.request().postData() ?? '', h: r.request().headers() }); return r.fulfill({ status: 200, body: '{"ok":true}' }); });
+    await page.goto(`${SITE}/city/`); await page.waitForSelector('.city[data-city=ready]');
+    await page.waitForTimeout(3000);
+    if (!has) { check('a server that does not know visitors is asked once and told nothing', asks === 1 && said.length === 0, `${asks} ${said.length}`); await page.context().close(); continue; }
+    check('one that does is told an id of this visit and six bytes, and nothing of who it is', asks === 1 && said.length >= 1 && said.every((x) => /^[A-Za-z0-9_-]{16}\.[A-Za-z0-9+/]{8}$/.test(x.body) && !x.h.authorization && !x.h.cookie), JSON.stringify(said[0]));
+    const still = said.length; await page.waitForTimeout(4500);
+    check('who stands is told of seldom', said.length <= still + 1, `${still} ${said.length}`);
+    await page.evaluate(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => true }); }); await page.waitForTimeout(300);
+    const hid = said.length; await page.waitForTimeout(11000);
+    check('nothing is told while the page is hidden', said.length === hid, `${hid} ${said.length}`);
+    await page.evaluate(() => { delete document.hidden; });
+    await page.click('button[name=cityplaces]'); await page.click('[data-walk=chess]'); await page.waitForSelector('.city[data-near=chess]', { timeout: 60000 }); await page.click('.cyopen'); await page.waitForSelector('.city[inert]');
+    await page.waitForTimeout(500); const open = said.length; await page.waitForTimeout(11000);
+    check('nor while a game is open over the village', said.length === open && open > hid, `${hid} ${open} ${said.length}`);
+    await page.context().close();
+  }
+  // ---------- a file that does not arrive ----------
+  const torn = await (await b.newContext()).newPage(), tornErrors = []; torn.on('pageerror', (e) => tornErrors.push(e.message));
+  await torn.route(/people[^/]*\.bin/, (r) => r.abort());
+  await torn.goto(`${SITE}/city/`);
+  check('a part that does not arrive ends in every door as a plain link, not in waiting', await torn.waitForSelector('.cyplain a', { timeout: 30000 }).then(() => true, () => false) && tornErrors.length === 0, tornErrors.join(' '));
+  await torn.context().close();
   // ---------- a browser with no 3D ----------
   const none = await (await b.newContext()).newPage();
   await none.addInitScript(() => { HTMLCanvasElement.prototype.getContext = ((was) => function (kind, ...more) { return /webgl/.test(kind) ? null : was.call(this, kind, ...more); })(HTMLCanvasElement.prototype.getContext); });

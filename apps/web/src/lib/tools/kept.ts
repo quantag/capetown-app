@@ -23,7 +23,7 @@ import type { DocSync } from './docs';
  * accounts of Money stay where they are.
  */
 /** Every game's own place in the encrypted store of the device, and the Translator's choice of languages. */
-export const GAME_KEYS = ['blocks', 'bricks', 'cellars', 'claim', 'coconuts', 'crates', 'doubles', 'fives', 'hanoi', 'homeguard', 'kingdoms', 'maze', 'mines', 'pit', 'pizza', 'preferans', 'python', 'rooftops', 'rotors', 'salvo', 'skyguard', 'solitaire', 'sudoku', 'trains', 'ahoy', 'bomber', 'buggies', 'builder', 'volley'];
+export const GAME_KEYS = ['blocks', 'bricks', 'cellars', 'claim', 'coconuts', 'crates', 'doubles', 'fives', 'hanoi', 'homeguard', 'kingdoms', 'empires', 'maze', 'mines', 'penguins', 'pit', 'pizza', 'preferans', 'python', 'rooftops', 'rotors', 'salvo', 'skyguard', 'solitaire', 'sudoku', 'trains', 'ahoy', 'bomber', 'buggies', 'builder', 'volley'];
 const SECURE = [...GAME_KEYS, 'translate'];
 /** The largest single thing that travels, in characters, and how many chats bring their own background. */
 export const KEPT_LIMIT = 1_000_000, BG_CHATS = 100;
@@ -40,9 +40,9 @@ type Record_ = 'hi' | 'lo' | 'hi map' | 'lo map' | 'lo pairs' | 'lo by t' | 'all
 const BEST: { best: Record_ } = { best: 'hi' }, BEST_MAP: { best: Record_ } = { best: 'hi map' };
 export const RECORDS: Record<string, Record<string, Record_>> = {
   blocks: BEST, bricks: BEST, cellars: BEST, claim: BEST, fives: BEST, maze: BEST, pit: BEST, python: BEST, rooftops: BEST, skyguard: BEST, bomber: BEST, builder: BEST,
-  coconuts: BEST_MAP, trains: BEST_MAP, doubles: BEST_MAP,
+  coconuts: BEST_MAP, trains: BEST_MAP, doubles: BEST_MAP, penguins: BEST_MAP,
   homeguard: { best: 'hi', found: 'all' }, ahoy: { best: 'hi', wins: 'hi' }, volley: { best: 'hi map', wins: 'hi map' },
-  kingdoms: { best: 'hi map', won: 'hi' }, preferans: { best: 'hi map', won: 'hi', played: 'hi', hints: 'hi' },
+  kingdoms: { best: 'hi map', won: 'hi' }, empires: BEST_MAP, preferans: { best: 'hi map', won: 'hi', played: 'hi', hints: 'hi' },
   mines: { best: 'lo map' }, crates: { best: 'lo map' }, buggies: { best: 'lo map' }, sudoku: { best: 'lo map', won: 'hi map' },
   hanoi: { best: 'lo pairs' }, solitaire: { best: 'lo by t', won: 'hi map' }, pizza: { stars: 'hi map' },
 };
@@ -103,9 +103,13 @@ const LOCAL: Record<string, { ok: (v: string | null) => boolean; set?: (v: strin
       void import('../callBackground').then((m) => { const b = v ? JSON.parse(v) : { kind: 'none' }; if (b.kind !== 'scene' || m.SCENES.some((x) => x.id === b.id)) m.setBackdrop(b); }).catch(() => {});
     },
   },
-  // The city of apps: walking unseen, and that the notice about being seen was read.
+  // The village of apps: hidden from the others (`unseen`), chosen under the words that also let the place be told as a
+  // shadow (`hidden`, lib/city/ghost.ts), and that the notice about being seen was read.
   'capetown.city.unseen': { ok: (v) => v === null || v === '1' },
+  'capetown.city.hidden': { ok: (v) => v === null || v === '1' },
   'capetown.city.told': { ok: (v) => v === null || v === '1' },
+  // VR chat as two pictures side by side: seen with relaxed eyes (nothing kept) or with crossed ones.
+  'capetown.vr.pair': { ok: (v) => v === null || v === 'cross' },
   // My figure in 3D (lib/figure/look.ts): one sign per choice.
   'capetown.figure': { ok: (v) => v === null || /^[0-9a-z]{14}$/.test(v) },
   'capetown.code.wrap': { ok: (v) => v === null || v === '0' || v === '1' },

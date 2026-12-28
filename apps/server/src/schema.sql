@@ -385,8 +385,26 @@ CREATE TABLE IF NOT EXISTS screen_time (
 );
 CREATE INDEX IF NOT EXISTS screen_time_day ON screen_time (day);
 
--- App use (admin.ts), only with APP_USE=1: which account opened which game or tool, per day: how many times and when
--- last. Nothing of what was done inside. Rows go after 90 days.
+-- App use (appuse.ts), only with APP_USE=1 and never of an account that switched it off: which account opened which game or
+-- tool. app_use: per day, how many times and when last (to a quarter of an hour, or only the day). app_opens: each opening
+-- in its order, with its length in bands. Nothing of what was done inside. Rows go after 90 days, or at once when it is switched off.
+-- What an older version noted, before the Privacy page told of it, is not taken over: app_opens is new with that page.
+DO $$ BEGIN IF to_regclass('app_opens') IS NULL AND to_regclass('app_use') IS NOT NULL THEN DELETE FROM app_use; END IF; END $$;
+CREATE TABLE IF NOT EXISTS app_use_choice (
+  user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  yes     boolean NOT NULL,
+  day     date NOT NULL
+);
+CREATE TABLE IF NOT EXISTS app_opens (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  day     date NOT NULL,
+  n       smallint NOT NULL,
+  app     text NOT NULL,
+  at      timestamptz NOT NULL,
+  long    smallint NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, day, n)
+);
+CREATE INDEX IF NOT EXISTS app_opens_day ON app_opens (day);
 CREATE TABLE IF NOT EXISTS app_use (
   user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   app     text NOT NULL,
@@ -396,6 +414,61 @@ CREATE TABLE IF NOT EXISTS app_use (
   PRIMARY KEY (user_id, app, day)
 );
 CREATE INDEX IF NOT EXISTS app_use_day ON app_use (day);
+
+-- Visits (visits.ts), only with VISITS=1: where somebody came from and what they did, with no account, no address and
+-- nothing to recognise them by on another day. No time of day either, and random ids: visits.ts says why. For 90 days.
+CREATE TABLE IF NOT EXISTS visits (
+  id        uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  day       date NOT NULL,
+  first     boolean NOT NULL,             -- this visitor's first visit of the day
+  source    text NOT NULL,
+  campaign  text NOT NULL,
+  landing   text NOT NULL,
+  country   text NOT NULL,                -- by the time zone the browser names
+  lang      text NOT NULL,
+  device    text NOT NULL,
+  long      smallint NOT NULL DEFAULT 0,  -- under 10 s, 1 min, 5 min, 30 min, more
+  steps     smallint NOT NULL DEFAULT 0,
+  opened    boolean NOT NULL DEFAULT false,
+  played    boolean NOT NULL DEFAULT false,
+  login     boolean NOT NULL DEFAULT false, -- saw the sign-in
+  signup    boolean NOT NULL DEFAULT false, -- made an account
+  member    boolean NOT NULL DEFAULT false, -- had one before
+  last_kind text NOT NULL DEFAULT '',
+  last_name text NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS visits_day ON visits (day);
+CREATE TABLE IF NOT EXISTS visit_steps (
+  visit_id uuid NOT NULL REFERENCES visits(id) ON DELETE CASCADE,
+  n        smallint NOT NULL,
+  kind     text NOT NULL,
+  name     text NOT NULL,
+  PRIMARY KEY (visit_id, n)
+);
+-- Apps opened and games begun by people who are signed in: a number per day, tied to no visit.
+CREATE TABLE IF NOT EXISTS visit_sums (
+  day  date NOT NULL,
+  kind text NOT NULL,
+  app  text NOT NULL,
+  n    integer NOT NULL,
+  PRIMARY KEY (day, kind, app)
+);
+-- What this server refuses that looks like an attack (attacks.ts): sums per hour, and apart from them, only when switched
+-- on, the addresses behind very many refusals. Neither holds an account or joins to a visit.
+CREATE TABLE IF NOT EXISTS attack_sums (
+  hour timestamptz NOT NULL,
+  kind text NOT NULL,
+  what text NOT NULL,
+  n    bigint NOT NULL,
+  PRIMARY KEY (hour, kind, what)
+);
+CREATE TABLE IF NOT EXISTS attack_sources (
+  day     date NOT NULL,
+  address text NOT NULL,
+  kind    text NOT NULL,
+  n       bigint NOT NULL,
+  PRIMARY KEY (day, address, kind)
+);
 
 -- Lines of the SSH client (ssh.ts), for 14 days: who, when, and a keyed hash of the address. It answers "which account
 -- was that?" when somebody names an address in a complaint, and nothing without one.
@@ -446,6 +519,24 @@ CREATE TABLE IF NOT EXISTS calendar_lines (
 );
 CREATE INDEX IF NOT EXISTS calendar_lines_target ON calendar_lines (target, at);
 CREATE INDEX IF NOT EXISTS calendar_lines_at ON calendar_lines (at);
+
+-- Lines of MultiAI to AI services that a person named themselves (tester.ts, AI), kept the same way and as long.
+CREATE TABLE IF NOT EXISTS ai_lines (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  at      timestamptz NOT NULL DEFAULT now(),
+  target  bytea NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ai_lines_target ON ai_lines (target, at);
+CREATE INDEX IF NOT EXISTS ai_lines_at ON ai_lines (at);
+
+-- Lines of Git to git servers over https (tester.ts, GIT), kept the same way and as long.
+CREATE TABLE IF NOT EXISTS git_lines (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  at      timestamptz NOT NULL DEFAULT now(),
+  target  bytea NOT NULL
+);
+CREATE INDEX IF NOT EXISTS git_lines_target ON git_lines (target, at);
+CREATE INDEX IF NOT EXISTS git_lines_at ON git_lines (at);
 
 -- Lines to people's own OpenVPN servers, for the SSH client (vpn.ts), kept the same way and as long: who, when, and a
 -- keyed hash of the VPN server's address and port. Nothing of what passed: that is encrypted between the browser and

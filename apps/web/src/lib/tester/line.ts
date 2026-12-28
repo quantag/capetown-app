@@ -47,7 +47,7 @@ const FRAME = 32 * 1024, WAIT_MS = 30_000;
 const testRoot = (): Uint8Array | undefined => { try { const r = import.meta.env.DEV && localStorage.getItem('mail-test-root'); return r ? unb64(r) : undefined; } catch { return undefined; } };
 
 /** Another tool's use of the same kind of line (the Calendar): its address at GateCape's server, and its own words where the Tester's do not fit. */
-export interface LineKind { path: string; why?: Record<string, string> }
+export interface LineKind { path: string; why?: Record<string, string>; /** How long the service may be silent, where the usual half minute is too short. */ wait?: number }
 /** Opens an encrypted connection to a service. `stop` ends it at any moment. */
 export async function openLine(t: Target, stop?: AbortSignal, kind: LineKind = { path: '/tester' }): Promise<Wire> {
   const why = (r: string): string | undefined => kind.why?.[r] ?? WHY[r];
@@ -75,7 +75,7 @@ export async function openLine(t: Target, stop?: AbortSignal, kind: LineKind = {
   const wait = async (until: () => boolean) => {
     while (!until() && !error && !ended) {
       let late: ReturnType<typeof setTimeout> | undefined;
-      await new Promise<void>((ok) => { wake = ok; late = setTimeout(() => { fail(new LineError('The service does not answer.')); ok(); }, WAIT_MS); });
+      await new Promise<void>((ok) => { wake = ok; late = setTimeout(() => { fail(new LineError('The service does not answer.')); ok(); }, tls && !tls.handshaking() ? kind.wait ?? WAIT_MS : WAIT_MS); });
       clearTimeout(late); wake = null;
     }
   };

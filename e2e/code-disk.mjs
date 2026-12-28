@@ -24,7 +24,7 @@ const server = (p) => p.evaluate(async () => (await import('/src/lib/api.ts')).a
 const text = (p) => p.$$eval('.cdhost .cm-line', (l) => l.map((x) => x.textContent).join('\n'));
 const type = async (p, t) => { await p.click('.cdhost .cm-content'); await p.keyboard.press('Control+End'); await p.keyboard.type(t); await p.waitForSelector('[data-kept=yes]'); };
 const state = (p, st) => p.waitForSelector(`.cdwin [data-server=${st}]`, { timeout: 20_000 });
-const entries = (p) => p.$$eval('.cdpick [data-entry]', (l) => l.map((x) => x.dataset.entry));
+const entries = (p) => p.$$eval('.dfwin [data-entry]', (l) => l.map((x) => x.dataset.entry));
 const editor = async (p) => { if (!(await p.isVisible('button[name=tool-code]'))) await tools(p); await p.click('button[name=tool-code]'); await p.waitForSelector('.cdshelf'); };
 try {
   const ctx = await b.newContext({ serviceWorkers: 'block', acceptDownloads: true, viewport: { width: 1280, height: 800 }, locale: 'en-US' }), A = await ctx.newPage();
@@ -39,9 +39,9 @@ try {
 
   // Before there is a Disk: said in words, with no Vault asked.
   await tools(A); await editor(A);
-  await A.click('button[name=code-disk]'); await A.waitForSelector('.cdpick .error');
-  check('with no Disk yet it says where to make one', /You have no Disk yet/.test(await A.textContent('.cdpick .error')) && !(await A.$('.vaskbox')));
-  await A.click('.cdpick button[aria-label=Close]'); await A.click('.cdshelf button[aria-label=Close]').catch(() => A.keyboard.press('Escape'));
+  await A.click('button[name=code-disk]'); await A.waitForSelector('.dfwin .error');
+  check('with no Disk yet it says where to make one', /You have no Disk yet/.test(await A.textContent('.dfwin .error')) && !(await A.$('.vaskbox')));
+  await A.click('.dfwin button[aria-label=Close]'); await A.click('.cdshelf button[aria-label=Close]').catch(() => A.keyboard.press('Escape'));
 
   // A Vault and a Disk with a folder and a file, made in the Disk's own window.
   await A.evaluate(async (m) => { const v = await import('/src/lib/vault/vault.ts'); await v.create(m, 'me'); v.lock(); }, MASTER);
@@ -62,14 +62,14 @@ try {
   await editor(A);
   await A.click('button[name=code-disk]'); await A.waitForSelector('.vaskbox');
   check('the Vault says what it is opened for', /To open your Disk/.test(await A.textContent('.vaskbox')));
-  await A.click('.vaskbox button[aria-label=Close]'); await A.waitForSelector('.cdpick', { state: 'detached' });
+  await A.click('.vaskbox button[aria-label=Close]'); await A.waitForSelector('.dfwin', { state: 'detached' });
   check('with the Vault shut nothing opens, and nothing is complained of', !(await A.$('.cdshelf .error')));
-  await A.click('button[name=code-disk]'); await unlock(A); await A.waitForSelector('.cdpick[data-diskdir="/"]');
+  await A.click('button[name=code-disk]'); await unlock(A); await A.waitForSelector('.dfwin[data-diskdir="/"]');
   check('the Disk is shown: folders first, then files', (await entries(A)).join() === 'src,hello.py', (await entries(A)).join());
-  await A.click('.cdpick [data-entry="src"]'); await A.waitForSelector('.cdpick[data-diskdir="/src"]');
-  check('into a folder, which is empty', !!(await A.$('.cdpick [data-empty]')) && (await entries(A)).length === 0);
-  await A.click('.cdpick button[name=code-up]'); await A.waitForSelector('.cdpick[data-diskdir="/"]');
-  await A.click('.cdpick [data-entry="hello.py"]'); await A.waitForSelector('.cdwin[data-codeopen="hello.py"]');
+  await A.click('.dfwin [data-entry="src"]'); await A.waitForSelector('.dfwin[data-diskdir="/src"]');
+  check('into a folder, which is empty', !!(await A.$('.dfwin [data-empty]')) && (await entries(A)).length === 0);
+  await A.click('.dfwin button[name=diskfiles-up]'); await A.waitForSelector('.dfwin[data-diskdir="/"]');
+  await A.click('.dfwin [data-entry="hello.py"]'); await A.waitForSelector('.cdwin[data-codeopen="hello.py"]');
   check('a file of the Disk opens with its colours', await text(A) === `# ${SECRET}\nprint("hello")\n` && await A.getAttribute('.cdwin', 'data-lang') === 'py', await text(A));
   check('the window says where it is', (await A.textContent('[data-where]')) === 'Disk: /hello.py' && await state(A, 'saved').then(() => true) && /As on the Disk/.test(await A.textContent('.shfoot')));
 
@@ -82,9 +82,9 @@ try {
   check('no text and no name went to the server in the clear', !ours.some((x) => x.includes(SECRET) || x.includes(MINE) || x.includes('hello.py')));
   await A.click('button[name=code-back]'); await A.waitForSelector('.cdshelf');
   check('the list says that it is a file of the Disk', /Disk: \/hello\.py/.test(await A.textContent('[data-code="hello.py"]')));
-  await A.click('button[name=code-disk]'); await A.waitForSelector('.cdpick[data-diskdir="/"]');
+  await A.click('button[name=code-disk]'); await A.waitForSelector('.dfwin[data-diskdir="/"]');
   check('while the editor is open the key is not asked for again', !(await A.$('.vaskbox')));
-  await A.click('.cdpick [data-entry="hello.py"]'); await A.waitForSelector('.cdwin[data-codeopen="hello.py"]');
+  await A.click('.dfwin [data-entry="hello.py"]'); await A.waitForSelector('.cdwin[data-codeopen="hello.py"]');
   check('opened again it is read from the Disk, with what was saved, and stays one entry', (await text(A)).endsWith(`# ${MINE}\n`) && (await A.$$('.cdtab[data-tab="hello.py"]')).length === 1, await text(A));
 
   // Another device took the file away meanwhile.
@@ -98,9 +98,12 @@ try {
   // A file of the device goes onto the Disk.
   await A.click('button[name=code-newtab]'); await A.fill('input[name=code-newname]', 'hello.py'); await A.keyboard.press('Enter'); await A.waitForSelector('.cdtab.on[data-tab^="hello"]');
   await type(A, `// ${NEW}\n`);
-  await A.click('button[name=code-more]'); await A.click('.cdmenu button:text-is("Save to the Disk")'); await state(A, 'saved');
+  await A.click('button[name=code-more]'); await A.click('.cdmenu button:text-is("Save to the Disk…")'); await A.waitForSelector('.dfwin[data-diskdir="/"]');
+  await A.click('button[name=diskfiles-save]'); await A.waitForSelector('[data-disksame]');
+  check('a file of the same name is not replaced by itself', (await server(A)).items.filter((x) => x.file).length === 1);
+  await A.click('button[name=diskfiles-both]'); await state(A, 'saved');
   const where = await A.textContent('[data-where]');
-  check('"Save to the Disk" puts it at the top, under a free name', /^Disk: \/hello \(\d\)\.py$/.test(where) && (await server(A)).items.filter((x) => x.file).length === 2, where);
+  check('"Keep both" puts it there under a free name', /^Disk: \/hello \(\d\)\.py$/.test(where) && (await server(A)).items.filter((x) => x.file).length === 2, where);
   check('and nothing of it went in the clear', !ours.some((x) => x.includes(NEW)));
   await type(A, '// again\n'); await A.keyboard.press('Control+s'); await state(A, 'saved');
   check('from then on Save writes the Disk', (await server(A)).items.filter((x) => x.file).length === 2);
@@ -109,7 +112,7 @@ try {
   await A.click('button[name=code-back]'); await A.waitForSelector('.cdshelf'); await A.click('.cdshelf button[aria-label=Close]'); await A.waitForSelector('.cdshelf', { state: 'detached' });
   await editor(A); await A.click('button[name=code-disk]'); await A.waitForSelector('.vaskbox');
   check('after the editor was closed the Vault is asked again', true);
-  await unlock(A); await A.waitForSelector('.cdpick[data-diskdir="/"]');
+  await unlock(A); await A.waitForSelector('.dfwin[data-diskdir="/"]');
   check('both files are there', (await entries(A)).filter((n) => n.startsWith('hello')).length === 2, (await entries(A)).join());
   if (process.env.SHOTS) await A.screenshot({ path: `${process.env.SHOTS}/code-disk.png` });
 } catch (e) { ok = false; console.log('FAILED', e.message.split('\n').slice(0, 6).join('\n')); }

@@ -40,7 +40,7 @@ const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.is
 const scripts = walk(dir).filter((f) => f.endsWith('.js'));
 check('the messenger\u2019s own program is in no file of the public pages', !scripts.some((f) => /window\.capetown\s*=|capetown_mls/.test(readFileSync(f, 'utf8'))) && !walk(dir).some((f) => /capetown_mls.*\.wasm$/.test(f)));
 
-const TOOLS = ['vr', 'tuner', 'calendar', 'contacts', 'tasks', 'food', 'math', 'ebook', 'mail', 'translate', 'money', 'disk', 'vault', 'vpn', 'ssh', 'db', 'tester', 'monitor', 'pdf'];
+const TOOLS = ['vr', 'tuner', 'dj', 'calendar', 'contacts', 'tasks', 'food', 'math', 'ebook', 'mail', 'translate', 'money', 'disk', 'vault', 'vpn', 'ssh', 'db', 'git', 'tester', 'monitor', 'pdf', 'multiai'];
 check('every tool has its picture for the list', TOOLS.every((t) => existsSync(join(dir, 'shots', `${t}.png`))), TOOLS.filter((t) => !existsSync(join(dir, 'shots', `${t}.png`))).join(' '));
 const b = await chromium.launch();
 const errors = [];
@@ -58,7 +58,7 @@ try {
   for (const [name, opts] of [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }]]) {
     const ctx = await b.newContext({ ...opts, acceptDownloads: true }), p = await ctx.newPage(), asked = [], said = [], reqs = [];
     p.setDefaultTimeout(15000); p.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
-    p.on('request', (r) => { const u = r.url(); reqs.push(u); if (!u.startsWith(SITE) && !u.startsWith('data:') && !u.startsWith('blob:')) asked.push(u); });
+    p.on('request', (r) => { const u = r.url(); reqs.push(u); if (!u.startsWith(SITE) && !u.startsWith('data:') && !u.startsWith('blob:') && !u.endsWith('/visit')) asked.push(u); });
     p.on('console', (m) => { if (/Content Security Policy|Refused to/.test(m.text())) said.push(m.text().slice(0, 200)); });
     const at = () => new URL(p.url()).pathname;
     const open = async (t, sel) => { await p.goto(`${SITE}/tools/${t}/`); await p.waitForSelector(sel); await p.waitForSelector(`[data-trybar=${t}]`); };
@@ -122,6 +122,12 @@ try {
     await p.click('button[name=tuner-listen]'); await needs('tuner', 'listening through the microphone');
     check(`${name}: and the Tuner is not listening`, (await p.getAttribute('.modal.tuner', 'data-tuner')) === 'idle');
 
+    // DJ: our own tracks play in the page; a recording is the messenger's.
+    await open('dj', '.modal.dj[data-dj=ready]'); await p.waitForSelector('.djdeck.a[data-state=paused]', { state: 'attached', timeout: 30000 }); await quiet('dj');
+    await p.click('button[name=dj-play-A]'); await p.waitForFunction(() => /^0:0[1-9]/.test(document.querySelector('.djdeck.a [data-time]').textContent));
+    check(`${name}: DJ plays with no account, and offers no Disk`, !(await p.$('[data-need-account]')) && !(await p.$('button[name=dj-disk]')));
+    await shot('dj'); await p.click('button[name=dj-record]'); await needs('dj', 'recording a mix');
+
     await open('ebook', '.ebshelf'); await quiet('ebook');
     await p.click('button[name=ebook-example]'); await p.waitForSelector('.ebwin[data-ready=yes]');
     await p.click('button[name=ebook-next]'); await p.click('button[name=ebook-next]'); await p.waitForFunction(() => Number(document.querySelector('.ebwin').dataset.s) >= 2);
@@ -143,6 +149,12 @@ try {
     await p.click('button[name=ct-new]'); await p.fill('input[name=ct-first]', 'Nomvula'); await p.fill('input[name=ct-last]', 'Dlamini'); await p.click('button[name=ct-save]');
     await p.waitForSelector('text=Nomvula Dlamini'); await shot('contacts');
     check(`${name}: a contact is kept in this browser`, true);
+
+    // MultiAI: a talk written by hand; asking needs the Vault, so an account.
+    await open('multiai', '.multiai[data-multiai=topic] [data-said=turn]'); await quiet('multiai'); await shot('multiai');
+    check(`${name}: the example of MultiAI is whole, and says that it is one`, (await p.$$('[data-said=turn]')).length >= 3 && !!(await p.$('[data-said] math')) && /written by hand/.test(await p.textContent('[data-goes]')));
+    await p.fill('textarea[name=ma-text]', 'And frogs?'); await p.click('button[name=ma-send]'); await needs('multiai', 'asking the AIs');
+    await p.click('button[name=ma-back]'); await p.waitForSelector('.multiai[data-multiai=room]'); await p.click('button[name=ma-newtopic]'); await needs('multiai', 'a new topic');
 
     // Tester: a suite is written here; running it goes through our server.
     await open('tester', '[data-tester=list]'); await quiet('tester');
@@ -187,6 +199,7 @@ try {
 
     // VR chat: the room alone; meeting people needs the account. Whether this machine can draw in 3D or not, nothing is asked.
     await open('vr', '.vrchat[data-vr=start]'); await quiet('vr');
+    check(`${name}: VR chat says how to start, with both Kinects and their drivers`, await p.$$eval('[data-vr-guide] details', (d) => d.map((x) => x.dataset.guide).join()) === 'screen,depth,headset,kinect2,kinect1' && await p.$('[data-guide=kinect1] a[href$="id=40278"]') !== null && await p.$('[data-guide=kinect2] a[href$="id=44559"]') !== null && (await p.$$('[data-guide] a[href$="GateCape-Kinect.zip"]')).length === 2);
     await p.click('button[name=vr-alone]');
     await p.waitForFunction(() => { const d = document.querySelector('.vrchat')?.dataset.vr; return d === 'alone' || !!document.querySelector('.vrchat .error'); });
     await quiet('vr, with the room open,'); await p.waitForTimeout(400); await shot('vr');
@@ -229,6 +242,16 @@ try {
     check(`${name}: the structure of a table`, /numeric\(10,2\)/.test(await p.textContent('[data-table=products]')));
     await p.click('button[name=db-own]'); await needs('db', 'adding a database of one\u2019s own');
     await p.click('.dbwin button[aria-label=Close]'); await p.waitForSelector('[data-db-try]', { state: 'detached' });
+    // Git shows an example repository held in the page: changes, files and history can be read, everything else asks for the sign-in.
+    const list = async () => { if (name === 'phone') await p.click('.gtpaneback'); };
+    await open('git', '[data-git-try]'); await quiet('git'); await shot('git');
+    check(`${name}: Git shows what changed in its example`, (await p.locator('button[name=git-change]').count()) > 0 && !(await p.$('[data-git-try] input[type=password], [data-git-try] input')));
+    await p.click('button[name=git-change]'); await p.waitForSelector('[data-diff]'); await list();
+    await p.fill('textarea[name=git-message]', 'Try'); await p.click('button[name=git-docommit]'); await needs('git', 'a commit');
+    await p.click('button[name=git-tab-files]'); await p.click('button[name=git-file]'); await p.waitForSelector('.gtpane .gtsay'); await list();
+    await p.click('button[name=git-tab-history]'); await p.click('[data-commit]'); await p.waitForSelector('[data-diff]'); await shot('git-history'); await list();
+    await p.click('button[name=git-own]'); await needs('git', 'a repository of one\u2019s own');
+    await p.click('.gtwin button[aria-label=Close]'); await p.waitForSelector('[data-git-try]', { state: 'detached' });
     // PDFs: an agreement written in the page is read and signed there; nothing of it is kept, and saving asks for the sign-in.
     await open('pdf', '[data-pdf=list]'); await quiet('pdf');
     await p.click('button[name=pdf-example]'); await p.waitForSelector('[data-pdf=open]');

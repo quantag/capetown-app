@@ -72,7 +72,7 @@ export function SeekWindow({ game, opt, onClose }: { game: SeekGame; opt?: strin
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className={`modal gamemodal gamedialog g-${game}`} onClick={(e) => e.stopPropagation()} data-seekwindow={game}>
-        <GameHead game={game} fame={false} title="Find a player" onClose={onClose} />
+        <GameHead dialog game={game} fame={false} title="Find a player" onClose={onClose} />
         <div className="body">
           <SeekPanel game={game} opt={opt} />
           {(game === 'buggies' || game === 'ahoy' || game === 'bomber') && <p className="small muted">You {game === 'ahoy' ? 'sail' : game === 'bomber' ? 'play' : 'race'} against the person you find; the computer {game === 'ahoy' ? 'sails the two other ships' : game === 'bomber' ? 'plays the two other miners' : 'drives the two other cars'}.</p>}

@@ -33,7 +33,25 @@ button.adrow:hover { background: var(--tint); }
 .adbarline i { display: block; height: 100%; border-radius: 3px; background: #0f6e8c; }
 .adnone { padding: 14px; }
 .adfoot { margin-top: auto; padding-top: 4px; }
+/* Analytics */
+.advkind { display: flex; flex-direction: column; gap: 8px; flex: none; }
+.advonly { align-self: flex-start; background: var(--active); color: #fff; border-radius: 16px; padding: 6px 14px; font-size: 14px; font-weight: 400; box-shadow: none; }
+.advhide { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.advdays { margin: 0; display: flex; flex-direction: column; gap: 6px; flex: none; }
+.advbars { display: flex; align-items: stretch; height: 96px; border-bottom: 1px solid var(--border); }
+.advbars button { flex: 1; min-width: 0; padding: 0 1px; background: none; border-radius: 0; box-shadow: none; display: flex; align-items: flex-end; justify-content: center; }
+.advbars i { display: block; width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: #0f6e8c; }
+.advbars button.on i { background: var(--text); }
+.advaxis { display: flex; justify-content: space-between; }
+.advvisit + .advvisit { border-top: 1px solid var(--border); }
+.advvisit .adrow { width: 100%; }
+.advsteps { margin: 0; padding: 0 14px 12px 34px; display: flex; flex-direction: column; gap: 4px; }
+.advsteps li { overflow-wrap: anywhere; }
+.adsum b.advlong { font-size: 17px; line-height: 1.55; }
 @media (max-width: 480px) {
   .adsums { grid-template-columns: repeat(2, 1fr); }
   .adsum b { font-size: 21px; }
+  .adtabs button { padding: 8px 2px; }
+  /* The six pages of Analytics stand in two rows. */
+  .adtabs:has(> :nth-child(5)) { display: grid; grid-template-columns: repeat(3, 1fr); }
 }

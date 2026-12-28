@@ -19,6 +19,8 @@ import { openBackground, openReport } from './profileBus';
 import { Gallery } from './Gallery';
 import { PageOf } from './PageForm';
 import { ServicesOf } from './Services';
+import { servicesOf } from '../lib/services';
+import { birthWords, isBirth } from '../lib/birth';
 import { TimerSetting } from './Timer';
 import { fmtTime } from './Main';
 
@@ -103,6 +105,7 @@ export function Profile({ userId, onClose, onOpenChat, onCall }: {
             <OfficialMark userId={userId} label />
             <StaffMark userId={userId} />
             {engine.aboutOf(userId) && <div className="about">{engine.aboutOf(userId)}</div>}
+            <BirthOf userId={userId} />
             {engine.statusOf(userId) && <div className={`small ${engine.statusOf(userId) === 'online' ? 'online' : 'muted'}`}>{engine.statusOf(userId)}</div>}
             {c?.verified && !c.changedKey && <div className="small verified">Verified safety number</div>}
             {c?.changedKey && <div className="small error">Security key changed. Nothing is sent to them until the new key is accepted. {engine.canAcceptKey(userId) && <button className="link" name="acceptkey" onClick={() => engine.acceptKeyChange(userId).catch(console.error)}>Accept new key</button>}</div>}
@@ -179,6 +182,19 @@ export function Profile({ userId, onClose, onOpenChat, onCall }: {
       )}
     </div>
   );
+}
+
+/** Their date of birth: as they sent it to me in our chat, or from their public page if everyone may see it. */
+function BirthOf({ userId }: { userId: string }) {
+  const [open, setOpen] = useState<string | undefined>();
+  useEffect(() => {
+    let live = true;
+    setOpen(undefined);
+    if (engine.config.profileBirth) servicesOf(userId).then((s) => { if (live) setOpen(s.birth); }).catch(() => {});
+    return () => { live = false; };
+  }, [userId]);
+  const birth = engine.birthOf(userId) ?? open;
+  return isBirth(birth) ? <div className="small muted" data-birth>Date of birth: {birthWords(birth)}</div> : null;
 }
 
 function Thumb({ m, onOpen }: { m: Message; onOpen: (url: string) => void }) {

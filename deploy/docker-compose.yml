@@ -69,6 +69,10 @@ services:
       # Screen time per account, for the admin. Switch it with: server-setup.sh screentime on|off (see README.md).
       SCREEN_TIME: ${SCREEN_TIME:-0}
       APP_USE: ${APP_USE:-0}
+      # Where visitors come from and what they do, with no account and no cookie. Switch it with: server-setup.sh visits on|off.
+      VISITS: ${VISITS:-0}
+      # Attacks (apps/server/src/attacks.ts): 1 keeps the addresses behind very many refused requests for 14 days. Sums are always kept.
+      ATTACK_ADDRESSES: ${ATTACK_ADDRESSES:-0}
       PUBLIC_GALLERY: ${PUBLIC_GALLERY:-1}
       # Public profiles at /profiles/<username> for people with no account; 0 switches them off.
       PUBLIC_PROFILES: ${PUBLIC_PROFILES:-1}
@@ -95,6 +99,9 @@ services:
       # The same kind of line for the Calendar's calendars of other services (subscriptions by address): all, admin or
       # off. Port 443 alone, counts and record of its own (apps/server/src/tester.ts, CALENDAR).
       CALENDAR_RELAY: ${CALENDAR_RELAY:-all}
+      # And for MultiAI's services of a person's own choice: longer lines, five services a day (tester.ts, AI).
+      AI_RELAY: ${AI_RELAY:-all}
+      GIT_RELAY: ${GIT_RELAY:-all}
       # The line to people's own OpenVPN servers, so that the SSH client reaches servers inside a VPN: all, admin or off.
       # Over TCP, to public addresses, never to mail ports. For an account that is no admin: lines at a time, hours a
       # line may last, and bytes a day (apps/server/src/vpn.ts).
@@ -133,7 +140,7 @@ services:
       FILE_STORE: ${FILE_STORE:-main}
       NODE_URL: ${NODE_URL:-}
       NODE_PEERS: ${NODE_PEERS:-}
-    volumes: [attachments:/data/attachments, "monitor_state:/state:ro"]
+    volumes: [attachments:/data/attachments, "monitor_state:/state:ro", "/var/lib/capetown-watch:/host-attacks:ro"]
     # "Ready" means this node reaches the database. Docker only shows it (docker compose ps); whatever shares
     # requests out among several nodes asks the same address, /ready.
     healthcheck:

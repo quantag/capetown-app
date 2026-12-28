@@ -16,7 +16,7 @@ import { CardArt } from './cardArt';
 import { ALL, gameGroups, nameFound } from '../lib/appGroups';
 import { SubFolder } from './SubFolder';
 import { G, GameHead, type GameId } from './GameKit';
-import { Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, SkyGuard, Fives, Solitaire, Python, Rooftops, Cellars, Crates, Salvo, Buggies, Rotors, Pit, Coconuts, HomeGuard, Hanoi, Ahoy, Bomber, Volley, Kingdoms, Preferans, Trains, Builder, Pizza } from './gameWindows';
+import { Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, SkyGuard, Fives, Solitaire, Python, Rooftops, Cellars, Crates, Salvo, Buggies, Rotors, Pit, Coconuts, HomeGuard, Hanoi, Ahoy, Bomber, Volley, Kingdoms, Empires, Preferans, Trains, Builder, Pizza, Penguins } from './gameWindows';
 import { fameWin } from '../lib/fame';
 import { Suspense, lazy } from 'react';
 
@@ -82,10 +82,12 @@ export function Apps({ title, photo, sub, onSub, find }: { /** Shows only the ga
   const [bomber, setBomber] = useState(false);
   const [volley, setVolley] = useState(false);
   const [kingdoms, setKingdoms] = useState(false);
+  const [empires, setEmpires] = useState(false);
   const [preferans, setPreferans] = useState(false);
   const [trains, setTrains] = useState(false);
   const [builder, setBuilder] = useState(false);
   const [pizza, setPizza] = useState(false);
+  const [penguins, setPenguins] = useState(false);
   useEffect(() => {
     let live = true;
     Promise.all(engine.games.map((g) => getMessage<Message>(g.id).catch(() => undefined))).then((ms) => { if (live) setGames(ms.filter((x): x is Message => !!x?.game && !!engine.conversations.get(x.conv))); });
@@ -158,6 +160,7 @@ export function Apps({ title, photo, sub, onSub, find }: { /** Shows only the ga
     ['python', 'Snake', 'Eat, grow and mind your tail', () => setPython(true)],
     ['rooftops', 'Runner', 'Run and jump across the roofs', () => setRooftops(true)],
     ['cellars', 'Boom', 'First-person shooter: monsters, keys, a way out', () => setCellars(true)],
+    ['penguins', 'Penguins', 'Give the penguins jobs and bring them home', () => setPenguins(true)],
     ['crates', 'Treasure', 'A pirate, chests of gold, and where to push them', () => setCrates(true)],
     ['salvo', 'Artillery', 'A battle in turns: two teams, one hill', () => setSalvo(true)],
     ['buggies', 'Rally', 'Toy cars: race the computer or friends', () => setBuggies(true)],
@@ -165,6 +168,7 @@ export function Apps({ title, photo, sub, onSub, find }: { /** Shows only the ga
     ['ahoy', 'Pirates', 'Pirate ships in 3D: take all four harbours', () => setAhoy(true)],
     ['bomber', 'Bomber', 'Lay a bomb and run: the last one standing wins', () => setBomber(true)],
     ['volley', 'Volleyball', 'Beach volleyball: beat the computer or a friend', () => setVolley(true)],
+    ['empires', 'Empires', 'Gather, build and conquer in real time, in 3D', () => setEmpires(true)],
     ['kingdoms', 'Kingdoms', 'Castles, armies and a hero: win the land in turns', () => setKingdoms(true)],
     ['preferans', 'Preferans', 'The card game for three, with the Sochi score', () => setPreferans(true)],
     ['trains', 'Trains', 'Lay the track, throw the switches, last long', () => setTrains(true)],
@@ -222,7 +226,7 @@ export function Apps({ title, photo, sub, onSub, find }: { /** Shows only the ga
       {start && (
         <div className="backdrop top" onClick={() => setStart(null)}>
           <div className={`modal gamemodal gamedialog g-${start}`} onClick={(e) => e.stopPropagation()} data-gamestart={start}>
-            <GameHead game={start} title={`New game of ${gameName(start)}`} onClose={() => setStart(null)} />
+            <GameHead dialog game={start} title={`New game of ${gameName(start)}`} onClose={() => setStart(null)} />
             <div className="body">
               {seekOn && <><SeekPanel game={start} /><b className="seekhead">Or play with somebody you know</b></>}
               <div className="seg" role="radiogroup" aria-label="Your colour">
@@ -262,19 +266,21 @@ export function Apps({ title, photo, sub, onSub, find }: { /** Shows only the ga
       {salvo && <Salvo onClose={() => setSalvo(false)} onChallenge={(opt) => setDuelAsk({ game: 'salvo', opt })} onFriend={() => { setSalvo(false); setStart('salvo'); setColour('any'); setQ(''); }} />}
       {buggies && <Buggies onClose={() => setBuggies(false)} onRace={(t) => setRaceAsk(t)} onSeek={seekOn ? (t) => setSeekIn({ game: 'buggies', opt: t }) : undefined} />}
       {ahoy && <Ahoy onClose={() => setAhoy(false)} onBattle={() => setRaceAsk('ahoy')} onSeek={seekOn ? () => setSeekIn({ game: 'ahoy' }) : undefined} />}
+      {empires && <Empires onClose={() => setEmpires(false)} />}
       {kingdoms && <Kingdoms onClose={() => setKingdoms(false)} />}
       {preferans && <Preferans onClose={() => setPreferans(false)} onMatch={(size) => setRaceAsk(`preferans-${size}` as RaceTrack)} />}
       {trains && <Trains onClose={() => setTrains(false)} onChallenge={(opt) => setDuelAsk({ game: 'trains', opt })} />}
       {builder && <Builder onClose={() => setBuilder(false)} />}
       {pizza && <Pizza onClose={() => setPizza(false)} />}
+      {penguins && <Penguins onClose={() => setPenguins(false)} />}
       {bomber && <Bomber onClose={() => setBomber(false)} onMatch={() => setRaceAsk('bomber')} onSeek={seekOn ? () => setSeekIn({ game: 'bomber' }) : undefined} />}
-      {volley && <Volley onClose={() => setVolley(false)} onMatch={() => setRaceAsk('volley')} onSeek={seekOn ? () => setSeekIn({ game: 'volley' }) : undefined} />}
+      {volley && <Volley grown={engine.isAged(18)} onClose={() => setVolley(false)} onMatch={() => setRaceAsk('volley')} onSeek={seekOn ? () => setSeekIn({ game: 'volley' }) : undefined} />}
       {seekIn && <SeekWindow game={seekIn.game} opt={seekIn.opt} onClose={() => setSeekIn(null)} />}
       {raceAsk && <RacePicker track={raceAsk} title={title} photo={photo} onPick={raceIn} onOutside={liveGame(raceAsk) === 'preferans' ? undefined : () => { const g = liveGame(raceAsk) as LiveGame; setRaceAsk(null); setBuggies(false); setAhoy(false); setBomber(false); setVolley(false); setOutside(g); }} onClose={() => setRaceAsk(null)} />}
       {racePlay && <RacePlay msgId={racePlay} onClose={() => setRacePlay(null)} />}
       {rotors && <Rotors onClose={() => setRotors(false)} />}
       {pit && <Pit onClose={() => setPit(false)} onChallenge={() => setDuelAsk({ game: 'pit', opt: '' })} />}
-      {coconuts && <Coconuts onClose={() => setCoconuts(false)} onChallenge={(opt) => setDuelAsk({ game: 'coconuts', opt })} />}
+      {coconuts && <Coconuts grown={engine.isAged(18)} onClose={() => setCoconuts(false)} onChallenge={(opt) => setDuelAsk({ game: 'coconuts', opt })} />}
       {homeGuard && <HomeGuard onClose={() => setHomeGuard(false)} onChallenge={() => setDuelAsk({ game: 'homeguard', opt: '' })} />}
       {hanoi && <Hanoi onClose={() => setHanoi(false)} onChallenge={(opt) => setDuelAsk({ game: 'hanoi', opt })} />}
       {duelAsk && <DuelPicker game={duelAsk.game} opt={duelAsk.opt} title={title} photo={photo} onPick={challenge} onClose={() => setDuelAsk(null)} />}

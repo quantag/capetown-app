@@ -5,8 +5,9 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { requireDevice } from './auth.js';
 import { config } from './config.js';
-import { pool, tx } from './db.js';
-import { logAction, NAME_SQL, staff } from './mod.js';
+import { APP_ID, KEEP_DAYS, logUseLook } from './appuse.js';
+import { pool } from './db.js';
+import { NAME_SQL, staff } from './mod.js';
 
 /**
  * The Admin app (Apps, Tools, for the admin only): the accounts, the apps, and who uses which app and when.
@@ -17,12 +18,9 @@ import { logAction, NAME_SQL, staff } from './mod.js';
  * 1. What the database holds anyway, read for the admin: the accounts (name, @name, role, joined, last seen, number
  *    of devices), sums over them, and how often each game was played by everybody together (plays.ts).
  *
- * 2. App use, which is collected for this page and for nothing else: an app that is signed in says "this account
- *    opened this game or tool". Kept per account, app and day: how many times, and when last. No content, nothing
- *    of what was done inside, no device. Rows go after KEEP_DAYS. "When last" is kept to the minute (audit,
- *    2026-12-28): two accounts that open the same board for two at the same moment would otherwise show the admin
- *    who plays with whom more exactly than the page needs.
- *    Only with APP_USE=1 (config.ts). Without it nothing is taken or kept, and the page says that it is off.
+ * 2. App use, except of people who switched it off: how often each opened which game or tool, and when last, to a quarter of
+ *    an hour or only the day (appuse.ts, which collects it and says what is never kept). Only with APP_USE=1; without it
+ *    the page says that it is off.
  *
  * Never in an answer: an email (the name of an account that still is its email is replaced, as everywhere in
  * moderation), an address of a caller, a chat, a contact.
@@ -30,35 +28,10 @@ import { logAction, NAME_SQL, staff } from './mod.js';
  * For an admin with a passkey used in the last minutes, like the other /mod routes; to everybody else the addresses
  * do not exist. That an admin looked at who uses what goes into the staff log, once a day.
  */
-export const KEEP_DAYS = 90;
-/** 'g:<game>' or 't:<tool>', as the app's lists name them. The server does not know the list of tools. */
-export const APP_ID = /^[gt]:[a-z][a-z0-9-]{0,23}$/;
-/** Different apps one account can be noted for in one day: more than there are, far less than a made-up flood. */
-const APPS_A_DAY = 150;
-const OPENS_MAX = 100_000;
 const PEOPLE_MAX = 1000;
 
 const Span = z.object({ days: z.coerce.number().int().min(1).max(KEEP_DAYS).default(7) });
 const day = `(now() AT TIME ZONE 'utc')::date`;
-
-/** One opening of an app. False: not noted (the day's list of this account is full). */
-export async function noteUse(userId: string, app: string): Promise<boolean> {
-  const r = await pool.query(
-    `INSERT INTO app_use (user_id, app, day, opens, last_at)
-     SELECT $1, $2, ${day}, 1, date_trunc('minute', now())
-      WHERE EXISTS (SELECT 1 FROM app_use WHERE user_id=$1 AND app=$2 AND day=${day})
-         OR (SELECT count(*) FROM app_use WHERE user_id=$1 AND day=${day}) < ${APPS_A_DAY}
-     ON CONFLICT (user_id, app, day) DO UPDATE SET opens = LEAST(app_use.opens + 1, ${OPENS_MAX}), last_at = date_trunc('minute', now())`,
-    [userId, app],
-  );
-  return (r.rowCount ?? 0) > 0;
-}
-
-/** The first look of an admin on a day goes into the staff log. */
-async function logLook(admin: string): Promise<void> {
-  const seen = await pool.query(`SELECT 1 FROM mod_log WHERE actor=$1 AND action='app-use-viewed' AND at >= date_trunc('day', now()) LIMIT 1`, [admin]);
-  if (!seen.rowCount) await tx((c) => logAction(c, admin, 'app-use-viewed', null));
-}
 
 const iso = (v: unknown): string | null => (v instanceof Date ? v.toISOString() : null);
 
@@ -69,18 +42,10 @@ const iso = (v: unknown): string | null => (v instanceof Date ? v.toISOString() 
 export function adminRoutes(app: FastifyInstance) {
   const admin = { preHandler: [requireDevice, staff('admin')] };
 
-  if (config.appUse) {
-    app.post('/me/app-use', { preHandler: requireDevice }, async (req, reply) => {
-      const { app: id } = z.object({ app: z.string().regex(APP_ID) }).parse(req.body);
-      await noteUse(req.session!.userId, id);
-      return reply.code(204).send();
-    });
-  }
-
   // Everybody: sums, and one row per account, the one seen last first.
   app.get('/mod/admin/people', admin, async (req, reply) => {
     const { days } = Span.parse(req.query);
-    if (config.appUse) await logLook(req.session!.userId);
+    if (config.appUse) await logUseLook(req.session!.userId);
     const sums = (await pool.query(
       `SELECT count(*)::int AS accounts,
               count(*) FILTER (WHERE u.created_at > now() - interval '7 days')::int AS new7,
@@ -139,7 +104,7 @@ export function adminRoutes(app: FastifyInstance) {
     const { days, user, app: one } = Span.extend({ user: z.string().uuid().optional(), app: z.string().regex(APP_ID).optional() }).parse(req.query);
     reply.header('cache-control', 'no-store');
     if (!config.appUse) return { at: Date.now(), days, appUse: false, rows: [] };
-    await logLook(req.session!.userId);
+    await logUseLook(req.session!.userId);
     const { rows } = await pool.query(
       `SELECT u.id, ${NAME_SQL('u')} AS name, u.username, a.app, sum(a.opens)::int AS opens, count(*)::int AS days, max(a.last_at) AS last_at
          FROM app_use a JOIN users u ON u.id = a.user_id

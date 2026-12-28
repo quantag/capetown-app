@@ -39,11 +39,19 @@ import { HOST, OwnAddresses, addresses, barred, lineMark, ownNames } from './ssh
  * The Calendar uses the same line for calendars of other services (subscriptions by address, CalDAV), as a kind of
  * its own (KINDS below): its own address (/calendar-line), switch (CALENDAR_RELAY), counts and record
  * (calendar_lines), so that neither tool can use up the other's day, and port 443 alone.
+ *
+ * MultiAI uses it for AI services that a person names themselves (/ai-line, AI_RELAY, ai_lines). A model may think for
+ * minutes before its first word and then write for minutes, so a line of this kind lives and may be silent longer, and
+ * carries a little more up (a question with the text of files). In return an account reaches fewer services with it.
+ *
+ * Git (Apps, Development) is a kind too: /git-line, GIT_RELAY, git_lines, port 443 alone. A clone or a push is one
+ * large answer or request, so its lines may be larger and live longer; for that, there are fewer of them at once and
+ * fewer different servers a day.
  */
 const FIRST_FRAME_MAX = 1024;
-const AUTH_MS = 10_000, CONNECT_MS = 12_000, CHECK_MS = 30_000, QUIET_MS = 30_000, LIFE_MS = 60_000;
+const AUTH_MS = 10_000, CONNECT_MS = 12_000, CHECK_MS = 30_000;
 const MIN = 60_000, DAY = 24 * 3_600_000;
-interface Limits { minute: number; day: number; /** Different services (host and port) a day. */ places: number; bytes: number; open: number }
+interface Limits { minute: number; day: number; /** Different services (host and port) a day. */ places: number; bytes: number; open: number; /** Bytes to the services a day, where they are counted apart: a large way out of here that nobody can look into would serve for guessing passwords. */ out?: number }
 const ANYBODY: Limits = { minute: 20, day: 500, places: 10, bytes: 50 * 1024 ** 2, open: 4 };
 const ADMIN: Limits = { minute: 180, day: 6000, places: 90, bytes: 600 * 1024 ** 2, open: 12 };
 /** Several accounts behind one address (an office) together. */
@@ -51,10 +59,21 @@ const ONE_ADDRESS: Limits = { minute: 60, day: 2000, places: 40, bytes: 200 * 10
 /** All accounts together towards one address of a service, a minute. */
 const TARGET_PER_MIN = 120;
 /** The whole line, a day, over all nodes. */
-const ALL_PER_DAY = 50_000, ALL_BYTES_PER_DAY = 10 * 1024 ** 3;
-const SENT_PER_LINE = 1024 * 1024, GOT_PER_LINE = 8 * 1024 * 1024, WAITING_PER_ADDRESS = 12, ALL_OPEN = 300;
+const ALL_PER_DAY = 50_000;
+const WAITING_PER_ADDRESS = 12, ALL_OPEN = 300;
+const MB = 1024 ** 2, GB = 1024 ** 3;
+/** What one kind of line may carry: per account, for an admin, per caller address, and each line by itself. */
+interface Room { anybody: Limits; admin: Limits; address: Limits; /** The whole line, bytes a day. */ allBytes: number; sent: number; got: number; quietMs: number; lifeMs: number }
+const SMALL: Room = { anybody: ANYBODY, admin: ADMIN, address: ONE_ADDRESS, allBytes: 10 * GB, sent: MB, got: 8 * MB, quietMs: 30_000, lifeMs: 60_000 };
+const PACKS: Room = {
+  anybody: { minute: 30, day: 600, places: 6, bytes: 500 * MB, open: 3, out: 100 * MB },
+  admin: { minute: 180, day: 6000, places: 90, bytes: 3 * GB, open: 12, out: GB },
+  address: { minute: 60, day: 2000, places: 20, bytes: 1536 * MB, open: 9, out: 300 * MB },
+  allBytes: 20 * GB, sent: 60 * MB, got: 110 * MB, quietMs: 60_000, lifeMs: 10 * MIN,
+};
+const ANSWERS: Room = { ...SMALL, anybody: { ...ANYBODY, places: 5 }, sent: 2 * MB, quietMs: 3 * MIN, lifeMs: 10 * MIN };
 /** Bytes of a day's budget are taken in pieces of this size, not with every frame. */
-const SLAB = 256 * 1024;
+const SLAB = 256 * 1024, OUT_SLAB = 32 * 1024;
 const HIGH = 1024 * 1024;
 
 /** The first record of a TLS handshake that begins with the client's hello. Nothing else opens the gate. */
@@ -62,12 +81,16 @@ export const tlsHello = (b: Buffer): boolean => b.length >= 6 && b[0] === 0x16 &
 export const testerPort = (port: unknown): port is number => typeof port === 'number' && Number.isInteger(port) && (port === 443 || (port >= 1024 && port <= 65535));
 
 /** One use of the line. `name` begins every count of it, so the kinds share none. */
-export interface Kind { name: string; path: string; relay: () => 'admin' | 'all' | 'off'; port: (p: unknown) => p is number; table: 'tester_lines' | 'calendar_lines' }
+export interface Kind { name: string; path: string; relay: () => 'admin' | 'all' | 'off'; port: (p: unknown) => p is number; table: 'tester_lines' | 'calendar_lines' | 'git_lines' | 'ai_lines'; room: Room }
 /** Port 443 alone. The browser tests play a calendar's site on this machine, at whatever port is free: only with the switch that lets a line reach this machine at all (SSH_RELAY_PRIVATE, never in production). */
 export const calendarPort = (port: unknown): port is number => port === 443 || (config.sshRelayPrivate && testerPort(port));
-export const TESTER: Kind = { name: 'tester', path: '/tester', relay: () => config.testerRelay, port: testerPort, table: 'tester_lines' };
-export const CALENDAR: Kind = { name: 'calendar', path: '/calendar-line', relay: () => config.calendarRelay, port: calendarPort, table: 'calendar_lines' };
-const KINDS = [TESTER, CALENDAR];
+export const TESTER: Kind = { name: 'tester', path: '/tester', relay: () => config.testerRelay, port: testerPort, table: 'tester_lines', room: SMALL };
+export const CALENDAR: Kind = { name: 'calendar', path: '/calendar-line', relay: () => config.calendarRelay, port: calendarPort, table: 'calendar_lines', room: SMALL };
+/** Port 443 alone, as the Calendar's. */
+export const GIT: Kind = { name: 'git', path: '/git-line', relay: () => config.gitRelay, port: calendarPort, table: 'git_lines', room: PACKS };
+/** The Tester's ports: a service of a person's own can stand at any. */
+export const AI: Kind = { name: 'ai', path: '/ai-line', relay: () => config.aiRelay, port: testerPort, table: 'ai_lines', room: ANSWERS };
+const KINDS = [TESTER, CALENDAR, GIT, AI];
 
 const open = new Map<string, number>(), waiting = new Map<string, number>();
 const bump = (m: Map<string, number>, k: string, d: number) => { const n = (m.get(k) ?? 0) + d; if (n > 0) m.set(k, n); else m.delete(k); };
@@ -84,7 +107,7 @@ export async function takeLine(who: [string, Limits][], to: string, kind: Kind =
   for (const [k, max] of who) {
     // The different services first: a refusal there must not use up the day's lines.
     const key = `${n}-places:${k}:${today()}`, seen = (await getJson<string[]>(key)) ?? [];
-    if (!seen.includes(to)) { if (seen.length >= max.places) return back('places'); await setJson(key, [...seen, to], DAY); }
+    if (!seen.includes(to)) { if (seen.length >= (max.places)) return back('places'); await setJson(key, [...seen, to], DAY); }
     if (!(await take(`${n}-m:${k}`, max.minute, MIN))) return back('busy');
     took.push(`${n}-m:${k}`);
     if (!(await take(`${n}-d:${k}`, max.day, DAY))) return back('day');
@@ -108,12 +131,12 @@ export async function tester(app: FastifyInstance) {
   await lookOwn();
 
   for (const kind of kinds) app.get(kind.path, { websocket: true }, (socket, req) => {
-    const ip = callerAddress(req.ip), n = kind.name, key = (k: string) => `${n}:${k}`;
+    const ip = callerAddress(req.ip), n = kind.name, room = kind.room, key = (k: string) => `${n}:${k}`;
     let far: Socket | null = null, unlisten: (() => void) | null = null, held: string[] = [], busy = false, over = false, counted = true, ready = false, tls = false;
     let check: NodeJS.Timeout | undefined, quiet: NodeJS.Timeout | undefined, life: NodeJS.Timeout | undefined;
     let sent = 0, got = 0;
     /** Adds to what was moved today; false when that is too much. */
-    let mayCarry: (n: number) => Promise<boolean> = async () => true;
+    let mayCarry: (n: number, out?: boolean) => Promise<boolean> = async () => true;
     const timer = setTimeout(() => end('timeout'), AUTH_MS);
 
     /** Ends the line; `why` is a word the app has a sentence for. */
@@ -127,7 +150,7 @@ export async function tester(app: FastifyInstance) {
       far?.destroy();
       try { socket.close(4000, why); } catch { try { socket.terminate(); } catch { /* gone */ } }
     };
-    const moved = () => { clearTimeout(quiet); quiet = setTimeout(() => end('quiet'), QUIET_MS); };
+    const moved = () => { clearTimeout(quiet); quiet = setTimeout(() => end('quiet'), room.quietMs); };
 
     bump(waiting, key(ip), 1);
     socket.on('error', () => end('protocol'));
@@ -146,7 +169,7 @@ export async function tester(app: FastifyInstance) {
         if (!s?.deviceId || s.bare || s.linked || s.suspended) return 'unauthorized';
         const { rows } = await pool.query('SELECT cert IS NOT NULL AS ok FROM devices WHERE id=$1', [s.deviceId]);
         if (!rows[0]?.ok) return 'unauthorized';
-        const max = (await activeRole(s.userId)) === 'admin' ? ADMIN : kind.relay() === 'all' ? ANYBODY : null;
+        const max = (await activeRole(s.userId)) === 'admin' ? room.admin : kind.relay() === 'all' ? room.anybody : null;
         return max ? { userId: s.userId, deviceId: s.deviceId, max } : 'admins';
       };
       const s = await allowed();
@@ -154,14 +177,14 @@ export async function tester(app: FastifyInstance) {
       if (typeof host !== 'string' || !(isIP(host) || HOST.test(host))) return end('address');
       if (!kind.port(port)) return end('port');
       if (over) return;
-      const admin = s.max === ADMIN, to = `${host.toLowerCase().replace(/\.$/, '')}:${port}`;
-      const who: [string, Limits][] = [[s.userId, s.max], ...(admin ? [] : [[`ip:${ip}`, ONE_ADDRESS] as [string, Limits]])];
+      const admin = s.max === room.admin, to = `${host.toLowerCase().replace(/\.$/, '')}:${port}`;
+      const who: [string, Limits][] = [[s.userId, s.max], ...(admin ? [] : [[`ip:${ip}`, room.address] as [string, Limits]])];
       if (who.some(([k, max]) => (open.get(key(k)) ?? 0) >= max.open) || (open.get(key('all')) ?? 0) >= ALL_OPEN) return end('busy');
       held = [...who.map(([k]) => key(k)), key('all')];
       for (const k of held) bump(open, k, 1);
       if (counted) { counted = false; bump(waiting, key(ip), -1); }
       clearTimeout(timer);
-      life = setTimeout(() => end('long'), LIFE_MS);
+      life = setTimeout(() => end('long'), room.lifeMs);
 
       const found = await addresses(host);
       if (over) return;
@@ -177,12 +200,20 @@ export async function tester(app: FastifyInstance) {
       if (!(await take(`${n}-to:${dest}`, TARGET_PER_MIN, MIN))) { req.log.warn({ user: s.userId, kind: n }, 'line refused: many lines to one address'); return end('crowded'); }
       if (over) return;
       // A day's bytes, for each who counts and for the whole line, taken in pieces.
-      let left = 0;
-      mayCarry = async (n) => {
+      let left = 0, leftOut = 0;
+      mayCarry = async (n, out) => {
+        if (out && who.some(([, max]) => max.out)) {
+          if (n > leftOut) {
+            const piece = Math.max(OUT_SLAB, n);
+            for (const [k, max] of who) if (max.out && !(await take(`${kind.name}-o:${k}`, max.out, DAY, piece))) return false;
+            leftOut += piece;
+          }
+          leftOut -= n;
+        }
         if (n <= left) { left -= n; return true; }
         const piece = Math.max(SLAB, n);
         for (const [k, max] of who) if (!(await take(`${n}-b:${k}`, max.bytes, DAY, piece))) return false;
-        if (!(await take(`${n}-b:all`, ALL_BYTES_PER_DAY, DAY, piece))) return false;
+        if (!(await take(`${n}-b:all`, room.allBytes, DAY, piece))) return false;
         left += piece - n;
         return true;
       };
@@ -200,7 +231,7 @@ export async function tester(app: FastifyInstance) {
       f.on('data', (b: Buffer) => {
         if (over) return;
         moved();
-        if ((got += b.length) > GOT_PER_LINE) return end('large');
+        if ((got += b.length) > room.got) return end('large');
         // In order, and the service waits while the day's count is asked and while the browser is slower than it.
         f.pause();
         passing = passing.then(async () => {
@@ -228,10 +259,10 @@ export async function tester(app: FastifyInstance) {
       if (!isBinary || !ready || !far) return end('protocol');
       if (!tls) { if (!tlsHello(b)) return end('protocol'); tls = true; }
       moved();
-      if ((sent += b.length) > SENT_PER_LINE) return end('large');
+      if ((sent += b.length) > room.sent) return end('large');
       upward = upward.then(async () => {
         if (over || !far) return;
-        if (!(await mayCarry(b.length))) return end('much');
+        if (!(await mayCarry(b.length, true))) return end('much');
         if (over) return;
         if (!far.write(b)) socket.pause();
       }).catch(() => end('error'));

@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { api } from '../api';
+import { dateTime } from '../time';
 import { staffCall } from '../moderation';
-import { SITE_GAMES } from '../gamesSite';
+import type { UseDay } from '../appUse';
 
 /** The Admin app (Apps, Tools, admin only): what the server's admin.ts answers. Reading only. */
 export interface Sums { accounts: number; new7: number; new30: number; suspended: number; active1: number; active7: number; active30: number; devices: number }
@@ -21,14 +22,23 @@ export const apps = (days: number, quiet = false) => read<AppsState>(`/mod/admin
 export const use = (days: number, by: { user?: string; app?: string } = {}, quiet = false) =>
   read<Use>(`/mod/admin/use?days=${days}${by.user ? `&user=${by.user}` : ''}${by.app ? `&app=${encodeURIComponent(by.app)}` : ''}`, quiet);
 
-/** Games for two in a chat have ids the public list does not carry under the same name. */
-const GAME_NAMES: Record<string, string> = Object.fromEntries(SITE_GAMES.map((g) => [g.id, g.name]));
+export { appName } from './names';
 
-/** 'g:python' to { name: 'Snake', kind: 'Game' }; a tool's name comes from the list the window gives. */
-export function appName(app: string, tools: Record<string, string>): { name: string; kind: 'Game' | 'Tool' } {
-  const id = app.slice(2);
-  return app.startsWith('t:') ? { name: tools[id] ?? id, kind: 'Tool' } : { name: GAME_NAMES[id] ?? id, kind: 'Game' };
-}
+/** App use by person, in the Analytics app: who opened what, and how many switched it off. `last` is a day. */
+export interface Used { id: string; name: string; username: string | null; opens: number; here: number; last: string; top: string[] }
+export interface UsedBy { off: number; people: Used[] }
+export const usedBy = (days: number) => read<UsedBy>(`/mod/admin/people-use?days=${days}`, false);
+export const usedDays = (days: number, user: string) => read<{ days: UseDay[] }>(`/mod/admin/people-use?days=${days}&user=${user}`, false);
+
+/** The server cuts a time to its day (in UTC) where only the day is kept. */
+const dayAlone = (iso: string) => iso.endsWith('T00:00:00.000Z');
+/** When an app was opened last: the time, or the day alone. */
+export const lastUse = (iso: string | null): string => (!iso ? '' : dayAlone(iso) ? new Date(`${iso.slice(0, 10)}T12:00:00Z`).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : dateTime(iso));
+export const agoUse = (iso: string | null, now: number): string => {
+  if (!iso || !dayAlone(iso)) return ago(iso, now);
+  const d = Math.floor(now / 86_400_000) - Math.floor(Date.parse(iso) / 86_400_000);
+  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : ago(iso, now);
+};
 
 /** "just now", "12 min ago", "5 h ago", "yesterday", "3 days ago", then the date. */
 export function ago(iso: string | null, now: number): string {

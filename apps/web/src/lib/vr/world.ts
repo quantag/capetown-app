@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { AmbientLight, BackSide, CanvasTexture, CapsuleGeometry, CircleGeometry, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, NoColorSpace, Object3D, PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, RepeatWrapping, RingGeometry, SRGBColorSpace, Scene, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, Texture, TorusGeometry, Vector3, Vector4, VideoTexture, WebGLRenderer } from 'three';
+import { AmbientLight, BackSide, CanvasTexture, CapsuleGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, Group, HemisphereLight, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, NoColorSpace, Object3D, PerspectiveCamera, PlaneGeometry, PointLight, Quaternion, RepeatWrapping, RingGeometry, SRGBColorSpace, Scene, ShaderMaterial, SphereGeometry, Sprite, SpriteMaterial, StereoCamera, Texture, TorusGeometry, Vector2, Vector3, Vector4, VideoTexture, WebGLRenderer } from 'three';
 import { HALF_H, HALF_W } from './depth';
 import { FLOOR, GREY_FAR, GREY_NEAR, GREY_NONE, REACH, onFloor, type Figure, type Hand, type Pose, type Vec } from './pose';
 
@@ -19,6 +19,7 @@ import { FLOOR, GREY_FAR, GREY_NEAR, GREY_NONE, REACH, onFloor, type Figure, typ
  */
 export interface Person { id: string; name: string; colour: number }
 export type Kind = 'vr' | 'ar';
+export type Pair = 'apart' | 'cross';
 export interface World {
   /** Who is in the room besides me. Whoever is not in the list any more is taken away. */
   people(list: Person[]): void;
@@ -44,12 +45,23 @@ export interface World {
   enter(kind: Kind): Promise<void>;
   leave(): void;
   inside(): Kind | null;
+  /**
+   * Depth without a headset: the screen shows two pictures side by side, one for each eye, and the eyes lay them over
+   * each other. `apart`: the left picture is for the left eye, seen with relaxed eyes (or through a cardboard
+   * viewer); `cross`: they change places, for eyes that are crossed. `size`: how wide each picture is, in CSS pixels.
+   */
+  pair(way: Pair | null, size?: number): void;
+  paired(): Pair | null;
   fit(): void;
   /** One picture, after `dt` seconds. The room paints by itself unless it was made `still` (tests). */
   frame(dt: number): void;
   close(): void;
 }
 
+// Between the eyes of a grown person, in metres.
+const BETWEEN = 0.063;
+// Room over and under the two pictures, for the dots that help the eyes.
+const DOTS = 24;
 const EYES = 1.6, SPEED = 2.2, TURN = Math.PI / 6, TABLE = 1.3;
 const GX = 160, GY = 120;
 
@@ -268,7 +280,9 @@ export function makeWorld(canvas: HTMLCanvasElement, opts: { still?: boolean; on
 
   let kind: Kind | null = null, session: XRSession | null = null, snapped = false;
   const eyes = new Vector3(), gaze = new Quaternion(), ahead = new Vector3(), side = new Vector3();
-  const look = () => { const cam = kind ? renderer.xr.getCamera() : camera; cam.getWorldPosition(eyes); cam.getWorldQuaternion(gaze); };
+  // In a headset too: three.js keeps this camera at the head, and it hangs in the rig, so it is right at once after a
+  // step or a turn, where renderer.xr.getCamera() still says the old one (and, with one eye, keeps saying it).
+  const look = () => { camera.getWorldPosition(eyes); camera.getWorldQuaternion(gaze); };
   const step = (dt: number) => {
     let f = stick[0], r = stick[1], turn = 0;
     if (keys.has('w') || keys.has('ArrowUp')) f += 1;
@@ -301,6 +315,30 @@ export function makeWorld(canvas: HTMLCanvasElement, opts: { still?: boolean; on
     else if (d < TABLE && kind !== 'ar') { const k = d > 0.001 ? TABLE / d - 1 : 0; rig.position.x += d > 0.001 ? eyes.x * k : TABLE; rig.position.z += eyes.z * k; }
   };
 
+  // ---- two pictures side by side ----
+  let two: Pair | null = null, wide = 300;
+  const stereo = new StereoCamera(), full = new Vector2(), black = new Color(0), dot = new Color(0xffffff), clear = new Color();
+  // What is far away lies at the same place in both pictures: relaxed eyes then never have to turn outwards.
+  stereo.eyeSep = BETWEEN; camera.focus = 1000;
+  const boxes = () => {
+    renderer.getSize(full);
+    const w = Math.floor(Math.min(full.x / 2, wide)), h = Math.floor(Math.min(full.y - 2 * DOTS, w * 1.25));
+    return { w, h, x: Math.round(full.x / 2) - w, y: Math.round((full.y - h) / 2) };
+  };
+  const drawPair = () => {
+    const { w, h, x, y } = boxes(); if (w < 1 || h < 1) return;
+    scene.updateMatrixWorld(); stereo.update(camera);
+    const alpha = renderer.getClearAlpha(); renderer.getClearColor(clear);
+    const area = (ax: number, ay: number, aw: number, ah: number) => { renderer.setViewport(ax, ay, aw, ah); renderer.setScissor(ax, ay, aw, ah); };
+    renderer.setScissorTest(false); renderer.setClearColor(black, 1); renderer.clear(); renderer.setScissorTest(true);
+    for (const i of [0, 1]) {
+      area(x + i * w, y, w, h); renderer.render(scene, (i === 0) === (two === 'apart') ? stereo.cameraL : stereo.cameraR);
+      // A white dot over the middle of each picture: when the eyes lay the pictures over each other, a third one stands between the two.
+      area(Math.round(x + (i + 0.5) * w) - 4, y + h + 8, 8, 8); renderer.setClearColor(dot, 1); renderer.clear(); renderer.setClearColor(black, 1);
+    }
+    renderer.setScissorTest(false); renderer.setViewport(0, 0, full.x, full.y); renderer.setClearColor(clear, alpha);
+  };
+
   let t0 = performance.now(), closed = false, clock = 0;
   const draw = (dt: number, paint = true) => {
     clock += dt;
@@ -308,7 +346,8 @@ export function makeWorld(canvas: HTMLCanvasElement, opts: { still?: boolean; on
     const k = 1 - Math.exp(-dt * 12);
     for (const b of bodies.values()) settle(b, k);
     fire.scale.setScalar(1 + Math.sin(clock * 9) * 0.06); fire.scale.y *= 1.25; glow.intensity = 6 + Math.sin(clock * 11) * 0.8;
-    if (paint) renderer.render(scene, camera);
+    if (!paint) return;
+    if (two && !renderer.xr.isPresenting) drawPair(); else renderer.render(scene, camera);
   };
   const loop = () => { const now = performance.now(), dt = Math.min(0.1, (now - t0) / 1000); t0 = now; if (!closed) draw(dt); };
   // Made `still` (tests on machines that draw 3D by hand), everything moves as usual but nothing is painted until `frame` is called.
@@ -318,7 +357,9 @@ export function makeWorld(canvas: HTMLCanvasElement, opts: { still?: boolean; on
   const fit = () => {
     if (renderer.xr.isPresenting) return;
     const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
-    renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+    if (two) { const b = boxes(); camera.aspect = b.w / Math.max(1, b.h); } else camera.aspect = w / h;
+    camera.updateProjectionMatrix();
   };
   const watch = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(fit) : null;
   watch?.observe(canvas); fit();
@@ -395,6 +436,8 @@ export function makeWorld(canvas: HTMLCanvasElement, opts: { still?: boolean; on
     },
     leave() { void session?.end().catch(() => {}); },
     inside: () => kind,
+    pair(way, size) { two = way; if (size) wide = Math.max(80, size); fit(); },
+    paired: () => two,
     fit,
     frame(dt) { draw(dt); },
     close() {

@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * The plan of the city of apps: one building per folder of Apps, one door per game or tool, around a square with
- * the gate in its middle. Everything here follows from the list of folders alone, so a new folder is a new building
- * and a new app is a new door with nobody drawing anything. Plain numbers and no picture: the picture is
+ * The plan of the city of apps: one building per folder of Apps, one door per game or tool. In the middle is a square
+ * with the gate and a fountain; the first folder stands at its far side, the others along small winding streets that
+ * leave it, and beside one of them lies a lake. Everything here follows from the list of folders alone, so a new
+ * folder is a new building on the next free place at a street, and a new app a new door, with nobody drawing anything. Plain numbers and no picture: the picture is
  * ui/city/view.ts. Lengths are metres; x goes right and z towards the viewer, as in the picture.
  */
 export interface CityApp {
@@ -31,36 +32,47 @@ export interface Door {
 export interface Building {
   folder: CityFolder;
   x: number; z: number;
-  /** Turned so that its front, local +z, looks at the square. */
+  /** Turned so that its front, local +z, looks at the street. */
   a: number;
-  /** Its square footprint's side, and its height to the ridge of the roof (the walls end at GROUND + UPPER). */
-  s: number; h: number;
+  /** How wide its front is and how deep it goes, and its height to the ridge of the roof (the walls end at GROUND + UPPER). */
+  w: number; d: number; h: number;
   doors: Door[];
 }
 export interface City {
   buildings: Building[];
   /** The gate in the middle of the square: the way to the messenger. */
   gate: Door;
-  /** How far from the middle the buildings stand, and how far one can walk. */
-  ring: number; edge: number;
+  /** The streets, each a line of points a metre or so apart, from the square outwards. */
+  streets: [number, number][][];
+  lake: { x: number; z: number; r: number };
+  /** How far one can walk. */
+  edge: number;
   /** Where a visitor arrives, and which way they look: through the gate at the first building (a yaw, as `Door.a` is for somebody at that door). */
   start: { x: number; z: number; a: number };
-  /** What stands about and has to be walked round: lanterns, benches, trees, the well, a cart. */
+  /** What stands about and has to be walked round: lanterns, benches, trees, bushes, the fountain, a cart. */
   things: Thing[];
 }
-export interface Thing { kind: 'lamp' | 'bench' | 'tree' | 'well' | 'cart'; x: number; z: number; /** How much room it takes, and which way it is turned. */ r: number; a: number }
+export interface Thing { kind: 'lamp' | 'bench' | 'tree' | 'bush' | 'fountain' | 'cart'; x: number; z: number; /** How much room it takes, and which way it is turned. */ r: number; a: number }
 
 /** From one door to the next along a wall; a door's own width and height; a storey; the ground floor's height. */
 export const PITCH = 4.4, DOOR_W = 2.3, DOOR_H = 3.1, STOREY = 3.3, GROUND = 4.6;
 /** The storey under the roof, and how far from the middle the lanterns of the square stand. */
 export const UPPER = 3, LAMPS = 13.5;
+/** Where the fountain stands on the square. */
+export const FOUNTAIN: [number, number] = [-7.4, -4.6];
 /** How far in front of its door one stands, and from how far a door counts as reached. */
 export const STAND = 1.9, REACH = 2.4;
 /** The room a walker takes, and the gate's two posts. */
 export const BODY = 0.45, POST = 3.3, POST_R = 0.8;
-const GAP = 13, SQUARE = 17;
+/** Half a street's width, from its middle to the houses' fronts, the room between houses, and the square's radius. */
+export const STREET = 3, SQUARE = 17;
+const FRONT = 5.4, GAP = 5;
 
-const side = (n: number) => Math.max(15, Math.ceil(n / 4) * PITCH + 4.4);
+/** How many doors the front, each side and the back of a house get. A small house has none at its back. */
+const share = (n: number): [front: number, side: number, back: number] => {
+  const side = n < 4 ? 0 : n < 8 ? 1 : Math.max(2, Math.round(n / 5)), rest = Math.max(0, n - 2 * side), front = rest <= 6 ? rest : Math.ceil(rest / 2);
+  return [front, side, rest - front];
+};
 /** A point of a building's own frame in the city. */
 export const out = (b: { x: number; z: number; a: number }, lx: number, lz: number): [number, number] => {
   const c = Math.cos(b.a), s = Math.sin(b.a);
@@ -72,90 +84,131 @@ export const into = (b: { x: number; z: number; a: number }, x: number, z: numbe
   return [dx * c - dz * s, dx * s + dz * c];
 };
 
+/** How far a point is from the walls of a building, 0 inside. */
+export const fromHouse = (b: { x: number; z: number; a: number; w: number; d: number }, x: number, z: number): number => {
+  const [lx, lz] = into(b, x, z);
+  return Math.hypot(Math.max(0, Math.abs(lx) - b.w / 2), Math.max(0, Math.abs(lz) - b.d / 2));
+};
+
 /** The doors of one building: the front first, then the two sides, the back last; each wall's doors around its middle. */
 function doorsOf(b: Omit<Building, 'doors'>): Door[] {
-  const n = b.folder.apps.length, each = Math.floor(n / 4), extra = n % 4;
-  // front, right, left, back: the outward normal of each wall in the building's frame.
-  const walls: [number, number][] = [[0, 1], [1, 0], [-1, 0], [0, -1]];
+  const [front, flank, back] = share(b.folder.apps.length);
+  // front, right, left, back: the outward normal of each wall in the building's frame, and its doors.
+  const walls: [number, number, number][] = [[0, 1, front], [1, 0, flank], [-1, 0, flank], [0, -1, back]];
   const doors: Door[] = [];
   let i = 0;
-  walls.forEach(([nx, nz], w) => {
-    const count = each + (w < extra ? 1 : 0);
-    for (let k = 0; k < count; k++, i++) {
-      const along = (k - (count - 1) / 2) * PITCH, h = b.s / 2;
-      // Along the wall from left to right as seen from outside.
-      const lx = nx * h + (nz ? -nz * along : 0), lz = nz * h + (nx ? nx * along : 0);
-      const [x, z] = out(b, lx, lz), [sx, sz] = out(b, lx + nx * STAND, lz + nz * STAND);
-      doors.push({ app: b.folder.apps[i], x, z, a: b.a + Math.atan2(nx, nz), sx, sz });
-    }
-  });
+  for (const [nx, nz, count] of walls) for (let k = 0; k < count; k++, i++) {
+    const along = (k - (count - 1) / 2) * PITCH, h = nz ? b.d / 2 : b.w / 2;
+    // Along the wall from left to right as seen from outside.
+    const lx = nx * h + (nz ? nz * along : 0), lz = nz * h - (nx ? nx * along : 0);
+    const [x, z] = out(b, lx, lz), [sx, sz] = out(b, lx + nx * STAND, lz + nz * STAND);
+    doors.push({ app: b.folder.apps[i], x, z, a: b.a + Math.atan2(nx, nz), sx, sz });
+  }
   return doors;
 }
 
 export const GATE_APP: CityApp = { id: 'messenger', name: 'Messenger', path: '/messenger/', colour: '#ff9d4a' };
 
+/** The bends of the streets that leave the square, and on which sides of each houses may stand (1: to the right of somebody walking out). */
+const WAYS: { by: [number, number][]; sides: number[] }[] = [
+  { by: [[-13, -4], [-26, -9], [-44, -8], [-64, -18], [-92, -20]], sides: [1, -1] },
+  { by: [[13, -4], [27, -8], [45, -4], [66, -12], [94, -10]], sides: [-1, 1] },
+  { by: [[-10, 10], [-20, 20], [-36, 26], [-54, 40], [-82, 48]], sides: [1, -1] },
+  { by: [[9, 11], [15, 24], [16, 42], [26, 62], [28, 92]], sides: [1] },
+];
+const LAKE = { x: 40, z: 40, r: 15 };
+
+/** A smooth line through the bends, with a point about every metre, that goes on straight for `more` metres. */
+function winding(by: [number, number][], more: number): [number, number][] {
+  const n = by.length, [p, q] = [by[n - 2], by[n - 1]], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  let line: [number, number][] = [...by, [q[0] + (q[0] - p[0]) / l * more, q[1] + (q[1] - p[1]) / l * more]];
+  // Each corner is cut off, and the new corners again.
+  for (let k = 0; k < 4; k++) line = line.flatMap((a, i): [number, number][] => { const b = line[i + 1]; if (!b) return [a]; const c: [number, number] = [a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], d: [number, number] = [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]; return i === 0 ? [a, c, d] : [c, d]; });
+  const out: [number, number][] = [line[0]];
+  let left = 1;
+  for (let i = 1; i < line.length; i++) {
+    let [ax, az] = line[i - 1]; const [bx, bz] = line[i];
+    for (let d = Math.hypot(bx - ax, bz - az); d >= left; d = Math.hypot(bx - ax, bz - az)) { ax += (bx - ax) / d * left; az += (bz - az) / d * left; out.push([ax, az]); left = 1; }
+    left -= Math.hypot(bx - ax, bz - az);
+  }
+  return out;
+}
+
 /** The city for these folders. A folder with nothing in it gets no building. */
 export function plan(folders: CityFolder[]): City {
-  const full = folders.filter((f) => f.apps.length > 0), sides = full.map((f) => side(f.apps.length));
-  const widest = Math.max(15, ...sides);
-  // The smallest ring on which the buildings stand side by side with a street between them.
-  const half = (s: number, r: number) => Math.atan((s / 2 + GAP / 2) / (r - s / 2));
-  let ring = widest / 2 + SQUARE;
-  while (sides.reduce((sum, s) => sum + 2 * half(s, ring), 0) > 2 * Math.PI) ring += 1;
-  const spare = (2 * Math.PI - sides.reduce((sum, s) => sum + 2 * half(s, ring), 0)) / Math.max(1, full.length);
-  // The first folder stands straight ahead of somebody who arrives, the others follow clockwise.
-  let at = Math.PI - half(sides[0] ?? 0, ring) - spare / 2;
-  const buildings = full.map((folder, i): Building => {
-    const s = sides[i], w = half(s, ring);
-    at += w + spare / 2;
-    const b = { folder, x: ring * Math.sin(at), z: ring * Math.cos(at), a: at + Math.PI, s, h: GROUND + UPPER + Math.min(8.5, 2.6 + s * 0.17) };
-    at += w + spare / 2;
-    return { ...b, doors: doorsOf(b) };
+  const full = folders.filter((f) => f.apps.length > 0);
+  type Lot = Omit<Building, 'doors'>;
+  const lot = (folder: CityFolder): Lot => { const [front, flank, back] = share(folder.apps.length), w = Math.max(13, Math.max(front, back) * PITCH + 3), d = Math.max(11, flank * PITCH + 3); return { folder, x: 0, z: 0, a: 0, w, d, h: GROUND + UPPER + Math.min(8, 2.8 + Math.min(w, d) * 0.19) }; };
+  // Streets as long as all houses could need; what nobody lives at is cut off afterwards.
+  const need = full.reduce((sum, f) => { const b = lot(f); return sum + Math.max(b.w, b.d) + GAP; }, 0) / 2;
+  const lines = WAYS.map((s) => winding(s.by, need)), lots: Lot[] = [], reach = lines.map(() => 0);
+  /** The outline of a house, a point every two metres or so. */
+  const outline = (b: Lot): [number, number][] => { const n = Math.ceil(b.w / 2), m = Math.ceil(b.d / 2), p: [number, number][] = []; for (let i = 0; i <= n; i++) for (const s of [-1, 1]) p.push(out(b, (i / n - 0.5) * b.w, s * b.d / 2)); for (let i = 1; i < m; i++) for (const s of [-1, 1]) p.push(out(b, s * b.w / 2, (i / m - 0.5) * b.d)); return p; };
+  const fits = (b: Lot) => {
+    if (fromHouse(b, 0, 0) < SQUARE + 3 || fromHouse(b, LAKE.x, LAKE.z) < LAKE.r + 5) return false;
+    if (lines.some((l) => l.some(([x, z]) => fromHouse(b, x, z) < FRONT - 0.7))) return false;
+    const rim = outline(b);
+    return lots.every((o) => rim.every(([x, z]) => fromHouse(o, x, z) >= GAP) && outline(o).every(([x, z]) => fromHouse(b, x, z) >= GAP));
+  };
+  full.forEach((folder, i) => {
+    const b = lot(folder);
+    // The first folder stands straight ahead of somebody who arrives.
+    if (i === 0) { b.z = -(SQUARE + 7 + b.d / 2); lots.push(b); return; }
+    // Every other one on the place nearest to the square that is still free, at whichever street.
+    for (let t = 1; ; t++) {
+      if (t >= Math.max(...lines.map((l) => l.length)) - 1) throw new Error('No place left at the streets.');
+      for (let s = 0; s < lines.length; s++) for (const side of WAYS[s].sides) {
+        const p = lines[s][t], q = lines[s][t + 1]; if (!p || !q) continue;
+        const l = Math.hypot(q[0] - p[0], q[1] - p[1]), nx = -(q[1] - p[1]) / l * side, nz = (q[0] - p[0]) / l * side;
+        b.x = p[0] + nx * (FRONT + b.d / 2); b.z = p[1] + nz * (FRONT + b.d / 2); b.a = Math.atan2(-nx, -nz);
+        if (fits(b)) { reach[s] = Math.max(reach[s], t + b.w / 2); lots.push(b); return; }
+      }
+    }
   });
+  const buildings = lots.map((b): Building => ({ ...b, doors: doorsOf(b) }));
+  const streets = lines.map((l, i) => l.slice(0, Math.min(l.length, Math.ceil(Math.max(i === 3 ? 58 : 34, reach[i] + 7)))));
+  if (lots.length) streets.unshift(Array.from({ length: Math.ceil(SQUARE - 3) }, (_, i): [number, number] => [0, -10 - i]));
+  const far = Math.max(LAKE.r + Math.hypot(LAKE.x, LAKE.z), ...buildings.flatMap((b) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([sx, sz]) => Math.hypot(...out(b, sx * b.w / 2, sz * b.d / 2)))));
   const gate: Door = { app: GATE_APP, x: 0, z: 0, a: 0, sx: 0, sz: 2.6 };
-  const city: City = { buildings, gate, ring, edge: Math.hypot(ring + widest / 2, widest / 2) + 12, start: { x: 0, z: 9, a: 0 }, things: [] };
+  const city: City = { buildings, gate, streets, lake: LAKE, edge: far + 10, start: { x: 0, z: 9, a: 0 }, things: [] };
   city.things = thingsOf(city);
   return city;
 }
 
-/** How far a point is from the stretch between two others. */
-const fromLine = (px: number, pz: number, ax: number, az: number, bx: number, bz: number) => {
-  const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1)));
-  return Math.hypot(px - ax - dx * t, pz - az - dz * t);
-};
+/** How far a point is from the middle of the nearest street. */
+export const fromStreet = (c: City, x: number, z: number): number => { let d2 = Infinity; for (const l of c.streets) for (const [px, pz] of l) d2 = Math.min(d2, (px - x) ** 2 + (pz - z) ** 2); return Math.sqrt(d2); };
+
 /**
  * What stands about. A thing is put only where it is in nobody's way: off the paths from the square to the houses,
  * away from every door and from where one arrives, clear of the walls and of the other things.
  */
 function thingsOf(c: City): Thing[] {
   const things: Thing[] = [];
-  const free = (x: number, z: number, r: number) => {
-    if (Math.hypot(x, z) > c.edge - r - 1 || Math.hypot(x, z) < POST + POST_R + r + 2.5) return false;
+  const free = (x: number, z: number, r: number, wall = 1.4) => {
+    if (Math.hypot(x, z) > c.edge - r - 1 || Math.hypot(x, z) < POST + POST_R + r + 2.2) return false;
     if (Math.abs(x) < 2.6 + r && Math.abs(z) < LAMPS + 2) return false;
+    if (Math.hypot(x - c.lake.x, z - c.lake.z) < c.lake.r + r + 0.6 || fromStreet(c, x, z) < STREET + r + 0.4) return false;
     for (const b of c.buildings) {
-      const [lx, lz] = into(b, x, z), h = b.s / 2 + r + 1.1;
-      if (Math.abs(lx) < h && Math.abs(lz) < h) return false;
-      if (fromLine(x, z, 0, 0, b.x, b.z) < r + 3.3) return false;
-      for (const d of b.doors) if (Math.hypot(d.sx - x, d.sz - z) < r + 3.4) return false;
+      if (fromHouse(b, x, z) < r + wall) return false;
+      for (const d of b.doors) if (Math.hypot(d.sx - x, d.sz - z) < r + 2.6) return false;
     }
-    return things.every((t) => Math.hypot(t.x - x, t.z - z) > t.r + r + 1.4);
+    return things.every((t) => Math.hypot(t.x - x, t.z - z) > t.r + r + 1.2);
   };
   const put = (kind: Thing['kind'], x: number, z: number, r: number, a: number, must = false) => { if (must || free(x, z, r)) { things.push({ kind, x, z, r, a }); return true; } return false; };
-  // The lanterns round the square stand where they always stood.
-  for (let i = 0; i < 8; i++) { const a = (i + 0.5) * Math.PI / 4; put('lamp', Math.sin(a) * LAMPS, Math.cos(a) * LAMPS, 0.22, a, true); }
-  // A well and a cart on the square, benches at its rim.
-  for (let i = 0, got = 0; i < 16 && got < 1; i++) { const a = Math.PI * 0.75 + i * 0.39; if (put('well', Math.sin(a) * 8.6, Math.cos(a) * 8.6, 1.25, a)) got++; }
-  for (let i = 0, got = 0; i < 16 && got < 1; i++) { const a = -Math.PI * 0.7 - i * 0.39; if (put('cart', Math.sin(a) * 9.4, Math.cos(a) * 9.4, 1.5, a + 1.2)) got++; }
+  const [fx, fz] = FOUNTAIN; put('fountain', fx, fz, 2.5, 0, true);
+  // Lanterns round the square, off the mouths of the streets, and along the streets on alternate sides.
+  for (let i = 0; i < 12; i++) { const a = (i + 0.5) * Math.PI / 6; put('lamp', Math.sin(a) * LAMPS, Math.cos(a) * LAMPS, 0.22, a); }
+  c.streets.slice(c.buildings.length ? 1 : 0).forEach((l) => { for (let i = 10, k = 0; i < l.length - 1; i += 13, k++) { const [x, z] = l[i], [qx, qz] = l[i + 1], s = k % 2 ? 1 : -1; put('lamp', x - (qz - z) * s * (STREET + 0.75), z + (qx - x) * s * (STREET + 0.75), 0.22, 0); } });
+  for (let i = 0, got = 0; i < 16 && got < 1; i++) { const a = 1.9 + i * 0.39; if (put('cart', Math.sin(a) * 9.6, Math.cos(a) * 9.6, 1.5, a + 1.2)) got++; }
+  // Benches at the square's rim, and at the lake, looking at the water.
   for (let i = 0, got = 0; i < 24 && got < 5; i++) { const a = 0.26 + i * Math.PI / 12; if (put('bench', Math.sin(a) * (LAMPS + 1.2), Math.cos(a) * (LAMPS + 1.2), 0.95, a + Math.PI)) got++; }
-  // Trees between the houses and out towards the fence.
-  const n = c.buildings.length;
-  for (let i = 0; i < n; i++) {
-    const p = c.buildings[i], q = c.buildings[(i + 1) % n];
-    let a = Math.atan2(p.x, p.z), to = Math.atan2(q.x, q.z);
-    if (n === 1) to = a + Math.PI * 2; else if (to > a) to -= Math.PI * 2;
-    for (const f of [0.5, 0.3, 0.7]) for (let r = LAMPS + 6; r < c.edge - 2; r += 6.5) { const at = a + (to - a) * f + Math.sin(r * 1.7 + i) * 0.03; put('tree', Math.sin(at) * r, Math.cos(at) * r, 0.75, r * 2.1 + i); }
-  }
-  for (let i = 0; i < 40; i++) { const a = i * 2.39996, r = c.edge - 3.2 - (i % 3) * 2.2; put('tree', Math.sin(a) * r, Math.cos(a) * r, 0.75, i * 1.3); }
+  for (let i = 0; i < 6; i++) { const a = -2.3 + i * 0.5, r = c.lake.r + 2.2; put('bench', c.lake.x + Math.sin(a) * r, c.lake.z + Math.cos(a) * r, 0.95, a + Math.PI); }
+  // Trees on both sides of the way to the first house, then wherever there is room on the grass, and bushes between them.
+  for (const s of [-1, 1]) for (const [x, z] of [[6.4, -20.5], [11.5, -18.2], [17, -17], [15.5, -22]]) put('tree', x * s, z, 0.75, x * 2.1 + s);
+  for (const s of [-1, 1]) for (const [x, z] of [[8.8, -17.2], [20.5, -14.5]]) put('bush', x * s, z, 0.9, x + s);
+  let trees = 0;
+  for (let i = 0; i < 900 && trees < 84; i++) { const a = i * 2.39996, r = Math.sqrt(i / 900) * (c.edge - 2), x = Math.sin(a) * r, z = Math.cos(a) * r; if (Math.hypot(x, z) > LAMPS + 4 && free(x, z, 3.1, 1.2)) { things.push({ kind: 'tree', x, z, r: 0.75, a: i * 1.3 }); trees++; } }
+  for (let i = 0; i < 400; i++) { const a = i * 2.39996 + 1, r = Math.sqrt(i / 400) * (c.edge - 2); if (i % 3 === 0 && r > LAMPS + 3) put('bush', Math.sin(a) * r, Math.cos(a) * r, 0.9, i); }
   return things;
 }
 
@@ -175,11 +228,11 @@ export function doorAt(c: City, x: number, z: number): Door | null {
 export function settle(c: City, x: number, z: number): [number, number] {
   for (let pass = 0; pass < 2; pass++) {
     for (const b of c.buildings) {
-      const [lx, lz] = into(b, x, z), h = b.s / 2 + BODY;
-      if (Math.abs(lx) >= h || Math.abs(lz) >= h) continue;
+      const [lx, lz] = into(b, x, z), hw = b.w / 2 + BODY, hd = b.d / 2 + BODY;
+      if (Math.abs(lx) >= hw || Math.abs(lz) >= hd) continue;
       // Out through the nearest wall.
-      const px = h - Math.abs(lx), pz = h - Math.abs(lz);
-      [x, z] = px < pz ? out(b, Math.sign(lx || 1) * h, lz) : out(b, lx, Math.sign(lz || 1) * h);
+      const px = hw - Math.abs(lx), pz = hd - Math.abs(lz);
+      [x, z] = px < pz ? out(b, Math.sign(lx || 1) * hw, lz) : out(b, lx, Math.sign(lz || 1) * hd);
     }
     for (const px of [-POST, POST]) {
       const dx = x - px, d = Math.hypot(dx, z), r = POST_R + BODY;
@@ -191,24 +244,32 @@ export function settle(c: City, x: number, z: number): [number, number] {
     const dx = x - t.x, dz = z - t.z, d = Math.hypot(dx, dz), r = t.r + BODY * 0.6;
     if (d < r) { const k = r / (d || 1), cs = Math.cos(0.05), sn = Math.sin(0.05), ux = (dx || 0.01) * k, uz = dz * k; x = t.x + ux * cs - uz * sn; z = t.z + ux * sn + uz * cs; }
   }
+  { const dx = x - c.lake.x, dz = z - c.lake.z, d = Math.hypot(dx, dz), r = c.lake.r + BODY; if (d < r) { x = c.lake.x + (dx || 0.01) * r / (d || 1); z = c.lake.z + dz * r / (d || 1); } }
   const d = Math.hypot(x, z);
   if (d > c.edge) { x *= c.edge / d; z *= c.edge / d; }
   return [x, z];
 }
 
-/** Does the straight way from p to q pass through a building (grown by `pad`)? */
+/** How far a point is from the stretch between two others. */
+const fromLine = (px: number, pz: number, ax: number, az: number, bx: number, bz: number) => {
+  const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((px - ax) * dx + (pz - az) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(px - ax - dx * t, pz - az - dz * t);
+};
+
+/** Does the straight way from p to q pass through a building or the lake (grown by `pad`)? */
 function blocked(c: City, p: [number, number], q: [number, number], pad: number): boolean {
+  if (fromLine(c.lake.x, c.lake.z, p[0], p[1], q[0], q[1]) < c.lake.r + pad) return true;
   for (const b of c.buildings) {
-    const [ax, az] = into(b, p[0], p[1]), [bx, bz] = into(b, q[0], q[1]), h = b.s / 2 + pad;
+    const [ax, az] = into(b, p[0], p[1]), [bx, bz] = into(b, q[0], q[1]);
     let t0 = 0, t1 = 1;
-    const clip = (from: number, d: number) => {
+    const clip = (from: number, d: number, h: number) => {
       if (Math.abs(d) < 1e-9) return Math.abs(from) < h;
       let u = (-h - from) / d, v = (h - from) / d;
       if (u > v) [u, v] = [v, u];
       t0 = Math.max(t0, u); t1 = Math.min(t1, v);
       return t0 < t1;
     };
-    if (clip(ax, bx - ax) && clip(az, bz - az)) return true;
+    if (clip(ax, bx - ax, b.w / 2 + pad) && clip(az, bz - az, b.d / 2 + pad)) return true;
   }
   return false;
 }
@@ -221,7 +282,8 @@ export function route(c: City, from: [number, number], to: [number, number]): [n
   const PAD = BODY + 0.15, ROUND = BODY + 0.9;
   if (!blocked(c, from, to, PAD)) return [to];
   const nodes: [number, number][] = [from, to];
-  for (const b of c.buildings) { const h = b.s / 2 + ROUND; for (const [sx, sz] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) nodes.push(out(b, sx * h, sz * h)); }
+  for (const b of c.buildings) for (const [sx, sz] of [[1, 1], [1, -1], [-1, -1], [-1, 1]]) nodes.push(out(b, sx * (b.w / 2 + ROUND), sz * (b.d / 2 + ROUND)));
+  for (let i = 0; i < 12; i++) { const a = i * Math.PI / 6, r = (c.lake.r + ROUND) / Math.cos(Math.PI / 12); nodes.push([c.lake.x + Math.sin(a) * r, c.lake.z + Math.cos(a) * r]); }
   const n = nodes.length, dist = new Array<number>(n).fill(Infinity), prev = new Array<number>(n).fill(-1), done = new Array<boolean>(n).fill(false);
   dist[0] = 0;
   for (;;) {

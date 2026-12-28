@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { chainFoods } from './chains';
 import type { Food } from './find';
 import { N, N_COUNT } from './n';
 
@@ -22,7 +23,9 @@ export function tableOf(x: any): Table {
   if (!x || !Array.isArray(x.foods) || !x.foods.every(isRow)) throw new Error('The food table cannot be read.');
   const foods: Food[] = x.foods.map((r: any, i: number) => ({ i, name: r[0], drink: !!r[1], n: r[2], portions: r[3], usual: r[4] }));
   const links = (o: any): Record<number, number> => Object.fromEntries(Object.entries(o ?? {}).filter(([k, v]) => Number.isInteger(+k) && Number.isInteger(v) && foods[v as number]) as [string, number][]);
-  return { foods, dishes: links(x.dishes), near: links(x.near) };
+  const dishes = links(x.dishes), near = links(x.near);
+  // The menus of chains come after the table, so its foods keep their places.
+  return { foods: [...foods, ...chainFoods(foods)], dishes, near };
 }
 let got: Promise<Table> | null = null;
 export const table = (): Promise<Table> => (got ??= fetch(new URL('../../assets/food.json', import.meta.url)).then((r) => { if (!r.ok) throw new Error(); return r.json(); }).then(tableOf).catch(() => { got = null; throw new Error('The food table could not be loaded. Check the connection and try again.'); }));

@@ -7,7 +7,7 @@ import { engine } from '../engine';
 import { joinRace, type RaceLink } from '../raceLink';
 import type { Shown } from './depth';
 import type { Meeting, MeetingEvents } from './meet';
-import { POSE_MAX, colourOf, packPose, packWord, unpackPose, unpackWord, type Figure, type Vec } from './pose';
+import { POSE_MAX, colourOf, packPose, packWord, unpackPose, unpackWord, WORD_MAX, type Figure, type Vec } from './pose';
 
 /**
  * A room of VR chat between the members of one chat. Nothing new on the server: it is made of the two things the
@@ -42,8 +42,8 @@ export async function joinMeeting(convId: string, on: MeetingEvents): Promise<Me
   void mix.resume().catch(() => {});
 
   const hidden = (who: string) => engine.blocked.has(userOf(who));
-  const rate = new Map<string, { t: number; n: number; words: number[] }>();
-  const figures = new Map<string, { el?: HTMLVideoElement; how?: Figure }>();
+  const rate = new Map<string, { t: number; n: number; words: number[]; late?: ReturnType<typeof setTimeout> }>();
+  const figures = new Map<string, { track?: RemoteTrack; el?: HTMLVideoElement; how?: Figure }>();
   const voices = new Map<string, { track: RemoteAudioTrack; el: HTMLMediaElement; pan: PannerNode }>();
   const tell = (who: string) => { const f = figures.get(who); on.figure(who, f?.el && f.how ? f.el : null, f?.how); };
 
@@ -75,14 +75,22 @@ export async function joinMeeting(convId: string, on: MeetingEvents): Promise<Me
           if (p) on.place(from, p);
           return;
         }
+        // Too many words in a short time are not acted on one by one, but the last of them holds in the end:
+        // otherwise somebody who tried several figures quickly would stay wrong for the others.
+        clearTimeout(r.late); r.late = undefined;
         r.words = r.words.filter((x) => now - x < WORDS_MS);
-        if (r.words.length >= WORDS) return;
-        r.words.push(now);
-        const w = unpackWord(data);
-        if (!w) return;
-        const f = figures.get(from) ?? {};
-        f.how = w.on ? { wide: w.wide, high: w.high, near: w.near, far: w.far, ...(w.floor ? { floor: w.floor } : {}) } : undefined;
-        figures.set(from, f); tell(from);
+        const heed = () => {
+          r.late = undefined;
+          if (closed || hidden(from) || rate.get(from) !== r) return;
+          r.words.push(Date.now());
+          const w = unpackWord(data);
+          if (!w) return;
+          const f = figures.get(from) ?? {};
+          f.how = w.on ? { wide: w.wide, high: w.high, near: w.near, far: w.far, ...(w.floor ? { floor: w.floor } : {}) } : undefined;
+          figures.set(from, f); tell(from);
+        };
+        if (r.words.length < WORDS) heed();
+        else if (data.length <= WORD_MAX) r.late = setTimeout(heed, WORDS_MS - (now - r.words[0]!));
       },
       change: () => {
         if (closed) return;
@@ -115,17 +123,23 @@ export async function joinMeeting(convId: string, on: MeetingEvents): Promise<Me
     } else if (track.kind === Track.Kind.Video && pub.trackName === FIGURE) {
       const el = track.attach() as HTMLVideoElement; el.muted = true; el.playsInline = true;
       void el.play().catch(() => {});
-      const f = figures.get(p.identity) ?? {}; f.el = el; figures.set(p.identity, f); tell(p.identity);
+      const f = figures.get(p.identity) ?? {}; f.el = el; f.track = track; figures.set(p.identity, f); tell(p.identity);
     }
   };
   const gone = (track: RemoteTrack, pub: RemoteTrackPublication, p: RemoteParticipant) => {
-    if (track.kind === Track.Kind.Audio) { const v = voices.get(p.identity); if (v) { try { v.track.detach(v.el); v.pan.disconnect(); } catch { /* gone */ } voices.delete(p.identity); } }
-    else if (pub.trackName === FIGURE) { const f = figures.get(p.identity); if (f) { track.detach(); f.el = undefined; tell(p.identity); } }
+    if (track.kind === Track.Kind.Audio) { const v = voices.get(p.identity); if (v && v.track === track) { try { v.track.detach(v.el); v.pan.disconnect(); } catch { /* gone */ } voices.delete(p.identity); } }
+    else if (pub.trackName === FIGURE) {
+      // When a figure is changed for another, the new picture can arrive before the old one is reported gone:
+      // only the picture that is gone is taken away.
+      track.detach();
+      const f = figures.get(p.identity);
+      if (f?.track === track) { f.el = f.track = undefined; tell(p.identity); }
+    }
   };
   room.on(RoomEvent.TrackSubscribed, heard).on(RoomEvent.TrackUnsubscribed, gone);
   for (const p of room.remoteParticipants.values()) for (const pub of p.trackPublications.values()) if (pub.track && pub.isSubscribed) heard(pub.track as RemoteTrack, pub as RemoteTrackPublication, p);
   room.once(RoomEvent.Disconnected, () => close('The connection to the room was lost.'));
-  room.on(RoomEvent.ParticipantDisconnected, (p) => { figures.delete(p.identity); rate.delete(p.identity); });
+  room.on(RoomEvent.ParticipantDisconnected, (p) => { figures.delete(p.identity); clearTimeout(rate.get(p.identity)?.late); rate.delete(p.identity); });
 
   function changed() { on.change(); }
 

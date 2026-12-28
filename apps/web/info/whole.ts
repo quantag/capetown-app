@@ -34,6 +34,7 @@ const NODES: Record<string, Node> = {
   ssh: { x: 330, y: 500, c: '#37506b', d: '<rect x="3" y="4.500" width="18" height="15" rx="2.500"/><path d="M7 9.500l3 2.500-3 2.500M12.500 15h4"/>' },
   code: { x: 470, y: 425, c: '#5b4bc4', d: '<path d="m8.500 7-5 5 5 5M15.500 7l5 5-5 5M13.500 4.500l-3 15"/>' },
   db: { x: 640, y: 480, c: '#336791', d: '<ellipse cx="12" cy="6" rx="7.500" ry="3"/><path d="M4.500 6v6c0 1.700 3.400 3 7.500 3s7.500-1.300 7.500-3V6M4.500 12v6c0 1.700 3.400 3 7.500 3s7.500-1.300 7.500-3v-6"/>' },
+  git: { x: 335, y: 400, c: '#c8502c', d: '<circle cx="7" cy="5.500" r="2.200"/><circle cx="7" cy="18.500" r="2.200"/><circle cx="17" cy="9" r="2.200"/><path d="M7 7.700v8.600M17 11.200c0 3.300-3.500 3.600-6.500 4.300-1.500.400-2.600.800-3.200 1.600"/>' },
   monitor: { x: 505, y: 552, c: '#1f7a55', d: '<rect x="3" y="4.500" width="18" height="12.500" rx="2.500"/><path d="M6.500 11h2.500l1.500-3 2.500 6 1.500-3h3M9 20.500h6"/>' },
 };
 const nameOf = (id: string) => NODES[id].name ?? siteTool(id)!.name;
@@ -46,8 +47,11 @@ const WAYS: { title: string; steps: [string, string][]; lines?: [string, string]
   { title: 'Made here, sent from here', steps: [['photo', 'Improve a photo.'], ['pdf', 'Or sign a PDF with your finger.'], ['chats', 'Send it to a chat straight from there, encrypted end to end.']], lines: [['photo', 'chats'], ['pdf', 'chats']] },
   { title: 'A shop that answers', steps: [['business', 'Give your business a page and invite your team.'], ['market', 'What you sell in the Market stands on that page too.'], ['chats', 'A customer’s question reaches the whole team in one chat.']] },
   { title: 'A game with friends', steps: [['games', 'Pick a game you like.'], ['chats', 'Challenge a chat: everyone plays the same game, and the chat ranks the results.'], ['calls', 'In games for two or more, talk while you play.']] },
+  { title: 'From GitHub to your hands', steps: [['vault', 'Keeps the token for GitHub.'], ['git', 'Clones a repository onto your Disk.'], ['code', 'Edits its files. Then commit and push.']] },
   { title: 'All the way into your server', steps: [['vault', 'Keeps the passwords and keys.'], ['ssh', 'Opens a terminal on your server.'], ['code', 'Edits the files there.'], ['db', 'Looks into its database.'], ['monitor', 'Tells you when it stops answering.']], lines: [['vault', 'ssh'], ['ssh', 'code'], ['ssh', 'db'], ['ssh', 'monitor']] },
 ];
+/** The same ways as rows of text, for "The platform" in Specifications (help.ts), so that the two pages cannot part. */
+export const wayRows = (): [string, string][] => WAYS.map((w) => [esc(w.title), w.steps.map(([id, text]) => `<b>${esc(nameOf(id))}</b>: ${esc(text)}`).join(' ')]);
 const linesOf = (w: typeof WAYS[number]) => w.lines ?? w.steps.slice(1).map(([id], i): [string, string] => [w.steps[i][0], id]);
 
 const sign = (id: string) => `<i style="--c:${NODES[id].c}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NODES[id].d}</svg></i>`;
@@ -92,7 +96,7 @@ export const wholePart = () => `
 <section class="deep under"><div class="w">
   <h2>One account carries all of it</h2>
   <div class="secs">
-    <div><h3>The same on every device</h3><p>Your chats, calendar, tasks, contacts and settings are there on your phone and on your computer. Begin on one, go on with the other.</p></div>
+    <div><h3>The same on every device</h3><p>Your chats, calendar, tasks, contacts and settings are there on your phone and on your computer. Begin on one, go on with the other. Your files lie on one Disk, where Documents, PDFs, PhotoEdit and the other tools open and save them.</p></div>
     <div><h3>One Vault for every key</h3><p>The passwords for your mailboxes, servers and databases, and the key to your Disk, lie in one locked place. Each app asks there.</p></div>
     <div><h3>Private from the ground up</h3><p>Chats, calls and what your apps keep in step are encrypted on your devices, and our server cannot read them. What you publish, such as a listing in the Market, is there for everybody. <a href="${HELP_PATH}#server">What the server knows</a></p></div>
     ${site.OPEN ? `<div><h3>Open to look inside</h3><p>The code of the apps, the server and the encryption is public, so anyone can check how it works. <a href="${site.SOURCE_URL}">Read the code</a></p></div>` : ''}

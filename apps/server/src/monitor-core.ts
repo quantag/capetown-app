@@ -131,3 +131,6 @@ export function step(state: State, results: Result[], now: number, rules: Rules 
   state.lastAt = now;
   return alert;
 }
+
+/** Whether an hour's refused requests are worth an alert: ten times the usual hour, and never under a thousand. */
+export const isWave = (n: number, usual: number): boolean => n >= 1000 && n > 10 * usual;

@@ -41,12 +41,14 @@ export interface ServerSide {
   save: (remote: Remote, data: Uint8Array<ArrayBuffer>, force: boolean, say: (text: string) => void) => Promise<{ remote: Remote; how: 'renamed' | 'inplace' } | 'changed'>;
   /** The window that leads to a file on the Disk. */
   DiskPicker: ComponentType<{ onPick: (f: CodeFile) => void; onClose: () => void }>;
-  /** Puts a file of the device onto the Disk. */
-  toDisk: (name: string, data: Uint8Array<ArrayBuffer>, say: (text: string) => void) => Promise<Remote>;
+  /** The window that puts a file of the device into a folder of the Disk. */
+  DiskSaver: ComponentType<{ name: string; text: string; onSaved: (r: Remote) => void; onClose: () => void }>;
   /** A path of a server as text to show. */
   show: (raw: string) => string;
   /** The editor is closed: the lines to the servers end. */
   close: () => void;
+  /** Opened for this file, by another app (Git). */
+  first?: CodeFile;
 }
 /** The place of a file that is not the device's: as words, and with the path. */
 const placeOf = (r?: Pick<Remote, 'server'>) => (r?.server === 'disk' ? 'the Disk' : 'the server');
@@ -90,6 +92,7 @@ export default function Code({ guest = false, servers, onClose }: { guest?: bool
   /** A question before a file of a server is written: the first Save of this file, or the file there has changed. */
   const [ask, setAsk] = useState<'first' | 'changed' | null>(null);
   const [saying, setSaying] = useState<string | null>(null);
+  const [toDisk, setToDisk] = useState<{ id: string; name: string; text: string; crlf?: true } | null>(null);
   // The files of servers that the person agreed to change, while the editor is open.
   const agreed = useRef(new Set<string>());
   const open = useRef(new Map<string, Open>());
@@ -194,6 +197,7 @@ export default function Code({ guest = false, servers, onClose }: { guest?: bool
   const browse = () => void take(pickFiles({ multiple: true, places: !guest, maxBytes: OPEN_BYTES }));
   useEffect(() => { const id = takeKept(); if (id) pick(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => servers?.close(), [servers]);
+  useEffect(() => { if (servers?.first) void fromServer(servers.first); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /** A file came from a server. One that is here already with changes of its own is not thrown away for it. */
   const fromServer = async (f: CodeFile) => {
     setPicking(false);
@@ -313,16 +317,19 @@ export default function Code({ guest = false, servers, onClose }: { guest?: bool
   /** A file of the device goes onto the Disk and is the Disk's file from then on. */
   const onDisk = async () => {
     if (!o || !servers || saying || o.file.remote) return;
-    setSaying('Saving…'); setErr(null);
+    setErr(null); await flush(); setToDisk({ id: o.file.id, name: o.file.name, text: o.file.text, crlf: o.file.crlf });
+  };
+  const wasPut = async (id: string, text: string, remote: Remote) => {
+    setToDisk(null);
+    const o = open.current.get(id);
+    if (!o) return;
     try {
-      await flush();
-      const text = o.file.text, remote = await servers.toDisk(o.file.name, new TextEncoder().encode(fileText({ text, crlf: o.file.crlf })), setSaying);
-      const now = (o.file.id === curR.current && view.current ? view.current.state : o.state).doc.toString();
+      const now = (id === curR.current && view.current ? view.current.state : o.state).doc.toString();
       const name = remote.path.split('/').pop() || o.file.name;
       o.ahead = now !== text; o.dirty = true; o.file = { ...o.file, name, remote }; handles.delete(o.file.id);
       setTabs((t) => t.map((x) => (x.id === o.file.id ? { ...x, name } : x)));
       await flush(); setAt((a) => ({ ...a, ahead: o.ahead })); void load();
-    } catch (e: any) { setErr(`Not saved on the Disk. ${e.message}`); } finally { setSaying(null); }
+    } catch (e: any) { setErr(e.message); }
   };
   const saveR = useRef(save); saveR.current = save;
   /** Chrome and Edge on a computer: choose where the file goes; later Save writes there. */
@@ -446,6 +453,7 @@ export default function Code({ guest = false, servers, onClose }: { guest?: bool
         </div>
         {picking === 'server' && servers && <servers.Picker onPick={(f) => void fromServer(f)} onClose={() => setPicking(false)} />}
         {picking === 'disk' && servers && <servers.DiskPicker onPick={(f) => void fromServer(f)} onClose={() => setPicking(false)} />}
+        {toDisk && servers && <servers.DiskSaver name={toDisk.name} text={fileText({ text: toDisk.text, crlf: toDisk.crlf })} onSaved={(r) => void wasPut(toDisk.id, toDisk.text, r)} onClose={() => setToDisk(null)} />}
         {ask && remote && (
           <div className="backdrop top" onClick={(e) => { e.stopPropagation(); setAsk(null); rest(); }}>
             <div className="modal confirm cdask" role="dialog" data-ask={ask} onClick={(e) => e.stopPropagation()}>
@@ -486,7 +494,7 @@ export default function Code({ guest = false, servers, onClose }: { guest?: bool
             {menu.which === 'indent' && INDENTS.map(([i, t]) => item(`${o.indent === i ? '✓ ' : ''}${t}`, () => { setIndent(i); rest(); }))}
             {menu.which === 'more' && <>
               {remote && item(`Save on ${spot}`, () => void save())}
-              {!remote && servers && item('Save to the Disk', () => void onDisk())}
+              {!remote && servers && item('Save to the Disk…', () => void onDisk())}
               {handle && item(`Save into ${handle.name}`, () => void save())}
               {item('Save as a file', download)}
               {canPick && item('Save into a folder of this computer…', () => void saveTo())}

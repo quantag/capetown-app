@@ -7,9 +7,9 @@
     <PlatformTarget>x64</PlatformTarget>
     <AssemblyName>GateCapeKinect</AssemblyName>
     <RootNamespace>GateCape.Kinect</RootNamespace>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Product>GateCape Kinect</Product>
-    <Description>Hands the picture of a Kinect for Xbox One to VR chat in GateCape on the same computer</Description>
+    <Description>Hands the picture of a Kinect (for Xbox One or for Xbox 360) to VR chat in GateCape on the same computer</Description>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -18,7 +18,8 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Microsoft's own library for the sensor. It is used for compiling only: on the person's computer it comes
+    <!-- Microsoft's own library for the second Kinect. (The first Kinect's library has the same name; it is
+         loaded by name when the program runs, see src/Sensor1.cs.) It is used for compiling only: on the person's computer it comes
          with "Kinect for Windows Runtime 2.0", which is needed anyway, so no copy of it is handed out with this program. -->
     <PackageReference Include="Microsoft.Kinect" Version="2.0.1410.19000" ExcludeAssets="runtime" />
     <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies" Version="1.0.3" PrivateAssets="all" />

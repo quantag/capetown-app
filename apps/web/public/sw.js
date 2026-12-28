@@ -87,6 +87,7 @@ function alertNotice(data) {
   // What the check from outside reports does not replace what the monitor on the server reported, and the other way round.
   const options = { tag: data.out ? 'capetown-server-outside' : 'capetown-server', renotify: true, requireInteraction: true, icon: '/icon-192.png', badge: '/appicon/badge-96.png' };
   if (data.test) return ['GateCape server', { ...options, tag: 'capetown-server-test', body: 'Test alert. Server alerts arrive on this device.' }];
+  if (Number.isSafeInteger(data.attack) && data.attack > 0) return ['GateCape server: attack', { ...options, tag: 'capetown-server-attack', body: `${data.attack.toLocaleString('en')} requests were refused within an hour, far more than usual. Apps, Tools, Analytics, Attacks shows which.` }];
   const down = texts(data.d, 0), up = texts(data.u, 1);
   if (!down.length) return ['GateCape server: working again', { ...options, body: up.length ? `${sentence(up)} Nothing else is reported.` : 'Everything is reported as working.' }];
   return ['GateCape server: problem', { ...options, body: `${sentence(down)}${up.length ? ` Fixed: ${up.join('; ')}.` : ''}` }];

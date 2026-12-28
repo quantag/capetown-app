@@ -10,3 +10,13 @@ tools/food/dishes.txt is the list of dish names packed inside that file (probabi
 
 GateCape runs it on the person's own device (with the MediaPipe runtime in public/mediapipe/wasm) to suggest what
 a photo of a meal shows. The photo is not sent anywhere and is not kept.
+
+
+Reading a receipt, for the Food tool
+
+receipt-lines.onnx, receipt-latin.onnx, receipt-cyrillic.onnx, receipt-latin.txt, receipt-cyrillic.txt: from PaddleOCR,
+https://github.com/PaddlePaddle/PaddleOCR, Copyright (c) PaddlePaddle Authors: "PP-OCRv6 tiny" for finding lines and
+"PP-OCRv5 mobile" for reading Latin and Cyrillic letters. Licence: Apache License, Version 2.0.
+Changed: taken in the ONNX form of https://github.com/PT-Perkasa-Pilar-Utama/ppu-paddle-ocr-models and their weights
+stored as bytes, by tools/food/receipt.py, which names the source files and their sums. The lists of letters are unchanged.
+They too run on the person's own device; the photo is not sent anywhere and is not kept.

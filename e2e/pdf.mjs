@@ -267,7 +267,8 @@ try {
   await A.waitForFunction(() => /Sent to Saved Messages/.test(document.querySelector('[data-pdfnote]')?.textContent ?? ''), null, { timeout: 20_000 });
   await A.keyboard.press('Escape');
   await A.waitForSelector('[data-pdffile]', { state: 'detached' });
-  check('Escape closes it, and the chat has the answer', (await A.locator('button[name=pdf-open-chat]').count()) === 2);
+  // The message is drawn a moment after the window has gone.
+  check('Escape closes it, and the chat has the answer', await A.waitForFunction(() => document.querySelectorAll('button[name=pdf-open-chat]').length === 2).then(() => true, () => false));
   await A.context().close();
 
   // A phone.
@@ -301,6 +302,35 @@ try {
   await B.waitForFunction(() => document.querySelector('[data-zoom]').textContent === '200%');
   check('two fingers make the pages larger, and they can be moved sideways then', await B.evaluate(() => { const q = document.querySelector('.pfscroll'); return q.scrollWidth > q.clientWidth * 1.8; }));
   await B.click('button[name=pdf-fit]');
+  // Drawing with a finger. The iPhone does not keep to touch-action over the drawing field, so the style is switched off
+  // here: the page must stay where it is all the same. Two fingers move and size it, and leave no line behind.
+  const off = await B.addStyleTag({ content: '* { touch-action: auto !important; }' });
+  const place = () => B.evaluate(() => { const q = document.querySelector('.pfscroll'), g = q.querySelector('[data-page]').getBoundingClientRect(); return { top: Math.round(q.scrollTop), left: Math.round(q.scrollLeft), wide: g.width, y: g.top, lines: [...document.querySelectorAll('[data-draw] path')].map((x) => (x.getAttribute('d').match(/M/g) ?? []).length).reduce((a, n) => a + n, 0) }; });
+  const slow = async (type, pts) => { await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], i) => ({ x, y, id: i })) }); await B.waitForTimeout(16); };
+  const drawn1 = async (a, z) => { await slow('touchStart', [a]); for (let i = 1; i <= 12; i++) await slow('touchMove', [[a[0] + (z[0] - a[0]) * i / 12, a[1] + (z[1] - a[1]) * i / 12]]); await slow('touchEnd', []); await B.waitForTimeout(250); };
+  await B.evaluate(() => { document.querySelector('.pfscroll').scrollTop = 120; }); await B.waitForTimeout(150);
+  const free0 = await place(); await drawn1([200, 600], [200, 420]); const free1 = await place();
+  check('without drawing a finger scrolls the pages', free1.top > free0.top + 60, JSON.stringify([free0, free1]));
+  await B.click('button[name=pdf-draw]'); await B.waitForSelector('[data-draw]');
+  const d0 = await place(); await drawn1([200, 560], [180, 360]); const d1 = await place();
+  check('while drawing one finger draws and scrolls nothing', d1.top === d0.top && d1.left === d0.left && d1.lines === d0.lines + 1, JSON.stringify([d0, d1]));
+  await drawn1([1, 560], [1, 360]); check('nor does it beside the page', (await place()).top === d0.top);
+  // Two fingers up the page together, the first one a moment earlier.
+  await slow('touchStart', [[120, 560]]); await slow('touchStart', [[120, 560], [260, 560]]);
+  for (let i = 1; i <= 10; i++) await slow('touchMove', [[120, 560 - i * 10], [260, 560 - i * 10]]);
+  await slow('touchEnd', []); await B.waitForTimeout(300);
+  const d2 = await place();
+  check('two fingers move the page while drawing', Math.abs(d2.top - d1.top - 100) < 12 && Math.abs(d2.wide - d1.wide) < 1, JSON.stringify([d1, d2]));
+  await slow('touchStart', [[150, 500]]); await slow('touchStart', [[150, 500], [250, 500]]);
+  for (let i = 1; i <= 10; i++) await slow('touchMove', [[150 - i * 5, 500], [250 + i * 5, 500]]);
+  await slow('touchEnd', []); await B.waitForTimeout(400);
+  const d3 = await place();
+  check('and size it', d3.wide > d2.wide * 1.7, JSON.stringify([d2, d3]));
+  check('and leave no line', d3.lines === (await place()).lines && d3.lines <= d1.lines + 1, JSON.stringify([d1, d3]));
+  await drawn1([200, 560], [160, 400]); check('then one finger draws again', (await place()).lines === d3.lines + 1 && (await place()).top === d3.top);
+  await shot(B, 'phone-draw');
+  await B.click('button[name=pdf-draw-cancel]'); await B.click('button[name=pdf-fit]');
+  await off.evaluate((x) => x.remove());
   await B.click('button[name=pdf-pages]'); await B.waitForSelector('[data-pdf=pages]');
   check('the pages fit a phone', await B.evaluate(() => { const q = document.querySelector('[data-pdf=pages]').getBoundingClientRect(); return q.right <= innerWidth && [...document.querySelectorAll('.pfthumbacts')].every((x) => x.getBoundingClientRect().right <= innerWidth); }));
   await shot(B, 'phone-pages');

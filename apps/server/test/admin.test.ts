@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from 'vitest';
-import { APP_ID } from '../src/admin.js';
+import { APP_ID } from '../src/appuse.js';
 
 describe('the name of an app that an account opened', () => {
   it('is a game or a tool by its short id', () => {

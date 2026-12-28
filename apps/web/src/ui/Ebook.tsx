@@ -13,6 +13,7 @@ import { View, type Pos } from '../lib/ebook/view';
 import { PAPER, SIZES, paperOf, readLook, writeLook, type Look } from '../lib/ebook/look';
 import { addBook, fileOf, removeBook, setMarks, setPlace, shelf, type Mark, type OnShelf, type Place } from '../lib/ebook/store';
 import { EXAMPLE, exampleBook } from '../lib/ebook/example';
+import { byEnding, useDisk } from './useDisk';
 import { I, Icon } from './icons';
 import './ebook.css';
 
@@ -68,6 +69,7 @@ export default function Ebook({ guest = false, onClose }: { guest?: boolean; onC
   const [gone, setGone] = useState<OnShelf | null>(null);
   const [lacking, setLacking] = useState<OnShelf | null>(null);
   const [about, setAbout] = useState(false);
+  const disk = useDisk(guest);
 
   const load = useCallback(async () => {
     if (guest) return setList(visit.map((v) => ({ id: v.id, title: v.title, author: v.author, format: v.format, size: v.size, hash: '', added: 0, marks: [], here: true, ...(v.place ? { place: v.place } : {}), ...(v.cover ? { cover: v.cover } : {}) })));
@@ -106,6 +108,7 @@ export default function Ebook({ guest = false, onClose }: { guest?: boolean; onC
     } catch (e) { say(e); }
   };
   const browse = (want?: OnShelf) => void many(pickFiles({ accept: ACCEPT, multiple: !want, maxBytes: OPEN_MAX }), want);
+  const fromDisk = (want?: OnShelf) => void many(disk.open({ fits: byEnding(ACCEPT), many: want ? 1 : 20, maxBytes: OPEN_MAX }), want);
   const example = async () => { setBusy('Fetching the example book…'); try { await take(EXAMPLE.name, await exampleBook(), { show: true, example: true }); } catch (e) { say(e); setBusy(null); } };
   const pick = async (b: OnShelf) => {
     if (!b.here) return setLacking(b);
@@ -137,6 +140,7 @@ export default function Ebook({ guest = false, onClose }: { guest?: boolean; onC
         <div className="body">
           <div className="ebnew">
             <button name="ebook-open" disabled={!!busy} onClick={() => browse()}><Icon d={E.plus} size={18} /> Open a book</button>
+            {disk.on && <button className="secondary" name="ebook-disk" disabled={!!busy} onClick={() => fromDisk()}>Open from the Disk</button>}
             {(none || (guest && !visit.some((v) => v.example))) && <button className="secondary" name="ebook-example" disabled={!!busy} onClick={() => void example()}>Try the example book</button>}
           </div>
           {busy && <p className="small muted" role="status" data-ebook-busy>{busy}</p>}
@@ -180,6 +184,7 @@ export default function Ebook({ guest = false, onClose }: { guest?: boolean; onC
             <b>"{lacking.title}" is not on this device</b>
             <p className="small muted">You put this book on the shelf on another device. Book files stay on the device where they were opened. Open the same file here once ({FORMAT_NAME[lacking.format]}, {size(lacking.size)}), and you read on{lacking.place ? ` at ${pct(lacking.place.p)}, where you stopped` : ' with the same bookmarks'}.</p>
             <button name="ebook-bring" onClick={() => { const b = lacking; setLacking(null); browse(b); }}>Open its file</button>
+            {disk.on && <button name="ebook-bring-disk" onClick={() => { const b = lacking; setLacking(null); fromDisk(b); }}>Open it from the Disk</button>}
             <button className="secondary" onClick={() => setLacking(null)}>Cancel</button>
           </div>
         </div>
@@ -197,6 +202,7 @@ export default function Ebook({ guest = false, onClose }: { guest?: boolean; onC
           </div>
         </div>
       )}
+      {disk.window}
     </div>
   );
 }

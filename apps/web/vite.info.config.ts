@@ -8,7 +8,7 @@ import './info/place';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import sharp from 'sharp';
 import { BUILD, RELEASES, VERSION, gamesPages, pdfFiles, publicUrls } from './vite.config';
@@ -24,7 +24,7 @@ const infoPages = (): Plugin => ({
   enforce: 'post',
   async writeBundle(options) {
     const dir = options.dir!, put = (name: string, text: string) => { mkdirSync(`${dir}/${name}`.replace(/\/[^/]*$/, ''), { recursive: true }); writeFileSync(`${dir}/${name}`, text); };
-    const css = readFileSync(here('info/info.css'), 'utf8'), js = readFileSync(here('info/info.js'), 'utf8'), games = readFileSync(here('info/games.css'), 'utf8');
+    const css = readFileSync(here('info/info.css'), 'utf8'), js = readFileSync(here('info/info.js'), 'utf8').replace('%API%', (process.env.VITE_API_URL ?? loadEnv('production', here('.'), 'VITE_').VITE_API_URL ?? '').replace(/[^a-z0-9.:/-]/gi, '')), games = readFileSync(here('info/games.css'), 'utf8');
     const v = (t: string) => createHash('sha256').update(t).digest('hex').slice(0, 10);
     // The games pages, written by the games plugin just before, get this site's colours.
     const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(`${d}/${f}`).isDirectory() ? walk(`${d}/${f}`) : [`${d}/${f}`]));

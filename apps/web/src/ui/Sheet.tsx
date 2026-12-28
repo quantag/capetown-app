@@ -11,6 +11,7 @@ import {
 } from '../lib/sheet/sheet';
 import { takeKept, type Work } from '../lib/handOver';
 import { SaveWork } from './KeepWork';
+import { byEnding, useDisk, type DiskDoor } from './useDisk';
 import { I, Icon } from './icons';
 import { onToolsArrived } from '../lib/tools/changed';
 import { onDocArrived } from '../lib/tools/docs';
@@ -32,15 +33,15 @@ export default function Sheet({ guest = false, onClose }: { guest?: boolean; onC
   useEffect(() => { const id = takeKept(); if (id) loadSheet(id).then((d) => { if (d) setDoc(d); }).catch(() => {}); }, []);
   // The open sheet was changed or deleted on another device of the person: what is shown is what is kept.
   const open = useRef<string | null>(null); open.current = doc?.id ?? null;
-  const [turn, setTurn] = useState(0);
+  const [turn, setTurn] = useState(0), disk = useDisk(guest);
   useEffect(() => onDocArrived((k, id, gone) => {
     if (k !== 'sheet' || id !== open.current) return;
     if (gone) return setDoc(null);
     loadSheet(id).then((d) => { if (d && open.current === id) { setDoc(d); setTurn((n) => n + 1); } }).catch(() => {});
   }), []);
-  return doc
-    ? <Editor key={`${doc.id} ${turn}`} start={doc} guest={guest} onBack={() => setDoc(null)} onClose={onClose} />
-    : <Shelf guest={guest} onOpen={setDoc} onClose={onClose} />;
+  return <>{doc
+    ? <Editor key={`${doc.id} ${turn}`} disk={disk} start={doc} guest={guest} onBack={() => setDoc(null)} onClose={onClose} />
+    : <Shelf disk={disk} guest={guest} onOpen={setDoc} onClose={onClose} />}{disk.window}</>;
 }
 
 const S = {
@@ -55,7 +56,7 @@ const S = {
 };
 
 // ---------- the list ----------
-function Shelf({ guest, onOpen, onClose }: { guest: boolean; onOpen: (d: Doc) => void; onClose: () => void }) {
+function Shelf({ disk, guest, onOpen, onClose }: { disk: DiskDoor; guest: boolean; onOpen: (d: Doc) => void; onClose: () => void }) {
   const [list, setList] = useState<SheetInfo[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [gone, setGone] = useState<SheetInfo | null>(null);
@@ -79,6 +80,7 @@ function Shelf({ guest, onOpen, onClose }: { guest: boolean; onOpen: (d: Doc) =>
       make(sheet);
     } catch (e: any) { setErr(e.message); }
   };
+  const fromDisk = async () => { setErr(null); const f = (await disk.open({ fits: byEnding('.csv,.tsv,.txt'), maxBytes: 5_000_000 })).files[0]; if (f) await read(new File([f.bytes], f.name, { type: f.type })); };
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal shshelf" onClick={(e) => e.stopPropagation()}>
@@ -87,6 +89,7 @@ function Shelf({ guest, onOpen, onClose }: { guest: boolean; onOpen: (d: Doc) =>
           <div className="shnew">
             <button name="sheet-new" onClick={() => make(blank(free('Spreadsheet')))}><Icon d={S.plus} size={18} /> New spreadsheet</button>
             <button className="secondary" name="sheet-open" onClick={() => file.current?.click()}>Open a CSV file</button>
+            {disk.on && <button className="secondary" name="sheet-disk" onClick={() => void fromDisk()}>Open from the Disk</button>}
             <input ref={file} type="file" name="sheet-file" accept=".csv,.tsv,.txt,text/csv,text/plain,text/tab-separated-values" hidden onChange={(e) => { void read(e.target.files?.[0]); e.target.value = ''; }} />
           </div>
           {err && <p className="error small" role="alert">{err}</p>}
@@ -146,7 +149,7 @@ const Row = memo(function Row({ r, doc, get, xs }: { r: number; doc: Doc; get: (
   return <div className="shr" role="row" aria-rowindex={r + 1} style={{ top: HEAD_H + r * ROW_H }}><div className="shrh" role="rowheader" data-rh={r}>{r + 1}</div>{cells}</div>;
 });
 
-function Editor({ start, guest, onBack, onClose }: { start: Doc; guest: boolean; onBack: () => void; onClose: () => void }) {
+function Editor({ disk, start, guest, onBack, onClose }: { disk: DiskDoor; start: Doc; guest: boolean; onBack: () => void; onClose: () => void }) {
   const [doc, setDocState] = useState(start);
   const [sel, setSelState] = useState<Sel>({ a: { c: 0, r: 0 }, f: { c: 0, r: 0 } });
   const [edit, setEditState] = useState<Edit | null>(null);
@@ -156,6 +159,8 @@ function Editor({ start, guest, onBack, onClose }: { start: Doc; guest: boolean;
   const [toKeep, setToKeep] = useState<Work | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [steps, setSteps] = useState({ back: 0, on: 0 });
+  const [done, setDone] = useState('');
+  useEffect(() => disk.cancel, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Handlers read what is true now, also between two drawings of the window.
   const docR = useRef(doc), selR = useRef(sel), editR = useRef(edit), past = useRef<Doc[]>([]), next = useRef<Doc[]>([]);
   const clip = useRef<Clip | null>(null);
@@ -411,10 +416,12 @@ function Editor({ start, guest, onBack, onClose }: { start: Doc; guest: boolean;
     const c = Math.min(axis === 'c' ? at : selR.current.a.c, d.cols - 1), r = Math.min(axis === 'r' ? at : selR.current.a.r, d.rows - 1);
     setSel({ c, r });
   };
+  const csvName = () => `${docR.current.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Spreadsheet'}.csv`, csvBlob = () => new Blob([toCsv(docR.current)], { type: 'text/csv;charset=utf-8' });
+  const toDisk = async () => { commit(); setErr(null); const at = await disk.save(csvName(), csvBlob); if (at) setDone(`Saved on the Disk: ${at}`); };
   const csv = () => {
     commit();
-    const d = docR.current, url = URL.createObjectURL(new Blob([toCsv(d)], { type: 'text/csv;charset=utf-8' })), a = document.createElement('a');
-    a.href = url; a.download = `${d.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Spreadsheet'}.csv`;
+    const url = URL.createObjectURL(csvBlob()), a = document.createElement('a');
+    a.href = url; a.download = csvName();
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
   };
@@ -549,6 +556,7 @@ function Editor({ start, guest, onBack, onClose }: { start: Doc; guest: boolean;
         </div>
         <div className="shfoot small" role="status">
           {err ? <span className="error">{err}</span>
+            : done ? <><span data-done>{done}</span><button className="link" name="sheet-done-ok" onClick={() => setDone('')}>OK</button></>
             : cur instanceof Err && !many ? <span className="error">{ERROR_TEXT[cur.code]}</span>
             : facts?.n ? <><span>Sum <b data-sum>{facts.sum}</b></span><span>Average <b>{facts.mean}</b></span><span>Numbers <b>{facts.n}</b></span></>
             : facts?.full ? <span>Filled cells <b>{facts.full}</b></span>
@@ -598,6 +606,7 @@ function Editor({ start, guest, onBack, onClose }: { start: Doc; guest: boolean;
               {item(ncols > 1 && !allCols ? `Delete columns ${colName(b.c1)} to ${colName(b.c2)}` : `Delete column${allCols ? 's' : ` ${colName(b.c1)}`}`, () => build('c', b.c1, -ncols), allCols)}
               <div className="menusep" />
               {item('Save as a CSV file', csv)}
+              {disk.on && item('Save to the Disk (.csv)', () => void toDisk())}
             </>}
           </div>
         </div>

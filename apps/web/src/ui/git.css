@@ -1,0 +1,46 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Downloaded with Git (ui/Git.tsx). Its lists use the rows of the spreadsheet's list, its forms those of the SSH client. */
+.gtmark { background: #c8502c; } .modal.shshelf.gtbox { max-width: 520px; }
+.gtbox > header .grow { flex: 1; } .gtbox > header, .gtwin > header { gap: 6px; justify-content: flex-start; }
+.backdrop.gtback { padding: 12px; }
+.modal.gtwin { --gt: #e0704a; --gtline: color-mix(in srgb, var(--text) 13%, var(--panel)); position: relative; max-width: 1320px; height: 100%; max-height: none; overflow: hidden; }
+.gtwin > header { padding: 6px 8px; flex: none; } .gtwin > header .grow { flex: 1; min-width: 0; } .gttitle { display: block; }
+.gtline, .gttitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gtwin > header button:not(.round) { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 8px 12px; font-size: 14.5px; }
+button.gtbranch { max-width: 34%; min-width: 0; flex: 0 1 auto !important; background: color-mix(in srgb, var(--gt) 22%, transparent); color: var(--text); } .gtbranch svg { flex: none; }
+.gtcount { background: rgba(255, 255, 255, .25); border-radius: 999px; padding: 0 7px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.gtbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-top: 1px solid var(--gtline); background: color-mix(in srgb, var(--gt) 14%, transparent); font-size: 14.5px; } .gtbar > span { flex: 1; min-width: 0; overflow-wrap: anywhere; } .gtbar.bad { background: color-mix(in srgb, var(--danger) 18%, transparent); } .gtbar button { flex: none; padding: 7px 12px; font-size: 14px; }
+.gtmerge { flex-direction: column; align-items: stretch; max-height: 45%; overflow-y: auto; } .gtmerge > div { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .gtmerge p { margin: 0; }
+.gttabs { flex: none; display: flex; gap: 4px; padding: 6px 8px; border-top: 1px solid var(--gtline); } .gttabs button { padding: 7px 13px; background: none; color: var(--muted); font-size: 14.5px; } .gttabs button.on { background: color-mix(in srgb, var(--gt) 24%, transparent); color: var(--text); }
+.gtmain { flex: 1 1 0; min-height: 0; display: flex; border-top: 1px solid var(--gtline); }
+.gtside { flex: 0 0 360px; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--gtline); }
+.gtlist { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 6px; }
+.gtrow { display: flex; align-items: center; gap: 9px; width: 100%; padding: 7px 8px; background: none; color: var(--text); text-align: left; border-radius: 9px; font-size: 14.5px; } .gtrow:hover { background: var(--hover); } .gtrow.on { background: color-mix(in srgb, var(--gt) 24%, transparent); }
+.gtrow .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; } .gtrow input { width: 19px; height: 19px; flex: none; margin: 0; accent-color: var(--gt); } .gtrow > button { background: none; color: var(--text); text-align: left; padding: 2px 0; } .gtrow > button.gtpick { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; font-size: inherit; }
+.gtpath { flex: 1; min-width: 0; display: flex; flex-direction: column; } .gtpath > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.gtk { flex: none; width: 19px; height: 19px; border-radius: 5px; display: grid; place-items: center; font: 700 11.5px/1 ui-monospace, Menlo, Consolas, monospace; font-style: normal; color: #fff; background: #a66b10; } .gtk.gtnew { background: #23804a; } .gtk.gtgone { background: #b13a3a; }
+.gtcommit { align-items: flex-start; } span.gtnew { flex: none; background: color-mix(in srgb, var(--gt) 40%, transparent); border-radius: 6px; padding: 1px 6px; }
+.gtform { flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-top: 1px solid var(--gtline); } .gtform textarea { min-height: 62px; max-height: 30vh; resize: vertical; font-size: max(15px, 1em); } .gtform p { margin: 0; }
+.gtpane { flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; } .gthead { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 8px 12px; border-bottom: 1px solid var(--gtline); font-size: 14.5px; } .gthead .grow { flex: 1; min-width: 0; overflow-wrap: anywhere; } .gthead button { padding: 6px 11px; font-size: 13.5px; }
+.gtsay { flex: none; margin: 0; padding: 8px 12px; max-height: 30%; overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 14.5px; border-bottom: 1px solid var(--gtline); user-select: text; -webkit-user-select: text; }
+.gtempty { padding: 24px; text-align: center; margin: auto; max-width: 460px; }
+.gtdiff { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; user-select: text; -webkit-user-select: text; } .gtdiff > p { padding: 8px 12px; margin: 0; }
+.gtdiff table { border-collapse: collapse; min-width: 100%; font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; } .gtdiff td { padding: 0 6px; white-space: pre; vertical-align: top; } .gtdiff .n { text-align: right; color: var(--muted); min-width: 34px; user-select: none; -webkit-user-select: none; font-size: 12px; } .gtdiff .k { user-select: none; -webkit-user-select: none; padding-right: 0; } .gtdiff .t { width: 100%; tab-size: 4; }
+.gtdiff .add { background: color-mix(in srgb, #2ea85a 20%, transparent); } .gtdiff .del { background: color-mix(in srgb, #d84a4a 20%, transparent); } .gtdiff .cut td { color: var(--muted); background: color-mix(in srgb, var(--text) 5%, transparent); }
+.gtbox select { font: inherit; font-size: max(16px, 1em); padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); width: 100%; }
+.gtrepos { display: flex; flex-direction: column; max-height: 300px; overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; padding: 4px; } .gtrepos .gtrow { flex: none; }
+.gtpub { width: 100%; font: 12.5px/1.4 ui-monospace, Menlo, Consolas, monospace; min-height: 92px; } .gtprog { height: 5px; border-radius: 4px; background: color-mix(in srgb, var(--text) 14%, transparent); overflow: hidden; } .gtprog > i { display: block; height: 100%; background: #e0704a; transition: width .2s; }
+.gtmenu { position: absolute; z-index: 12; right: 8px; top: 52px; min-width: 240px; display: flex; flex-direction: column; padding: 6px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); box-shadow: 0 10px 34px rgba(0, 0, 0, .4); } .gtmenu button { background: none; color: var(--text); text-align: left; padding: 10px 12px; border-radius: 9px; } .gtmenu button:hover { background: var(--hover); } .gtmenu .danger { color: var(--danger); background: none; }
+.modal.confirm.gtask { max-width: 440px; max-height: 100%; overflow-y: auto; } .gtask p { margin: 0; overflow-wrap: anywhere; } .gtask .gtlist { flex: none; max-height: 40vh; text-align: left; } .gtask .gtlist button { width: 100%; }
+.gtpaneback { display: none; }
+@media (max-width: 760px) {
+  .backdrop.gtback { padding: 0; top: var(--app-top, 0px); bottom: auto; height: var(--app-height, 100%); } .modal.gtwin { border: 0; border-radius: 0; padding-top: env(safe-area-inset-top); }
+  /* Two rows: the name with the round buttons, and under it what is done with the repository. */
+  .gtwin > header { flex-wrap: wrap; row-gap: 3px; } .gtwin > header .grow { flex: 1 1 60px; } .gtwin > header::after { content: ''; order: 1; flex: 0 0 100%; }
+  .gtwin > header button:not(.round) { order: 2; } .gtwin > header button.gtbranch { flex: 0 1 auto; min-width: 0; }
+  .gtside { flex: 1 1 0; border-right: 0; } .gtpane { display: none; } .gtmain.open .gtside { display: none; } .gtmain.open .gtpane { display: flex; } .gtpaneback { display: inline-flex; }
+  .gtrow { padding: 11px 8px; font-size: 16px; } .gtform { padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+  /* The public page keeps its line, two rows of text here, free below the window. */
+  .gsite.trying .backdrop.gtback { height: calc(var(--app-height, 100%) - 58px - env(safe-area-inset-bottom)); }
+}

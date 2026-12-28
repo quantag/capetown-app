@@ -10,6 +10,7 @@ import {
 import { config } from './config.js';
 import { pool } from './db.js';
 import { createSession, requireDevice, requireUser } from './auth.js';
+import { noteSignIn } from './visits.js';
 import { sha256 } from './crypto.js';
 
 /**
@@ -244,6 +245,7 @@ export function passkeyRoutes(app: FastifyInstance, userInfo: (id: string) => Pr
     const userId = await verifyAssertion(response, 'login', expected);
     if (!userId) return reply.code(401).send({ error: 'This passkey was not accepted.' });
     if (ticket) await takeChallenge(ticket, 'ticket');
+    void noteSignIn(req, userId);
     return { token: await createSession(userId), user: await userInfo(userId) };
   });
 
@@ -255,6 +257,7 @@ export function passkeyRoutes(app: FastifyInstance, userInfo: (id: string) => Pr
     if (!(await useCode(userId, code))) return reply.code(401).send({ error: 'This recovery code is wrong or was already used.' });
     await takeChallenge(ticket, 'ticket');
     req.log.info('signed in with a recovery code');
+    void noteSignIn(req, userId);
     return { token: await createSession(userId), user: await userInfo(userId) };
   });
 

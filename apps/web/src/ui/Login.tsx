@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { visit } from '../lib/visit';
 import { RecordHint } from './RecordOffer';
 import { WorkHint } from './KeepWork';
 import { siteTool } from '../lib/toolsSite';
@@ -117,6 +118,7 @@ export function OutsideMark({ kind }: { kind: Outside }) {
 
 /** `bare`: only the card, for the home page, which places it in its own layout. */
 export function Login({ bare }: { bare?: boolean } = {}) {
+  useEffect(() => { visit('login'); }, []);
   const btn = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

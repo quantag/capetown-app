@@ -23,6 +23,7 @@ import { pg } from './pg.js';
 import { probes } from './probe.js';
 import { watches } from './watch.js';
 import { beats, heardFrom } from './beat.js';
+import { watchAttacks } from './attacks.js';
 import { rateLimit } from './ratelimit.js';
 
 /** Believes X-Forwarded-For only from the configured number of proxies in front of the API. */
@@ -30,8 +31,8 @@ function trustProxy(): (addr: string, hop: number) => boolean {
   return (_addr, hop) => hop < config.trustProxyHops;
 }
 
-/** What the information site's games and tools pages may ask for: the public halls of fame, how often games are played, the forecast, the orbits of satellites, and the Market's list. */
-const INFO_ROUTES = new Set(['/fame/public', '/plays', '/weather', '/sky/satellites', '/market']);
+/** What the information site's games and tools pages may ask for: the public halls of fame, how often games are played, the note of a visit (visits.ts), the forecast, the orbits of satellites, the Market's list, and whether the village takes visitors' places. */
+const INFO_ROUTES = new Set(['/fame/public', '/plays', '/visit', '/weather', '/sky/satellites', '/market', '/city/open']);
 /** And the Market's listings and their photos, which are open to everybody (market.ts). Nothing of an account is behind these paths. */
 const INFO_MARKET = /^\/market\/[a-z2-9]{10}(\/photo\/[0-5])?$/;
 
@@ -78,6 +79,7 @@ export async function buildApp() {
   });
   // For beat.ts: a node that hears nothing from outside does not call other people's servers silent.
   app.addHook('onRequest', async (req) => { heardFrom(req.ip); });
+  watchAttacks(app);
   rateLimit(app);
   // "cleanup" says only whether the housekeeping jobs keep their deadlines (jobs.ts); no details.
   // "since" is when this process started: the monitor tells a restart loop by it (monitor-core.ts).

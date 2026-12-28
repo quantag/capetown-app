@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { fameDone } from '../lib/fame';
 import { keyOf } from '../lib/games/keys';
-import { LAST, LEVELS, WIN, begin, keptFrom, newGame, pace, run, scoreOf, think, type Game, type Happened, type Input, type Kept, type Level } from '../lib/games/volley';
+import { LAST, LEVELS, LOOKS, WIN, begin, keptFrom, newGame, pace, run, scoreOf, think, type Game, type Happened, type Input, type Kept, type Level, type Look } from '../lib/games/volley';
 import { sfx } from '../lib/gameSound';
 import { secureGet, secureSet } from '../lib/storage';
 import type { Phase, VolleySession } from '../lib/volleySession';
@@ -31,8 +31,10 @@ const TWICE_MS = 260, WISH_MS = 140;
  * volleyView.ts). Two thumbs or a few keys: run left and right, and jump. Alone nothing leaves the device, so it also
  * works with no connection; a match between two people runs over the line between their devices (lib/volleySession.ts).
  */
-function VolleyGame({ onClose, match, onMatch, onSeek }: { onClose: () => void; onChallenge?: () => void; match?: MatchRun; onMatch?: () => void; onSeek?: () => void }) {
+function VolleyGame({ onClose, match, onMatch, onSeek, grown }: { onClose: () => void; /** The player is 18 or older by their own date of birth: they may choose how the match looks. Nobody else is told of it. */ grown?: boolean; onChallenge?: () => void; match?: MatchRun; onMatch?: () => void; onSeek?: () => void }) {
   const [hud, setHud] = useState<Hud | null>(null);
+  // Which look is drawn on this device; the other player of a match has their own.
+  const [chosen, setLook] = useState<Look>('classic'), look: Look = grown ? chosen : 'classic';
   const game = useRef<Game | null>(null);
   const kept = useRef<Kept>(keptFrom(null));
   const paused = useRef(false);
@@ -83,6 +85,7 @@ function VolleyGame({ onClose, match, onMatch, onSeek }: { onClose: () => void; 
 
   useEffect(() => {
     if (match) {
+      if (grown) secureGet<unknown>(KEY).catch(() => undefined).then((k) => { kept.current = keptFrom(k); setLook(kept.current.look); });
       const ses = match.open(() => show());
       session.current = ses;
       if (import.meta.env.DEV) Object.assign(window, { __volleyMatch: ses, __volley: game });
@@ -90,19 +93,23 @@ function VolleyGame({ onClose, match, onMatch, onSeek }: { onClose: () => void; 
       return () => { ses.close(); session.current = null; };
     }
     let live = true;
-    secureGet<unknown>(KEY).catch(() => undefined).then((k) => { if (!live) return; kept.current = keptFrom(k); fresh(); });
+    secureGet<unknown>(KEY).catch(() => undefined).then((k) => { if (!live) return; kept.current = keptFrom(k); if (grown) setLook(kept.current.look); fresh(); });
     return () => { live = false; };
   }, []);
 
   useEffect(() => {
     const cv = canvas.current, el = area.current; if (!cv || !el) return;
-    const v = volleyView(cv); view.current = v;
+    let v: View | null = null, gone = false;
+    const use = (made: View) => { if (!gone) view.current = v = made; };
+    // The painted beach is downloaded when it is wanted; without it (no connection yet) the match looks as always.
+    if (look === 'beach') import('./volleyBeach').then(async (m) => { await m.loadBeach(); if (!gone) use(m.volleyBeach(cv)); }).catch(() => { if (!gone) use(volleyView(cv)); });
+    else use(volleyView(cv));
     let raf = 0, last = 0, carry = 0;
-    const sized = new ResizeObserver(() => v.fit()); sized.observe(cv);
+    const sized = new ResizeObserver(() => v?.fit()); sized.observe(cv);
     const frame = (now: number) => {
       raf = requestAnimationFrame(frame);
       const ses = session.current;
-      if (ses?.game && ses.game !== game.current) { game.current = ses.game; v.reset(); say(ses.game.me ? 'You play on the right' : 'You play on the left'); sfx('start'); }
+      if (ses?.game && ses.game !== game.current) { game.current = ses.game; v?.reset(); say(ses.game.me ? 'You play on the right' : 'You play on the left'); sfx('start'); }
       const g = game.current; if (!g) { last = now; return; }
       // A long gap (the tab was in the background) must not let anything jump.
       const dt = Math.min(0.05, last ? (now - last) / 1000 : 0); last = now;
@@ -122,7 +129,7 @@ function VolleyGame({ onClose, match, onMatch, onSeek }: { onClose: () => void; 
       if (ses) { const h = ses.heard; ses.heard = {}; hear(g, h); }
       if (note.current && now - noteAt.current > (g.stage === 'rest' ? 1500 : 2600)) note.current = '';
       if (g.phase !== was || on || ses) show();
-      if (ses?.game) shifted(g, ses, () => v.draw(g, may ? dt : 0, now, ses.names())); else v.draw(g, paused.current ? 0 : dt, now);
+      if (ses?.game) shifted(g, ses, () => v?.draw(g, may ? dt : 0, now, ses.names())); else v?.draw(g, paused.current ? 0 : dt, now);
     };
     /** Draws with the ball and the players where they are shown: a correction from the other device is a short glide. */
     const shifted = (g: Game, ses: VolleySession, draw: () => void) => {
@@ -132,7 +139,7 @@ function VolleyGame({ onClose, match, onMatch, onSeek }: { onClose: () => void; 
       all.forEach(([o], i) => { [o.x, o.y] = was[i]; });
     };
     const hear = (g: Game, out: Happened) => {
-      v.happened(g, out);
+      v?.happened(g, out);
       if (out.over) {
         const won = g.winner === g.me;
         // A match between people has its result in the chat: no best score and no hall of fame from it.
@@ -180,11 +187,13 @@ function VolleyGame({ onClose, match, onMatch, onSeek }: { onClose: () => void; 
     for (const x of own) { x.addEventListener('touchstart', stop, { passive: false }); x.addEventListener('touchmove', stop, { passive: false }); x.addEventListener('contextmenu', menu); }
     cv.focus();
     return () => {
-      cancelAnimationFrame(raf); sized.disconnect(); view.current = null;
+      gone = true; cancelAnimationFrame(raf); sized.disconnect(); view.current = null;
       window.removeEventListener('keydown', onDown); window.removeEventListener('keyup', onUp); window.removeEventListener('blur', away); document.removeEventListener('visibilitychange', hidden);
       for (const x of own) { x.removeEventListener('touchstart', stop); x.removeEventListener('touchmove', stop); x.removeEventListener('contextmenu', menu); }
     };
-  }, [!hud]);
+  }, [!hud, look]);
+
+  const lookTo = (l: Look) => { if (l === look) return; sfx('tap'); kept.current.look = l; secureSet(KEY, kept.current).catch(() => {}); setLook(l); };
 
   // The pad: the half under the thumb says which way, and the thumb may slide from one to the other. Near the middle
   // the steps are slow, to stand exactly under the ball.
@@ -195,12 +204,15 @@ function VolleyGame({ onClose, match, onMatch, onSeek }: { onClose: () => void; 
   const playing = !match || hud?.net === 'match';
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal volley" onClick={(e) => e.stopPropagation()} data-volley={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-score={hud ? `${hud.mine}:${hud.theirs}` : ''} data-level={match ? undefined : hud?.level} data-won={over ? String(hud!.won) : undefined} data-net={match ? hud?.net ?? '' : undefined}>
+      <div className="modal gamemodal volley" onClick={(e) => e.stopPropagation()} data-volley={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-score={hud ? `${hud.mine}:${hud.theirs}` : ''} data-look={look} data-level={match ? undefined : hud?.level} data-won={over ? String(hud!.won) : undefined} data-net={match ? hud?.net ?? '' : undefined}>
         <GameHead game="volley" counted={!match} fameOpt={hud?.level ?? 'easy'} duel={!!match} title={match ? 'Volleyball for two' : 'Volleyball'} about={<>{match ? 'A match between two people from this chat, each on their own device. Whoever came first starts it. Where the ball and the players are goes from device to device end-to-end encrypted, through the same server that carries calls; it sees who is in the match, not the match. Points are what each device reports. Under the court there is a chat and a voice call for the people in this match only; nothing of them is kept. If one of you is gone for a while, the match waits; whoever does not come back loses. ' : ''}Beach volleyball, one against one. Run and jump on your side of the net and play the ball with your head. It flies off from where it meets you: under the ball it goes straight up, a little behind it over the net, and a jump into it makes it faster. You may touch it three times before it has to be over the net; the lights under the board count. It may bounce off the net and off the edges of the picture. When it falls into the sand, or somebody touches it a fourth time, the other side gets the point and serves. The first with {WIN} points wins, with two more than the other side, or with {LAST} at the latest. For a ball that is too far, dive: a leap to the side that ends in the sand. It sends the ball up, but you lie there for a moment. On a computer: A and D or the arrows run, W, the up arrow or Space jumps, S or the down arrow dives (or press a side twice), P pauses. On a phone the left thumb runs and dives with a double tap, and the right thumb jumps. {match ? '' : 'The other player is the computer, at three levels. On Easy and Medium the ball is slower, a ring in the sand shows where it comes down, and your touch is helped over the net; on Hard you are on your own. A clear and quick win brings the most points. Your best score stays on this device; nothing is sent.'}</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             {!match && <div className="seg vblevels" role="radiogroup" aria-label="Level">
               {LEVELS.map((l) => <button key={l.id} type="button" role="radio" aria-checked={hud.level === l.id} name={`vb-level-${l.id}`} className={hud.level === l.id ? 'on' : ''} onClick={() => { if (l.id !== hud.level) { sfx('tap'); fresh(l.id); } }}>{l.name}</button>)}
+            </div>}
+            {grown && <div className="seg vblevels vblooks" role="radiogroup" aria-label="Style">
+              {LOOKS.map((l) => <button key={l.id} type="button" role="radio" aria-checked={look === l.id} name={`vb-look-${l.id}`} className={look === l.id ? 'on' : ''} onClick={() => lookTo(l.id)}>{l.name}</button>)}
             </div>}
             <div className="garea vbarea" ref={area}>
               <div className="gfield">

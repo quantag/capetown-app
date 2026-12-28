@@ -61,6 +61,16 @@ node e2e/call.mjs   # E2EE video call between two browsers (needs LiveKit)
   apps/server), `apps/server/test/mail.test.ts`, and `e2e/mail.mjs`, which plays the mail servers itself
   (`e2e/fixtures/mail-servers.mjs`) with an authority of its own; only a development build reads that authority
   (`mail-test-root`), and only with `SSH_RELAY_PRIVATE=1` does the line reach this machine and other ports.
+- Git (Apps, Development): repositories of GitHub and other git servers as folders on the Disk. `lib/git/worker.ts` is
+  isomorphic-git in a worker with its files in memory; it has no network and no token. What it asks for goes through
+  `engine.ts`, which lets out only git's own three addresses of the open repository (`remote.ts`, `allowed`), over
+  https (`https.ts`, `http.ts`, the server's line `/git-line` in `tester.ts`, `GIT_RELAY`, table `git_lines`,
+  `cli git-who`) or SSH (`ssh.ts`, `git` in `crates/ssh-wasm`, which can run nothing but git's two services). Tokens:
+  the Vault, and memory for ten minutes (`tokens.ts`). `repo.ts` keeps a repository on the Disk: the files as any
+  others, and a folder `.git` with packs and one file `state`, written last, in one step with taking away the one
+  before (`POST /disk/pack`, many small files at once). Caps on what a stranger's repository may hold: `packCheck.ts`,
+  `CAPS` in `worker.ts`, `DIFF` in `diff.ts`. Tests: `apps/web/test/git.test.ts` (against the git of this computer),
+  `e2e/disk-pack.mjs` (what `/disk/pack` refuses), `e2e/git.mjs` (plays the servers, `e2e/fixtures/git-servers.mjs`).
 - DB (Apps, Tools): a client for PostgreSQL databases. `apps/server/src/pg.ts` is a byte line (`/pg`) like Mail's,
   with PostgreSQL's own opening: it sends the request for encryption itself, the far end must answer with the one
   byte `S` and nothing more, and from then on only what begins with a TLS handshake passes. Ports from 1024, public
@@ -160,6 +170,12 @@ node e2e/call.mjs   # E2EE video call between two browsers (needs LiveKit)
   the name and password, and refuses any site but the one the Vault entry names; a move to another site during
   discovery asks the person first. Answers are XML from outside: capped, and refused with a DOCTYPE or entities.
   Every request is a line of its own and counted by the server, so a refresh asks once when nothing changed.
+- MultiAI (Apps, AI): `ui/MultiAi.tsx` with `MultiAiForms.tsx` and `MultiAiText.tsx`, `lib/multiai/`: `prompts.ts` (what the
+  AIs are told), `room.ts` (who speaks when; knows no window and no company), `vendors.ts` (how each company is asked and
+  what its models refuse), `net.ts` (how a question leaves the device), `store.ts`. The device asks Anthropic, OpenAI,
+  Google and DeepSeek directly (connect-src in deploy/apache/capetown-site.conf); a service of the person's own choice
+  goes over `/ai-line`, a kind of the Tester's line, `AI_RELAY=all|admin|off`. A key lies in the Vault, is held in the open
+  window alone, and goes only to the service that its Vault entry names. An answer is drawn as elements, never as a page.
   Tests: `e2e/calendar-subs.mjs`, apps/server/test/tester.test.ts.
 - Astro (Apps, Tools): the sky over a town. `apps/web/src/lib/astro/sky.ts` works out the Sun, the Moon, the planets
   (astronomy-engine) and turns the stars of `assets/sky.json` (made by `tools/sky/build.mjs`) into the sky of a place;

@@ -11,6 +11,8 @@ import { MovedPage } from './Moved';
 import { atHome, leaveOldSite, closedHere, marketLink, movedPage, onPlace, openApp, wrapped } from '../lib/place';
 import { SEO_TITLE } from '../lib/site';
 import { VERSION } from '../lib/update';
+import { messengerPage, noVisit, visitAccount, visitPage } from '../lib/visit';
+import { isBackground } from '../lib/accounts';
 import { DeviceSetup } from './DeviceSetup';
 import { Main } from './Main';
 import { Welcome } from './Welcome';
@@ -61,6 +63,16 @@ export function App() {
     let was = !!engine.session;
     return engine.subscribe(() => { const now = !!engine.session; if (now && !was) openApp(true); was = now; });
   }, [ready]);
+
+  // The visit (lib/visit.ts): how this window was opened, and whether an account was there already. The admin's own
+  // messenger is not counted, so with an account the server's word about the role comes first.
+  const role = engine.session ? (engine.roleKnown ? engine.role : null) : 'visitor';
+  useEffect(() => {
+    if (!ready || !role || movedPage()) return;
+    if (isBackground || role === 'admin') { noVisit(); return; }
+    visitPage(messengerPage(), wrapped(), role !== 'visitor');
+    visitAccount(role !== 'visitor');
+  }, [ready, role]);
 
   // Window title: the version for someone who is signed in (installed apps show it in their title bar; the
   // unread count in front of it is kept), the home page's own title for a visitor.

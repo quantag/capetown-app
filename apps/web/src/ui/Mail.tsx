@@ -4,6 +4,7 @@
 import { onToolsArrived } from '../lib/tools/changed';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { engine } from '../lib/host';
+import { cleanName } from '../lib/bigFile';
 import { keepFile } from '../lib/keepFile';
 import { clock, dateTime } from '../lib/time';
 import { Box, INBOX, type Folder, type Head } from '../lib/mail/box';
@@ -17,6 +18,7 @@ import { openPassword, openSafe } from '../lib/mail/safe';
 import { change, entryFor, keptBefore, keptFor, loadBook, newId, vaultSite, type Account, type Book } from '../lib/mail/store';
 import { FaceCancelled, faceName } from '../lib/vault/face';
 import { VaultClosed, endLease, vaultChoose, vaultExists, vaultKeep, vaultRead } from '../lib/vault/apps';
+import { useDisk, type DiskDoor } from './useDisk';
 import { I, Icon } from './icons';
 import './sheet.css';
 import './ssh.css';
@@ -58,6 +60,10 @@ const CalendarFile = lazy(() => import('./CalendarFile'));
 import { onGo, takeMailTo } from './profileBus';
 const isCalendar = (f: { name: string; type: string; data: Uint8Array }) => (/\.(ics|ical)$/i.test(f.name) || /^text\/calendar\b/i.test(f.type)) && f.data.length <= 5_000_000;
 const RISKY = /\.(exe|msi|bat|cmd|com|scr|pif|js|jse|vbs|vbe|wsf|ps1|jar|apk|app|dmg|pkg|iso|img|lnk|html?|svg|xhtml|hta|docm|xlsm|pptm|dotm|reg|sh)$/i;
+/** The name of a file in a letter, without signs that are not to be seen or turn it round, and without those a device refuses. */
+const nameIn = (f: { name: string }) => cleanName(f.name).replace(/[:*?"<>|]/g, '_');
+/** Whether a file of this kind can run. Looked for in the name as it is shown and kept; dots and blanks at the end count for nothing on Windows. */
+const isRisky = (f: { name: string }) => RISKY.test(nameIn(f).replace(/[.\s]+$/, ''));
 const title = (a: Account) => a.address;
 const empty = (): Writing => ({ to: '', cc: '', bcc: '', subject: '', text: '', files: [] });
 
@@ -73,6 +79,7 @@ export default function Mail({ onClose }: { onClose: () => void }) {
   const [sel, setSel] = useState<Head | null>(null), [letter, setLetter] = useState<Letter | null>(null), [got, setGot] = useState<number | null>(null);
   const [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null), [note, setNote] = useState<string | null>(null);
   const [write, setWrite] = useState<Writing | null>(null);
+  const disk = useDisk();
   // Opened from a card of Contacts: a new letter to that address, as soon as a mailbox is open.
   useEffect(() => { const open = () => { const to = takeMailTo(); if (to && isAddress(to)) setWrite({ ...empty(), to }); }; open(); return onGo((g) => { if (g.to === 'mail') open(); }); }, []);
   const [pane, setPane] = useState<Pane>('list');
@@ -284,12 +291,13 @@ export default function Mail({ onClose }: { onClose: () => void }) {
           <section className="mlread">
             {!sel && <p className="small muted mlwait">Choose a letter to read it.</p>}
             {sel && !letter && !err && <p className="small muted mlwait" role="status">{got !== null && sel.size > 300_000 ? `Fetching the letter, ${got}%` : 'Fetching the letter…'}</p>}
-            {sel && letter && <Reading head={sel} letter={letter} folders={box?.pop ? [] : folders.filter((f) => !f.empty && f.id !== folder.id)} onAnswer={answer} onDelete={() => remove(sel)} onFlag={() => flag(sel)} onUnread={() => unread(sel)} onMove={(to) => move(sel, to)} onLink={setLink} pop={!!box?.pop} />}
+            {sel && letter && <Reading disk={disk} head={sel} letter={letter} folders={box?.pop ? [] : folders.filter((f) => !f.empty && f.id !== folder.id)} onAnswer={answer} onDelete={() => remove(sel)} onFlag={() => flag(sel)} onUnread={() => unread(sel)} onMove={(to) => move(sel, to)} onLink={setLink} pop={!!box?.pop} />}
           </section>
         </div>
       </div>
     </div>
-    {write && box && <Write first={write} from={box.account} onSend={sendIt} onClose={() => setWrite(null)} />}
+    {write && box && <Write disk={disk} first={write} from={box.account} onSend={sendIt} onClose={() => setWrite(null)} />}
+    {!(write && box) && disk.window}
     {need && !form && <Pass key={need.account.id + (need.error ?? '')} account={need.account} error={need.error} vault={vault}
       onTokens={(t) => { tokens.current.set(need.account.id, t); void enter(need.account, token(need.account)); }}
       onClose={() => { endLease(); setNeed(null); if (!box) setBusy(false); }}
@@ -501,10 +509,11 @@ function HowTo({ app }: { app?: AppPassword }) {
 }
 
 // ---------- a letter ----------
-function Reading({ head, letter, folders, pop, onAnswer, onDelete, onFlag, onUnread, onMove, onLink }: { head: Head; letter: Letter; folders: Folder[]; pop: boolean; onAnswer: (k: 'reply' | 'all' | 'forward') => void; onDelete: () => void; onFlag: () => void; onUnread: () => void; onMove: (to: string) => void; onLink: (href: string) => void }) {
+const DISK_SIGN = <><rect x="3" y="13" width="18" height="6.500" rx="2" /><path d="M5.500 13 7.300 5.800A1.800 1.800 0 0 1 9 4.500h6a1.800 1.800 0 0 1 1.700 1.300L18.500 13M7 16.300h.01M10 16.300h.01" /></>;
+function Reading({ disk, head, letter, folders, pop, onAnswer, onDelete, onFlag, onUnread, onMove, onLink }: { disk: DiskDoor; head: Head; letter: Letter; folders: Folder[]; pop: boolean; onAnswer: (k: 'reply' | 'all' | 'forward') => void; onDelete: () => void; onFlag: () => void; onUnread: () => void; onMove: (to: string) => void; onLink: (href: string) => void }) {
   const page = useMemo(() => (letter.html ? clean(letter.html, letter.files) : null), [letter]);
   const frame = useRef<HTMLIFrameElement>(null);
-  const [risky, setRisky] = useState<number | null>(null);
+  const [risky, setRisky] = useState<{ i: number; to: (i: number) => void } | null>(null);
   /** The browser did not draw the letter in its frame (not seen so far, and not tried in every browser): then its text. */
   const [bare, setBare] = useState(false);
   const files = letter.files.filter((f) => !f.inside || !page || bare);
@@ -524,7 +533,12 @@ function Reading({ head, letter, folders, pop, onAnswer, onDelete, onFlag, onUnr
     // The frame may open nothing by itself: a press on a link comes here, and the window asks.
     d.addEventListener('click', (e) => { e.preventDefault(); const a = (e.target as Element | null)?.closest?.('a[href]'); if (a) onLink(a.getAttribute('href')!); });
   };
-  const keep = (i: number) => { const f = files[i]; setRisky(null); void keepFile(new Blob([f.data], { type: 'application/octet-stream' }), f.name.replace(/[\\/:*?"<>|\0]/g, '_')); };
+  const keep = (i: number) => { const f = files[i]; setRisky(null); void keepFile(new Blob([f.data], { type: 'application/octet-stream' }), nameIn(f)); };
+  /** A file of a kind that can run is kept, on the device or on the Disk, only after a word: here the person knows who sent it. */
+  const careful = (i: number, to: (i: number) => void) => (isRisky(files[i]) ? setRisky({ i, to }) : to(i));
+  const [onDisk, setOnDisk] = useState<string | null>(null);
+  /** What kind of file it is, is the sender's word: only pictures keep it, so that the Disk later hands out nothing that a browser would open as a page. */
+  const toDisk = async (i: number) => { const f = files[i]; setRisky(null); setOnDisk(null); const at = await disk.save(nameIn(f), () => new Blob([f.data], { type: /^image\/(png|jpeg|gif|webp|avif|bmp)$/.test(f.type) ? f.type : 'application/octet-stream' })); if (at) setOnDisk(at); };
   const many = letter.to.length + letter.cc.length > 1;
   return (
     <article className="mlletter" data-letter={head.id}>
@@ -553,14 +567,15 @@ function Reading({ head, letter, folders, pop, onAnswer, onDelete, onFlag, onUnr
         ? <iframe ref={frame} className="mlframe" name="mail-frame" title="The letter" sandbox="allow-same-origin" referrerPolicy="no-referrer" srcDoc={framed(page.html)} onLoad={fit} />
         : <Text text={letter.text} onLink={onLink} />}
       {files.length > 0 && <div className="mlfiles">
-        {files.map((f, i) => <button key={i} className="secondary mlfile" name="mail-file" title="Save this file" onClick={() => (RISKY.test(f.name) ? setRisky(i) : keep(i))}><Icon d={I.file} size={18} /><span className="mlline">{f.name}</span><span className="small muted">{size(f.data.length)}</span></button>)}
+        {files.map((f, i) => <span key={i} className="mlfileof"><button className="secondary mlfile" name="mail-file" title="Save this file" onClick={() => careful(i, keep)}><Icon d={I.file} size={18} /><span className="mlline">{nameIn(f)}</span><span className="small muted">{size(f.data.length)}</span></button><button className="round flat" name="mail-file-disk" aria-label={`Save ${nameIn(f)} to the Disk`} title="Save to the Disk" onClick={() => careful(i, (n) => void toDisk(n))}><Icon d={DISK_SIGN} size={18} /></button></span>)}
       </div>}
+      {onDisk && <p className="small muted" role="status" data-mailondisk>Saved on the Disk: {onDisk}</p>}
       {invite && <div className="mlfiles"><button className="secondary mlfile" name="mail-ics" title="See what this invitation holds and add it to your calendar" onClick={() => setCalendar(true)}><Icon d={I.clock} size={18} /><span className="mlline">Add to Calendar</span></button></div>}
       {calendar && invite && <Suspense fallback={null}><CalendarFile name={/\.(ics|ical)$/i.test(invite.name) ? invite.name : letter.subject} file={async () => new Blob([invite.data])} onClose={() => setCalendar(false)} /></Suspense>}
       {risky !== null && <Ask onClose={() => setRisky(null)}>
-        <b>Save "{files[risky].name}"?</b>
+        <b>Save "{nameIn(files[risky.i])}"?</b>
         <p className="small muted">A file of this kind can run a program or open a page when you open it. Save it only if you know the sender and expected it.</p>
-        <button className="danger" name="mail-fileyes" onClick={() => keep(risky)}>Save it</button>
+        <button className="danger" name="mail-fileyes" onClick={() => risky.to(risky.i)}>Save it</button>
         <button className="secondary" onClick={() => setRisky(null)}>Cancel</button>
       </Ask>}
     </article>
@@ -588,16 +603,25 @@ function LinkAsk({ href, onClose, onWrite }: { href: string; onClose: () => void
 }
 
 // ---------- writing a letter ----------
-function Write({ first, from, onSend, onClose }: { first: Writing; from: Account; onSend: (w: Writing) => Promise<string | null>; onClose: () => void }) {
+function Write({ disk, first, from, onSend, onClose }: { disk: DiskDoor; first: Writing; from: Account; onSend: (w: Writing) => Promise<string | null>; onClose: () => void }) {
   const [w, setW] = useState(first), [copies, setCopies] = useState(!!first.cc || !!first.bcc), [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null), [leave, setLeave] = useState(false);
   const text = useRef<HTMLTextAreaElement>(null), pick = useRef<HTMLInputElement>(null);
   // An answer starts above what it quotes.
   useEffect(() => { const t = text.current; if (t && first.text) { t.setSelectionRange(0, 0); t.scrollTop = 0; if (first.to) t.focus(); } }, []);
   const set = (p: Partial<Writing>) => setW((x) => ({ ...x, ...p }));
+  const wR = useRef(w); wR.current = w;
   const changed = w.to !== first.to || w.subject !== first.subject || w.text !== first.text || w.files.length !== first.files.length;
+  const fromDisk = async () => {
+    const got = await disk.open({ many: 20, maxBytes: FILES_MAX });
+    if (got.files.length) join(got.files.map((f) => ({ name: f.name, type: f.type, data: f.bytes })));
+  };
   const add = async (list: FileList | null) => {
-    const files = [...w.files];
-    for (const f of [...(list ?? [])]) files.push({ name: f.name, type: f.type, data: new Uint8Array(await f.arrayBuffer()) });
+    const more: Writing['files'] = [];
+    for (const f of [...(list ?? [])]) more.push({ name: f.name, type: f.type, data: new Uint8Array(await f.arrayBuffer()) });
+    join(more);
+  };
+  const join = (more: Writing['files']) => {
+    const files = [...wR.current.files, ...more];
     if (files.reduce((n, f) => n + f.data.length, 0) > FILES_MAX) return setErr(`The files of one letter can be ${FILES_MAX / 1048576} MB together. For more, send a link, for example from Share\u2011IT.`);
     setErr(null); set({ files });
   };
@@ -625,6 +649,7 @@ function Write({ first, from, onSend, onClose }: { first: Writing; from: Account
           <div className="mlsend">
             <input ref={pick} type="file" name="mail-files" multiple hidden onChange={(e) => { void add(e.target.files); e.target.value = ''; }} />
             <button type="button" className="secondary" name="mail-attach" disabled={busy} onClick={() => pick.current?.click()}><Icon d={I.attach} size={18} /> File</button>
+            <button type="button" className="secondary" name="mail-attach-disk" disabled={busy} onClick={() => void fromDisk()}>From the Disk</button>
             <button name="mail-send" disabled={busy}><Icon d={I.send} size={18} /> {busy ? 'Sending…' : 'Send'}</button>
           </div>
         </form>
@@ -635,6 +660,7 @@ function Write({ first, from, onSend, onClose }: { first: Writing; from: Account
         <button className="danger" name="mail-leave" onClick={onClose}>Throw away</button>
         <button className="secondary" onClick={() => setLeave(false)}>Go on writing</button>
       </Ask>}
+      {disk.window}
     </div>
   );
 }

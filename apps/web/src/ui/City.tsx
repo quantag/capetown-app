@@ -3,11 +3,14 @@
 
 import { useEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import { CITY_HOW_HAND, CITY_HOW_KEYS, CITY_NAME } from '../lib/citySite';
+import { walkAsGhost } from '../lib/city/ghost';
 import { doorOf, plan, type CityApp, type Door } from '../lib/city/plan';
 import { TELL_MS, TELL_STILL_MS, type Meet } from '../lib/city/people';
 import { LOOK_KEY, myLook, type Look } from '../lib/figure/look';
 import { cityFolders, signPictures } from './city/folders';
-import { makeCity, type CityView } from './city/view';
+import { loadPeople } from './figure3d';
+import { loadSurfaces, type Surfaces } from './city/surfaces';
+import { makeCity, vrOffered, type CityView } from './city/view';
 import { I, Icon } from './icons';
 import './city.css';
 
@@ -28,30 +31,40 @@ export default function City({ paused, onOpen, onLeave, meet }: { paused: boolea
   const [list, setList] = useState(false);
   const [help, setHelp] = useState(true);
   const hand = useMemo(() => matchMedia('(pointer: coarse)').matches, []);
-  // Meeting others: seen unless one chose to walk unseen. `met`: the room one is in, with how one is seen there.
+  // Meeting others: seen unless one hid from them. `shadow` is set only by pressing "Hide from others", whose place is
+  // told as a shadow (lib/city/ghost.ts). Whoever chose the older "Walk unseen" stays hidden and tells nothing. `met`: the room one is in, with how one is seen there.
   const [unseen, setUnseen] = useState(() => kept('capetown.city.unseen'));
+  const [shadow, setShadow] = useState(() => kept('capetown.city.hidden'));
   const [told, setTold] = useState(() => kept('capetown.city.told'));
-  const [met, setMet] = useState<{ name: string; unseen: boolean } | null>(null);
-  const [others, setOthers] = useState(0);
+  const [met, setMet] = useState<{ name: string; unseen: boolean; admin: boolean } | null>(null);
+  const [others, setOthers] = useState(0), [hidden, setHidden] = useState(0);
+  // A headset (Meta Quest and the like): the village can be all around. A browser starts that only on a press.
+  const [vr, setVr] = useState(false), [inVr, setInVr] = useState(false), [vrFail, setVrFail] = useState('');
+  const enterVr = () => { setVrFail(''); setHelp(false); void view.current?.enterVr().catch(() => setVrFail('The headset did not start. Try once more.')); };
   const profile = useRef(meet?.profile); profile.current = meet?.profile;
   const looks = useRef(meet?.lookOf); looks.current = meet?.lookOf;
 
   useEffect(() => {
-    let gone = false, made: CityView | null = null;
+    let gone = false, made: CityView | null = null, stuff: Surfaces | null = null;
     const el = canvas.current!;
     void (async () => {
-      const pictures = await signPictures(icons);
-      await document.fonts?.ready;
-      if (gone) return;
+      const headset = await vrOffered();
+      // A phone, a headset and a browser driven by a test draw a lighter picture of the same village.
+      const light = import.meta.env.DEV && localStorage.getItem('capetown.city.full') ? false : hand || headset || navigator.webdriver === true;
       try {
+        // A file that does not arrive (a weak network, a new version that went live just now) ends in the words for it, not in waiting.
+        const [pictures, surfaces] = await Promise.all([signPictures(icons), loadSurfaces(light), loadPeople()]);
+        await document.fonts?.ready;
+        if (gone) { surfaces.close(); return; }
+        stuff = surfaces;
         // A browser driven by a test program draws 3D by hand: the city then moves as usual and paints only now and then.
-        made = makeCity(el, city, pictures, { hand, still: navigator.webdriver === true, onNear: setNear, onOpen: () => link.current?.click(), onPerson: (name) => profile.current?.(name), lookOf: (name) => looks.current?.(name) ?? Promise.resolve(null) });
-      } catch { setState('failed'); return; }
-      view.current = made; setState('ready');
+        made = makeCity(el, city, pictures, surfaces, { hand, onVr: setInVr, still: navigator.webdriver === true, onNear: setNear, onOpen: () => link.current?.click(), onPerson: (name) => profile.current?.(name), lookOf: (name) => looks.current?.(name) ?? Promise.resolve(null) });
+      } catch { stuff?.close(); if (!gone) setState('failed'); return; }
+      view.current = made; setVr(headset); setState('ready');
       if (import.meta.env.DEV) Object.assign(window, { __city: made });
     })();
     const size = new ResizeObserver(() => view.current?.fit()); size.observe(el);
-    return () => { gone = true; size.disconnect(); made?.close(); view.current = null; };
+    return () => { gone = true; size.disconnect(); made?.close(); stuff?.close(); view.current = null; };
   }, [city, icons, hand]);
   useEffect(() => { view.current?.pause(paused); }, [paused, state]);
   const join = meet?.join;
@@ -60,8 +73,8 @@ export default function City({ paused, onOpen, onLeave, meet }: { paused: boolea
     let gone = false, room: Meet | null = null, last = '', lastAt = 0;
     void join(unseen).then((m) => {
       if (gone) { m.close(); return; }
-      room = m; setMet({ name: m.name, unseen: m.unseen });
-      m.onPeople((list) => { view.current?.people(list); setOthers(list.length); if (import.meta.env.DEV) Object.assign(window, { __cityPeople: list }); });
+      room = m; setMet({ name: m.name, unseen: m.unseen, admin: m.admin }); view.current?.aura(m.admin);
+      m.onPeople((list) => { view.current?.people(list); setOthers(list.length); setHidden(m.hidden); view.current?.aura(m.admin);  if (import.meta.env.DEV) Object.assign(window, { __cityPeople: list }); });
     }).catch(() => { /* one walks alone this time */ });
     // Where one stands is told while one walks, and now and then while one stands.
     const tell = setInterval(() => {
@@ -70,8 +83,12 @@ export default function City({ paused, onOpen, onLeave, meet }: { paused: boolea
       if (now === last && t - lastAt < TELL_STILL_MS) return;
       last = now; lastAt = t; room.tell(w);
     }, TELL_MS);
-    return () => { gone = true; clearInterval(tell); room?.close(); view.current?.people([]); setMet(null); setOthers(0); };
+    return () => { gone = true; clearInterval(tell); room?.close(); view.current?.people([]); view.current?.aura(false); setMet(null); setOthers(0); setHidden(0); };
   }, [state, join, unseen]);
+  // In no room, but walking: a visitor of the information site, or a shadow.
+  const waits = useRef(paused); waits.current = paused;
+  const ghost = !join ? 'visitor' : unseen && shadow ? 'shadow' : '';
+  useEffect(() => (state === 'ready' && ghost ? walkAsGhost(() => (waits.current ? null : view.current?.where() ?? null), ghost === 'shadow') : undefined), [state, ghost]);
   // My own figure, as I made it; over it what others see of me: my name and photo, or nothing at all. It follows the
   // editor on my profile also while the village is open (on this device or, through the settings, another one).
   const seenAs = met && !met.unseen ? met.name : '', publish = meet?.publish;
@@ -89,7 +106,7 @@ export default function City({ paused, onOpen, onLeave, meet }: { paused: boolea
     window.addEventListener('storage', changed); window.addEventListener('capetown-figure', changed);
     return () => { gone = true; window.removeEventListener('storage', changed); window.removeEventListener('capetown-figure', changed); };
   }, [state, seenAs, publish]);
-  const walkUnseen = (on: boolean) => { keep('capetown.city.unseen', on); setUnseen(on); };
+  const hide = (on: boolean) => { keep('capetown.city.unseen', on); keep('capetown.city.hidden', on); setUnseen(on); setShadow(on); };
   const read = () => { keep('capetown.city.told', true); setTold(true); };
   useEffect(() => { if (!help) return; const t = setTimeout(() => setHelp(false), 12000); return () => clearTimeout(t); }, [help]);
   // The page behind must not scroll under the thumb.
@@ -134,25 +151,31 @@ export default function City({ paused, onOpen, onLeave, meet }: { paused: boolea
       <canvas ref={canvas} aria-label="The village of apps. The button Places lists every door." />
       <header className="cytop">
         {onLeave ? <span className="cybrand"><img src="/icon.svg" width={30} height={30} alt="" />{CITY_NAME}</span> : <a className="cybrand" href="/"><img src="/icon.svg" width={30} height={30} alt="" />{CITY_NAME}</a>}
-        {met && <button type="button" className="cybtn cyseen" name="cityseen" aria-pressed={!met.unseen} data-seen={met.unseen ? 'unseen' : met.name || 'no name'} data-others={others} title={met.unseen ? 'Nobody sees you. Press to be seen.' : 'Others who are here see you. Press to walk unseen.'} onClick={() => walkUnseen(!met.unseen)}>{met.unseen ? 'Unseen' : met.name || 'Seen'}{others > 0 && <i>{others}</i>}</button>}
+        {met && <button type="button" className="cybtn cyseen" name="cityseen" aria-pressed={!met.unseen} data-seen={met.unseen ? 'unseen' : met.name || 'no name'} data-others={others} data-hidden={met.admin ? hidden : undefined} title={met.admin ? `Others who are here see you. Hidden from others: ${hidden}. Press to hide from them.` : met.unseen ? 'You are hidden from the others who are here. Press to be seen.' : 'Others who are here see you. Press to hide from them.'} onClick={() => hide(!met.unseen)}>{met.unseen ? 'Hidden from others' : met.name || 'Seen'}{others > 0 && <i>{others}</i>}</button>}
         {state === 'ready' && <button type="button" className="cybtn" name="cityplaces" aria-expanded={list} onClick={() => setList(!list)}>Places</button>}
         {onLeave ? <button type="button" className="cybtn cyleave" name="cityleave" aria-label="Leave the village" title="Leave the village" onClick={onLeave}><Icon d={I.close} size={20} stroke={2.2} /></button> : <a className="cybtn cyleave" href="/" aria-label="Leave the village" title="Leave the village"><Icon d={I.close} size={20} stroke={2.2} /></a>}
       </header>
       {state === 'loading' && <p className="cynote" role="status">Building the village…</p>}
-      {state === 'failed' && <div className="cylist cyplain"><h2>This browser cannot draw the village in 3D</h2><p>Here is every door as a plain link.</p>{doors}</div>}
+      {state === 'failed' && <div className="cylist cyplain"><h2>The village could not be drawn</h2><p>A part of it did not arrive, or this browser cannot draw in 3D. Loading the page again may help. Here is every door as a plain link.</p>{doors}</div>}
       {state === 'ready' && list && <div className="cylist" data-places><h2>Places</h2><p>Choose one and you walk there.</p>
         <ul className="cygate"><li><button type="button" data-walk={city.gate.app.id} onClick={() => walk(city.gate.app.id)}>The gate: {city.gate.app.name}</button></li></ul>{doors}</div>}
       {state === 'ready' && !list && help && !(met && !told) && <p className="cynote cyhelp" onClick={() => setHelp(false)}>{hand ? CITY_HOW_HAND : CITY_HOW_KEYS}</p>}
       {met && !told && !list && (
         <div className="cynote cytold" role="note" data-told>
-          <p>{met.unseen ? 'You walk unseen: you see the others who are here, and nobody sees you.' : met.name ? <>Others who are here see you as <b>{met.name}</b>.</> : 'Others who are here see you as a figure with no name.'}</p>
-          <p><button type="button" name="citytold" onClick={read}>OK</button>{!met.unseen && <button type="button" name="cityunseen" className="quiet" onClick={() => { read(); walkUnseen(true); }}>Walk unseen</button>}</p>
+          <p>{met.unseen ? 'You are hidden from the others who are here.' : met.name ? <>Others who are here see you as <b>{met.name}</b>.</> : 'Others who are here see you as a figure with no name.'}</p>
+          <p><button type="button" name="citytold" onClick={read}>OK</button>{!met.unseen && <button type="button" name="cityunseen" className="quiet" onClick={() => { read(); hide(true); }}>Hide from others</button>}</p>
         </div>
       )}
       {state === 'ready' && near && !list && (
         <a ref={link} className="cyopen" href={near.app.path} data-open={near.app.id} style={{ '--door': near.app.colour } as React.CSSProperties} onClick={open(near.app)} {...(near.app.out ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
           {near.app.out ? 'Visit' : 'Open'} <b>{near.app.name}</b>{!hand && <kbd>Enter</kbd>}
         </a>
+      )}
+      {state === 'ready' && vr && !inVr && !list && !paused && (
+        <div className="cyvr" data-vr>
+          <button type="button" name="cityvr" onClick={enterVr}>Enter VR</button>
+          <p>{vrFail || 'Left stick walks, right stick turns. Point and pull the trigger to go there; at a door the trigger opens it.'}</p>
+        </div>
       )}
       {state === 'ready' && <div className="cystick" onPointerDown={push} onPointerMove={push} onPointerUp={rest} onPointerCancel={rest} aria-hidden="true"><span ref={knob} /></div>}
     </div>

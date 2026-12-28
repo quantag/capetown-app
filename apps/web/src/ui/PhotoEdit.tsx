@@ -9,8 +9,10 @@ import { COLOURS, PENS, drawItems, labelAt, type Item, type Label, type Stroke }
 import { FULL, MIN_CROP, UPRIGHT, cropTo, mirror, sizeOf, soundRect, turnLeft, turnRight, turned, type Rect } from '../lib/photoedit/geom';
 import { FILTERS, NEUTRAL, filterOf, improved, isNeutral, render, type Filter, type Kept, type Look, type Pixels } from '../lib/photoedit/ops';
 import { KINDS, OPEN_BYTES, basePixels, makePicture, openPhoto, outSize, previewSide, toFile, type Doc, type Kind, type Photo, type Size } from '../lib/photoedit/picture';
+import { useDisk } from './useDisk';
 import { I, Icon } from './icons';
 import './photoedit.css';
+import { holdTouch } from './holdTouch';
 
 const View3d = lazy(() => import('./PhotoEdit3d'));
 
@@ -34,6 +36,7 @@ const D = {
   pen: <path d="M4 20h4L19 9l-4-4L4 16zM13.500 6.500l4 4" />,
   filters: <><circle cx="9" cy="9" r="5.500" /><circle cx="15" cy="15" r="5.500" /></>,
 };
+const isPicture = (name: string, type: string) => type.startsWith('image/') || /\.(jpe?g|png|webp|gif|avif|bmp|heic|heif|tiff?)$/i.test(name);
 type Tab = 'improve' | 'adjust' | 'filters' | 'crop' | 'draw';
 const TABS: [Tab, string, ReactNode][] = [['improve', 'Improve', I.wand], ['adjust', 'Adjust', D.sliders], ['filters', 'Filters', D.filters], ['crop', 'Crop', D.crop], ['draw', 'Draw', D.pen]];
 const SLIDERS: [keyof Look, string, boolean][] = [['exposure', 'Exposure', true], ['contrast', 'Contrast', true], ['highlights', 'Highlights', true], ['shadows', 'Shadows', true], ['saturation', 'Colour', true], ['warmth', 'Warmth', true], ['tint', 'Tint', true], ['vignette', 'Dark corners', true], ['fade', 'Faded', false], ['grain', 'Grain', false]];
@@ -87,10 +90,13 @@ export default function PhotoEdit({ guest = false, onClose, Send, given }: { gue
   const [colour, setColour] = useState(COLOURS[2]), [pen, setPen] = useState(PENS[1]), [text, setText] = useState(''), [sel, setSel] = useState<Label | null>(null);
   const [saving, setSaving] = useState(false), [kind, setKind] = useState<Kind>('jpeg'), [quality, setQuality] = useState(0.9), [size, setSize] = useState('full');
   const [toSend, setToSend] = useState<File | null>(null), [leaving, setLeaving] = useState<null | 'back' | 'close'>(null), [three, setThree] = useState<HTMLCanvasElement | null>(null), [about, setAbout] = useState(false);
+  const disk = useDisk(guest);
   const canvas = useRef<HTMLCanvasElement>(null), stage = useRef<HTMLDivElement>(null);
   const base = useRef<ImageData | null>(null), kept = useRef<Kept>({}), painted = useRef<{ key: string; px: ImageData } | null>(null);
   const [baseV, setBaseV] = useState(0), [thumb, setThumb] = useState<Pixels | null>(null), [room, setRoom] = useState({ w: 0, h: 0 });
-  const drag = useRef<{ stroke?: Stroke; label?: Label; dx: number; dy: number } | null>(null);
+  const drag = useRef<{ by: number; stroke?: Stroke; label?: Label; dx: number; dy: number } | null>(null);
+  // A finger on the picture draws or moves something and scrolls nothing.
+  const onCanvas = useCallback((el: HTMLCanvasElement | null) => { canvas.current = el; const off = holdTouch(el); return () => { off?.(); canvas.current = null; }; }, []);
   const alive = useRef(true); useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const docR = useRef(doc); docR.current = doc;
 
@@ -129,6 +135,7 @@ export default function PhotoEdit({ guest = false, onClose, Send, given }: { gue
       if (files[0]) await open(new Blob([files[0].bytes], { type: files[0].type }), files[0].name);
     } catch (e: any) { setErr(e?.message ?? 'This file could not be opened.'); }
   };
+  const fromDisk = async () => { setErr(null); const f = (await disk.open({ fits: isPicture, maxBytes: OPEN_BYTES })).files[0]; if (f) await open(new Blob([f.bytes], { type: f.type }), f.name); };
   const openExample = async () => {
     setBusy('Opening…');
     try { await open(await (await fetch(example)).blob(), 'coffee.jpg'); } catch { setErr('The example could not be loaded.'); setBusy(null); }
@@ -233,21 +240,21 @@ export default function PhotoEdit({ guest = false, onClose, Send, given }: { gue
   // The canvas gets the size of a new picture when it is next painted; a finger can be sooner than that, so the picture is painted first.
   const at = (e: RPointerEvent<HTMLCanvasElement>) => { const c = canvas.current!; if (base.current && (c.width !== base.current.width || c.height !== base.current.height)) paint(); const r = c.getBoundingClientRect(); return { x: ((e.clientX - r.left) / r.width) * c.width, y: ((e.clientY - r.top) / r.height) * c.height, W: c.width }; };
   const down = (e: RPointerEvent<HTMLCanvasElement>) => {
-    if (tab !== 'draw') return;
+    if (tab !== 'draw' || drag.current) return; // a second finger draws nothing
     const p = at(e), hit = labelAt(canvas.current!.getContext('2d')!, doc.items, p.x, p.y);
     e.currentTarget.setPointerCapture(e.pointerId);
-    if (hit) { setSel(hit); drag.current = { label: hit, dx: hit.x - p.x / p.W, dy: hit.y - p.y / p.W }; return; }
+    if (hit) { setSel(hit); drag.current = { by: e.pointerId, label: hit, dx: hit.x - p.x / p.W, dy: hit.y - p.y / p.W }; return; }
     const stroke: Stroke = { k: 'stroke', color: colour, w: pen, pts: [p.x / p.W, p.y / p.W] };
-    drag.current = { stroke, dx: 0, dy: 0 }; setSel(null); live({ items: [...doc.items, stroke] });
+    drag.current = { by: e.pointerId, stroke, dx: 0, dy: 0 }; setSel(null); live({ items: [...doc.items, stroke] });
   };
   const moveOn = (e: RPointerEvent<HTMLCanvasElement>) => {
     const d = drag.current;
-    if (!d) return;
+    if (d?.by !== e.pointerId) return;
     const p = at(e);
     if (d.stroke) d.stroke.pts.push(p.x / p.W, p.y / p.W); else if (d.label) { d.label.x = p.x / p.W + d.dx; d.label.y = p.y / p.W + d.dy; }
     paint();
   };
-  const upOn = () => { if (drag.current) { drag.current = null; done({ ...docR.current, items: [...docR.current.items] }); } };
+  const upOn = (e: RPointerEvent<HTMLCanvasElement>) => { if (drag.current?.by === e.pointerId) { drag.current = null; done({ ...docR.current, items: [...docR.current.items] }); } };
   const addText = () => {
     const c = canvas.current, t = text.trim().slice(0, 60);
     if (!c || !t) return;
@@ -267,6 +274,7 @@ export default function PhotoEdit({ guest = false, onClose, Send, given }: { gue
   };
   const askSave = () => { if (guest) { needAccount('Saving a photo works in GateCape, with a free account. Your photo stays on your device there too.'); return; } setSaving(true); };
   const save = async () => { const f = await file(); if (!f) return; try { await saveFile(f.name, f); if (alive.current) { setSaving(false); setNote(`Saved as ${f.name}`); hist.current = { list: [copyOf(doc)], at: 0 }; setTurn((n) => n + 1); } } catch (e: any) { if (alive.current) setErr(e?.message ?? 'The file could not be saved.'); } };
+  const onDisk = async () => { const f = await file(); if (!f || !alive.current) return; setSaving(false); const at = await disk.save(f.name, () => f); if (at && alive.current) { setNote(`Saved on the Disk: ${at}`); hist.current = { list: [copyOf(doc)], at: 0 }; setTurn((n) => n + 1); } };
   const send = async () => { const f = await file(); if (f && alive.current) { setSaving(false); setToSend(f); } };
   const open3d = async () => {
     if (!photo) return;
@@ -286,11 +294,13 @@ export default function PhotoEdit({ guest = false, onClose, Send, given }: { gue
         <div className="body">
           {given && !err ? <p className="muted" role="status">Opening…</p> : null}
           <button className="pedrop" name="pe-open" hidden={!!given && !err} disabled={!!busy} onClick={browse}><Icon d={I.photo} size={40} stroke={1.5} /><b>{busy ?? 'Open a photo'}</b><span className="small">from this device, or drop or paste one here</span></button>
+          {disk.on && !given && <button className="secondary" name="pe-disk" disabled={!!busy} onClick={() => void fromDisk()}>Open from the Disk</button>}
           <button className="secondary" name="pe-example" disabled={!!busy} onClick={openExample}>Try it with an example photo</button>
           {err && <p className="error small" role="alert">{err}</p>}
           <p className="small muted">Improve a photo with one press, set light and colour, lay a filter over it, crop and straighten it, draw on it, and make a 3D picture from it. {guest ? 'Everything happens in this browser: your photo goes to no server. Saving the result and 3D need a free GateCape account.' : 'Everything happens on this device: your photo goes to no server, and nothing is kept here after you close the window.'}</p>
         </div>
       </div>
+      {disk.window}
     </div>
   );
 
@@ -312,7 +322,7 @@ export default function PhotoEdit({ guest = false, onClose, Send, given }: { gue
         <div className="pemain">
           <div className="pestage" ref={stage}>
             <div className="pefit" style={{ width: fitW, height: fitH }}>
-              <canvas ref={canvas} className={tab === 'draw' ? 'drawing' : ''} data-pecanvas onPointerDown={down} onPointerMove={moveOn} onPointerUp={upOn} onPointerCancel={upOn} />
+              <canvas ref={onCanvas} className={tab === 'draw' ? 'drawing' : ''} data-pecanvas onPointerDown={down} onPointerMove={moveOn} onPointerUp={upOn} onPointerCancel={upOn} />
               {tab === 'crop' && !compare && (
                 <div className="pecrop" data-crop={`${c.x.toFixed(3)} ${c.y.toFixed(3)} ${c.w.toFixed(3)} ${c.h.toFixed(3)}`} style={{ left: `${c.x * 100}%`, top: `${c.y * 100}%`, width: `${c.w * 100}%`, height: `${c.h * 100}%` }} onPointerDown={cropDrag('move')}>
                   {(free ? ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'] : ['nw', 'ne', 'se', 'sw']).map((e) => <i key={e} className={`pehandle ${e}`} data-handle={e} onPointerDown={cropDrag(e)} />)}
@@ -384,6 +394,7 @@ export default function PhotoEdit({ guest = false, onClose, Send, given }: { gue
               {err && <p className="error small" role="alert">{err}</p>}
               {given && <button name="pe-handback" disabled={!!busy} onClick={handBack}>{busy ?? given.label}</button>}
               <button className={given ? 'secondary' : ''} name="pe-save-go" disabled={!!busy} onClick={save}>{given ? 'Save to this device' : busy ?? 'Save to this device'}</button>
+              <button className="secondary" name="pe-save-disk" disabled={!!busy} onClick={() => void onDisk()}>Save to the Disk</button>
               {Send && <button className="secondary" name="pe-send" disabled={!!busy} onClick={send}>Send to a chat</button>}
             </div>
           </div>
@@ -415,6 +426,7 @@ export default function PhotoEdit({ guest = false, onClose, Send, given }: { gue
       )}
       {three && <div onClick={(e) => e.stopPropagation()}><Suspense fallback={null}><View3d picture={three} name={photo.name} onSend={Send ? setToSend : undefined} onClose={() => setThree(null)} /></Suspense></div>}
       {toSend && Send && <div onClick={(e) => e.stopPropagation()}><Send file={toSend} onClose={() => setToSend(null)} onSent={(chat) => { setToSend(null); setNote(`Sent to ${chat}`); }} /></div>}
+      {disk.window}
     </div>
   );
 }

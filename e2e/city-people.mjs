@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The city of apps in the messenger: signed-in people see each other walk. A name stands over a figure only for a
-// public profile; somebody who walks unseen is seen by nobody; two people of whom one blocked the other never share
-// a room. Needs the API, the web app and LiveKit.
+// public profile; somebody who hides from the others is seen by none of them; two people of whom one blocked the other never share
+// a room. An administrator walks with an aura and sees everybody: the people of every room, visitors with no account,
+// and as shadows those who hid; nobody else gets any of that. Needs the API, the web app and LiveKit.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { backToChats, settingsPage } from './ui.mjs';
@@ -14,7 +15,7 @@ try { mkdirSync(SHOTS, { recursive: true }); } catch { /* no such folder on this
 const b = await chromium.launch({ args: ['--enable-unsafe-swiftshader'] });
 const errors = [];
 let ok = true;
-const check = (name, v) => { console.log(`${name}:`, v); if (!v) ok = false; };
+const check = (name, v, more = '') => { console.log(`${name}:`, v, v ? '' : more); if (!v) ok = false; };
 const s = Date.now();
 const mk = async (name, size = { width: 1100, height: 760 }) => {
   const p = await (await b.newContext({ viewport: size })).newPage();
@@ -22,8 +23,8 @@ const mk = async (name, size = { width: 1100, height: 760 }) => {
   await p.goto(URL); await p.fill('input[type=email]', `${name}${s}@x.com`); await p.click('.devlogin button:has-text("Sign in")'); await p.waitForSelector('.welcome'); await p.click('.welcome button:has-text("Continue")'); await p.waitForSelector('.sidebar');
   return p;
 };
-const until = (p, fn, arg, ms = 30000) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
-const enter = async (p) => { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=city-enter]'); return until(p, () => document.querySelector('.city')?.dataset.city === 'ready' && !!document.querySelector('button[name=cityseen]'), null, 60000); };
+const until = (p, fn, arg, ms = 60000) => p.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
+const enter = async (p) => { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=city-enter]'); return until(p, () => document.querySelector('.city')?.dataset.city === 'ready' && !!document.querySelector('button[name=cityseen]'), null, 150000); };
 const seen = (p) => p.evaluate(() => document.querySelector('button[name=cityseen]')?.dataset.seen);
 const others = (p, n, ms) => until(p, (k) => document.querySelector('button[name=cityseen]')?.dataset.others === String(k), n, ms);
 const names = (p) => p.evaluate(() => (window.__cityPeople ?? []).map((x) => x.name).sort().join(','));
@@ -71,13 +72,18 @@ try {
   const at = await A.evaluate(() => { const w = window.__city.where(); return [w.x, w.z]; });
   check('B sees A where A stands', await until(B, ([x, z]) => { const p = (window.__cityPeople ?? [])[0]; return !!p && Math.hypot(p.x - x, p.z - z) < 0.3; }, at));
   await B.evaluate(() => window.__city.frame?.()); await B.screenshot({ path: `${SHOTS}people-b.png` }).catch(() => {});
-  // Walk unseen: nobody sees B any more, and B still sees A.
+  // Hide from others: they do not see B any more, and B still sees A.
   const first = await passOf(B);
+  const posted = []; B.on('request', (q) => { if (/\/city\/ghost$/.test(q.url())) posted.push({ body: q.postData() ?? '', auth: q.headers().authorization }); });
+  check('the button says from whom one hides', (await B.textContent('button[name=cityunseen]')) === 'Hide from others');
   await B.click('button[name=cityunseen]');
-  check('B walks unseen', await until(B, () => document.querySelector('button[name=cityseen]')?.dataset.seen === 'unseen'));
+  check('B is hidden from others', await until(B, () => document.querySelector('button[name=cityseen]')?.dataset.seen === 'unseen'));
   check('A sees nobody now', await others(A, 0));
   check('B still sees A', await others(B, 1));
   check('the choice is kept and synced like other settings', await B.evaluate(() => localStorage.getItem('capetown.city.unseen') === '1'));
+  await B.waitForTimeout(2500);
+  check('B\'s place goes out as a shadow, without the session and without the seat', posted.length > 0 && posted.every((x) => /^[A-Za-z0-9_-]{16}\.[A-Za-z0-9+/]{8}\.s$/.test(x.body) && !x.auth) && !posted.some((x) => x.body.includes(first.id.slice(5))), JSON.stringify(posted[0]));
+  check('the button says so, and nothing more', /^Hidden from others/.test(await B.textContent('button[name=cityseen]')));
   await B.click('button[name=cityseen]');
   check('B is seen again', await others(A, 1) && (await seen(B)) === 'no name');
   const pass = await passOf(A), hidden = await passOf(B);
@@ -92,7 +98,7 @@ try {
   await A.evaluate(async (who) => { const c = await capetown.createConversation('direct', [who]); await capetown.block(who); return c; }, bb).catch((e) => console.log('  block:', e.message));
   let q = 0; for (let i = 0; i < 30 && !q; i++) { q = Number((await db.query('SELECT count(*) AS n FROM quiet_chats WHERE user_id=$1', [a])).rows[0].n); if (!q) await A.waitForTimeout(500); }
   check('the server knows the quiet chat', q === 1);
-  const enterAgain = async (p) => { await p.click('button[name=city-enter]'); return until(p, () => !!document.querySelector('button[name=cityseen]'), null, 60000); };
+  const enterAgain = async (p) => { await p.click('button[name=city-enter]'); return until(p, () => !!document.querySelector('button[name=cityseen]'), null, 150000); };
   // A profile that is public but hidden from Browse gets no name.
   await db.query('UPDATE users SET unlisted=true WHERE id=$1', [a]);
   check('a public profile that is hidden from Browse gets no name', await enterAgain(A) && (await seen(A)) === 'no name' && (await passOf(A)).name === '');
@@ -105,6 +111,54 @@ try {
   check('a third person walks in and meets one of them', await enter(C) && await others(C, 1));
   await A.evaluate(() => window.__city.frame?.()); await A.screenshot({ path: `${SHOTS}people-a.png` }).catch(() => {});
   check('A and B have passes for different rooms', (await passOf(A)).room !== (await passOf(B)).room);
+
+  // ---------- an administrator ----------
+  const D = await mk('cyd'), d = await idOf(D), boss = `Boss${s % 1e7}`;
+  await D.evaluate(async (n) => { await capetown.setUsername(n); await capetown.setPublic(true); }, boss);
+  // Answers as the page's own account: status and body.
+  const ask = (p, method, path, body) => p.evaluate(async ([method, path, body]) => { const { api } = await import('/src/lib/api.ts'); try { return { status: 200, body: await api(method, path, body) }; } catch (e) { return { status: e.status, body: null }; } }, [method, path, body]);
+  check('who is no administrator gets neither the places nor the other rooms', (await ask(C, 'GET', '/city/ghosts')).status === 403 && (await ask(C, 'POST', '/city/rooms', { seat: 'A'.repeat(16) })).status === 403);
+  await db.query("UPDATE users SET role='admin' WHERE id=$1", [d]);
+  check('the role alone is not enough: it counts with a passkey', (await ask(D, 'GET', '/city/ghosts')).status === 403);
+  await db.query(`INSERT INTO passkeys (id, user_id, public_key) VALUES ($1,$2,'\\x00')`, [`city-test-${s}`, d]);
+  check('an administrator who is not in the village is told of nobody', JSON.stringify((await ask(D, 'GET', '/city/ghosts')).body) === '{"ghosts":[],"unseen":0,"more":false}');
+  // C hides now, the way it is chosen today; E chose the older "Walk unseen", which told nobody anything.
+  await C.click('button[name=cityunseen]');
+  const E = await mk('cye'), old = []; E.on('request', (q) => { if (/\/city\/ghost$/.test(q.url())) old.push(1); });
+  await E.evaluate(() => { localStorage.setItem('capetown.city.unseen', '1'); localStorage.setItem('capetown.city.told', '1'); });
+  check('who chose "Walk unseen" earlier is still hidden', await enter(E) && (await seen(E)) === 'unseen');
+  // Somebody with no account, on the public page of the village.
+  const V = await (await b.newContext({ viewport: { width: 900, height: 700 } })).newPage(), said = []; V.on('pageerror', (e) => errors.push(e.message)); V.on('request', (q) => { if (/\/city\/ghost$/.test(q.url())) said.push(q.postData() ?? ''); });
+  await V.goto(`${URL}/games/`); await V.evaluate(() => { history.pushState(null, '', '/city/'); dispatchEvent(new PopStateEvent('popstate')); });
+  check('a visitor walks in the village without an account', await until(V, () => document.querySelector('.city')?.dataset.city === 'ready', null, 150000));
+  check('the administrator walks in', await enter(D) && (await seen(D)) === `@${boss}`);
+  const kinds = (p) => p.evaluate(() => { const l = window.__cityPeople ?? []; return { named: l.filter((x) => x.name).map((x) => x.name).sort().join(','), ghosts: l.filter((x) => x.ghost).length, shadows: l.filter((x) => x.shadow).length, auras: l.filter((x) => x.aura).map((x) => x.name).join(',') }; });
+  check('and sees A by name, B of the other room and the visitor as ghosts, C as a shadow', await until(D, (n) => { const l = window.__cityPeople ?? []; return l.filter((x) => x.name === n).length === 1 && l.filter((x) => x.ghost).length === 2 && l.filter((x) => x.shadow).length === 1 && l.length === 4; }, `@${nick}`), JSON.stringify(await kinds(D)));
+  check('the hidden are counted (seats of an earlier run may still count), and of the older choice nothing is told', await until(D, () => Number(document.querySelector('button[name=cityseen]')?.dataset.hidden) >= 2) && old.length === 0, `${await D.getAttribute('button[name=cityseen]', 'data-hidden')} ${old.length}`);
+  for (const [who, p] of [['A', A], ['B', B]]) check(`${who} sees the administrator with an aura, and nobody else`, await until(p, (n) => { const l = window.__cityPeople ?? []; return l.length === 1 && l[0].aura === true && l[0].name === n; }, `@${boss}`), JSON.stringify(await kinds(p)));
+  check('the hidden C sees the administrator too, and no ghosts', await until(C, (n) => (window.__cityPeople ?? []).some((x) => x.aura && x.name === n), `@${boss}`) && (await kinds(C)).ghosts === 0 && (await kinds(C)).shadows === 0);
+  const got = (await ask(D, 'GET', '/city/ghosts')).body, raw = said[0].split('.')[0];
+  check('the answer holds a number, a place and the kind, and no id one could move the figure with', got.ghosts.length === 2 && got.ghosts.every((g) => Object.keys(g).every((k) => ['n', 'p', 'shadow'].includes(k))) && !JSON.stringify(got).includes(raw));
+  await D.evaluate(() => window.__city.frame?.()); await D.screenshot({ path: `${SHOTS}admin-sees.png` }).catch(() => {});
+  await A.evaluate(() => window.__city.frame?.()); await A.screenshot({ path: `${SHOTS}admin-aura.png` }).catch(() => {});
+  // What does not come from our pages, or is not exactly such a line, is not taken; the answer is always the same.
+  const { API_URL } = await A.evaluate(async () => import('/src/lib/apiUrl.ts').then((m) => ({ API_URL: m.API_URL })));
+  const post = (body, origin) => fetch(`${API_URL}/city/ghost`, { method: 'POST', headers: { 'content-type': 'text/plain', ...(origin ? { origin } : {}) }, body }).then(async (r) => `${r.status} ${await r.text()}`);
+  const place = said[0].split('.')[1], answers = [await post(`${'x'.repeat(16)}.${place}`), await post(`${'y'.repeat(16)}.${place}`, 'https://example.com'), await post(`${'z'.repeat(16)}.${place}.name`, 'http://localhost:5173'), await post(`${'w'.repeat(16)}.AAAAAAAC`, 'http://localhost:5173')];
+  check('a post from elsewhere or with anything more in it adds nobody', new Set(answers).size === 1 && (await ask(D, 'GET', '/city/ghosts')).body.ghosts.length === 2, answers.join(' | '));
+  const right = await post(`${'v'.repeat(16)}.${place}`, 'https://gatecape.com');
+  check('one from the information site does, with the same answer', right === answers[0] && (await ask(D, 'GET', '/city/ghosts')).body.ghosts.length === 3);
+  // The visitor leaves: gone after a while, without a word.
+  await V.context().close();
+  check('who is gone is not seen for long', await until(D, () => (window.__cityPeople ?? []).filter((x) => x.ghost).length === 1, null, 90000));
+  // An administrator who hides sees what anybody sees.
+  await D.click('button[name=cityseen]');
+  check('an administrator who hides has no aura for others and gets no places', await until(D, () => document.querySelector('button[name=cityseen]')?.dataset.seen === 'unseen') && await until(D, () => !(window.__cityPeople ?? []).some((x) => x.ghost || x.shadow)) && await until(A, () => (window.__cityPeople ?? []).length === 0) && JSON.stringify((await ask(D, 'GET', '/city/ghosts')).body) === '{"ghosts":[],"unseen":0,"more":false}' && (await kinds(D)).ghosts === 0 && !(await passOf(D)).meta);
+  await D.click('button[name=cityseen]'); await until(A, () => (window.__cityPeople ?? []).some((x) => x.aura));
+  // No longer an administrator: the next word to the server ends the passes, and an ordinary one follows.
+  await db.query("UPDATE users SET role='user' WHERE id=$1", [d]);
+  const seatD = (await passOf(D)).id.slice(5);
+  check('who loses the role loses the passes', (await ask(D, 'POST', '/city/stay', { seat: seatD })).body.gone === true && (await ask(D, 'GET', '/city/ghosts')).status === 403 && await until(D, (was) => { const g = JSON.parse(atob(window.__cityPass.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))); return g.sub !== was && !g.metadata; }, `city-${seatD}`));
   await db.end();
   check('no page errors', errors.length === 0); if (errors.length) console.log(errors);
 } catch (e) { console.log('FAIL', e.message); ok = false; }

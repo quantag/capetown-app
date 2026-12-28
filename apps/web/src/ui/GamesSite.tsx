@@ -12,6 +12,8 @@ import * as W from './gameWindows';
 import { G, GameHead, type GameId } from './GameKit';
 import { pastInfo } from '../lib/place';
 import { AccountAsk } from './AccountAsk';
+import { appOpened } from '../lib/appUse';
+import { visitPage } from '../lib/visit';
 import { CITY_PATH, CITY_SEO_TITLE } from '../lib/citySite';
 import { I, Icon } from './icons';
 
@@ -23,7 +25,7 @@ import { I, Icon } from './icons';
  * a real HTML file for each, see vite.config.ts). Each game's program is loaded only when the game is opened.
  */
 const ONE: Partial<Record<SiteGameId, ComponentType<any>>> = {
-  doubles: W.Doubles, mines: W.Mines, bricks: W.Bricks, sudoku: W.Sudoku, maze: W.Maze, blocks: W.Blocks, claim: W.Claim, skyguard: W.SkyGuard, fives: W.Fives, solitaire: W.Solitaire, python: W.Python, rooftops: W.Rooftops, cellars: W.Cellars, crates: W.Crates, salvo: W.Salvo, buggies: W.Buggies, rotors: W.Rotors, pit: W.Pit, coconuts: W.Coconuts, homeguard: W.HomeGuard, hanoi: W.Hanoi, ahoy: W.Ahoy, bomber: W.Bomber, volley: W.Volley, kingdoms: W.Kingdoms, preferans: W.Preferans, trains: W.Trains, pizza: W.Pizza, builder: W.Builder,
+  doubles: W.Doubles, mines: W.Mines, bricks: W.Bricks, sudoku: W.Sudoku, maze: W.Maze, blocks: W.Blocks, claim: W.Claim, skyguard: W.SkyGuard, fives: W.Fives, solitaire: W.Solitaire, python: W.Python, rooftops: W.Rooftops, cellars: W.Cellars, crates: W.Crates, salvo: W.Salvo, buggies: W.Buggies, rotors: W.Rotors, pit: W.Pit, coconuts: W.Coconuts, homeguard: W.HomeGuard, hanoi: W.Hanoi, ahoy: W.Ahoy, bomber: W.Bomber, volley: W.Volley, kingdoms: W.Kingdoms, empires: W.Empires, preferans: W.Preferans, trains: W.Trains, pizza: W.Pizza, builder: W.Builder, penguins: W.Penguins,
 };
 // The halls of fame are the one part that asks the server anything, so they are loaded only at their own address.
 const FameSite = lazy(() => import('./FameSite'));
@@ -63,6 +65,8 @@ export function GamesSite() {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
   useEffect(() => { document.title = page === 'city' ? CITY_SEO_TITLE : page === 'apps' ? APPS_SEO_TITLE : page === 'tools' ? (tool ? toolSeoTitle(tool) : TOOLS_SEO_TITLE) : fame ? (fameGame ? fameSeoTitle(fameGame) : FAME_SEO_TITLE) : game ? gameSeoTitle(game) : GAMES_SEO_TITLE; }, [page, tool, game, fame, fameGame]);
+  // The steps of the visit: every page, and a tool that is opened (a game says so itself, GameKit.tsx).
+  useEffect(() => { visitPage(location.pathname); if (tool && ToolView) appOpened('t', tool.id); }, [page, id, fame, tool?.id]);
   const goPath = (path: string) => {
     if (location.pathname !== path) history.pushState(null, '', path);
     const now = fromPath();
@@ -251,7 +255,7 @@ export function GamesSite() {
       {invite && game && (
         <div className="backdrop top" onClick={() => setInvite(false)}>
           <div className={`modal gamemodal gamedialog g-${game.id}`} onClick={(e) => e.stopPropagation()} data-invite>
-            <GameHead game={game.id as GameId} title={CHALLENGE_TITLE} onClose={() => setInvite(false)} />
+            <GameHead dialog game={game.id as GameId} title={CHALLENGE_TITLE} onClose={() => setInvite(false)} />
             <div className="body">
               <p>{CHALLENGE_TEXT}</p>
               <div className="gameacts">

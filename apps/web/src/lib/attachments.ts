@@ -26,25 +26,28 @@ const aad = (last: boolean) => new Uint8Array([last ? 1 : 0]);
 /** `onLost`: told the id when the upload broke off; the file may still have reached the server, and nobody will use it. */
 /** `keep`: a file for Saved Messages, which the server does not remove after 30 days (limited per account). */
 /** `keep` 'disk': a file of the person's Disk (lib/disk), which stays as well and has a limit of its own. */
-export async function encryptAndUpload(file: File, onProgress?: (p: number) => void, ttl?: number, keep?: boolean | 'disk', onLost?: (id: string) => void): Promise<FileRef> {
+/** Seals bytes for an upload: what goes to the server, and what opens it again. */
+export async function sealFile(data: Uint8Array<ArrayBuffer>, onProgress?: (p: number) => void): Promise<{ out: Uint8Array<ArrayBuffer>; key: string; nonce: string; chunk: number; sha256: string }> {
   const raw = crypto.getRandomValues(new Uint8Array(32));
   const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
   const base = crypto.getRandomValues(new Uint8Array(8));
-  const data = new Uint8Array(await file.arrayBuffer());
   const chunks = Math.max(1, Math.ceil(data.length / CHUNK));
   const out = new Uint8Array(data.length + chunks * TAG);
   for (let i = 0; i < chunks; i++) {
     const pt = data.subarray(i * CHUNK, (i + 1) * CHUNK);
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonceFor(base, i), additionalData: aad(i === chunks - 1) }, key, pt));
     out.set(ct, i * (CHUNK + TAG));
-    onProgress?.((i + 1) / chunks / 2);
+    onProgress?.((i + 1) / chunks);
   }
-  const hash = b64(await crypto.subtle.digest('SHA-256', out));
+  return { out, key: b64(raw), nonce: b64(base), chunk: CHUNK, sha256: b64(await crypto.subtle.digest('SHA-256', out)) };
+}
+export async function encryptAndUpload(file: File, onProgress?: (p: number) => void, ttl?: number, keep?: boolean | 'disk', onLost?: (id: string) => void): Promise<FileRef> {
+  const { out, ...ref } = await sealFile(new Uint8Array(await file.arrayBuffer()), (p) => onProgress?.(p / 2));
   const { id, uploadUrl } = await api('POST', '/attachments', { size: out.length, ttl, keep: keep === true || undefined, disk: keep === 'disk' || undefined });
   const res = await fetch(uploadUrl, { method: 'PUT', body: out, headers: { 'content-type': 'application/octet-stream' } }).catch((e) => { onLost?.(id); throw e; });
   if (!res.ok) throw new Error(`upload failed (${res.status})`);
   onProgress?.(1);
-  return { id, name: file.name.slice(0, 200), mime: file.type || 'application/octet-stream', size: file.size, key: b64(raw), nonce: b64(base), chunk: CHUNK, sha256: hash };
+  return { id, name: file.name.slice(0, 200), mime: file.type || 'application/octet-stream', size: file.size, ...ref };
 }
 
 /**

@@ -25,9 +25,9 @@ export const GAME_GROUPS: AppGroup[] = [
 
 export const GAME_GROUP: Record<string, string> = {
   chess: 'board', checkers: 'board', reversi: 'board', solitaire: 'board', preferans: 'board',
-  doubles: 'puzzle', mines: 'puzzle', sudoku: 'puzzle', hanoi: 'puzzle', fives: 'puzzle', crates: 'puzzle', blocks: 'puzzle', pit: 'puzzle',
+  doubles: 'puzzle', mines: 'puzzle', sudoku: 'puzzle', hanoi: 'puzzle', fives: 'puzzle', crates: 'puzzle', penguins: 'puzzle', blocks: 'puzzle', pit: 'puzzle',
   bricks: 'arcade', maze: 'arcade', python: 'arcade', coconuts: 'arcade', claim: 'arcade', skyguard: 'arcade', rooftops: 'arcade', bomber: 'arcade', volley: 'arcade', trains: 'arcade',
-  salvo: 'action', buggies: 'action', rotors: 'action', ahoy: 'action', cellars: 'action', kingdoms: 'action', homeguard: 'action',
+  salvo: 'action', buggies: 'action', rotors: 'action', ahoy: 'action', cellars: 'action', kingdoms: 'action', empires: 'action', homeguard: 'action',
   builder: 'create', pizza: 'create',
 };
 
@@ -38,6 +38,7 @@ export const GAME_GROUP: Record<string, string> = {
  */
 export const TOOL_GROUPS: AppGroup[] = [
   { id: 'productivity', name: 'Productivity' },
+  { id: 'ai', name: 'AI' },
   { id: 'development', name: 'Development' },
   { id: 'life', name: 'Life' },
   { id: 'media', name: 'Media' },
@@ -49,10 +50,11 @@ export const TOOLS_REST: AppGroup = { id: 'tools', name: 'Tools' };
 
 export const TOOL_GROUP: Record<string, string> = {
   docs: 'productivity', sheet: 'productivity', pdfs: 'productivity', pdf: 'productivity', calendar: 'productivity', tasks: 'productivity', contacts: 'productivity', mail: 'productivity', disk: 'productivity',
-  code: 'development', ssh: 'development', db: 'development', tester: 'development', monitor: 'development', vpn: 'development',
+  multiai: 'ai',
+  code: 'development', git: 'development', ssh: 'development', db: 'development', tester: 'development', monitor: 'development', vpn: 'development',
   weather: 'life', money: 'life', astro: 'life', cars: 'life', food: 'life', ebook: 'life',
   photoedit: 'media', photo: 'media', convert: 'media',
-  synth: 'music', tuner: 'music',
+  synth: 'music', tuner: 'music', dj: 'music',
   business: 'business', market: 'business', termin: 'business',
   vr: 'vr', vrchat: 'vr',
 };

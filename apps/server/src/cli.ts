@@ -11,6 +11,7 @@
  *   node dist/cli.js ssh-who <address> [port]    which accounts reached this address with the SSH client (14 days)
  *   node dist/cli.js mail-who <address> <port>   which accounts reached this mail server with the Mail tool (14 days)
  *   node dist/cli.js calendar-who <address> <port> which accounts reached this calendar service from the Calendar (14 days)
+ *   node dist/cli.js ai-who <address> <port>       which accounts reached this AI service from MultiAI (14 days)
  *   node dist/cli.js tester-who <address> <port> which accounts sent requests to this service with the Tester (14 days)
  *   node dist/cli.js db-who <address> <port>     which accounts connected to this database with DB (14 days)
  * Admin can be given only here: the API has no route for it.
@@ -54,14 +55,14 @@ async function main(): Promise<number> {
     out(`FAIL  staff log: entry ${r.badAt} does not fit the chain (a row was changed or removed)`);
     return 2;
   }
-  if ((cmd === 'ssh-who' || ((cmd === 'mail-who' || cmd === 'check-who' || cmd === 'vpn-who' || cmd === 'tester-who' || cmd === 'calendar-who' || cmd === 'db-who') && arg)) && sub && isIP(sub)) {
-    const { rows } = await pool.query(`SELECT u.id, u.username, count(*)::int AS n, min(l.at) AS first, max(l.at) AS last FROM ${cmd === 'ssh-who' ? 'ssh_lines' : cmd === 'check-who' ? 'probe_lines' : cmd === 'vpn-who' ? 'vpn_lines' : cmd === 'tester-who' ? 'tester_lines' : cmd === 'db-who' ? 'db_lines' : cmd === 'calendar-who' ? 'calendar_lines' : 'mail_lines'} l JOIN users u ON u.id=l.user_id
+  if ((cmd === 'ssh-who' || ((cmd === 'mail-who' || cmd === 'check-who' || cmd === 'vpn-who' || cmd === 'tester-who' || cmd === 'calendar-who' || cmd === 'git-who' || cmd === 'ai-who' || cmd === 'db-who') && arg)) && sub && isIP(sub)) {
+    const { rows } = await pool.query(`SELECT u.id, u.username, count(*)::int AS n, min(l.at) AS first, max(l.at) AS last FROM ${cmd === 'ssh-who' ? 'ssh_lines' : cmd === 'check-who' ? 'probe_lines' : cmd === 'vpn-who' ? 'vpn_lines' : cmd === 'tester-who' ? 'tester_lines' : cmd === 'db-who' ? 'db_lines' : cmd === 'calendar-who' ? 'calendar_lines' : cmd === 'git-who' ? 'git_lines' : cmd === 'ai-who' ? 'ai_lines' : 'mail_lines'} l JOIN users u ON u.id=l.user_id
       WHERE l.target=$1 GROUP BY u.id, u.username ORDER BY last DESC`, [lineMark(sub, Number(arg || 22))]);
     if (!rows.length) out('Nobody in the last 14 days.');
     for (const r of rows) out(`${r.username ? `@${r.username}` : r.id}  ${r.n} times, from ${r.first.toISOString()} to ${r.last.toISOString()}`);
     return 0;
   }
-  out('usage: cli admin grant|revoke <@username> | admin list | modlog | ssh-who <address> [port] | mail-who <address> <port> | check-who <address> <port> | vpn-who <address> <port> | calendar-who <address> <port> | tester-who <address> <port> | db-who <address> <port>');
+  out('usage: cli admin grant|revoke <@username> | admin list | modlog | ssh-who <address> [port] | mail-who <address> <port> | check-who <address> <port> | vpn-who <address> <port> | calendar-who <address> <port> | git-who <address> <port> | ai-who <address> <port> | tester-who <address> <port> | db-who <address> <port>');
   return 1;
 }
 

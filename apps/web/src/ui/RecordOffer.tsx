@@ -63,7 +63,7 @@ export function RecordOffer() {
   return (
     <div className="backdrop top" onClick={() => { if (!busy) close(); }}>
       <div className={`modal gamemodal gamedialog recordoffer g-${run.game}`} role="dialog" aria-label="Hall of Fame" onClick={(e) => e.stopPropagation()} data-record={run.game} data-record-place={done?.place ?? place ?? undefined}>
-        <GameHead game={run.game} title={nameOf(run)} fame={false} onClose={close} />
+        <GameHead dialog game={run.game} title={nameOf(run)} fame={false} onClose={close} />
         <div className="body">
           <p className="recordnum">{result}</p>
           {fm.removed ? <p>This account cannot be listed in the Hall of Fame.</p>

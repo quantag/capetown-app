@@ -82,7 +82,13 @@ try {
 
   await tool(A);
   check('the chat is offered as a room', await A.$(`.vrchats li[data-chat*="vrb${s}"]`) !== null);
+  // The room's program comes late: 3D view cannot be pressed before there is a room to show.
+  let letIn; const held = new Promise((r) => { letIn = r; });
+  await A.route(/\/lib\/vr\/world\.ts/, async (r) => { await held; await r.continue(); });
   await A.click('button[name=vr-alone]');
+  await A.waitForSelector('button[name=vr-pair]');
+  const early = await A.isDisabled('button[name=vr-pair]'); letIn();
+  check('3D view waits until the room is drawn', early && await A.waitForSelector('button[name=vr-pair]:not([disabled])', { timeout: 15000 }).then(() => true, () => false));
   check('alone: the room opens with nobody to meet', await vr(A, 'vr', 'alone'));
   await A.waitForFunction(() => window.__vr?.world.asFigure('figure'), null, { timeout: 15000 }).catch(() => {});
   await A.waitForFunction(() => !!window.__vr?.world.whereIs('walker'), null, { timeout: 8000 }).catch(() => {});
@@ -126,6 +132,7 @@ try {
   check('B shows the example figure', await vr(B, 'figure', 'example'));
   check('B sees what is sent', await B.$('.vrpreview canvas') !== null);
   check('A sees B as a figure in three dimensions', await A.waitForFunction((i) => window.__vr?.world.asFigure(i), bId, { timeout: 40000 }).then(() => true, () => false));
+  check('A has no headset and is told that 3D view shows B with depth', await A.waitForFunction((n) => { const t = document.querySelector('[data-say]')?.textContent ?? ''; return t.includes('3D view') && t.includes(n); }, `vrb${s}`, { timeout: 8000 }).then(() => true, () => false));
   check('dragging turns A towards B', await face(A, bId));
   await A.waitForTimeout(1500); await shot(A, 'figure'); await shot(B, 'panel');
   await B.click('.vrpanel input[value=camera]');
@@ -153,6 +160,28 @@ try {
   check('the chat is told once', await A.waitForFunction(() => document.querySelector('[data-say]')?.textContent.includes('was told'), null, { timeout: 8000 }).then(() => true, () => false) && await A.$eval('button[name=vr-invite]', (e) => e.disabled));
   check('no headset here: the room says so', await A.$('[data-noxr]') !== null && await A.$('button[name=vr-enter]') === null);
 
+  // Two pictures side by side: one for each eye, and they change places for crossed eyes.
+  await A.click('button[name=vr-pair]');
+  check('3D view: the window shows two pictures', await A.waitForSelector('.vrchat[data-pair=apart] button[name=vr-pair-off]').then(() => true, () => false) && await A.$('[data-pair-hint]') !== null);
+  await A.waitForTimeout(300);
+  const eyes = await A.evaluate(() => {
+    const w = window.__vr.world, c = document.querySelector('.vrroom > canvas'), k = c.width / c.clientWidth, W = 240, H = 300;
+    const take = (way) => { w.pair(way, W); w.frame(0); const o = document.createElement('canvas'); o.width = c.clientWidth; o.height = c.clientHeight; const x = o.getContext('2d', { willReadFrequently: true }); x.drawImage(c, 0, 0, c.width / k, c.height / k); const l = Math.round(o.width / 2) - W, t = Math.round((o.height - H) / 2); return { left: x.getImageData(l, t, W, H).data, right: x.getImageData(l + W, t, W, H).data, out: [...x.getImageData(l - 20, t + 100, 1, 1).data].slice(0, 3), dots: [0, 1].map((i) => x.getImageData(l + W * (i + 0.5), t - 12, 1, 1).data[0]) }; };
+    const off = (a, b) => { let s = 0; for (let i = 0; i < a.length; i += 4) s += Math.abs(a[i] - b[i]); return s / (a.length / 4); };
+    const a = take('apart'), x = take('cross'); w.pair('apart', W);
+    return { differ: off(a.left, a.right), swapped: off(a.left, x.right) + off(a.right, x.left), out: a.out, dots: a.dots };
+  });
+  check('each eye has a picture of its own, and for crossed eyes they change places', eyes.differ > 1 && eyes.swapped < eyes.differ / 2);
+  check('around them it is dark, and a dot stands over each', eyes.out.every((v) => v < 8) && eyes.dots.every((v) => v > 200));
+  console.log('   ', JSON.stringify(eyes));
+  await shot(A, 'pair');
+  await A.click('button[name=vr-pair-cross]'); await vr(A, 'pair', 'cross');
+  check('crossed eyes are remembered', await A.evaluate(() => localStorage.getItem('capetown.vr.pair')) === 'cross');
+  await A.click('button[name=vr-pair-apart]');
+  check('relaxed eyes again', await vr(A, 'pair', 'apart') && await A.evaluate(() => localStorage.getItem('capetown.vr.pair')) === null);
+  await A.click('button[name=vr-pair-off]');
+  check('back to one picture, still in the room', await vr(A, 'pair', 'none') && await vr(A, 'people', 1) && await A.isVisible('.vrchat > header'));
+
   await B.click('button[name=vr-leave]');
   check('B left: A is alone again', await vr(A, 'people', 0));
   check('B is back at the start', await B.$('.vrchat[data-vr=start]') !== null);
@@ -164,7 +193,7 @@ try {
   // A device with a headset: the button is there (the headset itself is played by a stand-in that offers the view).
   var C = await mk('vrc', { init: () => { Object.defineProperty(navigator, 'xr', { value: { isSessionSupported: async (m) => m === 'immersive-vr', requestSession: async () => { throw new Error('no headset in this test'); }, addEventListener() {}, removeEventListener() {} }, configurable: true }); } });
   await tool(C); await C.click('button[name=vr-alone]'); await vr(C, 'vr', 'alone');
-  check('with a headset: "Enter VR" is offered', await C.waitForSelector('button[name=vr-enter]', { timeout: 10000 }).then(() => true, () => false) && await C.$('button[name=vr-enter-ar]') === null);
+  check('with a headset: "Enter VR" is offered', await C.waitForSelector('button[name=vr-enter]', { timeout: 10000 }).then(() => true, () => false) && await C.$('button[name=vr-enter-ar]') === null && await C.$('button[name=vr-pair]') === null);
   await C.click('button[name=vr-enter]');
   check('a headset that does not start is said in words', await C.waitForFunction(() => document.querySelector('[data-say]')?.textContent.includes('did not start'), null, { timeout: 8000 }).then(() => true, () => false));
 } catch (e) { console.log('FAIL', e.message); ok = false; }

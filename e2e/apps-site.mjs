@@ -66,8 +66,8 @@ try {
     const on = await plain.$$eval('.map span', (l) => l.filter((x) => getComputedStyle(x.firstElementChild).color === 'rgb(255, 255, 255)').map((x) => x.textContent));
     signs.push(steps === 1 && named.length >= 3 && (await plain.locator('.map g:visible').count()) === 1 && on.length === named.length && named.every((x) => on.includes(x)));
   }
-  check('a way that is picked shows its steps and lights its apps on the map', ways === 6 && signs.every(Boolean), signs.join());
-  check('every folder of Apps stands on the home page', (await plain.locator('.shelf h3').allTextContents()).join() === 'Messenger,Games,Productivity,Development,Life,Media,Music,Business,VR,Tools' && hrefs.includes('/tools/tuner/'));
+  check('a way that is picked shows its steps and lights its apps on the map', ways === 7 && signs.every(Boolean), signs.join());
+  check('every folder of Apps stands on the home page', (await plain.locator('.shelf h3').allTextContents()).join() === 'Messenger,Games,Productivity,AI,Development,Life,Media,Music,Business,VR,Tools' && hrefs.includes('/tools/tuner/'));
   await plain.goto(`${SITE}/messenger/`);
   hrefs.push(...await plain.$$eval('a[href^="/"]', (l) => l.map((x) => new URL(x.href).pathname)));
   check('the messenger has a page of its own, with the terms of the post-quantum encryption', /Most secure messenger/.test(await plain.textContent('h1')) && /optional and off by default/.test(await plain.textContent('body')) && ['/tools/calendar/', '/tools/mail/', '/tools/vault/', '/tools/ssh/', '/tools/translate/', '/games/builder/'].every((x) => hrefs.includes(x)));
@@ -78,8 +78,9 @@ try {
   // ---------- the documentation: one page, Help ----------
   await plain.goto(`${SITE}/help/`);
   const helpText = await plain.textContent('main'), ids = await plain.$$eval('[id]', (l) => l.map((x) => x.id));
-  check('Help holds the whole documentation', (await plain.textContent('h1')) === 'Help' && ['install', 'windows', 'mac', 'linux', 'freebsd', 'iphone', 'android', 'questions', 'terminal', 'terminal-send-from-scripts', 'specifications', 'chats', 'calls', 'pq', 'server', 'limits', 'report'].every((x) => ids.includes(x)) && new Set(ids).size === ids.length, ids.join(' '));
+  check('Help holds the whole documentation', (await plain.textContent('h1')) === 'Help' && ['install', 'windows', 'mac', 'linux', 'freebsd', 'iphone', 'android', 'questions', 'terminal', 'terminal-send-from-scripts', 'specifications', 'platform', 'together', 'chats', 'calls', 'pq', 'server', 'limits', 'report'].every((x) => ids.includes(x)) && new Set(ids).size === ids.length, ids.join(' '));
   check('a tab for each of the six systems, FreeBSD apart from Linux', (await plain.locator('.tabs label').allTextContents()).join() === 'Windows,macOS,Linux,FreeBSD,iPhone and iPad,Android' && (await plain.locator('.tabs .panel').count()) === 6 && /have not tested a browser on FreeBSD/.test(await plain.textContent('.p-freebsd')));
+  check('Specifications says what the platform gives, and which app uses the Disk', /One account/.test(helpText) && /Documents, Spreadsheet, PDFs, PhotoEdit, Convert and the Code editor open files from the Disk/.test(helpText) && /A letter becomes a plan/.test(helpText));
   check('Specifications names the standard and keeps the terms of the post-quantum encryption', /RFC 9420/.test(helpText) && /MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519/.test(helpText) && /optional and off by default/.test(helpText) && /perfect security/.test(helpText) && !/sign in with Google\b/i.test(helpText));
   const foot = await plain.$$eval('.foot a', (l) => l.map((x) => `${x.textContent}=${new URL(x.href).pathname}`));
   check('the bottom of the site has one word for all of it', foot.filter((x) => x.endsWith('=/help/')).join() === 'Help=/help/' && !(await plain.locator('.foot h2').allTextContents()).some((x) => /Platforms|Learn/.test(x)), foot.join(' '));
@@ -96,7 +97,7 @@ try {
   if (hasPrivacy) {
     await plain.goto(`${SITE}/privacy/`);
     const privacy = await plain.textContent('main'), privacyLinks = await plain.$$eval('main a[href^="/"]', (l) => l.map((x) => new URL(x.href)).map((u) => u.pathname + u.hash));
-    check('Privacy tells what is kept, part by part, and what is switched off', (await plain.textContent('h1')) === 'Privacy' && /Last changed: \d+ \w+ \d{4}/.test(privacy) && ['Market', 'business page', 'Disk', 'Mail', 'Food', 'MET Norway', 'CelesTrak', 'Monobank', 'Google, Microsoft or ORCID', 'hall of fame', 'Walk unseen', '14 days', '30 days'].every((x) => privacy.includes(x)) && /On our server both are switched off/.test(privacy) && /sets no cookies/.test(privacy) && /If that changes, this page changes/.test(privacy) && /exact email/.test(privacy), privacy.slice(0, 200));
+    check('Privacy tells what is kept, part by part, and what is switched off', (await plain.textContent('h1')) === 'Privacy' && /Last changed: \d+ \w+ \d{4}/.test(privacy) && ['Market', 'business page', 'Disk', 'Mail', 'Food', 'MET Norway', 'CelesTrak', 'Monobank', 'Google, Microsoft or ORCID', 'hall of fame', 'Hide from others', 'An administrator sees it, also when you are hidden from others', '14 days', '30 days'].every((x) => privacy.includes(x)) && /On our server it is switched off/.test(privacy) && /administrators can see, by your name, which of our apps you open, when and for how long, but never what is in them/.test(privacy) && /Settings, Privacy and Security, App Use/.test(privacy) && /sets no cookies/.test(privacy) && /If that changes, this page changes/.test(privacy) && /exact email/.test(privacy), privacy.slice(0, 200));
     check('it promises nothing it cannot keep and names nobody', !/perfect|100\s?%|never be|GmbH|@[a-z0-9-]+\.[a-z]{2,}/i.test(privacy) && privacyLinks.includes('/help/#specifications') && ids.includes('specifications'));
     check('the links of Support into Privacy find their headings', (await plain.locator('#reports-and-moderation').count()) === 1);
   }
@@ -126,7 +127,7 @@ try {
     p.on('console', (m) => { if (/Content Security Policy/.test(m.text())) errors.push(m.text()); });
     const fits = () => p.evaluate(() => document.querySelector('.gsite').scrollWidth <= innerWidth && [...document.querySelectorAll('.lhead nav a')].every((a) => { const r = a.getBoundingClientRect(); return !r.width || (r.left >= 0 && r.right <= innerWidth); }));
     await p.goto(`${SITE}/apps/`); await p.waitForSelector('[data-folder=tools]'); await p.waitForTimeout(300);
-    check(`${name}: /apps/ shows Games and a folder for each kind of tool`, (await p.locator('[data-folder]').evaluateAll((els) => els.map((e) => e.dataset.folder).join())) === 'games,productivity,development,life,media,music,business,vr,tools' && await fits()); await shot(p, `apps-${name}`);
+    check(`${name}: /apps/ shows Games and a folder for each kind of tool`, (await p.locator('[data-folder]').evaluateAll((els) => els.map((e) => e.dataset.folder).join())) === 'games,productivity,ai,development,life,media,music,business,vr,tools' && await fits()); await shot(p, `apps-${name}`);
     await p.click('[data-folder=games]'); await p.waitForSelector('a[data-game=chess]');
     check(`${name}: Games opens under its address`, at(p) === '/games/' && await fits());
     check(`${name}: the menu has one way to the apps`, (await p.locator('.lhead nav a').allTextContents()).join() === 'Apps,Messenger');
@@ -134,7 +135,7 @@ try {
     await p.click('[data-folder=productivity]'); await p.waitForSelector('a[data-tool=sheet]'); await p.waitForTimeout(300);
     check(`${name}: a folder leads to its group among the tools`, await p.evaluate(() => { const r = document.querySelector('[data-group=productivity]').getBoundingClientRect(); return location.hash === '#productivity' && r.top < innerHeight && r.bottom > 0; }));
     await p.evaluate(() => { history.replaceState(null, '', '/tools/'); scrollTo(0, 0); });
-    check(`${name}: Tools has its twenty-nine cards`, at(p) === '/tools/' && (await p.locator('a[data-tool]').count()) === 29 && await fits() && (await p.getAttribute('a[data-tool=shareit]', 'href')) === 'https://share-it.site/'); await shot(p, `tools-${name}`);
+    check(`${name}: Tools has its thirty-two cards`, at(p) === '/tools/' && (await p.locator('a[data-tool]').count()) === 32 && await fits() && (await p.getAttribute('a[data-tool=shareit]', 'href')) === 'https://share-it.site/'); await shot(p, `tools-${name}`);
     check(`${name}: who has an account finds the way`, (await p.getAttribute('[data-inapp]', 'href')) === `${APP}/apps/tools/`);
 
     await p.click('a[data-tool=sheet]'); await p.click('button[name=sheet-new]'); await p.waitForSelector('.shgrid');
@@ -223,7 +224,9 @@ try {
       check(`${name}: ${from} becomes ${to}`, at(p) === to, at(p));
     }
     await p.goto(`${SITE}/apps/games/mines/`); await p.waitForSelector('.gamemodal.mines, .rscroll.g-mines'); check(`${name}: and the game is open`, true);
-    check(`${name}: nothing of the messenger is loaded`, !asked.some((u) => /mls|engine|livekit|\.wasm/i.test(u)), asked.filter((u) => /mls|engine|livekit|\.wasm/i.test(u)).join(' '));
+    // By the name alone: the letters a build adds to it can spell anything.
+    const ours = (u) => /mls|engine|livekit|\.wasm/i.test(u.replace(/-[\w-]{8}\.js/, '.js'));
+    check(`${name}: nothing of the messenger is loaded`, !asked.some(ours), asked.filter(ours).join(' '));
     await ctx.close();
   }
 

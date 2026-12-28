@@ -158,7 +158,7 @@ function game(g: DuelGameId, r: DuelRun, onClose: () => void) {
   if (run.game === 'salvo') return <Salvo onClose={onClose} duel={run.run} />;
   if (run.game === 'blocks') return <Blocks onClose={onClose} duel={run.run} />;
   if (run.game === 'pit') return <Pit onClose={onClose} duel={run.run} />;
-  if (run.game === 'coconuts') return <Coconuts onClose={onClose} duel={run.run} />;
+  if (run.game === 'coconuts') return <Coconuts grown={engine.isAged(18)} onClose={onClose} duel={run.run} />;
   if (run.game === 'homeguard') return <HomeGuard onClose={onClose} duel={run.run} />;
   if (run.game === 'trains') return <Trains onClose={onClose} duel={run.run} />;
   if (run.game === 'hanoi') return <Hanoi onClose={onClose} duel={run.run} />;
@@ -178,7 +178,7 @@ export function DuelTable({ msgId, title, onClose }: { msgId: string; title: (c:
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className={`modal gamemodal gamedialog g-${d.game}`} onClick={(e) => e.stopPropagation()} data-dueltable={d.game}>
-        <GameHead game={d.game} title={`${duelName(d.game)} challenge${opt ? ` · ${opt}` : ''}`} onClose={onClose} />
+        <GameHead dialog game={d.game} title={`${duelName(d.game)} challenge${opt ? ` · ${opt}` : ''}`} onClose={onClose} />
         <div className="body">
           <p className="small muted">In {title(c)}. {duelStatus(d)}.</p>
           <DuelRank d={d} all />
@@ -201,7 +201,7 @@ export function DuelPicker({ game, opt, title, photo, onPick, onClose }: { game:
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className={`modal gamemodal gamedialog g-${game}`} onClick={(e) => e.stopPropagation()} data-duelstart={game}>
-        <GameHead game={game} title={`${duelName(game)} challenge${what ? ` · ${what}` : ''}`} onClose={onClose} />
+        <GameHead dialog game={game} title={`${duelName(game)} challenge${what ? ` · ${what}` : ''}`} onClose={onClose} />
         <div className="body">
           <p className="small muted">Everyone in the chat gets the same game and one try. You play first; the chat ranks the results. Choose the chat:</p>
           <input name="duelwho" placeholder="Search your chats" value={q} onChange={(e) => setQ(e.target.value)} />

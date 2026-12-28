@@ -1,11 +1,11 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useMemo, useState } from 'react';
-import { ApiError } from '../lib/api';
-import { ago, appName, apps as readApps, people as readPeople, use as readUse, type AppsState, type People, type Person, type Use } from '../lib/admin/admin';
+import { useMemo, useState } from 'react';
+import { ago, agoUse, appName, lastUse, apps as readApps, people as readPeople, use as readUse, type AppsState, type People, type Person, type Use } from '../lib/admin/admin';
 import { duration } from '../lib/screentime';
 import { dateTime } from '../lib/time';
+import { SPANS, Wait, useRead } from './adminKit';
 import { Backend } from './Backend';
 import { I, Icon } from './icons';
 import { TOOLS } from './toolList';
@@ -18,27 +18,11 @@ import './admin.css';
  */
 type Tab = 'servers' | 'people' | 'apps' | 'activity';
 const TABS: { id: Tab; label: string }[] = [{ id: 'servers', label: 'Servers' }, { id: 'people', label: 'People' }, { id: 'apps', label: 'Apps' }, { id: 'activity', label: 'Activity' }];
-const SPANS = [{ days: 1, label: 'Today' }, { days: 7, label: '7 days' }, { days: 30, label: '30 days' }, { days: 90, label: '90 days' }];
 const TOOL_NAMES: Record<string, string> = Object.fromEntries(TOOLS.map((t) => [t.id, t.name]));
 const nameOf = (app: string) => appName(app, TOOL_NAMES);
 const times = (n: number) => `${n} ${n === 1 ? 'time' : 'times'}`;
-const say = (e: unknown) => (e instanceof ApiError && e.status === 404 ? 'This is for the admin, with a passkey on the account.' : e instanceof Error ? e.message : 'It did not work.');
 const OFF = 'Who opens which app is not noted on this server yet. It is switched on at the server: server-setup.sh appuse on.';
 
-/** Reads again when what it depends on changes; the first read may ask for the passkey. */
-function useRead<T>(read: () => Promise<T>, deps: unknown[]): { v: T | null; error: string } {
-  const [v, setV] = useState<T | null>(null);
-  const [error, setError] = useState('');
-  useEffect(() => {
-    let on = true;
-    setV(null); setError('');
-    read().then((x) => { if (on) setV(x); }).catch((e) => { if (on) setError(say(e)); });
-    return () => { on = false; };
-  }, deps);
-  return { v, error };
-}
-
-const Wait = ({ error }: { error: string }) => <p className={error ? 'error' : 'muted'} role={error ? 'alert' : undefined}>{error || 'Loading…'}</p>;
 const Who = ({ p }: { p: { name: string; username: string | null } }) => <><b>{p.name}</b>{p.username ? <span className="muted"> @{p.username}</span> : null}</>;
 
 function Sum({ label, value, name }: { label: string; value: number; name: string }) {
@@ -115,7 +99,7 @@ function AppsTab({ days, onApp }: { days: number; onApp: (app: string) => void }
                     <span className="grow">
                       <span className="adname"><b>{n.name}</b><span className="adtag">{n.kind}</span></span>
                       <span className="adbarline" aria-hidden="true"><i style={{ width: `${(100 * a.opens) / most}%` }} /></span>
-                      <span className="small muted">{a.people} {a.people === 1 ? 'person' : 'people'} · last {ago(a.lastAt, v.at)}</span>
+                      <span className="small muted">{a.people} {a.people === 1 ? 'person' : 'people'} · last {agoUse(a.lastAt, v.at)}</span>
                     </span>
                     <span className="adside"><b>{a.opens}</b></span>
                   </button>
@@ -158,9 +142,9 @@ function UseList({ days, user, app }: { days: number; user?: string; app?: strin
           <div key={`${r.id} ${r.app}`} className="adrow still" data-use-row={r.app}>
             <span className="grow">
               <span className="adname">{user ? <b>{n.name}</b> : app ? <Who p={r} /> : <><Who p={r} /><span className="muted"> · </span><b>{n.name}</b></>}{!app && <span className="adtag">{n.kind}</span>}</span>
-              <span className="small muted">{times(r.opens)}{days > 1 ? ` on ${r.days} ${r.days === 1 ? 'day' : 'days'}` : ''} · last {r.lastAt ? dateTime(r.lastAt) : ''}</span>
+              <span className="small muted">{times(r.opens)}{days > 1 ? ` on ${r.days} ${r.days === 1 ? 'day' : 'days'}` : ''} · last {lastUse(r.lastAt)}</span>
             </span>
-            <span className="adside small muted">{ago(r.lastAt, v.at)}</span>
+            <span className="adside small muted">{agoUse(r.lastAt, v.at)}</span>
           </div>
         );
       })}

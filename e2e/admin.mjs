@@ -63,8 +63,8 @@ try {
   await A.p.goto(URL + '/app'); await A.p.waitForSelector('.sidebar');
   await apps(A.p); await A.p.click('button[name=folder-games]').then(() => A.p.click('button[name=sub-all]')); await A.p.click('.apps button[name=app-mines]'); await A.p.waitForSelector('.mines .mfc', { timeout: 20000 });
   check('opening a game is noted', !!(await until(async () => (await useOf(A.id)).some((r) => r.app === 'g:mines'))));
-  const post = (u, app) => u.p.evaluate(async ([api, app]) => (await fetch(api + '/me/app-use', { method: 'POST', headers: { authorization: `Bearer ${globalThis.capetown.session.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ app }) })).status, [API, app]);
-  check('a second opening adds to the same row', (await post(A, 'g:mines')) === 204 && (await useOf(A.id)).find((r) => r.app === 'g:mines').opens === 2);
+  const post = (u, app) => u.p.evaluate(async ([api, app]) => (await fetch(api + '/me/app-use', { method: 'POST', headers: { authorization: `Bearer ${globalThis.capetown.session.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ app, several: false }) })).status, [API, app]);
+  check('a second opening adds to the same row', (await post(A, 'g:mines')) === 200 && (await useOf(A.id)).find((r) => r.app === 'g:mines').opens === 2);
   check('a made-up name is refused', (await post(A, 'x:mines')) === 400 && (await post(A, 'g:Mines <b>')) === 400 && (await post(A, `g:${'a'.repeat(40)}`)) === 400);
   check('nobody notes anything without a session', (await fetch(`${API}/me/app-use`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"app":"g:mines"}' })).status === 401);
 

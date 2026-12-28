@@ -132,17 +132,19 @@ export function gameFrom(k: Partial<KeptGame> | undefined): Game | undefined {
   return { mode: k.mode, score: k.score, lost: k.lost, phase: 'play', at: k.at, nuts: k.nuts.map(([c, p]) => ({ c, p, off: 0 })), next: k.next, laid: k.laid, last: k.last, row: k.row, crab: k.crab, halt: 0 };
 }
 
-/** What is kept: the mode played last, and for each mode the best score and the running game. */
-export interface Kept { mode: Mode; best: Record<Mode, number>; games: Partial<Record<Mode, Game>> }
+/** The two characters: the monkey with its coconuts, and for players of 18 and over a woman who catches bottles of beer. */
+export type Who = 'monkey' | 'beer';
+/** What is kept: the character, the mode played last, and for each mode the best score and the running game. */
+export interface Kept { who: Who; mode: Mode; best: Record<Mode, number>; games: Partial<Record<Mode, Game>> }
 export async function loadCoconuts(): Promise<Kept> {
-  const k = await secureGet<{ mode?: unknown; best?: Partial<Record<Mode, unknown>>; games?: Partial<Record<Mode, KeptGame>> }>(KEY).catch(() => undefined);
+  const k = await secureGet<{ who?: unknown; mode?: unknown; best?: Partial<Record<Mode, unknown>>; games?: Partial<Record<Mode, KeptGame>> }>(KEY).catch(() => undefined);
   const best = (m: Mode) => { const v = k?.best?.[m]; return whole(v, 0, SCORE_MAX) ? v : 0; };
   const game = (m: Mode) => { const g = gameFrom(k?.games?.[m]); return g?.mode === m ? g : undefined; };
-  return { mode: isMode(k?.mode) ? k.mode : '3', best: { 3: best('3'), 4: best('4') }, games: { 3: game('3'), 4: game('4') } };
+  return { who: k?.who === 'beer' ? 'beer' : 'monkey', mode: isMode(k?.mode) ? k.mode : '3', best: { 3: best('3'), 4: best('4') }, games: { 3: game('3'), 4: game('4') } };
 }
 /** A game that is over, or not begun, is not kept. */
 export async function saveCoconuts(k: Kept): Promise<void> {
   const games: Partial<Record<Mode, KeptGame>> = {};
   for (const m of ['3', '4'] as Mode[]) { const g = k.games[m]; if (g && g.phase === 'play' && g.laid > 0) games[m] = keptOf(g); }
-  await secureSet(KEY, { mode: k.mode, best: k.best, games });
+  await secureSet(KEY, { ...(k.who === 'beer' ? { who: k.who } : {}), mode: k.mode, best: k.best, games });
 }

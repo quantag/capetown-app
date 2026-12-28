@@ -1,14 +1,20 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { BoxGeometry, CapsuleGeometry, CylinderGeometry, Group, LatheGeometry, Mesh, MeshLambertMaterial, SphereGeometry, TorusGeometry, Vector2, type BufferGeometry, type Material } from 'three';
+import { Bone, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, MeshLambertMaterial, MeshStandardMaterial, SRGBColorSpace, Skeleton, SkinnedMesh, Sphere, SphereGeometry, TextureLoader, TorusGeometry, Vector2, Vector3, type Material, type Texture } from 'three';
+import { gunzipSync } from 'fflate';
+import DATA from '../assets/city/people.bin.gz?url';
+import PICTURE from '../assets/city/people.webp?url';
 import { CLOTHS, HAIRS, SHOES, SKINS, type Look } from '../lib/figure/look';
 
 /**
- * Somebody on foot, in three dimensions, by their look (lib/figure/look.ts): a body with shoulders and a waist, a
- * head with a face, hair, hands, shoes, and what they wear. About 1.9 high at medium height, stands on y = 0 and
- * looks along +z. Used by the village (ui/city/view.ts) and by the editor on the profile (ui/FigureEditor.tsx).
- * A few dozen small shapes with no pictures on them, so forty people in sight cost little.
+ * Somebody on foot, in three dimensions, by their look (lib/figure/look.ts): a body with natural proportions, hair,
+ * clothes, shoes, a hat, glasses. Stands on y = 0 and looks along +z. Used by the village (ui/city/view.ts) and by the
+ * editor on the profile (ui/FigureEditor.tsx), so both show the same person.
+ *
+ * The bodies, clothes and hair are MakeHuman's (CC0, see NOTICE), made ready by tools/city/people.py: one file with the
+ * shapes and one picture for all of them. They are fetched by `loadPeople`, which must have come back before
+ * `makeFigure` is called. Whoever is drawn is one shape with thirteen bones, so forty people cost forty calls.
  */
 export interface Figure {
   all: Group;
@@ -16,110 +22,140 @@ export interface Figure {
   swing(phase: number, much: number): void;
   /** How high the top of the head (or hat) is: a name goes over it. */
   top: number;
+  /** A pale figure one can see through. */
+  ghost(): void;
   /** Frees what the figure holds on the graphics card. */
   close(): void;
 }
 
-export function makeFigure(look: Look): Figure {
-  const all = new Group(), body = new Group(); all.add(body);
-  const made: Material[] = [], shapes: BufferGeometry[] = [];
-  const paint = (colour: string, glow = 0.16) => { const m = new MeshLambertMaterial({ color: colour, emissive: colour, emissiveIntensity: glow }); made.push(m); return m; };
-  const skin = paint(SKINS[look.skin]), hair = paint(HAIRS[look.hairColour]), top = paint(CLOTHS[look.topColour]), bottom = paint(CLOTHS[look.bottomColour]);
-  const shoe = paint(SHOES[look.shoes]), hat = paint(CLOTHS[look.hatColour]), dark = paint('#1c1c22', 0.05), white = paint('#ffffff', 0.3);
-  const part = (g: BufferGeometry, m: Material, x: number, y: number, z = 0, to: Group = body) => { shapes.push(g); const o = new Mesh(g, m); o.position.set(x, y, z); to.add(o); return o; };
-  const wide = [0.86, 1, 1.17][look.build], dress = look.bottom === 3, skirt = look.bottom === 2 || dress, shorts = look.bottom === 1;
-  const bare = look.top === 2 || look.top === 4, upper = dress ? bottom : top;
+interface PieceHead { name: string; n: number; tris: number; idx: number; uv: number; bones: number; weights: number; pos: number[]; nor: number[]; slim: [number, number][]; broad: [number, number][] }
+interface Head { bones: string[]; joints: [number, number, number][][]; under: { names: string[]; at: number }; pieces: PieceHead[] }
+interface People { head: Head; raw: ArrayBuffer; at: number; picture: Texture; pieces: Map<string, PieceHead> }
+let people: People | null = null, coming: Promise<void> | null = null;
+/** Fetches the shapes and the picture, once. */
+export function loadPeople(): Promise<void> {
+  return coming ??= (async () => {
+    const [bytes, picture] = await Promise.all([fetch(DATA).then(async (r) => { if (!r.ok) throw new Error('The people did not arrive.'); return new Uint8Array(await r.arrayBuffer()); }), new TextureLoader().loadAsync(PICTURE)]);
+    // Some servers unpack it on the way.
+    const flat = bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes) : bytes, raw = flat.slice().buffer, n = new DataView(raw).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(new Uint8Array(raw, 4, n))) as Head;
+    picture.colorSpace = SRGBColorSpace; picture.anisotropy = 4;
+    people = { head, raw, at: 4 + n + (-n & 3), picture, pieces: new Map(head.pieces.map((p) => [p.name, p])) };
+  })().catch((e: unknown) => { coming = null; throw e; });
+}
 
-  // Legs: they swing from the hips. Trousers reach the shoes, shorts and skirts show the leg.
-  const leg = (x: number) => {
-    const p = new Group(); p.position.set(x, 0.86, 0); body.add(p);
-    const cloth = skirt ? skin : bottom;
-    if (shorts) { part(new CapsuleGeometry(0.1, 0.2, 3, 10), bottom, 0, -0.16, 0, p); part(new CapsuleGeometry(0.075, 0.42, 3, 10), skin, 0, -0.5, 0, p); }
-    else part(new CapsuleGeometry(skirt ? 0.075 : 0.095, 0.56, 3, 10), cloth, 0, -0.4, 0, p);
-    part(new SphereGeometry(0.105, 12, 8).scale(1, 0.62, 1.75), shoe, 0, -0.8, 0.055, p);
-    return p;
-  };
-  const legs = [leg(-0.115 * wide), leg(0.115 * wide)];
+/** The point of the picture where the cloth is plain, for what has no picture of its own. */
+const PLAIN: [number, number] = [(1536 + 128) / 2048, 1 - (1536 + 128) / 2048];
+interface Part { pos: Float32Array; nor: Float32Array; uv: Float32Array; bones: Uint8Array; weights: Uint8Array; idx: ArrayLike<number>; colour: Color }
 
-  // The body is turned from an outline: hips, waist, chest, shoulders, and flattened front to back.
-  const outline = (pts: [number, number][]) => new LatheGeometry(pts.map(([r, y]) => new Vector2(r * wide, y)), 18).scale(1, 1, 0.68);
-  part(outline([[0.001, 0.9], [0.196, 0.91], [0.19, 1.06], [0.215, 1.26], [0.25, 1.4], [0.235, 1.47], [0.13, 1.53], [0.001, 1.54]]), upper, 0, 0);
-  if (!skirt) part(outline([[0.001, 0.76], [0.19, 0.78], [0.216, 0.86], [0.208, 0.95], [0.001, 0.96]]), bottom, 0, 0);
-  if (skirt) part(new CylinderGeometry(0.2 * wide, (dress ? 0.36 : 0.31) * wide, dress ? 0.62 : 0.36, 18, 1).scale(1, 1, 0.8), bottom, 0, dress ? 0.66 : 0.79);
-  // A jacket is open over a light shirt; a hoodie has its hood on the back and a pocket; a vest shows the arms.
-  if (look.top === 1 && !dress) { part(new BoxGeometry(0.1 * wide, 0.5, 0.02), white, 0, 1.25, 0.158); part(new BoxGeometry(0.34 * wide, 0.05, 0.3), top, 0, 1.5, 0.0); }
-  if (look.top === 3 && !dress) { part(new SphereGeometry(0.16, 12, 8).scale(1.1, 0.8, 0.8), top, 0, 1.5, -0.13); part(new BoxGeometry(0.24 * wide, 0.11, 0.02), top, 0, 1.0, 0.15); }
+/** A piece on the body of this shape: `her` picks one of the two bodies, `build` slim, regular or broad. */
+function piece(name: string, her: number, build: number, colour: string | Color): Part {
+  const { raw, at, pieces } = people!, p = pieces.get(name)!, n = p.n, pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2);
+  const q = new Int16Array(raw, at + p.pos[her], n * 3), m = new Int8Array(raw, at + p.nor[her], n * 3), u = new Uint16Array(raw, at + p.uv, n * 2);
+  for (let i = 0; i < n * 3; i++) { pos[i] = q[i] / 32767 * 2.2; nor[i] = m[i] / 127; }
+  if (build !== 1) { const [from, most] = (build ? p.broad : p.slim)[her], d = new Int8Array(raw, at + from, n * 3); for (let i = 0; i < n * 3; i++) pos[i] += d[i] / 127 * most; }
+  for (let i = 0; i < n * 2; i++) uv[i] = u[i] / 65535;
+  return { pos, nor, uv, bones: new Uint8Array(raw, at + p.bones, n * 4), weights: new Uint8Array(raw, at + p.weights, n * 4), idx: new Uint16Array(raw, at + p.idx, p.tris * 3), colour: new Color(colour) };
+}
+/** A made shape that moves with one bone. */
+function fixed(g: BufferGeometry, bone: number, colour: string | Color, x = 0, y = 0, z = 0): Part {
+  g.translate(x, y, z); const n = g.getAttribute('position').count, uv = new Float32Array(n * 2), bones = new Uint8Array(n * 4), weights = new Uint8Array(n * 4);
+  for (let i = 0; i < n; i++) { uv.set(PLAIN, i * 2); bones[i * 4] = bone; weights[i * 4] = 255; }
+  const idx = g.index ? Array.from(g.index.array) : Array.from({ length: n }, (_, i) => i);
+  return { pos: g.getAttribute('position').array as Float32Array, nor: g.getAttribute('normal').array as Float32Array, uv, bones, weights, idx, colour: new Color(colour) };
+}
+const turned = (pts: [number, number][], n = 28) => new LatheGeometry(pts.map(([r, y]) => new Vector2(r, y)), n);
 
-  // Arms swing from the shoulders and hang a little outward; a hand at the end.
-  const arm = (side: number) => {
-    const p = new Group(); p.position.set(side * 0.285 * wide, 1.43, 0); p.rotation.z = side * 0.1; body.add(p);
-    if (look.top === 4 && !dress) part(new CapsuleGeometry(0.058, 0.44, 3, 10), skin, 0, -0.27, 0, p);
-    else if (bare || dress) { part(new CapsuleGeometry(0.075, 0.12, 3, 10), upper, 0, -0.1, 0, p); part(new CapsuleGeometry(0.056, 0.3, 3, 10), skin, 0, -0.36, 0, p); }
-    else part(new CapsuleGeometry(0.07, 0.42, 3, 10), top, 0, -0.26, 0, p);
-    part(new SphereGeometry(0.068, 10, 8), skin, 0, -0.6, 0, p);
-    return p;
-  };
-  const arms = [arm(-1), arm(1)];
+const stuffs = new Map<string, Material>();
+const stuff = (light: boolean): Material => {
+  const k = light ? 'light' : 'full'; let m = stuffs.get(k);
+  if (!m) { const o = { map: people!.picture, vertexColors: true, alphaTest: 0.42, side: DoubleSide }; m = light ? new MeshLambertMaterial(o) : new MeshStandardMaterial({ ...o, roughness: 0.78, metalness: 0, envMapIntensity: 0.9 }); stuffs.set(k, m); }
+  return m;
+};
 
-  // Neck and head. The face: eyes with a light in them, brows, a nose, a mouth, ears.
-  part(new CylinderGeometry(0.065, 0.075, 0.1, 10), skin, 0, 1.56);
-  const head = new Group(); head.position.set(0, 1.76, 0); body.add(head);
-  const R = 0.2;
-  part(new SphereGeometry(R, 22, 16).scale(0.95, 1.08, 0.98), skin, 0, 0, 0, head);
-  for (const s of [-1, 1]) {
-    part(new SphereGeometry(0.036, 10, 8).scale(1, 1.15, 0.5), white, s * 0.07, 0.025, 0.172, head);
-    part(new SphereGeometry(0.021, 8, 6).scale(1, 1.1, 0.5), dark, s * 0.07, 0.022, 0.188, head);
-    const brow = part(new BoxGeometry(0.06, 0.013, 0.012), hair, s * 0.07, 0.085, 0.178, head); brow.rotation.z = -s * 0.12;
-    part(new SphereGeometry(0.038, 8, 6).scale(0.5, 1, 0.8), skin, s * 0.19, 0, 0, head);
+export function makeFigure(look: Look, light = false): Figure {
+  if (!people) throw new Error('loadPeople first');
+  const { head } = people;
+  // One of two bodies: the look does not ask which, so what is worn and how the hair is decides; a beard has the last word.
+  const her = !look.beard && (look.bottom >= 2 || [2, 3, 4, 6].includes(look.hair)) ? 1 : 0, build = look.build, tall = [0.945, 1, 1.055][look.height];
+  const joints = head.joints[her * 3 + build], B = (n: string) => head.bones.indexOf(n), HEAD = B('head'), CHEST = B('chest'), high = her ? 1.7 : 1.8;
+  const top = CLOTHS[look.topColour], bottom = CLOTHS[look.bottomColour], hat = CLOTHS[look.hatColour], hair = new Color(HAIRS[look.hairColour]).multiplyScalar(1.15), dark = '#17181d';
+  const worn: string[] = [], parts: Part[] = [], wear = (name: string, colour: string | Color) => { worn.push(name); parts.push(piece(name, her, build, colour)); };
+  const dress = look.bottom === 3;
+  if (dress) wear('dress', bottom);
+  else {
+    if (look.top === 1) { wear('jacket', top); wear('shirt', '#f3efe6'); } else wear(['sweater', '', 'tshirt', 'sweater', 'vest'][look.top], top);
+    wear(['trousers', 'shorts', 'skirt'][look.bottom], bottom);
   }
-  part(new SphereGeometry(0.026, 8, 6).scale(1, 1, 1.1), skin, 0, -0.025, 0.196, head);
-  const mouth = part(new TorusGeometry(0.036, 0.008, 5, 10, Math.PI), dark, 0, -0.075, 0.172, head); mouth.rotation.set(0.25, 0, Math.PI);
+  wear('shoes', SHOES[look.shoes]); wear('socks', look.shoes === 0 ? '#3a3b40' : '#ece8df');
+  // Under a hat the hair lies flat.
+  const covered = look.hat >= 1 && look.hat <= 4, style = covered && [4, 5, 7].includes(look.hair) ? 1 : look.hair;
+  if (style) wear(`hair${style}`, hair);
+  if (look.beard) wear(look.beard === 1 ? 'beard' : 'moustache', hair); if (look.beard === 1) wear('moustache', hair);
+  parts.push(piece('eyes', her, build, '#ffffff'), piece('brows', her, build, new Color(HAIRS[look.hairColour]).multiplyScalar(0.8)));
+  // The body itself, without what is under the clothes.
+  { const b = piece('body', her, build, SKINS[look.skin]), bits = new Uint16Array(people.raw, people.at + head.under.at, b.idx.length / 3), mask = worn.reduce((m, n) => { const i = head.under.names.indexOf(n); return i < 0 ? m : m | 1 << i; }, 0), idx: number[] = [];
+    for (let i = 0; i < bits.length; i++) if (!(bits[i] & mask)) idx.push(b.idx[i * 3], b.idx[i * 3 + 1], b.idx[i * 3 + 2]);
+    b.idx = idx; b.colour.multiplyScalar(0.98); parts.push(b); }
 
-  // Hair, by its style: a cap of hair over the skull, and what hangs or stands beside it.
-  const cap = (down: number, back = 0, grow = 1.06) => part(new SphereGeometry(R * grow, 20, 12, 0, Math.PI * 2, 0, down).scale(0.97, 1.1, 1), hair, 0, 0.012, back, head);
-  switch (look.hair) {
-    case 1: cap(1.25, -0.012); break;
-    case 2: cap(1.3, -0.01); part(new SphereGeometry(R * 1.12, 18, 10, 0, Math.PI * 2, 0.5, 1.5).scale(1, 1.05, 0.86), hair, 0, -0.01, -0.05, head); break;
-    case 3: cap(1.3, -0.01); part(new CapsuleGeometry(0.17, 0.3, 4, 12).scale(1.08, 1, 0.5), hair, 0, -0.2, -0.13, head); break;
-    case 4: cap(1.3, -0.01); part(new SphereGeometry(0.085, 12, 8), hair, 0, 0.2, -0.1, head); break;
-    case 5: for (const [x, y, z, r] of [[0, 0.15, -0.02, 0.15], [-0.13, 0.1, -0.02, 0.11], [0.13, 0.1, -0.02, 0.11], [-0.09, 0.17, -0.09, 0.1], [0.09, 0.17, -0.09, 0.1], [0, 0.08, -0.14, 0.14], [-0.14, 0, -0.1, 0.09], [0.14, 0, -0.1, 0.09], [0, 0.17, 0.08, 0.09]]) part(new SphereGeometry(r, 10, 8), hair, x, y, z, head); break;
-    case 6: { cap(1.3, -0.01); const tail = part(new CapsuleGeometry(0.05, 0.26, 3, 8), hair, 0, -0.06, -0.24, head); tail.rotation.x = 0.5; part(new SphereGeometry(0.06, 8, 6), hair, 0, 0.09, -0.2, head); break; }
-    case 7: cap(1.15, -0.012, 1.03); for (let i = 0; i < 7; i++) { const a = (i - 3) * 0.36, s = part(new CylinderGeometry(0.001, 0.045, 0.14, 6), hair, Math.sin(a) * 0.15, 0.2 + Math.cos(a) * 0.05 - 0.03, -0.02 + (i % 2) * 0.05, head); s.rotation.z = -a * 0.8; } break;
-    default:
-  }
-  if (look.beard === 1) part(new SphereGeometry(R * 1.02, 16, 10, 0, Math.PI * 2, 1.75, 1.4).scale(0.96, 1.12, 1), hair, 0, 0, 0.012, head);
-  if (look.beard === 2) { for (const s of [-1, 1]) { const m = part(new CapsuleGeometry(0.014, 0.05, 2, 6), hair, s * 0.035, -0.052, 0.193, head); m.rotation.z = Math.PI / 2 + s * 0.3; } }
-
-  // On the head and before the eyes.
-  let high = 1.76 + R * 1.12 + (look.hair === 5 || look.hair === 7 ? 0.09 : look.hair ? 0.02 : 0);
+  // Where the eyes are says where glasses and hats go.
+  const eyes = piece('eyes', her, build, '#fff').pos; let ey = 0, ez = 0, ex = 0; for (let i = 0; i < eyes.length; i += 3) { ey += eyes[i + 1]; ez = Math.max(ez, eyes[i + 2]); ex += Math.abs(eyes[i]); } ey /= eyes.length / 3; ex /= eyes.length / 3;
+  const cy = high - 0.105, cz = ez - 0.093, on = (g: BufferGeometry, colour: string | Color, x = 0, y = 0, z = 0) => parts.push(fixed(g, HEAD, colour, x, y, z));
+  // Over the hair: a little larger than the skull, longer than wide.
+  const over = 1 + (look.hair ? 0.15 : 0), shell = (r: number, y0: number, h: number) => { const pts: [number, number][] = []; for (let i = 0; i <= 10; i++) { const a = i / 10 * Math.PI / 2; pts.push([Math.max(0.0001, Math.cos(a) * r), y0 + Math.sin(a) * h]); } return turned(pts, 28).scale(0.88 * over, 1, 1.08 * over); };
+  let up = high + (style === 5 ? 0.05 : style ? 0.02 : 0);
   switch (look.hat) {
-    case 1: part(new SphereGeometry(R * 1.1, 18, 10, 0, Math.PI * 2, 0, 1.25).scale(1, 1.02, 1.02), hat, 0, 0.03, 0, head); part(new CylinderGeometry(0.15, 0.15, 0.016, 14, 1, false, -1.1, 2.2).scale(1, 1, 1.25), hat, 0, 0.1, 0.13, head); high += 0.03; break;
-    case 2: part(new SphereGeometry(R * 1.12, 18, 10, 0, Math.PI * 2, 0, 1.35).scale(1, 1.12, 1.02), hat, 0, 0.03, 0, head); part(new TorusGeometry(R * 1.06, 0.03, 6, 20).rotateX(Math.PI / 2), hat, 0, 0.085, 0, head); part(new SphereGeometry(0.05, 8, 6), white, 0, 0.29, 0, head); high += 0.12; break;
-    case 3: part(new CylinderGeometry(0.4, 0.42, 0.018, 24), hat, 0, 0.12, 0, head); part(new SphereGeometry(R * 1.05, 18, 10, 0, Math.PI * 2, 0, 1.4).scale(1, 0.95, 1), hat, 0, 0.07, 0, head); high += 0.04; break;
-    case 4: part(new CylinderGeometry(0.3, 0.3, 0.02, 22), hat, 0, 0.15, 0, head); part(new CylinderGeometry(0.19, 0.18, 0.3, 18), hat, 0, 0.3, 0, head); part(new CylinderGeometry(0.184, 0.184, 0.05, 18), white, 0, 0.19, 0, head); high += 0.24; break;
-    case 5: part(new TorusGeometry(R * 1.08, 0.022, 6, 18, Math.PI), hat, 0, 0.02, 0, head); for (const s of [-1, 1]) part(new CylinderGeometry(0.075, 0.075, 0.05, 12).rotateZ(Math.PI / 2), hat, s * 0.21, 0.0, 0, head); high += 0.03; break;
+    case 1: on(shell(0.105, 0, 0.112), hat, 0, cy + 0.008, cz); on(new CylinderGeometry(0.1, 0.1, 0.008, 24, 1, false, -1.25, 2.5).scale(0.95, 1, 1.15).rotateX(0.14), hat, 0, cy + 0.02, cz + 0.075); on(new SphereGeometry(0.008, 8, 6), hat, 0, cy + 0.12, cz); up = cy + 0.125; break;
+    case 2: on(shell(0.107, 0, 0.145), hat, 0, cy + 0.0, cz); on(turned([[0.104, 0], [0.112, 0.006], [0.112, 0.044], [0.104, 0.05]]).scale(0.89 * over, 1, 1.09 * over), new Color(hat).multiplyScalar(0.85), 0, cy - 0.004, cz); on(new SphereGeometry(0.03, 14, 10), '#f3efe6', 0, cy + 0.165, cz); up = cy + 0.19; break;
+    case 3: on(turned([[0.215, -0.012], [0.21, -0.006], [0.12, 0.012], [0.104, 0.014], [0.098, 0.07], [0.08, 0.1], [0.0001, 0.11]]).scale(0.92 * over, 1, 1.06 * over), hat, 0, cy + 0.045, cz); on(turned([[0.108, 0.014], [0.104, 0.045]]).scale(0.92 * over, 1, 1.06 * over), dark, 0, cy + 0.045, cz); up = cy + 0.16; break;
+    case 4: on(turned([[0.165, 0.012], [0.16, 0.004], [0.1, 0], [0.097, 0.01], [0.098, 0.06], [0.108, 0.17], [0.104, 0.175], [0.0001, 0.176]]).scale(0.93 * over, 1, 1.07 * over), hat, 0, cy + 0.05, cz); on(turned([[0.1, 0.008], [0.1015, 0.04]]).scale(0.93 * over, 1, 1.07 * over), '#f3efe6', 0, cy + 0.05, cz); up = cy + 0.23; break;
+    case 5: on(new TorusGeometry(0.1, 0.009, 8, 24, Math.PI).scale(0.92 * over, 1.12 * over, 1.6), hat, 0, cy + 0.0, cz); for (const s of [-1, 1]) on(new CylinderGeometry(0.036, 0.04, 0.032, 20).rotateZ(Math.PI / 2), hat, s * 0.088 * over, cy - 0.02, cz + 0.004); up += 0.015; break;
     default:
   }
   if (look.glasses) {
-    const dim = look.glasses === 2;
+    const frame = look.glasses === 2 ? dark : '#2a2522';
     for (const s of [-1, 1]) {
-      if (dim) part(new CylinderGeometry(0.052, 0.052, 0.012, 12).rotateX(Math.PI / 2), dark, s * 0.072, 0.025, 0.196, head);
-      else part(new TorusGeometry(0.048, 0.008, 5, 14), dark, s * 0.072, 0.025, 0.198, head);
-      const side = part(new BoxGeometry(0.01, 0.01, 0.2), dark, s * 0.168, 0.03, 0.1, head); side.rotation.y = s * 0.12;
+      on(new TorusGeometry(0.021, 0.0017, 6, 22).scale(1.08, 0.9, 1), frame, s * ex, ey, ez + 0.014);
+      if (look.glasses === 2) on(new CylinderGeometry(0.021, 0.021, 0.002, 22).rotateX(Math.PI / 2).scale(1.08, 0.9, 1), '#0c0d11', s * ex, ey, ez + 0.013);
+      on(new BoxGeometry(0.003, 0.004, 0.1), frame, s * (ex + 0.031), ey + 0.004, ez - 0.036);
     }
-    part(new BoxGeometry(0.05, 0.01, 0.01), dark, 0, 0.03, 0.2, head);
+    on(new BoxGeometry(ex * 2 - 0.042, 0.003, 0.003), frame, 0, ey + 0.004, ez + 0.016);
   }
+  // A hood lies on the back and round the neck.
+  if (look.top === 3 && !dress) { const [, ny, nz] = joints[HEAD], wide = [0.94, 1, 1.1][build]; parts.push(fixed(new TorusGeometry(0.078 * wide, 0.024, 10, 26).scale(1, 1.05, 0.9).rotateX(Math.PI / 2 + 0.5), CHEST, top, 0, ny - 0.062, nz + 0.004), fixed(new SphereGeometry(0.1, 18, 12).scale(1.02 * wide, 1.05, 0.5), CHEST, top, 0, ny - 0.115, nz - 0.092)); }
 
-  const tall = [0.92, 1, 1.07][look.height];
-  all.scale.setScalar(tall);
+  // ---------- all of it as one shape ----------
+  const n = parts.reduce((s, p) => s + p.pos.length / 3, 0), pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), uv = new Float32Array(n * 2), bones = new Uint8Array(n * 4), weights = new Uint8Array(n * 4), col = new Float32Array(n * 3), idx = new Uint32Array(parts.reduce((s, p) => s + p.idx.length, 0));
+  let v = 0, t = 0;
+  for (const p of parts) {
+    pos.set(p.pos, v * 3); nor.set(p.nor, v * 3); uv.set(p.uv, v * 2); bones.set(p.bones, v * 4); weights.set(p.weights, v * 4);
+    const c = p.pos.length / 3; for (let i = 0; i < c; i++) p.colour.toArray(col, (v + i) * 3);
+    for (let i = 0; i < p.idx.length; i++) idx[t++] = p.idx[i] + v; v += c;
+  }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('normal', new BufferAttribute(nor, 3)); g.setAttribute('uv', new BufferAttribute(uv, 2)); g.setAttribute('color', new BufferAttribute(col, 3));
+  g.setAttribute('skinIndex', new BufferAttribute(bones, 4)); g.setAttribute('skinWeight', new BufferAttribute(weights, 4, true)); g.setIndex(new BufferAttribute(idx, 1));
+  const body = new SkinnedMesh(g, stuff(light)), bone = head.bones.map(() => new Bone()), at = (n: string) => bone[B(n)];
+  g.boundingSphere = new Sphere(new Vector3(0, 1, 0), 1.3); body.boundingSphere = g.boundingSphere.clone();
+  const up1: Record<string, string> = { chest: 'hips', head: 'chest', armL: 'chest', armR: 'chest', foreL: 'armL', foreR: 'armR', legL: 'hips', legR: 'hips', shinL: 'legL', shinR: 'legR', footL: 'shinL', footR: 'shinR' };
+  head.bones.forEach((name, i) => { const own = joints[i], p = up1[name], from = p ? joints[B(p)] : [0, 0, 0]; bone[i].position.set(own[0] - from[0], own[1] - from[1], own[2] - from[2]); if (p) at(p).add(bone[i]); });
+  const all = new Group(); body.add(at('hips')); all.add(body); all.updateMatrixWorld(true); body.bind(new Skeleton(bone)); all.scale.setScalar(tall);
+  const ground = at('hips').position.y; let mine: Material | null = null;
   return {
-    all, top: high * tall,
+    all, top: up * tall,
     swing(phase, much) {
-      const s = Math.sin(phase) * 0.7 * much;
-      legs[0].rotation.x = s; legs[1].rotation.x = -s; arms[0].rotation.x = -s * 0.85; arms[1].rotation.x = s * 0.85;
-      // A step lifts the body a little and it leans into the walk; the head stays level.
-      body.position.y = Math.abs(Math.cos(phase)) * 0.035 * much; body.rotation.x = 0.06 * much; head.rotation.x = -0.05 * much; body.rotation.y = -s * 0.08;
+      const s = Math.sin(phase), c = Math.cos(phase), A = (look.bottom >= 2 ? 0.36 : 0.62) * much;
+      for (const [k, q, w] of [['L', s, c], ['R', -s, -c]] as const) {
+        // The leg that comes forward bends its knee; the one that carries stays nearly straight and pushes off with the toes.
+        const bend = (0.12 + 0.95 * Math.max(0, w) ** 1.3 + 0.12 * Math.max(0, -w)) * much;
+        at(`leg${k}`).rotation.x = -q * A - 0.1 * much; at(`shin${k}`).rotation.x = bend; at(`foot${k}`).rotation.x = (Math.max(0, -q) * 0.45 - 0.12 * Math.max(0, w)) * much;
+        at(`arm${k}`).rotation.x = q * A * 0.85; at(`arm${k}`).rotation.z = 0; at(`fore${k}`).rotation.x = -(0.55 + 0.25 * Math.max(0, -q)) * much;
+      }
+      const hips = at('hips'), chest = at('chest'), h = at('head');
+      hips.position.y = ground - (0.035 - 0.05 * Math.abs(c)) * much; hips.rotation.set(0.05 * much, s * 0.09 * much, c * 0.03 * much); chest.rotation.set(0.03 * much, -s * 0.2 * much, -c * 0.03 * much); h.rotation.set(-0.07 * much, s * 0.11 * much, 0);
     },
-    close() { for (const g of shapes) g.dispose(); for (const m of made) m.dispose(); },
+    ghost() {
+      const m = stuff(light).clone() as MeshLambertMaterial; m.emissive.set('#5fb8ff'); m.emissiveIntensity = 0.55; m.transparent = true; m.opacity = 0.46; m.alphaTest = 0.2; mine = m; body.material = m;
+      const pale = new Color('#a9dcff'); for (let i = 0; i < n; i++) pale.toArray(col, i * 3); g.getAttribute('color').needsUpdate = true;
+    },
+    close() { g.dispose(); body.skeleton.dispose(); mine?.dispose(); },
   };
 }

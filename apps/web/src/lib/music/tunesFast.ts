@@ -358,3 +358,33 @@ export const tiptoe: Tune = {
     },
   },
 };
+
+/** Coconuts, the dance at the end: a summer evening with an accordion, in the push and pull of a lambada. Heard once. */
+export const fiesta: Tune = {
+  bpm: 124, drumVol: 0.32,
+  voices: {
+    lead: { patch: P.reed, vol: 0.33, pan: -0.06, echo: 0.2 },
+    keys: { patch: P.stab, vol: 0.12, pan: 0.32, at: 62 },
+    bass: { patch: P.slap, vol: 0.4, at: 36 },
+    glint: { patch: P.pluck, vol: 0.15, pan: -0.42, echo: 0.28, at: 72 },
+  },
+  order: ['a'],
+  sections: {
+    a: {
+      chords: ['Am', 'F', 'G', 'E7', 'Am'],
+      lines: {
+        keys: { chop: ['. . x . . . x . . . x . . x . .', '. . x . . . x . . . x . . x . .', '. . x . . . x . . . x . . x . .', '. . x . . . x . . . x . x . x .', 'x - - . . . . . . . . . . . . .'] },
+        bass: { bass: ['R - . R . . 5 . 8 . . 5 . . R .', 'R - . R . . 5 . 8 . . 5 . . R .', 'R - . R . . 5 . 8 . . 5 . . R .', 'R - . R . . 5 . 8 . 5 . 3 . n .', 'R - - . . . . . . . . . . . . .'] },
+        lead: { tune: [
+          'A4 . C5 E5 . A5 . . G5 . E5 . . C5 . .', 'F5 . . A5 . . C6 . . A5 . F5 . . C5 .',
+          'D5 . G5 . B5 . . A5 . G5 . . B5 . D6 .', 'G#5 . . B5 . . E6 - - . D6 . B5 . G#5 .',
+          'A5 - - - - . . . . . . . . . . .'] },
+        glint: { run: ['1 . 3 . 2 . 4 . 3 . 5 . 4 . 3 .', '1 . 3 . 2 . 4 . 3 . 5 . 4 . 3 .', '1 . 3 . 2 . 4 . 3 . 5 . 4 . 3 .', '1 . 3 . 2 . 4 . 3 . 5 . 4 . 6 .', '6 . . . . . . . . . . . . . . .'] },
+      },
+      drums: {
+        kick: ['x...x...x...x...', 'x...x...x...x...', 'x...x...x...x...', 'x...x...x...x.x.', 'x...............'], snare: ['...x..x....x..x.', '...x..x....x..x.', '...x..x....x..x.', '...x..x...xxxxxx', '................'],
+        shake: ['x.iix.iix.iix.ii', 'x.iix.iix.iix.ii', 'x.iix.iix.iix.ii', 'x.iix.iix.iix.ii', '................'], crash: ['x...............', '................', '................', '................', 'x...............'],
+      },
+    },
+  },
+};

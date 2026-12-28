@@ -1036,7 +1036,7 @@ export function Main() {
       {gameAsk && (
         <div className="backdrop top">
           <div className={`modal gamemodal gamedialog g-${gameAsk.game}`} data-gameinvite={gameAsk.game}>
-            <GameHead game={gameAsk.game} title="Invitation" fame={false} onClose={() => setGameAsk(null)} />
+            <GameHead dialog game={gameAsk.game} title="Invitation" fame={false} onClose={() => setGameAsk(null)} />
             <div className="body gameinvite">
               <Avatar name={engine.nameOf(gameAsk.from)} src={engine.avatarOf(gameAsk.from)} size={72} />
               <p><b>{engine.nameOf(gameAsk.from)}</b> invites you to {LIVE_INVITES[gameAsk.game]?.a ?? `a game of ${INVITE_GAMES[gameAsk.game]}`}.</p>

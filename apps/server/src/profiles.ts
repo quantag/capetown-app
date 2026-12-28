@@ -21,6 +21,7 @@ import { activeRole } from './mod.js';
  * - It carries what the owner made public and nothing else: name, @username, the photo if everyone may see it,
  *   services, and the Public part of the gallery. Never the email, the account's id, the online status, or the names
  *   the files had on the owner's device.
+ * - The date of birth is there only if the owner chose "Everyone" for it (POST /me/birth); it is not kept otherwise.
  * - Every part has the owner's own "show on my public page" switch (users.page.show). A part that is switched off is
  *   left out here, on the server, whatever the page asks for.
  * - PUBLIC_PROFILES=0 switches it off.
@@ -58,6 +59,18 @@ const pageOf = (page: any) => ({
   show: Object.fromEntries(PARTS.map((k) => [k, shows(page, k)])),
 });
 const DAY = 86_400_000;
+/**
+ * A date of birth, "1990-05-14" or "--05-14" without the year (the web app's lib/birth.ts has the same rule). It
+ * reaches the server only when its owner shows it to everyone; otherwise it goes from device to device, encrypted.
+ */
+export function isBirth(v: unknown): v is string {
+  const m = typeof v === 'string' ? /^(\d{4}|-)-(\d{2})-(\d{2})$/.exec(v) : null;
+  if (!m) return false;
+  const year = m[1] === '-' ? 2000 : Number(m[1]), at = new Date(Date.UTC(year, Number(m[2]) - 1, Number(m[3])));
+  return year >= 1900 && at.getUTCMonth() === Number(m[2]) - 1 && at.getUTCDate() === Number(m[3]) && at.getTime() <= Date.now() + DAY;
+}
+/** The date of birth of a page, for an answer: nothing when it is not shown. */
+export function birthOf(page: any): { birth?: string } { return isBirth(page?.birth) ? { birth: page.birth } : {}; }
 
 /** The cover of a page: one wide JPEG, drawn again by the owner's app from the part of a photo they picked. */
 export const COVER_MAX = 400 * 1024, COVER_W = 2000, COVER_H = 1000;
@@ -112,7 +125,7 @@ export function profileRoutes(app: FastifyInstance) {
   // My own page: what is on it, and which parts are shown. Like services, only with a listed public profile.
   app.get('/me/page', { preHandler: requireUser }, async (req) => {
     const u = (await pool.query('SELECT page, cover_at FROM users WHERE id=$1', [req.session!.userId])).rows[0];
-    return { ...pageOf(u?.page), ...(u?.cover_at ? { cover: Number(u.cover_at) } : {}) };
+    return { ...pageOf(u?.page), ...birthOf(u?.page), ...(u?.cover_at ? { cover: Number(u.cover_at) } : {}) };
   });
   // My own cover. Like the page, only with a listed public profile; it is erased with the page.
   app.put('/me/cover', { preHandler: requireDevice, bodyLimit: COVER_MAX * 2 }, async (req, reply) => {
@@ -158,13 +171,24 @@ export function profileRoutes(app: FastifyInstance) {
     const figure = typeof u.page?.figure === 'string' && LOOK.test(u.page.figure) ? u.page.figure : '';
     return { figure, picture: shows(u.page, 'photo') ? u.picture ?? '' : '' };
   });
+  // My date of birth for everyone, or null: not on my page. Kept only with a listed public profile, erased with the page.
+  app.post('/me/birth', { preHandler: requireDevice }, async (req, reply) => {
+    const { birth } = z.object({ birth: z.string().refine(isBirth).nullable() }).parse(req.body);
+    if (birth === null) {
+      await pool.query(`UPDATE users SET page = page - 'birth' WHERE id=$1`, [req.session!.userId]);
+      return { shown: false };
+    }
+    const r = await pool.query(`UPDATE users SET page = jsonb_set(page, '{birth}', to_jsonb($2::text)) WHERE id=$1 AND public AND username IS NOT NULL AND NOT unlisted`, [req.session!.userId, birth]);
+    if (!r.rowCount) return reply.code(400).send({ error: 'Everyone can see it only on a listed public profile with a @username.' });
+    return { shown: true };
+  });
   app.post('/me/page', { preHandler: requireDevice }, async (req, reply) => {
     const body = PAGE.parse(req.body);
     // What is not shown is not kept: a line that is switched off does not stay readable on the server.
     if (body.show.about === false) body.about = '';
     if (body.show.status === false) body.status = '';
-    // The figure is kept beside the page's own lines (it has its own address above).
-    const r = await pool.query(`UPDATE users SET page = $2::jsonb || CASE WHEN page ? 'figure' THEN jsonb_build_object('figure', page->'figure') ELSE '{}'::jsonb END WHERE id=$1 AND public AND username IS NOT NULL AND NOT unlisted`, [req.session!.userId, JSON.stringify(body)]);
+    // The figure and the date of birth are kept beside the page's own lines (they have their own addresses above).
+    const r = await pool.query(`UPDATE users SET page = $2::jsonb || CASE WHEN page ? 'figure' THEN jsonb_build_object('figure', page->'figure') ELSE '{}'::jsonb END || CASE WHEN page ? 'birth' THEN jsonb_build_object('birth', page->'birth') ELSE '{}'::jsonb END WHERE id=$1 AND public AND username IS NOT NULL AND NOT unlisted`, [req.session!.userId, JSON.stringify(body)]);
     if (!r.rowCount) return reply.code(400).send({ error: 'A page needs a public profile with a @username.' });
     return pageOf(body);
   });
@@ -179,7 +203,7 @@ export function profileRoutes(app: FastifyInstance) {
       && (await pool.query('SELECT 1 FROM devices WHERE id=$1 AND user_id=$2 AND cert IS NOT NULL AND revoked_at IS NULL', [s.deviceId, s.userId])).rowCount! > 0;
     const u = may ? (await pool.query('SELECT page, offers, needs, open_to_work, public FROM users WHERE id=$1 AND identity_key IS NOT NULL', [id])).rows[0] : undefined;
     if (!u) return reply.code(404).send({ error: 'Not found' });
-    return { ...pageOf(u.page), offers: u.offers ?? [], needs: u.needs ?? [], openToWork: !!u.open_to_work, public: !!u.public };
+    return { ...pageOf(u.page), ...birthOf(u.page), offers: u.offers ?? [], needs: u.needs ?? [], openToWork: !!u.open_to_work, public: !!u.public };
   });
 
   app.get('/profiles/:username', async (req, reply) => {
@@ -218,6 +242,7 @@ export function profileRoutes(app: FastifyInstance) {
       name: show('name') ? u.name : '', username: u.username, picture: show('photo') ? u.picture ?? '' : '',
       about: show('about') ? page?.about ?? '' : '', status: show('status') ? page?.status ?? '' : '',
       ...(online ? { online } : {}),
+      ...birthOf(page),
       ...(u.cover_at ? { cover: Number(u.cover_at) } : {}),
       links: show('links') ? page?.links ?? {} : {}, games: show('games') ? page?.games ?? [] : [],
       services: { offers: show('offers') ? u.offers ?? [] : [], needs: show('needs') ? u.needs ?? [] : [], openToWork: !!u.open_to_work && show('offers') },

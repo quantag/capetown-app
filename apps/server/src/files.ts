@@ -86,6 +86,21 @@ export async function writeMeta(id: string, meta: AttachmentMeta): Promise<void>
   await writeFile(metaPath(id), JSON.stringify(meta), { flag: 'wx' }).catch(() => {});
 }
 
+/**
+ * Takes ids that a device chose for its own uploads (POST /disk/pack). All of them or none: an id that any row has,
+ * a deleted one too, or that any file in the folder bears (one from before the table), is somebody's, and then nothing
+ * is written and false is the answer. Only what was taken here may be cleaned up by the caller afterwards.
+ */
+export async function claimDisk(owner: string, files: { id: string; size: number }[]): Promise<boolean> {
+  for (const f of files) for (const p of [blobPath(f.id), `${blobPath(f.id)}.part`, metaPath(f.id)]) if (await stat(p).catch((e) => { if (e?.code === 'ENOENT') return null; throw e; })) return false;
+  try {
+    await pool.query('INSERT INTO attachments (id, owner, exp, keep, size, disk) SELECT x.id, $1, NULL, false, x.size, true FROM unnest($2::uuid[], $3::bigint[]) AS x(id, size)', [owner, files.map((f) => f.id), files.map((f) => f.size)]);
+  } catch (e: any) { if (e?.code === '23505') return false; throw e; }
+  await mkdir(dir(), { recursive: true });
+  for (const f of files) await writeFile(metaPath(f.id), JSON.stringify({ owner, disk: true, size: f.size } satisfies AttachmentMeta), { flag: 'wx' }).catch(() => {});
+  return true;
+}
+
 /** The bytes are complete in this store. `size`: how many, written down where the row does not say yet. */
 export async function stored(id: string, size?: number): Promise<void> {
   await pool.query('UPDATE attachments SET stores = array_append(stores, $2), size = COALESCE(size, $3) WHERE id=$1 AND NOT ($2 = ANY(stores))', [id, STORE, size ?? null]);

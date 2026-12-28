@@ -39,8 +39,8 @@ export function nameOn(site: (typeof SITES)[number], typed: string): string | nu
 export const PLAY: SeekGame[] = ['chess', 'checkers', 'reversi', 'salvo', 'buggies', 'ahoy', 'bomber', 'volley'];
 export const playName = (id: string) => ((PLAY as string[]).includes(id) ? seekName(id as SeekGame) : '');
 
-/** `cover`: when I set a cover of my own; without it my page has the one everybody has. */
-export const myPage = () => api<Page & { cover?: number }>('GET', '/me/page');
+/** `cover`: when I set a cover of my own; without it my page has the one everybody has. `birth`: the date of birth, when everyone may see it. */
+export const myPage = () => api<Page & { cover?: number; birth?: string }>('GET', '/me/page');
 /** The size a cover is drawn in before it is sent. */
 export const COVER_W = 1500, COVER_H = 500;
 export async function saveCover(jpeg: Blob): Promise<number> {
@@ -70,5 +70,5 @@ export function takeWantChat(username: string): boolean {
 export function wantsChat(username: string): boolean { try { return sessionStorage.getItem(GO) === username.toLowerCase(); } catch { return false; } }
 
 /** For an admin: every part of somebody's page as the server keeps it, with the owner's switches. */
-export interface WholePage extends Page { offers: string[]; needs: string[]; openToWork: boolean; public: boolean }
+export interface WholePage extends Page { offers: string[]; needs: string[]; openToWork: boolean; public: boolean; birth?: string }
 export const pageOf = (userId: string) => api<WholePage>('GET', `/users/${userId}/page`);

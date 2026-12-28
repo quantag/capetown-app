@@ -60,7 +60,7 @@ function Waiting({ game, state, tries, onRetry, onClose }: { game: GameId; state
   return (
     <div className="backdrop top" onClick={onClose}>
       <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" className={`modal gamemodal gamedialog g-${game}`} data-gameload={state} onClick={(e) => e.stopPropagation()}>
-        <GameHead game={game} title={state === 'loading' ? 'Loading the game' : state === 'outdated' ? 'GateCape was updated' : 'The game did not load'} fame={false} onClose={onClose} />
+        <GameHead dialog game={game} title={state === 'loading' ? 'Loading the game' : state === 'outdated' ? 'GateCape was updated' : 'The game did not load'} fame={false} onClose={onClose} />
         <div className="body">
           <p role="status">{state === 'loading' ? 'One moment. A game is downloaded the first time you open it.' : state === 'outdated' ? 'Reload GateCape to get the new version of the game.' : 'A game is downloaded the first time you open it, and that needs a connection. Check it and try again.'}</p>
           {state !== 'loading' && (
@@ -95,11 +95,13 @@ export const Rotors = later('rotors', () => import('./Rotors').then((m) => m.Rot
 export const Pit = later('pit', () => import('./Pit').then((m) => m.Pit));
 export const Coconuts = later('coconuts', () => import('./Coconuts').then((m) => m.Coconuts));
 export const HomeGuard = later('homeguard', () => import('./HomeGuard').then((m) => m.HomeGuard));
+export const Penguins = later('penguins', () => import('./Penguins').then((m) => m.Penguins));
 export const Hanoi = later('hanoi', () => import('./Hanoi').then((m) => m.Hanoi));
 export const Ahoy = later('ahoy', () => import('./Ahoy').then((m) => m.Ahoy));
 export const Bomber = later('bomber', () => import('./Bomber').then((m) => m.Bomber));
 export const Volley = later('volley', () => import('./Volley').then((m) => m.Volley));
 export const Builder = later('builder', () => import('./Builder').then((m) => m.Builder));
+export const Empires = later('empires', () => import('./Empires').then((m) => m.Empires));
 export const Kingdoms = later('kingdoms', () => import('./Kingdoms').then((m) => m.Kingdoms));
 export const Preferans = later('preferans', () => import('./Preferans').then((m) => m.Preferans));
 export const Trains = later('trains', () => import('./Trains').then((m) => m.Trains));

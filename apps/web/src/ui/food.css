@@ -66,10 +66,23 @@ html.light .modal.food { --fdfill: #1f8577; --fdover: #c23a34; --fdlow: #9a6a0c;
 .fdkey.high { border-top: 2px dotted var(--muted); }
 .fdkey.mid { margin-left: 0; }
 
+.fdviews { align-self: stretch; }
+.fdclock { margin-top: -6px !important; }
+.fdclock label { display: inline-flex; align-items: center; gap: 8px; margin-right: 10px; }
+.fdclock input { width: auto; padding: 4px 8px; }
+.fdmeals, .fdaday { display: flex; flex-direction: column; gap: 10px; }
+.fdaday h3 { margin: 4px 0 0; }
+.fdaday h3 .link { font: inherit; font-weight: 600; }
+.fdmeal { background: var(--fd); border-radius: 14px; overflow: hidden; padding-bottom: 2px; }
+.fdmealhead { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 11px 14px; background: none; color: var(--text); border-radius: 0; box-shadow: none; text-align: left; font-weight: 600; border-bottom: 1px solid var(--border); }
+.fdmealhead:hover { background: var(--fdtrack); }
+.fdmealhead time { font-variant-numeric: tabular-nums; } .fdmealhead .grow { flex: 1; min-width: 0; } .fdmealhead b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.fdedit { color: var(--accent-2); font-weight: 400; font-size: 14px; }
+.fdmeal .fdrow { padding: 9px 14px; border-radius: 0; } .fdmeal .fdrow:last-child { border-bottom: 0; } .fdmeal .fdrow:hover { background: var(--fdtrack); }
 .fdpart { display: flex; flex-direction: column; }
+.fdwhen { background: color-mix(in srgb, var(--text) 6%, var(--panel)); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .fdrow { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; color: var(--text); font-weight: 400; padding: 9px 4px; border-radius: 8px; box-shadow: none; border-bottom: 1px solid var(--border); }
 .fdrow:hover { background: var(--fd); }
-.fdrow time { flex: none; width: 44px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .fdrow .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .fdrow .fdtitle { overflow-wrap: anywhere; }
 .fdrow b { flex: none; font-variant-numeric: tabular-nums; font-weight: 600; }
@@ -80,19 +93,41 @@ html.light .modal.food { --fdfill: #1f8577; --fdover: #c23a34; --fdlow: #9a6a0c;
 .fdwhat { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
 .fdwhat b { font-size: 17px; overflow-wrap: anywhere; }
 .fdfound { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
-.fdtwo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fdtwo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.fdtwo .field { min-width: 0; }
+/* An iPhone gives these two fields a width and a height of its own, and then they run out of the window. */
+.fdtwo input[type=date], .fdtwo input[type=time], .fdclock input { -webkit-appearance: none; appearance: none; min-width: 0; max-width: 100%; min-height: 42px; box-sizing: border-box; }
+.fdtwo input::-webkit-date-and-time-value, .fdclock input::-webkit-date-and-time-value { text-align: left; margin: 0; min-height: 1.4em; }
 .fddialog select { font: inherit; font-size: max(16px, 1em); padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); width: 100%; }
 .fdchips { display: flex; flex-wrap: wrap; gap: 6px; }
 .fdchips button { font-weight: 400; font-size: 14px; padding: 6px 12px; border-radius: 16px; }
 .fdchips button[aria-pressed=true] { outline: 2px solid var(--accent-2); }
 .fdsum { background: color-mix(in srgb, var(--text) 6%, var(--panel)); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
-.fdbuttons { margin-top: 4px; }
+/* Always in sight, however long the window is. */
+.modal.fddialog .body { padding-bottom: 0; }
+.fdbuttons { position: sticky; bottom: 0; z-index: 1; background: var(--panel); padding: 10px 0 16px; }
 .fdbuttons .grow { flex: 1; }
 .fdcheck { display: flex; gap: 10px; align-items: center; }
 .fdcheck input { width: auto; flex: none; }
 .fdphoto img { width: 100%; max-height: 240px; object-fit: cover; border-radius: 12px; }
 
+.fdbill img { max-height: 150px; }
+.fdbill ul { list-style: none; margin: 0; padding: 0; }
+.fditem { display: flex; align-items: center; gap: 10px; }
+.fditem input { width: 20px; height: 20px; flex: none; margin: 0; }
+.fdbill li[data-on=no] .fdtitle, .fdbill li[data-on=no] b { color: var(--muted); }
+.fdfix { display: flex; flex-direction: column; gap: 8px; padding: 8px 0 12px 30px; }
+.fdfix .field { max-width: 160px; }
+
 @media (max-width: 560px) {
   .fdmeters { grid-template-columns: 1fr; }
   .fdday span { min-width: 70px; font-size: 14px; }
+}
+
+/* On a phone the windows end above the keyboard (main.tsx keeps --app-top and --app-height). An iPhone lays a bar of its
+   own over the page there, which it does not count; room is left for it. */
+@media (max-width: 760px) {
+  .backdrop.fdover { top: var(--app-top, 0px); bottom: auto; height: var(--app-height, 100%); padding: max(10px, env(safe-area-inset-top)) 10px max(10px, env(safe-area-inset-bottom)); }
+  .modal.fddialog { max-height: 100%; }
+  .kb-open .fdover.fdkeys { padding-bottom: 66px; align-items: flex-end; }
 }

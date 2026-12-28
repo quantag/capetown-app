@@ -3,12 +3,15 @@
 
 import type { FastifyInstance } from 'fastify';
 import { mkdir, statfs } from 'node:fs/promises';
+import { Readable } from 'node:stream';
 import { z } from 'zod';
+import { takeUploadQuota } from './api.js';
 import { requireDevice } from './auth.js';
 import { config } from './config.js';
 import { pool, tx } from './db.js';
-import { diskBytes, readMeta, removeAttachment } from './files.js';
+import { claimDisk, diskBytes, readMeta, removeAttachment, takeUpload } from './files.js';
 import { notify } from './hub.js';
+import { locked } from './shared.js';
 
 /**
  * The Disk in Apps, Tools: a small drive of files and folders per account, the same on all of its devices.
@@ -41,6 +44,23 @@ export async function diskRoom(userId: string, size: number): Promise<string | n
   const free = Number(v.bavail) * Number(v.bsize), floor = Math.max(config.disk.freeBytes, (Number(v.blocks) * Number(v.bsize) * config.disk.freePercent) / 100);
   if (free - size < floor) return 'The server has no room for more files right now.';
   return null;
+}
+
+/** One request of /disk/pack: its size, and how many rows it may bring. */
+const PACK_BYTES = 8 * 1024 * 1024, PACK_ITEMS = 250, PACK_LIST = 2 * 1024 * 1024;
+/** Requests an account may have in the memory of this node at once. It guards this node's memory, so it is counted here. */
+const PACKS_AT_ONCE = 2;
+const packing = new Map<string, number>();
+const PACK = z.object({
+  items: z.array(z.object({ id: UUID, meta: SEALED, file: UUID.optional(), size: z.number().int().positive().optional() })).max(PACK_ITEMS),
+  drop: z.array(z.object({ id: UUID, v: z.number().int().positive() })).max(PACK_ITEMS).default([]),
+}).refine((p) => p.items.length + p.drop.length > 0);
+/** The whole body, or null when it is longer than it may be. */
+async function bodyOf(stream: Readable): Promise<Buffer | null> {
+  const parts: Buffer[] = [];
+  let n = 0;
+  for await (const b of stream) { if ((n += (b as Buffer).length) > PACK_BYTES) return null; parts.push(b as Buffer); }
+  return Buffer.concat(parts);
 }
 
 /** The account's other devices look at the list again. */
@@ -123,4 +143,86 @@ export function diskRoutes(app: FastifyInstance) {
     if (rows.length) void tell(me, req.session!.deviceId!).catch(() => {});
     return { ok: true, deleted: rows.length, used: (await diskBytes(me)).mine };
   });
+  /**
+   * Many small files at once, for the code of a repository (Git): one request in place of three for each file. The
+   * body is the length of a list (4 bytes, big end first), the list as JSON, and then the sealed files that the list
+   * names a `size` for, one after another. An item without `size` but with `file` is one that was uploaded before, as
+   * for PUT /disk/items; one with neither is a folder. The device chooses the uploads' ids, because a row's sealed
+   * part names them; they are taken first, all or none, and an id that is anybody's already is refused (claimDisk).
+   *
+   * `drop` names rows that go in the same step, each in the version the device saw. All rows are written and all
+   * dropped, or nothing is: if another device changed one of them meanwhile, the answer is 409.
+   */
+  app.post('/disk/pack', { preHandler: requireDevice, bodyLimit: PACK_BYTES }, async (req, reply) => {
+    const me = req.session!.userId;
+    const bad = (code: number, error: string) => reply.code(code).send({ error });
+    if (!(req.body instanceof Readable)) return bad(400, 'bad request');
+    if ((packing.get(me) ?? 0) >= PACKS_AT_ONCE) return bad(429, 'Too many requests. Please wait a moment and try again.');
+    packing.set(me, (packing.get(me) ?? 0) + 1);
+    try { return await pack(me, req.session!.deviceId!, req.body, bad); } finally { const n = packing.get(me)! - 1; if (n > 0) packing.set(me, n); else packing.delete(me); }
+  });
+  const pack = async (me: string, deviceId: string, body: Readable, bad: (code: number, error: string) => unknown) => {
+    const b = await bodyOf(body);
+    if (!b) return bad(413, 'too large');
+    const n = b.length >= 4 ? b.readUInt32BE(0) : 0;
+    if (!n || n > PACK_LIST || 4 + n > b.length) return bad(400, 'bad request');
+    let json: unknown;
+    try { json = JSON.parse(b.toString('utf8', 4, 4 + n)); } catch { return bad(400, 'bad request'); }
+    const { items, drop } = PACK.parse(json);
+    const fresh = items.filter((i) => i.size !== undefined), total = fresh.reduce((a, i) => a + i.size!, 0);
+    const files = items.flatMap((i) => (i.file ? [i.file] : []));
+    if (fresh.some((i) => !i.file) || 4 + n + total !== b.length || new Set(files).size !== files.length || new Set([...items, ...drop].map((i) => i.id)).size !== items.length + drop.length) return bad(400, 'bad request');
+
+    /** The uploads this request took, and no others: only these are cleaned up. */
+    let claimed: string[] = [];
+    let done = false;
+    try {
+      if (fresh.length) {
+        // As for a single upload: the look at the room and the writing down are one step per account.
+        const no = await locked(`disk-room:${me}`, async () => {
+          const full = await diskRoom(me, total);
+          if (full) return { code: 507, error: full };
+          if (!(await takeUploadQuota(me, total))) return { code: 429, error: 'daily upload limit reached, try again later' };
+          if (!(await claimDisk(me, fresh.map((i) => ({ id: i.file!, size: i.size! }))))) return { code: 409, error: 'exists' };
+          claimed = fresh.map((i) => i.file!);
+          return null;
+        });
+        if (no) return bad(no.code, no.error);
+        let at = 4 + n;
+        for (const i of fresh) {
+          if ((await takeUpload(i.file!, Readable.from([b.subarray(at, at + i.size!)]), i.size!)) !== 'ok') return bad(500, 'upload failed');
+          at += i.size!;
+        }
+      }
+      const out = await tx(async (c) => {
+        await c.query('SELECT 1 FROM users WHERE id=$1 FOR UPDATE', [me]);
+        const rows = drop.length ? (await c.query('SELECT id, v, file FROM disk_items WHERE user_id=$1 AND id = ANY($2::uuid[])', [me, drop.map((d) => d.id)])).rows : [];
+        const seen = new Map(rows.map((r) => [r.id as string, r]));
+        if (drop.some((d) => seen.get(d.id)?.v !== d.v)) return { code: 409, error: 'This was changed on another device. Look at the list again.' };
+        if (items.length && (await c.query('SELECT 1 FROM disk_items WHERE id = ANY($1::uuid[]) LIMIT 1', [items.map((i) => i.id)])).rowCount) return { code: 409, error: 'exists' };
+        const had = (await c.query('SELECT count(*)::int AS n FROM disk_items WHERE user_id=$1', [me])).rows[0].n;
+        if (items.length && had - drop.length + items.length > config.disk.items) return { code: 400, error: `A Disk holds up to ${config.disk.items} files and folders. Delete some first.` };
+        const size = new Map<string, number>();
+        if (files.length) {
+          const known = (await c.query('SELECT id, size FROM attachments WHERE id = ANY($1::uuid[]) AND owner=$2 AND disk AND deleted_at IS NULL AND cardinality(stores) > 0', [files, me])).rows;
+          for (const f of known) size.set(f.id, Number(f.size ?? 0));
+          if (files.some((f) => !size.has(f)) || (await c.query('SELECT 1 FROM disk_items WHERE file = ANY($1::uuid[]) LIMIT 1', [files])).rowCount) return { code: 400, error: 'upload the file first' };
+        }
+        if (drop.length) await c.query('DELETE FROM disk_items WHERE user_id=$1 AND id = ANY($2::uuid[])', [me, drop.map((d) => d.id)]);
+        const made = items.length ? (await c.query(
+          `INSERT INTO disk_items (id, user_id, file, size, meta) SELECT x.id, $1, x.file, x.size, x.meta
+             FROM unnest($2::uuid[], $3::uuid[], $4::bigint[], $5::text[]) AS x(id, file, size, meta) RETURNING id, v, at`,
+          [me, items.map((i) => i.id), items.map((i) => i.file ?? null), items.map((i) => (i.file ? size.get(i.file)! : 0)), items.map((i) => i.meta)])).rows : [];
+        return { rows: made.map((r) => ({ id: r.id as string, v: r.v as number, at: new Date(r.at).getTime() })), old: rows.flatMap((r) => (r.file ? [r.file as string] : [])) };
+      });
+      if ('code' in out) return bad(out.code!, out.error!);
+      done = true;
+      for (const f of out.old!) if ((await readMeta(f))?.owner === me) await removeAttachment(f);
+      void tell(me, deviceId).catch(() => {});
+      return { rows: out.rows };
+    } finally {
+      // Nothing of a request that was refused stays behind.
+      if (!done) for (const f of claimed) await removeAttachment(f).catch(() => {});
+    }
+  };
 }

@@ -3,8 +3,148 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.257.1 (2026-12-28)
+- VR chat: 3D view can be pressed as soon as the room is drawn. Pressed before that, it did nothing.
+
+## 1.257.0 (2026-12-28)
+- Food has a clear list of meals: what you ate together stands as one meal with its time and energy. "All meals" shows them by day, the newest first.
+- Food: open a meal to change its day and time, add to it, change one of its entries or delete it. An entry can move to another day or time too, and what you type can be for another time than now.
+- Food: a photo's own day and time become the meal's, else the ones printed on the receipt. If there are none, Food asks. Only the date is read from the photo, never the place.
+- Food on the iPhone: the time stays inside the window, and Delete and Save stay in sight above the keyboard. While you look for another food, the present one stays named.
+
+## 1.256.0 (2026-12-28)
+- A new folder in Apps: AI. Its first app is MultiAI: Claude, ChatGPT, Gemini, DeepSeek and others sit in one chat and answer you and each other. Ask for one round, where everybody speaks once, or let them talk freely until you press Stop; put in a word whenever you like, or ask only one of them.
+- MultiAI: up to six AIs in a chat, each with its own model, role, orders and sign. A chat has a character: a round table, a debate, a check of your work, ideas, a problem to solve, an explanation, or rules of your own. PDFs, Word files and texts can be put in; formulas, tables and code are drawn; a talk is saved as Markdown or JSON.
+- MultiAI works with your own keys, which lie in your Vault. A question goes from your device straight to the companies of the AIs in the chat, and each charges your key. Any other service that speaks the way of OpenAI, such as OpenRouter or a server of your own, is reached over an encrypted line through our server, which can read nothing of it. The Privacy page says so.
+- Chats, AIs and talks are the same on all your devices.
+
+## 1.255.0 (2026-12-28)
+- New app in Development: Git. Clone a repository from GitHub or another git server into a folder on your Disk, change its files in the Code editor or any other app, see what changed line by line, commit, push and pull, on a computer or a phone.
+- Git: branches, the history with the changes of each commit, and a pull that joins your work with that of others. Where both changed the same lines it shows both versions, and nothing of yours is written over.
+- Git: sign in to GitHub with a token for only the repositories you choose, or with an SSH key made on your device. Tokens and keys stay in your Vault; GateCape's server passes the encrypted connection on and can read neither them nor the code.
+- Git: download a repository as a real clone into a folder of your computer (Chrome and Edge) or as a ZIP file.
+- gatecape.com: a page for Git with an example repository to look around in; the Privacy page and Specifications name it.
+
+## 1.254.1 (2026-12-28)
+- PDFs: while you draw on a page, one finger only draws and nothing scrolls, also on the iPhone. Two fingers move the pages and size them without leaving the drawing. The field for the signature holds still under the finger too.
+- PhotoEdit, and drawing on a photo before it is sent: the same, and a second finger on the picture no longer adds to the line.
+
+## 1.254.0 (2026-12-28)
+- GateCape Village has a new look: stone setts, tiled roofs, timbered houses, grown trees and flowers, long shadows of a low sun. The houses stand along small streets now, with a fountain on the square and a lake with ducks.
+- Every folder has a house that shows what is in it: Games with chess pieces, dice and rooks, Development a brick works with cogwheels, Media a cinema, Music with piano keys, Productivity a town hall whose clock tells the time, Business a bank, Life a thatched cottage, VR a glass dome, Tools a smithy.
+- People in the village and My 3D person in the profile have natural proportions, real hair and clothes, and walk like people. The look you chose stays.
+- Phones and headsets draw a lighter version of the same village.
+
+## 1.253.0 (2026-12-28)
+- Vault: search inside a text file. Press Show and type in "Search in this file": every match is marked, the arrows or Enter go to the next one, and you see how many there are. The search stays on the device and is forgotten when the text is hidden
+- Vault: a text file no longer closes while you read it. It hides after three minutes in which you did nothing (it was 30 seconds, reading or not); scrolling and searching count as use. When you go to another app and come back in that time, the text is there at the same place. Passwords and keys still hide after 30 seconds.
+- Vault and App Lock: scrolling counts as use for the lock, too.
+- Vault: if it locks by itself while you change an entry, what you typed is there again when you open it, and you come back to the same entry. Until then it is sealed like the rest.
+
+## 1.252.0 (2026-12-28)
+- Analytics has a new page, People, for the admin: each person, which games and tools they open, when and about how long, day by day. Never what is in an app.
+- The Privacy page tells it, under "Which apps you open". In Settings, Privacy and Security, App Use everybody sees their own list and can switch it off, which deletes it at once. Settings, Privacy and Security also leads to the Privacy page.
+- Of games and rooms for several people only the day is kept, so that nobody sees who plays with whom. While this is on, a visit in Analytics ends with the sign-in.
+- Needs the server apply, and is switched on there once the Privacy page is live: `server-setup.sh appuse on`.
+
+## 1.251.1 (2026-12-28)
+- DJ: a very long recording that does not tell its length is refused at once, before it fills the memory.
+
+## 1.251.0 (2026-12-28)
+- DJ, a new app in the folder Music: two decks with records you can hold and turn, a mixer with a crossfader, three tone knobs, a filter and a volume for each deck. It plays your own music files from the device or your Disk, and four tracks of our own lie ready to try. Your music stays on your device.
+- DJ finds the tempo and the beat of a track by itself; press the BPM to correct it. Sync brings the other deck into the same time and keeps it there, and Mix goes over to the other track by itself. Keep the key: a track that plays faster does not sound higher.
+- DJ: eight cue points for each track, loops from a quarter of a beat to 32 beats, echo, reverb, flanger, gate, crush, reverse, brake and echo out, and eight sounds to play into the mix. With a splitter cable you listen to the next track in your headphones.
+- DJ: record your mix and save it on the device or your Disk. Cue points and settings are the same on all your devices; of a track itself only a fingerprint is kept, not its name.
+- gatecape.com/tools/dj/: DJ can be tried without an account; recording needs one.
+
+## 1.250.0 (2026-12-28)
+- Analytics has a new page, Attacks, for the admin: refused sign-ins, searches for holes, request limits that were reached, and tries at the server's SSH port, per hour or day, against a usual day. Numbers only.
+- The support account's devices get one notification when far more requests than usual are refused.
+- The addresses behind very many refusals can be shown too, for 14 days, once that is switched on at the server: `server-setup.sh attackers on`. The Privacy page says so.
+- Needs the server apply.
+
+## 1.249.0 (2026-12-28)
+- New in Apps, Tools, for the admin only: Analytics, our own in place of Google Analytics. Who is here now, visitors per day against the days before, the sites and campaigns they come from, country, language and device, the pages and apps they open, how far they get (a game opened, played, the sign-in, a new account), the last thing before they left, and visits step by step. Press a source or a country to see only its visits.
+- Visits are counted by our own server, with no cookie, and no name, account or network address is kept with them. A browser that asks not to be tracked is not counted. The Privacy page tells how it works.
+- Needs the server apply, and is switched on there: `server-setup.sh visits on`.
+
+## 1.248.0 (2026-12-28)
+- GateCape Village: an administrator walks with a golden aura, so that everybody knows who it is, and sees everybody who walks there: the people of all rooms, visitors of gatecape.com as pale figures with no name, and those who hid from the others as a shadow on the ground.
+- Village: "Walk unseen" is now "Hide from others", which says what it does: the others who are here do not see you, an administrator sees a shadow with no name and no figure. If you chose "Walk unseen" before, you stay hidden and your place is told to nobody until you choose again.
+- The village on gatecape.com tells our server where a visitor walks, without an account and without writing it down; it is kept for some seconds. The Privacy page says so.
+
+## 1.247.0 (2026-12-28)
+- One Disk for all apps: Documents, Spreadsheet, PDFs, PhotoEdit, Convert and the Code editor open files from your Disk and save files to it, eBook opens books from it, and Mail attaches files from it and saves attachments to it. "Open from the Disk" and "Save to the Disk" stand beside the files of the device.
+- Saving to the Disk: choose the folder, or make a new one, and the name. A file of the same name is replaced only when you say so; otherwise both stay. An app shows only the files it can open.
+- The Vault asks once for the key of the Disk, and the app lets the key go when you close it, when GateCape locks, or after ten minutes in which nothing was opened or saved there.
+- Code editor: "Save to the Disk" asks for the folder now.
+- gatecape.com: Specifications, the home page and the page of Disk say which apps use it.
+
+## 1.246.0 (2026-12-28)
+- Coconuts: whoever has a date of birth on their profile that says 18 or more can choose a second character, before a game or in a pause. She catches bottles, cries over a broken one and has a dance of her own. The rules, the results and the halls of fame are the same; the choice goes along to your other devices.
+
+## 1.245.0 (2026-12-28)
+- Volleyball: whoever has a date of birth on their profile that says 18 or more can choose a style: Classic, the pixel beach, or Beach, a painted one with two beach volleyball players who run, dive and reach for the ball. It works against the computer and in a match for two, where everyone sees their own choice. The match itself is the same.
+
+## 1.244.0 (2026-12-28)
+- Coconuts: whoever catches 50 or more sees the monkey dance on the beach at the end, to a summer tune of its own, before the number is shown. A tap skips it.
+
+## 1.243.0 (2026-12-28)
+- Coconuts has a new picture: a painted beach under the flat mountain, leafy palms with bamboo chutes, and a monkey in a red shirt. It follows the coconuts with its eyes, stretches for the upper chutes, smiles at a catch and is sad after a miss. Morning, afternoon, evening and night each have their own light.
+- Coconuts: a missed coconut is a loud "NOOO!!" now.
+
+## 1.242.0 (2026-12-28)
+- VR chat: depth without a headset. "3D view" shows two pictures side by side, one for each eye. Relax your eyes as if you looked far behind the screen, or cross them, and the room and the people in it have depth; a cardboard viewer works too. Two dots over the pictures help to find it, and a slider sets how large the pictures are.
+- VR chat: when somebody stands in the room as a figure in 3D, by a Kinect or a camera, whoever has no headset is told once that 3D view shows them with depth.
+- VR chat and gatecape.com/tools/vr/: "How to start", step by step: with only a phone or a computer, the 3D view, a VR headset, Kinect v2 (Xbox One) and Kinect v1 (Xbox 360), with the links to Microsoft's drivers and to GateCape Kinect.
+
+## 1.241.0 (2026-12-28)
+- VR chat: the first Kinect, the one for Xbox 360, shows you as a figure in three dimensions too, like the Kinect for Xbox One. The same small program, GateCape Kinect, reads both and finds by itself which one is plugged in. For the Kinect for Xbox 360 install "Kinect for Windows SDK 1.8" from Microsoft once, and use the sensor's power supply with the USB plug.
+- GateCape Kinect 1.1.0: its window names the sensor it found, and says which of Microsoft's two drivers is missing.
+- VR chat: in a headset you stayed at one spot in the middle of the room, the sticks did not move you and the others saw you there. Repaired: the left stick walks where you look, the right one turns.
+- VR chat: whoever changed quickly from one figure to another could stay a small figure for the others. Repaired.
+
+## 1.240.0 (2026-12-28)
+- Food reads receipts. Take a photo of a receipt with the camera button: its items appear with their foods and amounts, and you untick, change and add them. The entries stand at the time printed on the receipt. From a supermarket's receipt you tick what you ate.
+- Food: receipts in German, English, Ukrainian and Russian are read on your device. The photo is not sent anywhere and is not kept.
+- Food knows more than 60 items of McDonald's in Germany by their names, with the energy, protein, carbohydrates and fat McDonald's states: "Big Morning Farmer", "6 Mini Pancakes", "McFlurry".
+- Food finds words with a spelling mistake: "Capuchino" is a cappuccino.
+
+## 1.239.0 (2026-12-28)
+- GateCape Village in VR: opened in a headset's browser (Meta Quest and the like), the village shows one large button, Enter VR, and then it is all around you, seen with your own eyes. The left stick walks where you look, the right stick turns in steps; point a controller and pull the trigger to be there at once, and at a door the trigger (or A) opens the app. An app opens on the page, so the headset's view ends for it; back in the village, Enter VR is there again. On gatecape.com and in the messenger alike; others in the village see you walk as before.
+- A browser starts VR only on a press made on the same page, so the Enter of the home page cannot do it alone: it is that button and one more.
+- Village in a headset is drawn lighter (fewer far trees, a smaller picture of the ground). It was tried in an emulated Quest 3, not on a real headset yet.
+
+## 1.238.0 (2026-12-28)
+- New in Games, Action and strategy: Empires, a strategy game in real time and in 3D. You begin with a Town Hall and four villagers; in the far corner the computer does the same. Villagers gather food, wood and gold and build houses, farms, a barracks and towers; the barracks trains swordsmen, archers and knights. Whoever loses the Town Hall has lost.
+- Empires: a land of woods, lakes, rocks and meadows that is new every time and the same for both towns, with sun and shadows, leafy trees, stone and timber houses and people who chop, dig, ride and fight. What you have not seen is dark. Nothing of it is downloaded before the game is opened.
+- Empires: with a mouse, click or pull a frame to choose and right-click to send; with a finger, tap to choose and tap again to send, pull to move the map, two fingers to come nearer. Three levels, a hall of fame for each, and the game is kept when you leave. A slow device gets a less sharp picture by itself.
+- Needs the server apply for its hall of fame.
+
+## 1.237.0 (2026-12-28)
+- New in Apps, Games, Puzzles: Penguins. A line of penguins hops out of a hole in the ice and waddles straight on, whatever lies ahead. Pick a job and press a penguin: it digs a slope down through snow, bores through a drift, piles up steps, lays a bridge over a gap, stops the others, or opens its wings for a long fall. Bring enough of them to the nest with the flag.
+- Penguins: twelve levels, from one job to all six. The clock can be stopped at any time and jobs can be given while it stands; Fast runs it at about three times the pace. One to three stars for a level, three when everybody is home.
+- Penguins: keys 1 to 6 pick a job, Space stops the clock, F is fast. On a phone held sideways the field fills the screen with the jobs beside it.
+- Penguins: your levels and best results are the same on all your devices. The hall of fame counts the penguins brought home in all levels together.
+- gatecape.com/games/penguins/ has the game to play with no account.
+- Needs the server apply (the new hall of fame table and the count of games played).
+
+## 1.236.0 (2026-12-28)
+- My Profile: a date of birth, if you like, with or without the year. Nobody sees it until you say so: "Only me", "People I chat with" (end-to-end encrypted, in chats of two, not in groups) or, with a public profile, "Everyone". It stands on your profile card and, for everyone, on your public page.
+- A new photo, About line or status set on one of your devices now reaches your other devices too. Before, a device you had already added kept the old one and could show it to people again.
+- Needs the server apply for "Everyone" (new address /me/birth); the rest works without it.
+
+## 1.235.0 (2026-12-28)
+- gatecape.com: a Privacy page, linked at the bottom of every page. It tells, feature by feature, what GateCape keeps and what it cannot see: the account, chats, what you make public, each tool that needs the server, games and the village, notifications, how long things are kept and how to delete them. Questions about your data go to the support chat.
+
+## 1.234.1 (2026-12-28)
+- gatecape.com, Help: Specifications begins with the platform: one account, one Vault, one Disk, the same on every device, chats and calls built in, work done on the device, nothing to install, and what a business gets. Below it stands how the apps work together, the same six ways as on the home page. It says plainly which apps use the Disk today.
+
 ## 1.234.0 (2026-12-28)
 - Apps: a search button at the top. Type a part of a name and every game and tool with it shows up, from all folders at once; a press opens it, and closing it leads back to the results.
+
+## 1.233.2 (2026-12-28)
+- Boom: a quick click of the mouse is always a shot, also the first one, with which the browser takes the mouse in; that click no longer turns the view by itself.
 
 ## 1.233.0 (2026-12-28)
 - Boom takes the place of Dungeon in Games: a first-person shooter for one player, for players from 16. Four levels of an abandoned mine, with steps, ledges, windows, lifts, sliding doors, switches, coloured keys, hidden rooms and open sky. Old links to Dungeon lead to it.
@@ -487,6 +627,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - For whoever runs the server: uploaded files can now live on several servers. What a file is (whose, until when, kept or not) moved from a small file beside each upload into the database; the bytes stay in the server's folder. When two servers know of each other, each copies what it lacks from the other within seconds, a download that comes too early fetches the file first, and a deleted file is removed on both. Any one server can then be lost without losing a file. See "Several API nodes" in deploy/README.md.
 - On one server nothing changes: the files stay where they are and are taken into the table at the first start. The storage shown for Saved Messages is now counted in the database instead of by reading the whole folder at every upload.
 - Needs the server's update. Nothing changes for people.
+
 ## 1.170.0 (2026-12-27)
 - For the admin: Backend, new in Settings. It shows how the servers are doing right now: every node (running or silent, for how long, version, load, memory, disk, open connections), the database, Redis, housekeeping and what the monitor last saw. It refreshes itself while it is open.
 - The page only shows: nothing on it starts, stops or changes a server. It opens for an admin with a passkey, like Moderation, and holds nothing about any person.
@@ -500,6 +641,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - New addresses for the server's own checks: /ready (this node reaches the database), and the containers show whether they are healthy in `docker compose ps`.
 - `E2E_NODES=3 bash e2e/run-all.sh` runs the browser tests against three nodes behind a balancer.
 - Needs the server's update. Nothing changes for people.
+
 ## 1.168.0 (2026-12-27)
 - Long chats stay fast: a chat with thousands of messages opens and scrolls as quickly as a short one. Older messages come in as you scroll up; search, pinned messages and the place where you left the chat still lead there.
 - The app starts faster: the part for calls is loaded right after the start instead of with it.
@@ -525,6 +667,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - An answer that a letter sends to another address than its sender's says so above the letter you write.
 - On a server of your own, Mail is for administrators until MAIL_RELAY=all is set.
 - Needs the server's update; until then Mail says that the server cannot open connections yet.
+
 ## 1.165.3 (2026-12-27)
 - The public page can link to ORCID and ResearchGate too: write your ORCID iD or the name of your ResearchGate profile, or paste the address.
 
@@ -600,6 +743,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - On a computer without such a check you confirm on your phone: the computer shows a number of four digits, and you type it there. A phone or computer that opens the Vault for the first time asks in the same way.
 - A Vault from before moves over the next time you open it on a device with a fingerprint or face check. The entries and the master password stay. You get a new recovery code: write it down, save a new backup, and delete the old backup files, because they still open with the old password alone.
 - The recovery code now also opens the Vault on a device without a check, to read only.
+
 ## 1.158.1 (2026-12-27)
 - Signing in on a device after another account was removed there starts from a clean page.
 
@@ -1275,6 +1419,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - What the public page gets from the server is a name and a number per row, nothing else, the same answer for everyone, made anew at most every half minute and limited per address.
 - Because the tables were only for people signed in to CapeTown until now, nobody who joined before is on the public page by itself: the hall of fame in the app tells them about the page and has a button "Show me on the web". Who joins from now on reads that the tables are public, and can hide from the web page later and stay in the app's tables.
 - Needs the server update. Until it is applied the public pages say that the tables cannot be read.
+
 ## 1.84.1 (2026-12-24)
 - Blocks: the faint outline at the bottom that showed where the falling piece would land is gone. The field shows only the pieces themselves.
 
@@ -1286,6 +1431,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - If two people start a game at the same moment, or one of them had no network, both devices keep the same single game, the one started first, and close the other with a note. The choice reads only what came with the two game cards, so it comes out the same on both sides. This holds between devices on 1.84 or newer.
 - A game that was left alone no longer blocks a new one: while nobody has moved, and when the other person is to move and has not for three days, the board offers "Call off the game". Nobody wins or loses a game that was called off. Before the first move there is no "Give up" any more, only calling off.
 - Games that already run side by side with the same person stay as they are; finish them, give up or call them off, and from then on it is one at a time.
+
 ## 1.83.1 (2026-12-24)
 - CapeTown that is already installed from Chrome or Edge is now recognised, also when it was installed before the Install button existed: the installed app leaves a note for its browser each time it runs, and from then on the site and the messenger in a tab of that browser stop offering the install. "Open chats" is what remains. Open the installed app once after this update for the note to appear.
 - If the app is removed later, the button comes back as soon as the browser offers the install again.
@@ -1528,6 +1674,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - Report: a public channel can be reported from the list or from inside. A moderator sees what the channel shows in the list and can take it out of the list for good; it then goes on as a private channel, and its owner is told.
 - The size limit stays: about 500 people (1000 devices) per channel. A full channel says so in the list.
 - Needs a server update; until then the choice and the list do not appear.
+
 ## 1.63.0 (2026-12-23)
 - Apps, Games: Python, a snake game for one player. The python crawls over the field by itself; you only turn it, with swipes on a phone or the arrow keys (or W A S D) on a computer. Every apple is 10 points and makes it one cell longer and a little faster.
 - With every fifth apple a golden berry appears for a short while: 30 points, and the python does not grow from it. With every eighth apple a stone appears and stays. The game ends at the wall, at a stone or at the python's own body.

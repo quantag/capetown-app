@@ -127,7 +127,10 @@ try {
   await A.evaluate(async (g) => { const e = globalThis.capetown, c = [...e.conversations.values()].find((x) => x.title === g); return e.startRace(c.id, 'volley'); }, GR);
   await open(A, GR).catch(() => {});
   for (const p of [A, B]) await p.waitForSelector(JOIN, { timeout: 15000 });
-  await A.click(JOIN); await net(A, 'lobby'); await B.click(JOIN); await net(B, 'lobby');
+  // A is over 18 and takes the painted look; it is A's own, B is offered nothing and keeps the one as always.
+  await A.evaluate(() => capetown.setBirth('1990-05-14', 'me'));
+  await A.click(JOIN); await net(A, 'lobby'); await A.click('.volley button[name=vb-look-beach]'); await B.click(JOIN); await net(B, 'lobby');
+  check('a look of its own for each player', (await A.getAttribute('.gamemodal.volley', 'data-look')) === 'beach' && (await B.getAttribute('.gamemodal.volley', 'data-look')) === 'classic' && !(await B.$('.vblooks')));
   await A.waitForSelector('.volley button[name=vb-start]', { timeout: 10000 }); await A.click('.volley button[name=vb-start]'); await net(B, 'match'); await B.waitForTimeout(400);
   await A.click('.volley .ghead button[aria-label="Close"]');
   check('somebody leaves: the match goes to the one who stayed', (await wait(B, () => document.querySelector('.volley').dataset.volley === 'over')) && /You win!/.test(await B.textContent('.volley .gover')) && /is gone/.test(await B.textContent('.volley .gover')));

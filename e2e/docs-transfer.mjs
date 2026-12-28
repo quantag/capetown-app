@@ -145,7 +145,7 @@ try {
   });
   check('nonsense changes nothing, and a recording that is none is left out', bad);
   // What a game holds can now come from another device at any time: a game reads it as something from outside and starts empty rather than fail.
-  const games = { blocks: 'loadBlocks', bricks: 'loadBricks', cellars: 'loadCellars', claim: 'loadClaim', coconuts: 'loadCoconuts', crates: 'loadCrates', doubles: 'loadDoubles', fives: 'loadFives', hanoi: 'loadHanoi', homeguard: 'loadHomeGuard', kingdoms: 'loadKingdoms', maze: 'loadMaze', mines: 'loadMines', pit: 'loadPit', pizza: 'loadPizza', preferans: 'loadPreferans', python: 'loadPython', rooftops: 'loadRooftops', rotors: 'loadRotors', salvo: 'loadSalvo', skyguard: 'loadSkyGuard', solitaire: 'loadSolitaire', sudoku: 'loadSudoku', trains: 'loadTrains' };
+  const games = { blocks: 'loadBlocks', bricks: 'loadBricks', cellars: 'loadCellars', claim: 'loadClaim', coconuts: 'loadCoconuts', crates: 'loadCrates', doubles: 'loadDoubles', fives: 'loadFives', hanoi: 'loadHanoi', homeguard: 'loadHomeGuard', kingdoms: 'loadKingdoms', empires: 'loadEmpires', maze: 'loadMaze', mines: 'loadMines', pit: 'loadPit', pizza: 'loadPizza', preferans: 'loadPreferans', python: 'loadPython', rooftops: 'loadRooftops', rotors: 'loadRotors', salvo: 'loadSalvo', skyguard: 'loadSkyGuard', solitaire: 'loadSolitaire', sudoku: 'loadSudoku', trains: 'loadTrains' };
   const broke = await B.evaluate(async (games) => {
     const { secureSet, secureDelete } = await import('/src/lib/storage.ts'), out = [];
     const odd = [

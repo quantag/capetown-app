@@ -84,6 +84,17 @@ export const entriesOf = (days: string[]): Promise<Entry[]> => turn(async () => 
   return out.sort((a, b) => a.t - b.t);
 });
 
+/** The entries of the newest `count` days that have any, and whether there are older ones. */
+export const newestDays = (count: number): Promise<{ entries: Entry[]; more: boolean }> => turn(async () => {
+  const byDay = new Map<string, Entry[]>();
+  for (const m of [...(await state()).months].reverse()) {
+    for (const e of (await month(m)).values()) byDay.set(e.day, [...(byDay.get(e.day) ?? []), e]);
+    if (byDay.size > count) break;
+  }
+  const days = [...byDay.keys()].sort().reverse();
+  return { entries: days.slice(0, count).flatMap((d) => byDay.get(d)!), more: days.length > count };
+});
+
 /** Writes new and changed entries, each with a newer version, and tells the other devices. Returns them as kept. */
 export const saveEntries = (list: Omit<Entry, 'v'>[]): Promise<Entry[]> => turn(async () => {
   const s = await state(), now = Date.now(), out: Entry[] = [], boxes = new Map<string, Map<string, Entry>>();
