@@ -1,43 +1,69 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { engine, type Conversation, type Message } from '../lib/engine';
 import { getMessage } from '../lib/storage';
 import { useEngine } from './App';
 import { Apps } from './Apps';
 import type { GameId } from './GameKit';
 import { I, Icon } from './icons';
-import { TOOLS, Tools } from './Tools';
+import { Tools } from './Tools';
+import { TOOLS } from './toolList';
+import { nameFound, toolGroups } from '../lib/appGroups';
 
-export type AppFolder = 'games' | 'tools';
-export const APP_FOLDERS: Record<AppFolder, string> = { games: 'Games', tools: 'Tools' };
+/** A folder of the Apps tab: 'games', or a folder of tools (lib/appGroups.ts: 'productivity', 'development' ... 'tools'). */
+export type AppFolder = string;
 
 /** The four games whose signs are on the front of the Games folder. */
 const FRONT: GameId[] = ['chess', 'ahoy', 'python', 'solitaire'];
 
-/** The Apps tab: two folders, Games and Tools. Which one is open is kept by Main, whose header shows its name and the way back. */
-export function AppFolders({ folder, onFolder, title, photo }: { folder: AppFolder | null; onFolder: (f: AppFolder) => void; title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined }) {
+/** The Apps tab: the folder Games, and a folder for each kind of tool. Which one is open is kept by Main, whose header shows its name and the way back. */
+export function AppFolders({ folder, sub, onSub, onFolder, onCity, link, title, photo, find }: { /** What is typed into the search in the header: shows every app whose name holds it, whichever folder is open. */ find?: string; folder: AppFolder | null; /** Opens the city of apps (ui/City.tsx). */ onCity: () => void; /** The subfolder of Games open (lib/appGroups.ts), none while Games shows its subfolders. */ sub: string | null; onSub: (s: string | null) => void; /** The game or tool to open at once, from the address /apps/... (lib/place.ts). */ link?: string; onFolder: (f: AppFolder) => void; title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined }) {
   const running = useRunningGames();
-  if (folder === 'games') return <Apps title={title} photo={photo} />;
-  if (folder === 'tools') return <Tools />;
-  const card = (id: AppFolder, hint: string, signs: ReactNode[]) => (
+  // An address opens an app the way a press on its card does, so a new game or tool needs nothing here. One that is
+  // a site of its own is a link, not a button: then only its folder opens. An address that names nothing we have
+  // leaves Games open on its subfolders, not on an empty one.
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!link) return;
+    const card = box.current?.querySelector<HTMLButtonElement>(`button[name="${folder === 'games' ? 'app' : 'tool'}-${link}"]`);
+    if (card) card.click(); else if (!box.current?.querySelector(`[data-tool="${link}"]`)) onSub(null);
+  }, [link]);
+  const city = (
+    <button className="cityway" name="city-enter" onClick={onCity}>
+      <span className="citywaygate" aria-hidden="true"><Icon d={<path d="M4 21V10a8 8 0 0 1 16 0v11M4 21h16M9 21v-8h6v8" />} size={26} stroke={1.9} /></span>
+      <span><span className="rowtitle">GateCape Village</span><span className="small muted">Walk to every app in 3D, and meet who is there</span></span>
+      <span className="citywaygo">Enter</span>
+    </button>
+  );
+  // The windows of the apps open over the results, so closing one leads back to them.
+  if (find !== undefined) return (
+    <div className="appsfound" data-appsfound>
+      {nameFound('GateCape Village', find) && city}
+      <Apps title={title} photo={photo} sub={null} onSub={onSub} find={find} />
+      <Tools find={find} />
+      <p className="muted appsnone">No app with this name.</p>
+    </div>
+  );
+  if (folder) return <div ref={box}>{folder === 'games' ? <Apps title={title} photo={photo} sub={sub} onSub={onSub} /> : <Tools group={folder} />}</div>;
+  const card = (id: AppFolder, name: string, hint: string, signs: ReactNode[]) => (
     <button key={id} className="appfolder" name={`folder-${id}`} onClick={() => onFolder(id)}>
       <span className="folderfront" aria-hidden="true">{signs}</span>
-      <span className="rowtitle">{APP_FOLDERS[id]}</span>
+      <span className="rowtitle">{name}</span>
       <span className="small muted">{hint}</span>
     </button>
   );
-  return (
+  const tool = (id: string) => TOOLS.find((t) => t.id === id)!;
+  return (<>
+    {city}
     <div className="pagebody appfolders">
-      {card('games', running ? `${running} ${running === 1 ? 'game' : 'games'} going on` : 'Play alone or with your chats',
+      {card('games', 'Games', running ? `${running} ${running === 1 ? 'game' : 'games'} going on` : 'Play alone or with your chats',
         FRONT.map((g) => <span key={g} className={`gmark g-${g}`}><Icon d={I[g]} size={24} stroke={1.9} /></span>))}
-      {card('tools', 'Small apps for work',
-        TOOLS.length > 0
-          ? TOOLS.slice(0, 4).map((t) => <span key={t.id} className="gmark" style={{ '--game': t.colour } as CSSProperties}><Icon d={t.icon} size={24} stroke={1.9} /></span>)
-          : [<span key="none" className="gmark plain"><Icon d={I.settings} size={24} stroke={1.9} /></span>])}
+      {toolGroups(TOOLS.map((t) => t.id)).map((g) => card(g.id, g.name, g.ids.slice(0, 3).map((id) => tool(id).name).join(', ') + (g.ids.length > 3 ? ' and more' : ''),
+        g.ids.slice(0, 4).map(tool).map((t) => <span key={t.id} className="gmark" style={{ '--game': t.colour } as CSSProperties}><Icon d={t.icon} size={24} stroke={1.9} /></span>)))}
     </div>
-  );
+  </>);
 }
 
 /** How many games with other people are not finished, so that the folder does not hide them. */

@@ -71,7 +71,7 @@ try {
   check('the wind changes from turn to turn', new Set(rules.wind).size > 2 && rules.wind.every((w) => w >= -1 && w <= 1));
 
   // A starts a battle from the Salvo window and plays blue, which fires first.
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]').then(() => A.click('button[name=sub-all]'));
   await A.click('.apps button[name=app-salvo]'); await A.waitForSelector('.salvo canvas');
   await A.click('.salvo button[name=sv-friend]');
   await A.waitForSelector('[data-gamestart=salvo]');
@@ -141,7 +141,7 @@ try {
   await A.click('.salvo button[name=duel-close]');
 
   // A second battle, started by B this time; A gives up.
-  await B.click('.chathead button[aria-label="Back"]'); await B.click('.tabbar button:has-text("Apps")'); await B.click('button[name=folder-games]');
+  await B.click('.chathead button[aria-label="Back"]'); await B.click('.tabbar button:has-text("Apps")'); await B.click('button[name=folder-games]').then(() => B.click('button[name=sub-all]'));
   await B.click('.apps button[name=app-salvo]'); await B.waitForSelector('.salvo canvas');
   await B.click('.salvo button[name=sv-friend]'); await B.click('[data-gamestart=salvo] button[name=colour-them]'); await B.click(`[data-gamestart=salvo] .picklist li:has-text("sa${s}")`);
   await B.waitForSelector('.salvo[data-net="1"] canvas'); await rest(B, 0);

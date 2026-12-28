@@ -14,13 +14,13 @@ interface PublicUser { id: string; name: string; username: string; picture: stri
 type Show = 'all' | 'offers' | 'needs' | 'work' | 'private';
 const SHOWS: { id: Show; label: string }[] = [{ id: 'all', label: 'Everyone' }, { id: 'offers', label: 'Offering' }, { id: 'needs', label: 'Looking for' }, { id: 'work', label: 'Open to work' }];
 
-/** What the support account sees next to a name. The server sends these only to it (see /users/browse there). */
+/** What an admin or the support account sees next to a name. The server sends these only to them (see /users/browse there). */
 const tagsOf = (u: PublicUser) => [u.private && 'Private', u.unlisted && 'Not listed', u.suspended && 'Suspended'].filter(Boolean) as string[];
 
 /**
  * Lists public profiles, searchable by @username or name. Emails are never shown here.
- * The support account administers the service: the server gives it every account, with a tag on the ones other
- * people do not see in this list.
+ * To the support account and to admins the server gives every account, with a tag on the ones other people do not
+ * see in this list. The server alone decides that: the app shows the wider view when the rows carry these marks.
  */
 export function Browse({ onClose, onOpen }: { onClose: () => void; onOpen: (id: string) => void }) {
   const [q, setQ] = useState('');
@@ -29,7 +29,7 @@ export function Browse({ onClose, onOpen }: { onClose: () => void; onOpen: (id: 
   const [error, setError] = useState<string | null>(null);
   const [invite, setInvite] = useState(false);
   const [show, setShow] = useState<Show>('all');
-  const admin = !!engine.me?.official;
+  const [admin, setAdmin] = useState(!!engine.me?.official);
   const shows = admin ? [...SHOWS, { id: 'private' as Show, label: 'Private' }] : SHOWS;
 
   useEffect(() => {
@@ -44,7 +44,7 @@ export function Browse({ onClose, onOpen }: { onClose: () => void; onOpen: (id: 
         return;
       }
       api<PublicUser[]>('GET', `/users/browse?q=${encodeURIComponent(term)}${show !== 'all' ? `&show=${show}` : ''}`)
-        .then(setUsers)
+        .then((rows) => { setUsers(rows); if (rows.some((u) => u.private !== undefined)) setAdmin(true); })
         .catch((e) => setError(e.message));
     }, 250);
     return () => clearTimeout(t);
@@ -90,11 +90,11 @@ export function Browse({ onClose, onOpen }: { onClose: () => void; onOpen: (id: 
       {users && users.length === 0 && (
         <div className="nobody">
           <b>No one found</b>
-          <span className="muted small">Not on CapeTown yet? Send them an invite.</span>
-          <button onClick={() => setInvite(true)}>Invite to CapeTown</button>
+          <span className="muted small">Not on GateCape yet? Send them an invite.</span>
+          <button onClick={() => setInvite(true)}>Invite to GateCape</button>
         </div>
       )}
-      {(!users || users.length > 0) && <button className="secondary" onClick={() => setInvite(true)}>Invite someone to CapeTown</button>}
+      {(!users || users.length > 0) && <button className="secondary" onClick={() => setInvite(true)}>Invite someone to GateCape</button>}
       {invite && <InlinePage.Provider value={false}><Invite onClose={() => setInvite(false)} /></InlinePage.Provider>}
       {admin
         ? <p className="muted small">{users ? `${users.length}${users.length >= 500 ? '+' : ''} ${users.length === 1 ? 'account' : 'accounts'}. ` : ''}This account sees every account, also private ones. Other users see only public profiles here.{users && users.length >= 500 ? ' The list stops at 500: search to narrow it.' : ''}</p>

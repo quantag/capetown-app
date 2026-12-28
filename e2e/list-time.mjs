@@ -52,7 +52,9 @@ try {
   console.log('  second device', JSON.stringify(l2));
   check('second device: one message', l2.n === 1 && l2.readInChat);
   check('second device: the list shows the time of the message', l2.lastAt === l2.msgAt);
-  check('second device: the list shows it as read', !!(await A2.$(`.convlist li:has-text("ltb${s}") .ticks.read`)));
+  // The message is stored as read a moment before the list is drawn again, so the tick is waited for (on a busy
+  // machine this check used to come too early and fail).
+  check('second device: the list shows it as read', !!(await A2.waitForSelector(`.convlist li:has-text("ltb${s}") .ticks.read`, { timeout: 15000 }).catch(() => null)));
   const lb = await line(B, `lta${s}`);
   check('receiver: the list shows the time of the message', lb.lastAt === lb.msgAt);
   // A device that already has the wrong line (from an older version) puts it right once.

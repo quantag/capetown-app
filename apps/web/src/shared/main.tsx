@@ -28,15 +28,15 @@ function Page() {
   }, []);
   return (
     <div className="sharedpage"><div className="post">
-      <div className="posthead"><a className="sharedbrand" href="/"><img src="/icon.svg" width="28" height="28" alt="" /> <b>CapeTown</b></a></div>
+      <div className="posthead"><a className="sharedbrand" href="/"><img src="/icon.svg" width="28" height="28" alt="" /> <b>GateCape</b></a></div>
       {!address ? <div className="postmedia"><p className="sharedmsg" data-sharederror>This link is not complete. Ask for it again.</p></div>
         : person ? (
           <div className="postmedia"><div className="sharedmsg">
-            <p>This link is for one person. Open it in CapeTown, signed in to the account it was made for.</p>
-            <a className="sharedgo" data-openapp href={`/app${APP_SHARE}${address.id}.${address.key}`}>Open in CapeTown</a>
+            <p>This link is for one person. Open it in GateCape, signed in to the account it was made for.</p>
+            <a className="sharedgo" data-openapp href={`/app${APP_SHARE}${address.id}.${address.key}`}>Open in GateCape</a>
           </div></div>
         ) : <SharedItem address={address} ask={ask} onError={(e) => { if (e.code !== 'for_someone') return false; setPerson(true); return true; }} />}
-      <div className="postfoot"><span className="postcount">Shared by a link, end-to-end encrypted: the key is in the link, and CapeTown cannot see what it shows.</span></div>
+      <div className="postfoot"><span className="postcount">Shared by a link, end-to-end encrypted: the key is in the link, and GateCape cannot see what it shows.</span></div>
     </div></div>
   );
 }

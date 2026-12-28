@@ -33,7 +33,7 @@ export async function start(online: boolean, ms = 20_000): Promise<void> {
   // A dead connection shows soon; reading what has waited here for weeks may take a while.
   const begun = Date.now();
   while (engine.session && !engine.suspended && !(engine.status === 'online' && engine['caughtUp'])) {
-    if (Date.now() - begun > (engine.status === 'online' ? 10 * 60_000 : ms)) throw new Unreachable("Can't reach the CapeTown server.");
+    if (Date.now() - begun > (engine.status === 'online' ? 10 * 60_000 : ms)) throw new Unreachable("Can't reach the GateCape server.");
     await sleep(50);
   }
   await engine['takeHistory'](); // old messages from another device: wait for them, a command ends soon
@@ -56,7 +56,7 @@ export function titleOf(c: Conversation): string {
   return others.map((u) => clean(engine.nameOf(u))).join(', ');
 }
 
-/** The chats as every CapeTown lists them: the newest first, without the ones the devices keep for themselves. */
+/** The chats as every GateCape lists them: the newest first, without the ones the devices keep for themselves. */
 export function chats(archived = false): Conversation[] {
   const spare = (c: Conversation) => c.kind === 'group' && !c.title && !c.lastText && !c.saved && c.userIds.every((u) => u === engine.me?.id);
   return [...engine.conversations.values()]
@@ -103,14 +103,14 @@ export async function findChat(what: string): Promise<Conversation> {
   }
   if (hits.length === 1) return hits[0];
   if (hits.length) throw new Error(`Several chats are called "${clean(q)}". Use the id of one of them:\n${hits.map((c) => `  ${c.id}  ${titleOf(c)}`).join('\n')}`);
-  throw new Error(`There is no chat "${clean(q)}". "capetown chats" lists them. A new chat is started inside CapeTown, not by a script.`);
+  throw new Error(`There is no chat "${clean(q)}". "capetown chats" lists them. A new chat is started inside GateCape, not by a script.`);
 }
 
 /** Why nothing can be written in this chat, or '' when it can. */
 export function closedBecause(c: Conversation): string {
   if (c.request) return 'Accept this chat first.';
   if (c.left) return 'You left this chat.';
-  if (engine.isOutside(c)) return 'This device is not in this chat yet. Keep CapeTown open on another of your devices for a moment.';
+  if (engine.isOutside(c)) return 'This device is not in this chat yet. Keep GateCape open on another of your devices for a moment.';
   if (c.isChannel && !engine.canPost(c)) return 'Only the owner and admins post in this channel.';
   const changed = engine.blockedBy(c.id);
   if (changed) return `The security key of ${clean(engine.nameOf(changed.id))} changed. Review it before sending.`;

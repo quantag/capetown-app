@@ -28,7 +28,7 @@ const second = async (first, email) => {
 };
 const sql = (q) => execSync(`sudo -u postgres psql -d capetown -tAc "${q}"`).toString().trim();
 const shot = (p, name) => p.screenshot({ path: `${SHOTS}/${name}.png` }).catch(() => {});
-const apps = async (p) => { if (await p.$('.apps')) return; if (await p.isVisible('.chathead .back')) await p.click('.chathead .back'); if (await p.isVisible('.tabbar button:has-text("Apps")').catch(() => false)) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]'); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); } await p.waitForSelector('.apps'); };
+const apps = async (p) => { if (await p.$('.apps')) return; if (await p.isVisible('.chathead .back')) await p.click('.chathead .back'); if (await p.isVisible('.tabbar button:has-text("Apps")').catch(() => false)) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]').then(() => p.click('button[name=sub-all]')); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]').then(() => p.click('button[name=sub-all]')); } await p.waitForSelector('.apps'); };
 const room = async (p, game) => { await apps(p); await p.click(`button[name=app-${game}]`); await p.waitForSelector(`.seek[data-seekgame=${game}]`); };
 const phase = (p, v, timeout = 15000) => p.waitForSelector(`.seek[data-seek=${v}]`, { timeout });
 const close = (p) => p.click('.gamemodal button[aria-label="Close"]');
@@ -47,7 +47,7 @@ try {
   // ---- A looks, B sees it ----
   await room(A, 'chess');
   check('an empty room says so', /Nobody is waiting/.test(await A.textContent('.seek')));
-  check('the window says who will see my name', /everyone on CapeTown who opens this game sees your name/.test(await A.textContent('[data-seekprivacy]')));
+  check('the window says who will see my name', /everyone on GateCape who opens this game sees your name/.test(await A.textContent('[data-seekprivacy]')));
   await A.click('button[name=seek-start]'); await phase(A, 'looking');
   await A.waitForTimeout(1200); await shot(A, 'looking');
   await close(A);

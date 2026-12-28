@@ -23,7 +23,7 @@ const local = (link) => link.replace(/^https?:\/\/[^/]+/, URL);
 const A = await page(), B = await page({ width: 390, height: 780 }), C = await page(), D = await page(), E = await page();
 try {
   await A.goto(URL); await signIn(A, `ga${s}@x.com`);
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]').then(() => A.click('button[name=sub-all]'));
   await A.click('button[name=app-chess]'); await A.waitForSelector('[data-gamestart=chess]');
   await A.click('button[name=gameinvite]');
   await A.waitForSelector('[data-gameinvitelink=chess]');
@@ -45,7 +45,8 @@ try {
   await shot(B, 'home-phone');
   await signIn(B, `gb${s}@x.com`);
   await B.waitForSelector('[data-gameinvite=chess]');
-  check('after sign-in the newcomer is asked, with the name', (await B.textContent('[data-gameinvite=chess]')).includes(`ga${s}`));
+  // The inviter's profile is private: the link carries nothing personal and the server gives no name before the two have played.
+  check('after sign-in the newcomer is asked; a private inviter is not named', /GateCape user invites you/.test(await B.textContent('[data-gameinvite=chess]')) && !(await B.textContent('[data-gameinvite=chess]')).includes(`ga${s}`));
   check('nothing has started yet', !(await B.$('.gamemodal[data-gameboard]')) && (await A.$$('.card2.game')).length === 0);
   await B.waitForTimeout(400); await shot(B, 'ask-phone');
   await B.click('button[name=invite-play]');
@@ -54,7 +55,7 @@ try {
   await B.waitForTimeout(600); await shot(B, 'board-phone');
 
   // The inviter gets the game in a chat (a private profile gets it as a message request first).
-  if (await A.isVisible('button[name=folderback]')) await A.click('button[name=folderback]'); await A.click('button[aria-label="Back to chats"]').catch(() => {});
+  while (await A.isVisible('button[name=folderback]')) await A.click('button[name=folderback]'); await A.click('button[aria-label="Back to chats"]').catch(() => {});
   await A.waitForSelector(`.convlist li:not(.savedrow):has-text("gb${s}")`, { timeout: 30000 });
   await A.click(`.convlist li:not(.savedrow):has-text("gb${s}")`);
   await A.waitForSelector('.card2.game[data-game=chess]', { timeout: 20000 });

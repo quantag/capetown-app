@@ -53,7 +53,7 @@ try {
   for (const p of [B, C]) { await p.waitForSelector(`.convlist li:has-text("${GR}")`, { timeout: 20000 }); await open(p, GR); }
 
   // From the game to the chat, and the card.
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]'); await A.waitForSelector('.apps');
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]').then(() => A.click('button[name=sub-all]')); await A.waitForSelector('.apps');
   await A.click('.apps button[name=app-bomber]'); await A.waitForSelector('.bomber canvas[data-field]'); await A.click('.bomber button[name=bm-match]'); await A.waitForSelector('[data-racestart=bomber]');
   await A.click(`[data-racestart] .picklist li:has-text("${GR}")`);
   check('the starter waits and may start', (await net(A, 'lobby')) && !!(await A.waitForSelector('.bomber button[name=bm-start]', { timeout: 10000 }).catch(() => null)));
@@ -61,6 +61,8 @@ try {
   check('the card names the game', /Bomber · last one standing/.test(await B.textContent('.card2.race')) && /invites you to a match/.test(await B.textContent('.card2.race')) && /Bomber/.test(await C.textContent(`.convlist li:has-text("${GR}")`)));
   await B.click('.card2.race button[name=racejoin]');
   const list = (p) => p.$$eval('.bomber [data-lobby] .bgrows li', (els) => els.map((e) => e.textContent).join());
+  // The name of somebody with a private profile arrives a moment after they step in.
+  await A.waitForFunction((n) => document.querySelectorAll('.bomber [data-lobby] .bgrows li')[1]?.textContent === n, `bea${s}`, { timeout: 5000 }).catch(() => {});
   check('both see who is here, and only the first one starts', (await net(B, 'lobby')) && (await wait(A, () => document.querySelectorAll('.bomber [data-lobby] .bgrows li')[1]?.textContent !== 'Computer')) && (await list(A)) === `You,bea${s},Computer,Computer` && (await list(B)) === `ann${s},You,Computer,Computer` && !(await B.$('.bomber button[name=bm-start]')));
   await shot(A, 'net-lobby'); await A.click('.bomber button[name=bm-start]');
   check('the match starts on both devices', (await net(A, 'battle')) && (await net(B, 'battle')));
@@ -133,7 +135,7 @@ try {
   await B.click('.bomber .ghead button[aria-label="Close"]');
 
   // An invitation link for somebody with no account: it leads them into a match with the inviter.
-  if (!(await A.$('.apps'))) { await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]'); await A.waitForSelector('.apps'); }
+  if (!(await A.$('.apps'))) { await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]').then(() => A.click('button[name=sub-all]')); await A.waitForSelector('.apps'); }
   await A.click('.apps button[name=app-bomber]'); await A.click('.bomber button[name=bm-match]'); await A.click('[data-racestart=bomber] button[name=raceinvite]');
   await A.waitForSelector('[data-gameinvitelink=bomber]'); await A.waitForSelector('.invitelink span');
   const link = await A.textContent('.invitelink span');

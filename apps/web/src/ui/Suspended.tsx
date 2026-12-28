@@ -20,7 +20,7 @@ export function Suspended() {
       <div className="card suspended">
         <h2>This account is suspended</h2>
         <p className="suspendedtext">
-          {s.until ? `Until ${dateTime(s.until)}.` : 'Until a CapeTown admin lifts it.'} Reason: {reasonLabel(s.reason).toLowerCase()}.
+          {s.until ? `Until ${dateTime(s.until)}.` : 'Until a GateCape admin lifts it.'} Reason: {reasonLabel(s.reason).toLowerCase()}.
         </p>
         <p className="muted small">Your chats and keys on this device are kept, and messages sent to you wait. You can't send, receive or call until it ends.</p>
         {sent ? <p className="muted">Your message was sent to the admin.</p> : (

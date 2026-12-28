@@ -84,8 +84,12 @@ export async function secureGetBytes(name: string): Promise<Uint8Array | undefin
   const rec = await (await db()).get('secure', name);
   return rec ? open(rec, `secure:${name}`) : undefined;
 }
+/** Told the name of every entry of the encrypted store that is written or deleted (lib/tools/kept.ts). */
+export const secureWritten = new Set<(name: string) => void>();
+const written = (name: string) => { for (const f of secureWritten) try { f(name); } catch (e) { console.warn(e); } };
 export async function secureSetBytes(name: string, data: Uint8Array<ArrayBuffer>): Promise<void> {
   await (await db()).put('secure', await seal(data, `secure:${name}`), name);
+  written(name);
 }
 export async function secureGet<T>(name: string): Promise<T | undefined> {
   const b = await secureGetBytes(name);
@@ -96,25 +100,56 @@ export async function secureSet(name: string, value: unknown): Promise<void> {
 }
 export async function secureDelete(name: string): Promise<void> {
   await (await db()).delete('secure', name);
+  written(name);
+}
+
+/**
+ * The text of messages that were read from the store, as it came out of the decryption, by message id. An open chat
+ * reads its whole list again at every change anywhere in the app; without this every message of the chat was decrypted
+ * again each time. A record that was written again has a new nonce and is decrypted again. What is kept is the text,
+ * and every reader gets objects of its own from it, so nobody can change a message for somebody else by accident.
+ *
+ * The text here is as secret as the store's key: nothing may hand this Map out or log it. A message that is written
+ * again or deleted leaves it (before and after the database call, and `changes` keeps a read that was under way at
+ * that moment from putting the old text back); the App Lock empties it when it locks, wipeAll at sign-out.
+ */
+const plain = new Map<string, { iv: Uint8Array; text: string }>();
+let changes = 0;
+/** Forgets every kept message text (the App Lock calls this when it locks). */
+export function forgetPlain(): void { changes++; plain.clear(); }
+const PLAIN_MAX = 20_000;
+const sameBytes = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i]);
+async function openMessage(r: { id: string; iv: Uint8Array<ArrayBuffer>; ct: Uint8Array<ArrayBuffer> }): Promise<string> {
+  const had = plain.get(r.id);
+  if (had && sameBytes(had.iv, r.iv)) return had.text;
+  const at = changes;
+  const text = dec.decode(await open(r, `msg:${r.id}`));
+  if (at !== changes) return text;
+  plain.delete(r.id);
+  plain.set(r.id, { iv: r.iv, text });
+  if (plain.size > PLAIN_MAX) for (const k of plain.keys()) { plain.delete(k); if (plain.size <= PLAIN_MAX * 0.9) break; }
+  return text;
 }
 
 export async function putMessage<T extends { id: string; conv: string }>(msg: T): Promise<void> {
+  changes++; plain.delete(msg.id);
   const sealed = await seal(enc.encode(JSON.stringify(msg)), `msg:${msg.id}`);
-  await (await db()).put('messages', { id: msg.id, conv: msg.conv, ...sealed });
+  try { await (await db()).put('messages', { id: msg.id, conv: msg.conv, ...sealed }); } finally { changes++; plain.delete(msg.id); }
 }
 export async function getMessage<T>(id: string): Promise<T | undefined> {
   const rec = await (await db()).get('messages', id);
-  return rec ? JSON.parse(dec.decode(await open(rec, `msg:${id}`))) : undefined;
+  return rec ? JSON.parse(await openMessage(rec)) : undefined;
 }
 export async function deleteMessage(id: string): Promise<void> {
-  await (await db()).delete('messages', id);
+  changes++; plain.delete(id);
+  try { await (await db()).delete('messages', id); } finally { changes++; plain.delete(id); }
 }
 export async function listMessages<T>(conv: string): Promise<T[]> {
   const recs = await (await db()).getAllFromIndex('messages', 'conv', conv);
   const out = await Promise.all(
     recs.map(async (r) => {
       try {
-        return JSON.parse(dec.decode(await open(r, `msg:${r.id}`))) as T;
+        return JSON.parse(await openMessage(r)) as T;
       } catch (e) {
         console.warn('unreadable local message', r.id, e);
         return null;
@@ -128,6 +163,7 @@ export async function wipeAll(): Promise<void> {
   const d = await db();
   await Promise.all(['kv', 'secure', 'messages', 'files'].map((s) => d.clear(s)));
   storageKey = null;
+  changes++; plain.clear();
 }
 
 // ---------- local copies of opened attachments ----------

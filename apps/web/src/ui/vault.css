@@ -1,0 +1,84 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+.modal.vault { max-width: 520px; height: min(760px, 90vh); }
+.modal.vaskbox { max-width: 380px; }
+.vlock { display: flex; flex-direction: column; gap: 12px; text-align: center; padding: 8px 0; }
+.vlock p { margin: 0; line-height: 1.45; }
+.vmark { align-self: center; width: 72px; height: 72px; border-radius: 22px; display: grid; place-items: center; background: #26415f; color: #fff; }
+.vform { display: flex; flex-direction: column; gap: 12px; text-align: left; }
+.vform p { margin: 0; }
+.vfield { display: flex; flex-direction: column; gap: 5px; text-align: left; font-size: 14px; }
+.vfield > span:first-child { color: var(--muted); }
+.vfield textarea { resize: vertical; background: var(--bg); }
+.vfield .mono { font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
+.veye { position: relative; display: block; }
+.veye input { padding-right: 48px; }
+.veye button { position: absolute; right: 3px; top: 50%; transform: translateY(-50%); color: var(--muted); }
+.veye button[aria-pressed=true] { color: var(--accent-2); }
+.vbig { min-height: 48px; font-weight: 600; }
+.videa { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 10px; background: var(--bg); text-align: center; }
+.videa b { font-size: 17px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.vcode { font: 600 21px/1.6 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .04em; padding: 14px 10px; border-radius: 12px; background: var(--bg); user-select: text; -webkit-user-select: text; }
+.vtick { display: flex; align-items: center; gap: 10px; min-height: 36px; text-align: left; }
+.vlock .vtick { align-self: center; }
+.vtick input.tick { width: 20px; height: 20px; flex: none; margin: 0; padding: 0; accent-color: var(--accent-2); }
+.vtop { display: flex; gap: 8px; }
+.vtop input { flex: 1; min-width: 0; }
+.vtop button { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.vkinds { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vkinds button { background: var(--bg); }
+.vkinds button:last-child { grid-column: 1 / -1; }
+.vchips { display: flex; gap: 6px; flex-wrap: wrap; }
+.vchips button { padding: 6px 12px; border-radius: 16px; font-size: 14px; background: var(--bg); color: var(--text); }
+.vchips button[aria-pressed=true] { background: var(--accent-2); color: #fff; }
+.vlist { display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; background: var(--bg); }
+.vlist:empty { display: none; }
+.vrow { display: flex; align-items: center; padding-right: 8px; }
+.vrow + .vrow { border-top: 1px solid var(--border); }
+.vrow .rowbtn { flex: 1; min-width: 0; min-height: 60px; }
+.vrow .rowbtn .grow { display: flex; flex-direction: column; min-width: 0; }
+.vrow .grow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vletter { width: 38px; height: 38px; flex: none; border-radius: 11px; display: grid; place-items: center; color: #fff; font-weight: 700; }
+.vempty { text-align: center; padding: 22px 12px; margin: 0; }
+.vnote { padding: 11px 13px; border-radius: 12px; background: var(--warn-bg); color: var(--warn-text); font-size: 14px; line-height: 1.4; }
+.vnote p { margin: 0 0 4px; }
+.vnote .muted, .vnote .vfield > span:first-child { color: inherit; opacity: .85; }
+.vnote button.link { color: inherit; text-decoration: underline; padding: 4px 0; text-align: left; }
+.ventry { display: flex; flex-direction: column; gap: 10px; }
+.vline { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 8px; padding: 9px 8px 9px 13px; border-radius: 12px; background: var(--bg); }
+.vline > .small { grid-column: 1; }
+.vline > .vvalue { grid-column: 1; min-width: 0; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.vline > button { grid-column: 2; grid-row: 1 / span 2; }
+.vsecret { font-family: ui-monospace, Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+.vsecret.long { display: block; max-height: 180px; overflow-y: auto; font-size: 13px; white-space: pre-wrap; }
+.vtext { white-space: pre-wrap; }
+.vwas { display: flex; flex-direction: column; gap: 6px; }
+.vtwo { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vmake { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--bg); }
+.vmake output { font-size: 17px; min-height: 2.6em; }
+.vmake input[type=range] { padding: 0; accent-color: var(--accent-2); }
+.vweak { color: var(--warn-text); }
+.vset { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 46px; }
+.vset > span { display: flex; flex-direction: column; }
+.vset select { font: inherit; font-size: 16px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.vabout p { margin: 6px 0; line-height: 1.45; }
+.vsay { margin: 0; padding: 11px 16px; border-top: 1px solid var(--border); font-size: 14px; }
+@media (max-width: 760px) {
+  .backdrop:has(> .modal.vault) { padding: 0; }
+  .modal.vault { max-width: none; height: 100%; max-height: none; border: 0; border-radius: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+}
+.vcode[data-number] { font-size: 34px; letter-spacing: .2em; padding: 14px 26px; }
+.vnumber { font: 600 28px/1.3 ui-monospace, Menlo, Consolas, monospace; letter-spacing: .25em; text-align: center; }
+.vwarn { margin: 0; padding: 9px 12px; border-radius: 10px; background: var(--warn-bg); color: var(--warn-text); line-height: 1.4; }
+.vsecret.long.vfile { max-height: 46vh; white-space: pre; overflow: auto; }
+
+/* The list to pick an entry from, over another tool. */
+.vpick .body { display: flex; flex-direction: column; gap: 10px; }
+.vpicklist { display: flex; flex-direction: column; gap: 4px; max-height: min(52vh, 420px); overflow-y: auto; }
+.vpicklist .rowbtn { display: flex; align-items: center; gap: 10px; text-align: left; width: 100%; }
+.vpicklist .grow { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.vpickfit { color: var(--accent); flex: none; }
+.vlog { display: flex; flex-direction: column; gap: 10px; }
+.vlogtext { max-height: 40vh; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: 12px; line-height: 1.35; padding: 10px; border-radius: 10px; background: var(--field, rgba(127,127,127,.12)); user-select: text; -webkit-user-select: text; margin: 0; text-align: left; }
+.vname { display: flex; flex-direction: column; gap: 2px; margin: 0; }
+.vname b { font-size: 17px; overflow-wrap: anywhere; }

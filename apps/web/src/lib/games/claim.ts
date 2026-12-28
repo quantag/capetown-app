@@ -4,7 +4,7 @@
 import { secureGet, secureSet } from '../storage';
 
 /**
- * Claim: CapeTown's own land capture game for one player. The field is open water with a strip of land around
+ * Claim: GateCape's own land capture game for one player. The field is open water with a strip of land around
  * it. The player walks on land, and can leave it to draw a line across the water; back on land, the line turns
  * into land, and so does every piece of water with no ball in it. Balls fly over the water and end the line (and
  * cost a life) when they touch it. From level 3 on, crawlers walk over the land and must not touch the player.

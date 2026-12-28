@@ -19,7 +19,7 @@ try {
   p.on('request', (r) => { const m = /\/src\/ui\/(\w+)\.tsx/.exec(r.url()); if (m && GAMES.includes(m[1])) got.add(m[1]); if (/\/src\/lib\/(ahoy|bomber|volley|race)Session\.ts/.test(r.url())) got.add('session'); });
   await p.goto(URL); await p.fill('input[type=email]', `gl${s}@x.com`); await p.click('.devlogin button:has-text("Sign in")');
   await p.waitForSelector('.welcome'); await p.click('.welcome button:has-text("Continue")'); await p.waitForSelector('.sidebar');
-  await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]');
+  await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]').then(() => p.click('button[name=sub-all]'));
   await p.waitForSelector('button[name=app-mines]'); await p.waitForTimeout(1500);
   check(`no game is downloaded with the app or the list (${[...got].join() || 'none'})`, got.size === 0);
   await p.click('button[name=app-mines]'); await p.waitForSelector('.mines .mfc');

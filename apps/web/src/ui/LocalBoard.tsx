@@ -142,7 +142,7 @@ function Table({ kind, onClose }: { kind: GameKind; onClose: () => void }) {
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className={`modal gamemodal ${kind}`} onClick={(e) => e.stopPropagation()} data-gameboard={kind} data-turn={g.over ? 'over' : turn} data-moves={g.moves.length}>
-        <GameHead game={kind} counted={false} title={gameName(kind)} about={<>Two people play at this device and take turns: {colourName(kind, first)} moves first. The game is kept on this device, so you can close the page and go on later. To play someone who is not next to you, play in a CapeTown chat: every move travels as an end-to-end encrypted message.</>} onClose={onClose} />
+        <GameHead game={kind} counted={false} title={gameName(kind)} about={<>Two people play at this device and take turns: {colourName(kind, first)} moves first. The game is kept on this device, so you can close the page and go on later. To play someone who is not next to you, play in a GateCape chat: every move travels as an end-to-end encrypted message.</>} onClose={onClose} />
         <div className="body">
           <div className="gamestatus" data-gamestatus>
             <span className={`pcdot ${g.over?.winner ? colourOf(g.over.winner) : turn}`} /> <b>{status}</b>

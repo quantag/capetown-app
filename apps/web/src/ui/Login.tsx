@@ -1,12 +1,21 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { RecordHint } from './RecordOffer';
+import { WorkHint } from './KeepWork';
+import { siteTool } from '../lib/toolsSite';
+import { hasWork } from '../lib/handOver';
 import { useEffect, useRef, useState } from 'react';
 import { engine } from '../lib/engine';
+import { appLink, marketLink } from '../lib/place';
+import { wantsChat } from '../lib/page';
+import { openedProfile } from '../lib/profileLink';
+import { INFO_URL } from '../lib/site';
 import { passkeysSupported } from '../lib/passkeys';
 import { otherAccounts, switchTo } from '../lib/accounts';
 import { nativeGoogle, nativeGoogleSignIn } from '../lib/nativeApp';
 import { loadGis } from '../lib/gis';
+import { OUTSIDE_NAME, outsideOffered, outsideReturn, outsideStart, type Outside } from '../lib/outside';
 import { LinkByQr } from './LinkDevice';
 import { newExchange, onBrowserAnswer, openInBrowser, viaBrowser, type Exchange } from '../lib/windowsSignIn';
 
@@ -76,6 +85,36 @@ function BrowserSignIn({ passkey, disabled, done, failed, here }: { passkey: boo
 /** A field for a code: the keyboard must not correct, complete or suggest words in it (iPhone turned codes into words). */
 export const CODE_FIELD = { autoCapitalize: 'characters', autoCorrect: 'off', autoComplete: 'off', spellCheck: false } as const;
 
+/** Somebody opened the address of a game or a tool: what waits behind the sign-in, and the way that needs no account. */
+function OpensApp() {
+  const profile = openedProfile();
+  if (profile && profile !== '?') return <p className="muted small" data-opensprofile>{wantsChat(profile) ? `A chat with @${profile} opens after you sign in.` : `The profile @${profile} opens after you sign in.`}</p>;
+  const market = marketLink();
+  if (market !== null) return <p className="muted small" data-opensmarket>{market ? 'The listing opens after you sign in. There you can write to its owner.' : 'The Market opens after you sign in.'}</p>;
+  const link = appLink();
+  if (!link?.folder || hasWork()) return null; // WorkHint says it then
+  const one = link.folder === 'games' ? 'game' : 'tool', word = link.id ? one : link.folder;
+  return <p className="muted small" data-opensapp>{link.id ? `The ${one} opens` : `The ${word} open`} after you sign in. {!!link.id && siteTool(link.id)?.account ? 'Before that, ' : 'Without an account, '}<a href={`${INFO_URL}${location.pathname.replace(/^\/apps/, '')}`}>{link.folder === 'games' ? 'play' : !link.id ? 'use them' : siteTool(link.id)?.account ? 'read about it' : 'use it'} at {new URL(INFO_URL).host}</a>.</p>;
+}
+
+/** A small sign for the button of an outside service, drawn here: four squares, or a green disc with the letters iD. */
+export function OutsideMark({ kind }: { kind: Outside }) {
+  if (kind === 'microsoft') {
+    return (
+      <svg className="outsidemark" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+        <rect x="1" y="1" width="7.5" height="7.5" fill="#f25022" /><rect x="9.5" y="1" width="7.5" height="7.5" fill="#7fba00" />
+        <rect x="1" y="9.5" width="7.5" height="7.5" fill="#00a4ef" /><rect x="9.5" y="9.5" width="7.5" height="7.5" fill="#ffb900" />
+      </svg>
+    );
+  }
+  return (
+    <svg className="outsidemark" width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <circle cx="9" cy="9" r="9" fill="#a6ce39" />
+      <text x="9" y="12.6" textAnchor="middle" fontSize="9" fontWeight="700" fontFamily="system-ui, sans-serif" fill="#fff">iD</text>
+    </svg>
+  );
+}
+
 /** `bare`: only the card, for the home page, which places it in its own layout. */
 export function Login({ bare }: { bare?: boolean } = {}) {
   const btn = useRef<HTMLDivElement>(null);
@@ -110,6 +149,15 @@ export function Login({ bare }: { bare?: boolean } = {}) {
       })
       .catch((e) => setError(e.message));
   }, [cfg.googleClientId, viaApp, browser]);
+
+  // Back from Microsoft or ORCID: the result in the address is taken out and used once.
+  useEffect(() => {
+    const r = outsideReturn('login');
+    if (!r) return;
+    if ('error' in r) return setError(r.error);
+    setBusy(true);
+    engine.loginOutside(r).catch((e) => setError(e.message)).finally(() => setBusy(false));
+  }, []);
 
   const [code, setCode] = useState('');
   // Kept from the moment the screen opened: the address is cleared before the code is sent.
@@ -163,8 +211,8 @@ export function Login({ bare }: { bare?: boolean } = {}) {
         <img src="/icon-192.png" width={72} height={72} alt="" />
         <h1>{fromDevice ? 'Code from another device' : 'Service code'}</h1>
         {fromDevice
-          ? <p className="muted">For the official CapeTown account. On a device where it is open, go to Settings, Devices, Add a device with a code, and enter that code here.</p>
-          : <p className="muted">For the official CapeTown account. Enter the one-time code that the server command printed.</p>}
+          ? <p className="muted">For the official GateCape account. On a device where it is open, go to Settings, Devices, Add a device with a code, and enter that code here.</p>
+          : <p className="muted">For the official GateCape account. Enter the one-time code that the server command printed.</p>}
         <form className="devlogin" onSubmit={(e) => { e.preventDefault(); run(async () => { history.replaceState(null, '', location.pathname); await (fromDevice ? engine.loginLinkCode(code) : engine.loginServiceCode(code)); }); }}>
           {fromDevice
             ? <input name="linkcode" placeholder="XXXXX-XXXXX" {...CODE_FIELD} value={code} onChange={(e) => setCode(e.target.value)} required />
@@ -200,14 +248,19 @@ export function Login({ bare }: { bare?: boolean } = {}) {
       <div className="card login">
         {!bare && <>
           <img src="/icon-192.png" width={72} height={72} alt="" />
-          <h1>CapeTown</h1>
+          <h1>GateCape</h1>
           <p className="muted">Private chat and calls. Messages, files and calls are end-to-end encrypted: only your devices hold the keys.</p>
+          <OpensApp />
         </>}
-        {bare && <h2>Open CapeTown</h2>}
-        {bare && <p className="muted small">Free. Continue with your Google account, no phone number needed.</p>}
+        <RecordHint /><WorkHint />
+        {bare && <h2>Open GateCape</h2>}
+        {bare && <p className="muted small">Free. {outsideOffered().length ? 'Continue with an account you already have.' : 'Continue with your Google account.'}</p>}
         {browser && cfg.googleClientId ? <BrowserSignIn passkey={!!cfg.passkeys && passkeysSupported()} disabled={busy} failed={setError} here={() => setHere(true)} done={(token) => run(() => engine.loginToken(token))} />
           : viaApp ? <NativeGoogleButton clientId={cfg.googleIosClientId!} disabled={busy} failed={setError} done={(credential) => run(() => engine.loginGoogle(credential))} />
           : cfg.googleClientId ? <div ref={btn} className="gbtn" /> : <p className="muted small">Google sign-in is not configured on this server.</p>}
+        {!browser && outsideOffered().map((k) => (
+          <button key={k} className="secondary outsidebtn" name={k} disabled={busy} onClick={() => run(() => outsideStart(k, 'login'))}><OutsideMark kind={k} />Continue with {OUTSIDE_NAME[k]}</button>
+        ))}
         {!browser && cfg.passkeys && passkeysSupported() && <button className="secondary passkeybtn" disabled={busy} onClick={() => run(() => engine.loginPasskey())}>Use a passkey</button>}
         {cfg.qrLink && <button className="link qrlogin" disabled={busy} onClick={() => { setError(null); setQr(true); }}>Already on another device? Link with a QR code</button>}
         {cfg.devLogin && (

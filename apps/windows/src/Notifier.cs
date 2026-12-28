@@ -44,7 +44,7 @@ internal sealed class Notifier(NotifyIcon tray, Action<Action> onUiThread)
             using (var bitmap = picture.ToBitmap())
                 bitmap.Save(icon, System.Drawing.Imaging.ImageFormat.Png);
             using var key = Registry.CurrentUser.CreateSubKey(LooseKey);
-            key.SetValue("DisplayName", "CapeTown");
+            key.SetValue("DisplayName", "GateCape");
             key.SetValue("IconUri", icon);
             SetCurrentProcessExplicitAppUserModelID(LooseId);
         }

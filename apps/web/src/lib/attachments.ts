@@ -25,7 +25,8 @@ const aad = (last: boolean) => new Uint8Array([last ? 1 : 0]);
 /** ttl (seconds): the server deletes the blob after it (stories). */
 /** `onLost`: told the id when the upload broke off; the file may still have reached the server, and nobody will use it. */
 /** `keep`: a file for Saved Messages, which the server does not remove after 30 days (limited per account). */
-export async function encryptAndUpload(file: File, onProgress?: (p: number) => void, ttl?: number, keep?: boolean, onLost?: (id: string) => void): Promise<FileRef> {
+/** `keep` 'disk': a file of the person's Disk (lib/disk), which stays as well and has a limit of its own. */
+export async function encryptAndUpload(file: File, onProgress?: (p: number) => void, ttl?: number, keep?: boolean | 'disk', onLost?: (id: string) => void): Promise<FileRef> {
   const raw = crypto.getRandomValues(new Uint8Array(32));
   const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt']);
   const base = crypto.getRandomValues(new Uint8Array(8));
@@ -39,7 +40,7 @@ export async function encryptAndUpload(file: File, onProgress?: (p: number) => v
     onProgress?.((i + 1) / chunks / 2);
   }
   const hash = b64(await crypto.subtle.digest('SHA-256', out));
-  const { id, uploadUrl } = await api('POST', '/attachments', { size: out.length, ttl, keep: keep || undefined });
+  const { id, uploadUrl } = await api('POST', '/attachments', { size: out.length, ttl, keep: keep === true || undefined, disk: keep === 'disk' || undefined });
   const res = await fetch(uploadUrl, { method: 'PUT', body: out, headers: { 'content-type': 'application/octet-stream' } }).catch((e) => { onLost?.(id); throw e; });
   if (!res.ok) throw new Error(`upload failed (${res.status})`);
   onProgress?.(1);
@@ -68,6 +69,7 @@ export const GONE = 'No longer available. The server keeps files for 30 days, an
  * deleting it can never touch the copy of a file from a chat.
  */
 export function downloadAndDecrypt(ref: FileRef, keep: boolean | string = true): Promise<Blob> {
+  if (ref.big) return Promise.reject(new Error('This large file can be downloaded in GateCape in the browser.'));
   const name = typeof keep === 'string' ? `${keep}:${ref.id}` : ref.id;
   let p = cache.get(name);
   if (!p) {

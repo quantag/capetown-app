@@ -4,21 +4,32 @@
 import { keyOf } from '../lib/games/keys';
 import { useEffect, useRef, useState } from 'react';
 import { fameBest, fameDone } from '../lib/fame';
-import { LEVELS, MAX_LIVES, begin, gameFrom, kept, loadCellars, newGame, nothing, run, saveCellars, setInput, turnBy, type Game } from '../lib/games/cellars';
+import { BAR, LAUNCHER, LEVELS, MAX_LIVES, RIPPER, SHOTGUN, WEAPONS, begin, choose, gameFrom, kept, loadCellars, newGame, nothing, run, saveCellars, setInput, turnBy, type Game, type Happened } from '../lib/games/cellars';
 import { cellarsView } from './cellarsView';
 import type { DuelRun } from '../lib/games/duel';
 import { G, GameHead, Lbl } from './GameKit';
 import { withRules } from './Rules';
-import { sfx } from '../lib/gameSound';
+import { sfx, type Sfx } from '../lib/gameSound';
 import { I, Icon } from './icons';
 
-interface Hud { score: number; best: number; level: number; lives: number; health: number; left: number; key: boolean; phase: Game['phase']; paused: boolean; note: string; won: boolean }
+interface Hud { score: number; best: number; level: number; lives: number; health: number; kills: number; foes: number; secrets: number; hidden: number; weapon: number; phase: Game['phase']; paused: boolean; note: string; won: boolean }
+
+/** What is heard of a moment: the loudest thing that happened, and beside it the shot itself. */
+function sounds(what: Happened): Sfx[] {
+  const out: Sfx[] = [];
+  if (what.shot) out.push(what.shot === BAR + 1 ? 'swing' : what.shot === SHOTGUN + 1 ? 'shotgun' : what.shot === RIPPER + 1 ? 'ripper' : what.shot === LAUNCHER + 1 ? 'launch' : 'pistol');
+  if (what.over) out.push('over'); else if (what.cleared) out.push('level'); else if (what.lost || what.hurt) out.push('grunt');
+  if (what.blast) out.push('blast'); else if (what.killed) out.push('death'); else if (what.woke || what.growl > 0) out.push('growl'); else if (what.growl < 0) out.push('pistol');
+  if (what.secret) out.push('life'); else if (what.key) out.push('key'); else if (what.door) out.push('gate'); else if (what.sw || what.lift) out.push('lever'); else if (what.weapon || what.item) out.push('ammo'); else if (what.gold) out.push('coin'); else if (what.empty) out.push('empty');
+  return out;
+}
 
 /**
- * Cellars, the small first-person game for one player (rules, levels and storage in lib/games/cellars.ts).
- * The picture itself is drawn in cellarsView.ts. On a computer you walk with W A S D or the arrow keys and send sparks with
- * Space or the mouse; on a phone there is a stick for one thumb and a button for the other. Nothing leaves
- * the device, so it also works with no connection.
+ * Boom, the first-person shooter for one player (rules, levels and storage in lib/games/cellars.ts; the code keeps
+ * the id "cellars"). The picture itself is drawn in cellarsView.ts. On a computer you walk with W A S D or the arrow
+ * keys, the mouse turns and shoots, 1 to 5 or the wheel change the weapon; on a phone there is a stick for one
+ * thumb, two buttons for the other, and a drag over the picture turns. Nothing leaves the device, so it also works
+ * with no connection.
  */
 function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: DuelRun; onChallenge?: () => void }) {
   const [hud, setHud] = useState<Hud | null>(null);
@@ -42,10 +53,10 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
     best.current = Math.max(best.current, g.score);
     if (!duel) fameBest('cellars', '', best.current);
     const health = Math.ceil(g.health);
-    setHud((h) => (h && h.score === g.score && h.best === best.current && h.level === g.level && h.lives === g.lives && h.health === health && h.left === g.left && h.key === g.key && h.phase === g.phase && h.paused === paused.current && h.note === note.current && h.won === g.won
-      ? h : { score: g.score, best: best.current, level: g.level, lives: g.lives, health, left: g.left, key: g.key, phase: g.phase, paused: paused.current, note: note.current, won: g.won }));
+    setHud((h) => (h && h.score === g.score && h.best === best.current && h.level === g.level && h.lives === g.lives && h.health === health && h.kills === g.kills && h.secrets === g.secrets && h.weapon === g.want && h.phase === g.phase && h.paused === paused.current && h.note === note.current && h.won === g.won
+      ? h : { score: g.score, best: best.current, level: g.level, lives: g.lives, health, kills: g.kills, foes: g.foes, secrets: g.secrets, hidden: g.hidden, weapon: g.want, phase: g.phase, paused: paused.current, note: note.current, won: g.won }));
   };
-  // As a challenge: a game from the first cellar. Nothing in the cellars is left to chance, so everyone gets the very same game; the score at the end is the result.
+  // As a challenge: a game from the first level. Nothing in the mine is left to chance, so everyone gets the very same game; the score at the end is the result.
   const sent = useRef(false);
   const [done, setDone] = useState(false);
   const end = () => { const g = game.current; if (!duel || !g || sent.current) return; sent.current = true; paused.current = false; if (g.phase !== 'over') g.phase = 'over'; setDone(true); setAsk(false); duel.finish({ v: g.score }); show(); };
@@ -71,6 +82,7 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
     if (g.phase === 'ready') { note.current = ''; begin(g); }
     show();
   };
+  const take = (w: number | 'next') => { const g = game.current; if (!g || g.phase === 'over') return; const was = g.want; choose(g, w); if (g.want !== was) sfx('ammo'); show(); };
   const fresh = () => { game.current = newGame(); paused.current = false; note.current = ''; letGo(); setAsk(false); show(); keep(); canvas.current?.focus(); };
 
   useEffect(() => {
@@ -88,8 +100,8 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
   // The game runs with the screen: each frame moves it on by the time that passed, then draws it.
   useEffect(() => {
     const cv = canvas.current, el = area.current; if (!cv || !el) return;
-    let raf = 0, last = 0, carry = 0;
-    // The cellars keep their own dark; from the skin come only the colour of the gems, of the way down and of your mark on the map.
+    let raf = 0, last = 0, carry = 0, said = '', until = 0;
+    // The mine keeps its own colours; from the skin comes only your mark on the map.
     let col = { text: '#fff', accent: '#2f9e8f' };
     const readColours = () => { const s = getComputedStyle(cv), v = (n: string, d: string) => s.getPropertyValue(n).trim() || d; col = { text: v('--text', col.text), accent: v('--accent', col.accent) }; };
     readColours();
@@ -114,12 +126,16 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
         // screen, an uneven frame) must not swallow it, and a tap during the reload waits for its end.
         if (what.shot || what.lost || what.cleared || g.phase !== 'play') press.current.tap = false;
         if (what.over && !duel) fameDone('cellars', '', g.score);
-        if (what.over) sfx('over'); else if (what.lost) sfx('hurt'); else if (what.cleared) sfx('level'); else if (what.hurt) sfx('hurt'); else if (what.key) sfx('key'); else if (what.door) sfx('door'); else if (what.heart) sfx('life'); else if (what.gems) sfx('coin'); else if (what.popped) sfx('pop'); else if (what.shot) sfx('shoot'); else if (what.locked && !g.key && note.current !== 'Locked. Find the key') sfx('nope');
-        if (what.locked && !g.key) note.current = 'Locked. Find the key';
-        if (what.gems) note.current = 'A gem';
-        if (what.heart) note.current = 'That feels better';
-        if (what.key) note.current = 'You have the key';
-        if (what.door) note.current = 'The door is open';
+        for (const name of sounds(what)) sfx(name);
+        // A door that stays shut is run into on every step; it is told once.
+        if (what.locked && note.current !== `Locked. Find the ${what.locked} key`) { sfx('nope'); note.current = `Locked. Find the ${what.locked} key`; }
+        if (what.gold) note.current = 'Gold';
+        if (what.item && !what.weapon) note.current = 'Supplies';
+        if (what.weapon) note.current = `You have the ${WEAPONS[g.want].name.toLowerCase()}`;
+        if (what.key) note.current = 'You have a key';
+        if (what.sw) note.current = 'Somewhere a gate opens';
+        if (what.secret) note.current = 'You found a secret';
+        if (note.current) { if (note.current !== said) { said = note.current; until = t + 2600; } else if (t > until) { note.current = ''; said = ''; } } else said = '';
         if (what.lost) note.current = '';
         if (what.cleared) note.current = `${LEVELS[level - 1].name} done: +${what.bonus}`;
         if (what.lost || what.cleared) { letGo(); held(false); keep(); }
@@ -131,7 +147,7 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
     raf = requestAnimationFrame(frame);
 
     // Keys on a computer: W and S or the up and down arrows walk, A and D step sideways, the left and right
-    // arrows (or Q and E) turn, Space sends a spark, P pauses.
+    // arrows (or Q and E) turn, Space shoots, 1 to 5 take a weapon, P pauses.
     type Key = keyof typeof keys.current;
     const which = (e: KeyboardEvent) => ({ ArrowUp: 'fwd', w: 'fwd', ArrowDown: 'back', s: 'back', a: 'left', d: 'right', ArrowLeft: 'tl', q: 'tl', ArrowRight: 'tr', e: 'tr', ' ': 'fire', f: 'fire' } as Record<string, Key>)[keyOf(e)];
     const onDown = (e: KeyboardEvent) => {
@@ -141,16 +157,29 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
       const k = which(e);
       if (k && !(e.key === ' ' && t?.tagName === 'BUTTON')) { e.preventDefault(); if (!e.repeat) { keys.current[k] = true; held(true); } return; }
       if (t?.tagName === 'BUTTON' || e.repeat) return;
+      if (/^[1-5]$/.test(keyOf(e))) { e.preventDefault(); take(Number(keyOf(e)) - 1); return; }
       if (keyOf(e) === 'p') { e.preventDefault(); pause(!paused.current); }
     };
     const onUp = (e: KeyboardEvent) => { const k = which(e); if (k && keys.current[k]) { keys.current[k] = false; held(false); } };
     const away = () => pause(true);
     const hidden = () => { if (document.hidden) away(); };
     window.addEventListener('keydown', onDown); window.addEventListener('keyup', onUp);
+    // The wheel walks through the weapons, one for each notch.
+    let notch = -Infinity;
+    const wheel = (e: WheelEvent) => { e.preventDefault(); if (e.timeStamp - notch < 160 || !e.deltaY) return; notch = e.timeStamp; take('next'); };
+    cv.addEventListener('wheel', wheel, { passive: false });
+    // On a computer the first click takes the mouse in: from then on it turns without being dragged, until Escape
+    // gives it back, which also pauses. Where the browser does not allow that, dragging turns.
+    const locked = () => document.pointerLockElement === cv;
+    const lock = () => { try { void Promise.resolve(cv.requestPointerLock() as unknown).catch(() => {}); } catch { /* dragging turns */ } };
+    let had = false;
+    const lockChange = () => { if (locked()) had = true; else if (had) { had = false; press.current.mouse = false; held(false); pause(true); } };
+    const turned = (e: MouseEvent) => { const g = game.current; if (locked() && g && !paused.current && g.phase === 'play') turnBy(g, e.movementX * 0.0032); };
+    document.addEventListener('pointerlockchange', lockChange); cv.addEventListener('mousemove', turned);
     window.addEventListener('blur', away); document.addEventListener('visibilitychange', hidden);
 
-    // On the picture: dragging turns. The mouse also sends sparks while its left or right button is down; a
-    // finger sends one with a short tap. The first touch of a waiting level or a pause only starts it.
+    // On the picture: dragging turns. The mouse also shoots while its left or right button is down; a
+    // finger shoots once with a short tap. The first touch of a waiting level or a pause only starts it.
     // The browser reports only the first button pressed as "down" and the last one let go as "up"; what
     // changes in between comes as a move, so the buttons held are compared there.
     const FIRE = 1 | 2; // the left and the right button in PointerEvent.buttons
@@ -164,6 +193,7 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
       drag = { id: e.pointerId, x: e.clientX, moved: 0, at: e.timeStamp, mouse, buttons: e.buttons, woke };
       if (mouse && !woke) press.current.mouse = true;
       held(true); cv.focus();
+      if (mouse && !locked()) lock();
     };
     const move = (e: PointerEvent) => {
       const g = game.current; if (!drag || drag.id !== e.pointerId || !g) return;
@@ -174,7 +204,7 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
         if (fresh) { press.current.mouse = !woke; held(true); }
         else if (!(e.buttons & FIRE)) { press.current.mouse = false; held(false); }
       }
-      if (!paused.current && g.phase === 'play') turnBy(g, by / Math.max(1, cv.clientWidth) * 2.6);
+      if (!locked() && !paused.current && g.phase === 'play') turnBy(g, by / Math.max(1, cv.clientWidth) * 2.6);
     };
     const up = (e: PointerEvent) => {
       if (!drag || drag.id !== e.pointerId) return;
@@ -197,6 +227,7 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
     return () => {
       cancelAnimationFrame(raf); themed.disconnect(); sized.disconnect();
       window.removeEventListener('keydown', onDown); window.removeEventListener('keyup', onUp);
+      cv.removeEventListener('wheel', wheel); document.removeEventListener('pointerlockchange', lockChange); cv.removeEventListener('mousemove', turned); if (locked()) document.exitPointerLock();
       window.removeEventListener('blur', away); document.removeEventListener('visibilitychange', hidden);
       cv.removeEventListener('pointerdown', down); cv.removeEventListener('pointermove', move);
       cv.removeEventListener('pointerup', up); cv.removeEventListener('pointercancel', up);
@@ -222,7 +253,7 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
     onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => { if (e.currentTarget.hasPointerCapture(e.pointerId)) { lean(e); held(false); } },
     onPointerUp: stickOff, onPointerCancel: stickOff, onLostPointerCapture: stickOff,
   };
-  // The spark button sends sparks as long as its finger is on it.
+  // The button shoots as long as its finger is on it.
   const fireOff = () => { if (press.current.pad) { press.current.pad = false; held(false); } };
   const onFire = {
     onPointerDown: (e: React.PointerEvent<HTMLButtonElement>) => { try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* the pointer is already gone */ } press.current.pad = true; held(true); },
@@ -232,11 +263,11 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
 
   const over = hud?.phase === 'over';
   const name = hud ? LEVELS[hud.level - 1].name : '';
-  const status = !hud ? '' : done ? 'Your result is in the chat.' : over ? (hud.won ? 'You are through all four cellars.' : 'No life left.') : hud.paused ? 'Paused.' : hud.phase === 'ready' ? 'Find the key, open the door, reach the way down.' : hud.key ? 'You have the key. The door is gold on the map.' : `Find the key. ${hud.left > 1 ? `${hud.left} slimes are still about in this cellar.` : hud.left ? 'One slime is still about in this cellar.' : 'This cellar is quiet now.'}`;
+  const status = !hud ? '' : done ? 'Your result is in the chat.' : over ? (hud.won ? 'The mine is quiet. You are out.' : 'No life left.') : hud.paused ? 'Paused.' : hud.phase === 'ready' ? 'Find the way out. Coloured doors want their key.' : `Shot ${hud.kills} of ${hud.foes}, secrets ${hud.secrets} of ${hud.hidden}. ${WEAPONS[hud.weapon].name} in hand.`;
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal cellars" onClick={(e) => e.stopPropagation()} data-cellars={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-won={hud?.won ? '' : undefined} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
-        <GameHead game="cellars" duel={!!duel} title={duel ? 'Dungeon challenge' : 'Dungeon'} about={<>{duel ? 'A challenge: everyone in the chat walks the same four cellars from the first one. You have one try; your score goes into the chat, end-to-end encrypted.' : 'W and S or the arrow keys walk, A and D step sideways, the left and right arrows or the mouse turn, Space or a click with the left or right mouse button sends a spark. Popped slimes, gems and a fast way through bring points. The game and your best score stay on this device, so it works with no connection too.'}</>} onClose={onClose} />
+        <GameHead game="cellars" duel={!!duel} title={duel ? 'Boom challenge' : 'Boom'} about={<>{duel ? 'A challenge: everyone in the chat goes through the same four levels from the first one. You have one try; your score goes into the chat, end-to-end encrypted.' : 'A first-person shooter with blood and monsters, for players from 16. W A S D or the arrow keys walk, the mouse turns and shoots (Escape gives the mouse back), Space shoots too, 1 to 5 or the wheel change the weapon. Walk into doors, lifts and switches to use them. Kills, gold, secrets and a fast way out bring points. The game and your best score stay on this device, so it works with no connection too.'}</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             <div className="mztop gstats">
@@ -249,7 +280,7 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
             </div>
             <div className="clarea" ref={area}>
               <div className="garea"><div className="clfield gfield">
-                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Dungeon, level ${hud.level}: ${name}. Health ${hud.health}, score ${hud.score}.`} />
+                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`Boom, level ${hud.level}: ${name}. Health ${hud.health}, score ${hud.score}.`} />
                 {hud.note && !over && <div className="mznote gnote" data-clnote>{hud.note}</div>}
                 {!over && (hud.paused || hud.phase === 'ready') && <div className="mzhint ghint">{hud.paused ? 'Paused. Tap or press a key to go on' : `Level ${hud.level}: ${name}`}</div>}
                 {over && (
@@ -263,7 +294,8 @@ function CellarsGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
               <div className="clpad">
                 <div className="clstick" data-clstick role="group" aria-label="Walk and turn" {...(over ? {} : onStick)}><i ref={knob} /></div>
                 <span className="grow" />
-                <button name="cl-fire" className="secondary" aria-label="Spark" disabled={over} {...onFire}><Icon d={I.clSpark} /></button>
+                <button name="cl-next" className="secondary" aria-label={`Change weapon, now ${WEAPONS[hud.weapon].name}`} disabled={over} onPointerDown={() => take('next')} onContextMenu={(e) => e.preventDefault()}><Icon d={I.clNext} /></button>
+                <button name="cl-fire" className="secondary" aria-label="Shoot" disabled={over} {...onFire}><Icon d={I.clSpark} /></button>
               </div>
             </div>
             <div className="gstatus" data-clstatus aria-live="polite">{status}</div>

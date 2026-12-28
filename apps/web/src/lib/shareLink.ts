@@ -3,7 +3,8 @@
 
 import { decryptFile } from './attachments';
 import { b64, dec, enc, unb64 } from './bytes';
-import { NEW_APP_URL, SITE_URL } from './site';
+import { linkOrigin } from './place';
+import { NEW_APP_URL, PAST_APP_URL, SITE_URL } from './site';
 import { cleanGallery, type GalleryPhoto } from './gallery';
 
 /**
@@ -18,7 +19,7 @@ const url64 = (b: Uint8Array) => b64(b).replace(/\+/g, '-').replace(/\//g, '_').
 const unurl64 = (s: string) => unb64(s.replace(/-/g, '+').replace(/_/g, '/'));
 
 export const newShareKey = () => url64(crypto.getRandomValues(new Uint8Array(32)));
-export const shareUrl = (a: ShareAddress) => `${location.origin}/shared/#${a.id}.${a.key}`;
+export const shareUrl = (a: ShareAddress) => `${linkOrigin()}/shared/#${a.id}.${a.key}`;
 export function readShareAddress(hash: string): ShareAddress | null {
   const m = LINK.exec(hash);
   return m ? { id: m[1], key: m[2] } : null;
@@ -73,7 +74,7 @@ function capture() {
 }
 /** A link of this site written in a chat opens right there, not in a browser that knows nothing of the account. */
 export function openShareHere(url: string): boolean {
-  const start = [location.origin, SITE_URL, NEW_APP_URL].map((o) => `${o}/shared/#`).find((s) => url.startsWith(s));
+  const start = [location.origin, SITE_URL, PAST_APP_URL, NEW_APP_URL].map((o) => `${o}/shared/#`).find((s) => url.startsWith(s));
   const a = start ? readShareAddress(url.slice(start.length)) : null;
   if (!a) return false;
   sessionStorage.setItem(KEY, `${a.id}.${a.key}`);

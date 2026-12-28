@@ -42,7 +42,7 @@ export const DUEL_GAMES: DuelSpec[] = [
   { id: 'solitaire', name: 'Solitaire', mode: 'time', opts: [{ id: '1', name: 'Turn 1' }, { id: '3', name: 'Turn 3' }], max: 359_999, unit: 'card' },
   { id: 'python', name: 'Snake', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
   { id: 'rooftops', name: 'Runner', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
-  { id: 'cellars', name: 'Dungeon', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
+  { id: 'cellars', name: 'Boom', mode: 'score', opts: [{ id: '', name: '' }], max: 100_000 },
   { id: 'crates', name: 'Treasure', mode: 'time', opts: [{ id: 'easy', name: 'Easy' }, { id: 'medium', name: 'Medium' }, { id: 'hard', name: 'Hard' }], max: 5999, unit: 'chest' },
   { id: 'salvo', name: 'Artillery', mode: 'score', opts: [{ id: 'medium', name: 'Medium' }, { id: 'easy', name: 'Easy' }, { id: 'hard', name: 'Hard' }], max: 1100 },
   { id: 'coconuts', name: 'Coconuts', mode: 'score', opts: [{ id: '3', name: '3 palms' }, { id: '4', name: '4 palms' }], max: 100_000 },

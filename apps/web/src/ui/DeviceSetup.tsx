@@ -52,7 +52,7 @@ export function DeviceSetup() {
     <div className="center">
       <div className="card">
         <h2>Adding this device</h2>
-        <p>Joining the account of <b>{s.user.name}</b>. Keep CapeTown open on both devices.</p>
+        <p>Joining the account of <b>{s.user.name}</b>. Keep GateCape open on both devices.</p>
         <div className="spinner" />
         <button className="link" onClick={() => engine.logout()}>Cancel</button>
       </div>
@@ -64,7 +64,7 @@ export function DeviceSetup() {
       <div className="center">
         <div className="card">
           <h2>Approve this device</h2>
-          <p>On a device where you're already signed in to CapeTown, open <b>Settings → Devices</b>, press <b>Scan QR code</b> and point its camera here:</p>
+          <p>On a device where you're already signed in to GateCape, open <b>Settings → Devices</b>, press <b>Scan QR code</b> and point its camera here:</p>
           {engine.pendingQr() && <QrPicture text={engine.pendingQr()} />}
           <p>Or type this code there:</p>
           <div className="linkcode">{s.linkCode}</div>

@@ -5,8 +5,8 @@ import { turned, type Dir, type SignId } from '../lib/games/pizza';
 
 /**
  * The road signs of Pizza Driver, drawn here after the ones on the road (German StVO: 205, 206, 209 to 214, 220, 267,
- * 274, 278, 301, 306, 350), because children learn them from this game: shape, colours and symbol must stay true.
- * The one-way arrow has no word on it, as in most countries. `right` and `left` are no signs but small pictures.
+ * 274, 278, 301, 306, 350; 201, 215, 250), because children learn them from this game: shape, colours and symbol must stay true.
+ * The one-way arrow has no word on it, as in most countries. `right`, `left` and `siren` are no signs but small pictures.
  */
 const RED = '#c4121a', BLUE = '#154889', WHITE = '#fff', BLACK = '#16181c', YELLOW = '#ffce2e';
 type C = CanvasRenderingContext2D;
@@ -75,6 +75,18 @@ export function drawSign(c: C, id: SignId | 'left', x: number, y: number, r: num
     case 'slow': disc(c, 1, WHITE); disc(c, 0.96, RED); disc(c, 0.71, WHITE); number(c, '30', BLACK); break;
     case 'slowend': disc(c, 1, WHITE); c.lineWidth = 0.05; c.strokeStyle = BLACK; c.beginPath(); c.arc(0, 0, 0.93, 0, 7); c.stroke(); number(c, '30', '#9a9a9a'); c.save(); c.beginPath(); c.arc(0, 0, 0.92, 0, 7); c.clip(); c.rotate(-Math.PI / 4); c.fillStyle = BLACK; for (const o of [-0.17, -0.085, 0, 0.085, 0.17]) c.fillRect(-1, o - 0.024, 2, 0.048); c.restore(); break;
     case 'zebra': plate(c, -0.98, -0.98, 1.96, 1.96, 0.1, WHITE); plate(c, -0.93, -0.93, 1.86, 1.86, 0.08, BLUE); poly(c, [0, -0.76, 0.82, 0.66, -0.82, 0.66]); c.fillStyle = WHITE; c.fill(); c.fillStyle = BLACK; for (const o of [-0.52, -0.26, 0, 0.26, 0.52]) { poly(c, [o * 0.92 - 0.05, 0.44, o * 0.92 + 0.05, 0.44, o * 1.12 + 0.075, 0.63, o * 1.12 - 0.075, 0.63]); c.fill(); } person(c); break;
+    case 'closed': disc(c, 1, WHITE); disc(c, 0.96, RED); disc(c, 0.71, WHITE); break;
+    case 'round': disc(c, 1, WHITE); disc(c, 0.95, BLUE); c.strokeStyle = WHITE; c.fillStyle = WHITE; c.lineWidth = 0.19;
+      // Three arrows one behind the other, against the clock.
+      for (const k of [0, 1, 2]) { c.save(); c.rotate((k * Math.PI * 2) / 3); c.beginPath(); c.arc(0, 0, 0.52, 1.5, -0.05, true); c.stroke(); c.translate(0.52 * Math.cos(-0.05), 0.52 * Math.sin(-0.05)); c.rotate(-0.12); poly(c, [-0.27, 0.05, 0.27, 0.05, 0, -0.38]); c.fill(); c.restore(); }
+      break;
+    case 'rail': for (const k of [1, -1]) { c.save(); c.rotate((k * Math.PI) / 5); plate(c, -1.08, -0.2, 2.16, 0.4, 0.03, '#3a3d44'); c.restore(); }
+      for (const k of [1, -1]) { c.save(); c.rotate((k * Math.PI) / 5); plate(c, -1.05, -0.17, 2.1, 0.34, 0.02, WHITE); c.fillStyle = RED; c.fillRect(-1.05, -0.17, 0.42, 0.34); c.fillRect(0.63, -0.17, 0.42, 0.34); c.restore(); }
+      break;
+    case 'siren': plate(c, -0.98, -0.98, 1.96, 1.96, 0.24, '#26313f'); c.fillStyle = '#4db2ff'; for (const a of [-1.15, -0.57, 0, 0.57, 1.15]) { c.save(); c.translate(0, -0.2); c.rotate(a); c.fillRect(-0.05, -0.68, 0.1, 0.24); c.restore(); }
+      plate(c, -0.26, -0.46, 0.52, 0.4, 0.2, '#2f9bff'); plate(c, -0.76, -0.1, 1.5, 0.72, 0.12, WHITE); plate(c, 0.36, 0, 0.32, 0.28, 0.05, '#bfe4fb'); c.fillStyle = RED; c.fillRect(-0.76, 0.34, 1.5, 0.11); c.fillRect(-0.36, -0.03, 0.11, 0.32); c.fillRect(-0.465, 0.075, 0.32, 0.11);
+      for (const x of [-0.42, 0.42]) { c.beginPath(); c.arc(x, 0.64, 0.17, 0, 7); c.fillStyle = BLACK; c.fill(); c.beginPath(); c.arc(x, 0.64, 0.07, 0, 7); c.fillStyle = '#aab2bd'; c.fill(); }
+      break;
     case 'right': case 'left': scene(c, id === 'left'); break;
   }
   c.restore();

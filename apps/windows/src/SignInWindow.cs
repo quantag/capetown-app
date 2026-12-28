@@ -26,7 +26,7 @@ internal sealed class SignInWindow : Form
     public SignInWindow(Form owner, CoreWebView2Environment env)
     {
         _env = env;
-        Text = "Sign in · CapeTown";
+        Text = "Sign in · GateCape";
         Icon = owner.Icon;
         ShowInTaskbar = false;
         MinimizeBox = false;

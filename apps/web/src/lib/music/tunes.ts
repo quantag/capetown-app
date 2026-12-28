@@ -145,48 +145,54 @@ const surf: Tune = {
   },
 };
 
-/** Dungeon: slow steps, drops of water, a pipe far away. */
+/** Boom: a machine that runs too fast, deep under the ground, and an alarm somewhere above it. */
 const cellar: Tune = {
-  bpm: 88, drumVol: 0.32,
+  bpm: 126, drumVol: 0.36,
   voices: {
-    lead: { patch: P.pipe, vol: 0.3, pan: 0.15, echo: 0.42 },
-    drops: { patch: P.bell, vol: 0.15, pan: -0.35, echo: 0.5, at: 68 },
-    air: { patch: P.pad, vol: 0.1, at: 56 },
-    bass: { patch: P.deep, vol: 0.34, at: 36 },
-    keys: { patch: P.epiano, vol: 0.09, pan: 0.35, echo: 0.3, at: 60 },
+    lead: { patch: P.blaze, vol: 0.22, pan: -0.08, echo: 0.26 },
+    alarm: { patch: P.pulse, vol: 0.08, pan: 0.4, echo: 0.4, at: 72 },
+    air: { patch: P.pad, vol: 0.1, at: 52 },
+    grind: { patch: P.stab, vol: 0.13, pan: -0.3, at: 48 },
+    bass: { patch: P.drive, vol: 0.36, at: 33 },
   },
-  order: ['a', 'b', 'a2'],
+  order: ['a', 'b', 'a2', 'c'],
   sections: {
     a: {
-      chords: ['Dm', 'Dm', 'Bb', 'A7', 'Dm', 'Gm', 'Eb', 'A7'],
+      chords: ['Dm', 'Dm', 'Bb', 'A7', 'Dm', 'Dm', 'Gm', 'A7'],
       lines: {
-        lead: { tune: ['. . . . A4 - - -', 'F5 - - - E5 - D5 -', 'D5 - - - - - F5 -', 'C#5 - - - - - . .', '. . A4 - D5 - F5 -', 'G5 - - - Bb5 - A5 -', 'G5 - - - Eb5 - D5 -', 'C#5 - - - E5 - - -'] },
-        drops: { run: ['1 . . 3 . . 5 . . . 4 . . 3 . .', '2 . . 4 . . 6 . . . 5 . 3 . . .'] },
+        bass: { bass: ['R R . R . R R . 8 . R . 5 . R .', 'R R . R . R R . 5 . 8 . 5 . 3 n'] },
+        grind: { chop: ['x . . x . . x . . . x . . . . .'] },
         air: { chop: ['x - - - - - - -'] },
-        bass: { bass: ['R - - . . R - .', 'R - - . . 5 - n'] },
       },
-      drums: { low: ['x.....o.........', 'x.....o.......i.'], rim: ['............o...', '............o..i'], shake: ['....i.......i...'] },
+      drums: { kick: ['x..x..x...x.....'], snare: ['....x.......x...', '....x.......x..o'], hat: ['x.x.x.x.x.x.x.x.'], low: ['................', '..............xx'], crash: ['x...............', '................', '................', '................'] },
     },
     b: {
-      chords: ['Gm', 'Dm', 'Eb', 'Bb', 'Gm', 'Dm', 'Eb', 'A7'],
-      lines: {
-        lead: { tune: ['Bb5 - - - A5 - G5 -', 'A5 - - - F5 - D5 -', 'G5 - - - F5 - Eb5 -', 'F5 - - - D5 - - -', 'Bb5 - - - C6 - ~D6 -', 'A5 - - - - - F5 -', 'G5 - Eb5 - Bb4 - Eb5 -', 'E5 - - - C#5 - A4 -'] },
-        keys: { chop: ['. . x - . . x - . . x - . . x -'] },
-        drops: { vol: 0.8, run: ['1 . 2 . 3 . 4 . 5 . 4 . 3 . 2 .'] },
-        air: { chop: ['x - - - - - - -'] },
-        bass: { bass: ['R - . R 5 - 8 -', 'R - . R 5 - R n'] },
-      },
-      drums: { kick: ['x.......x.o.....'], rim: ['....o.......o...', '....o.......o.i.'], shake: ['i.i.i.i.i.i.i.i.'], low: ['................', '................', '................', '..........o.o...', '................', '................', '................', '........o.o.x...'] },
-    },
-    a2: {
       chords: ['Dm', 'Bb', 'Gm', 'A7', 'Dm', 'Bb', 'Eb', 'A7'],
       lines: {
-        drops: { run: ['1 . 3 . 5 . 6 . 5 . 3 . 4 . 2 .'] },
-        lead: { vol: 0.85, tune: ['D5 - - - - - - -', '. . . . F5 - D5 -', 'Bb4 - - - - - D5 -', 'C#5 - - - - - . .', 'D5 - - - A5 - - -', 'Bb5 - A5 - F5 - D5 -', 'Eb5 - - - G5 - Bb5 -', 'A5 - - - - - . .'] },
-        air: { chop: ['x - - - - - - -'] },
-        bass: { bass: ['R - - . . R - .', 'R - - . . 5 - n'] },
+        bass: { bass: ['R R . R . R R . 8 . R . 5 . R .', 'R R . R . R R . 5 . 8 . 5 . 3 n'] },
+        grind: { chop: ['. . x . . . x . . . x . . . x .'] },
+        lead: { tune: ['D4 - - - - - F4 -', 'D4 - - - Bb3 - - -', 'G4 - - - F4 - D4 -', 'C#4 - - - - - . .', 'A4 - - - - - F4 -', 'Bb4 - A4 - F4 - D4 -', 'Eb4 - - - G4 - Bb4 -', 'A4 - - - C#5 - - -'] },
       },
-      drums: { low: ['x.....o.........', 'x.....o.......i.'], rim: ['............o...', '....i.......o..i'], shake: ['....i.......i...'] },
+      drums: { kick: ['x..x..x...x.....'], snare: ['....x.......x...', '....x.....o.x..o'], hat: ['x.x.x.x.x.x.x.x.'], shake: ['oiiioiiioiiioiii'], crash: ['x...............', '................', '................', '................'] },
+    },
+    a2: {
+      chords: ['Gm', 'Gm', 'Dm', 'Dm', 'Eb', 'Eb', 'A7', 'A7'],
+      lines: {
+        bass: { bass: ['R - - . R - . . R - - . 5 - . .', 'R - - . R - . . 8 - 5 - 3 - n .'] },
+        alarm: { run: ['1 . . . 3 . . . 1 . . . 3 . . .', '1 . . . 4 . . . 1 . . . 4 . . .'] },
+        air: { chop: ['x - - - - - - -'] },
+      },
+      drums: { low: ['x.....x...x.....', 'x.....x...x...oo'], rim: ['....x.......x...'], shake: ['..i...i...i...i.'] },
+    },
+    c: {
+      chords: ['Dm', 'F', 'Eb', 'A7', 'Dm', 'F', 'Gm', 'A7'],
+      lines: {
+        bass: { bass: ['R . R R . R . R R . R . 5 . 8 .', 'R . R R . R . R 8 . 5 . 3 . R n'] },
+        grind: { chop: ['x . . x . . x . . x . . x . x .'] },
+        alarm: { run: ['1 . 2 . 3 . 2 . 1 . 2 . 3 . 4 .'] },
+        lead: { tune: ['D5 - . A4 - . F4 -', 'C5 - . A4 - . C5 -', 'Bb4 - . G4 - . Eb4 -', 'E4 - . A4 - . C#5 -', 'D5 - . F5 - . D5 -', 'C5 - . F4 - . A4 -', 'Bb4 - . D5 - . G4 -', 'A4 - - - - - . .'] },
+      },
+      drums: { kick: ['x...x...x...x...'], snare: ['....x.......x...', '....x.......x.xx'], hat: ['..x...x...x...x.'], shake: ['oiiioiiioiiioiii'], crash: ['x...............', '................', '................', '................'] },
     },
   },
 };

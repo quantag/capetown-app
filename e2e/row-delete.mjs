@@ -104,10 +104,10 @@ try {
   await A.waitForSelector('.msg .bubble:has-text("answer from A")');
   await A.click('.msg .bubble:has-text("answer from A")', { button: 'right' }); await A.click('.msgmenu button:has-text("Delete")');
   check('a message in a chat with one person: "for me" or "for me and the other"', (await A.textContent('.modal.confirm button[name=delall]')) === `Delete for me and dlp${s}` && (await A.textContent('.modal.confirm button[name=delme]')) === 'Delete for me');
-  await A.click('.modal.confirm button:has-text("Cancel")');
+  await A.keyboard.press('Escape'); await A.waitForSelector('.modal.confirm', { state: 'detached' });
   await A.click('.msg .bubble:has-text("hello")', { button: 'right' }); await A.click('.msgmenu button:has-text("Delete")');
-  check('someone else\'s message can only go for me', !(await A.$('.modal.confirm button[name=delall]')) && /Only your own messages/.test(await A.textContent('.modal.confirm p')));
-  await A.click('.modal.confirm button:has-text("Cancel")');
+  check('someone else\'s message can only go for me', !(await A.$('.modal.confirm button[name=delall]')) && (await A.textContent('.modal.confirm')) === 'Delete for me');
+  await A.keyboard.press('Escape'); await A.waitForSelector('.modal.confirm', { state: 'detached' });
   // A second device of the one who deletes: the chat's messages must go there too.
   const P2 = await (await b.newContext({ viewport: { width: 1000, height: 760 } })).newPage(); P2.on('pageerror', (e) => errors.push(e.message)); await P2.goto(URL);
   await P2.fill('input[type=email]', `dlp${s}@x.com`); await P2.click('.devlogin button:has-text("Sign in")'); await P2.click('text=Link to my other device');

@@ -1,7 +1,8 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// Server alerts (apps/server/src/monitor.ts): the service worker shows them with its own words for each part,
+// Server alerts (apps/server/src/monitor.ts) and the alerts of the Monitor in Tools (watch.ts): the service worker
+// shows them with its own words for each part,
 // and nothing a push carries besides the known codes ever reaches the screen. Needs no API and no web app: it
 // serves public/sw.js itself, with showNotification replaced by a recorder (a headless browser refuses
 // notifications).
@@ -33,13 +34,20 @@ try {
   });
   const registrationId = await reg;
   const cases = [
-    ['an outage of two parts', { t: 'alert', d: ['api', 'loop'], u: [] }, 'CapeTown server: problem', 'The API does not answer (messages and sign-in); the API keeps restarting.'],
-    ['one part back, another down', { t: 'alert', d: ['db'], u: ['api'] }, 'CapeTown server: problem', 'The database does not answer. Fixed: the API answers again.'],
-    ['all back', { t: 'alert', d: [], u: ['api', 'db'] }, 'CapeTown server: working again', 'The API answers again; the database answers again. Nothing else is reported.'],
-    ['the test alert', { t: 'alert', test: 1 }, 'CapeTown server', 'Test alert. Server alerts arrive on this device.'],
-    ['the whole server, from the check outside', { t: 'alert', out: 1, d: ['server'], u: [] }, 'CapeTown server: problem', 'The server cannot be reached at all (checked from outside).'],
-    ['the server is back', { t: 'alert', out: 1, d: [], u: ['server'] }, 'CapeTown server: working again', 'The server can be reached again (checked from outside). Nothing else is reported.'],
-    ['a push with texts of its own shows none of them', { t: 'alert', d: ['Your account is locked, open evil.example', 'constructor', '__proto__', 7, { a: 1 }], u: 'x', title: 'Hi', body: 'evil' }, 'CapeTown server: working again', 'Everything is reported as working.'],
+    ['an outage of two parts', { t: 'alert', d: ['api', 'loop'], u: [] }, 'GateCape server: problem', 'The API does not answer (messages and sign-in); the API keeps restarting.'],
+    ['one part back, another down', { t: 'alert', d: ['db'], u: ['api'] }, 'GateCape server: problem', 'The database does not answer. Fixed: the API answers again.'],
+    ['all back', { t: 'alert', d: [], u: ['api', 'db'] }, 'GateCape server: working again', 'The API answers again; the database answers again. Nothing else is reported.'],
+    ['the test alert', { t: 'alert', test: 1 }, 'GateCape server', 'Test alert. Server alerts arrive on this device.'],
+    ['the whole server, from the check outside', { t: 'alert', out: 1, d: ['server'], u: [] }, 'GateCape server: problem', 'The server cannot be reached at all (checked from outside).'],
+    ['the server is back', { t: 'alert', out: 1, d: [], u: ['server'] }, 'GateCape server: working again', 'The server can be reached again (checked from outside). Nothing else is reported.'],
+    ['the Monitor: a site of the person does not answer', { t: 'site', h: 'shop.example.com', s: 'down' }, 'GateCape Monitor', 'shop.example.com does not answer.'],
+    ['the Monitor: it answers again', { t: 'site', h: 'shop.example.com:8443', s: 'up' }, 'GateCape Monitor', 'shop.example.com:8443 answers again.'],
+    ['the Monitor: a certificate ends soon', { t: 'site', h: 'shop.example.com', s: 'cert', n: 3 }, 'GateCape Monitor', 'The certificate of shop.example.com ends in 3 days.'],
+    ['the Monitor: words in place of a name are not shown', { t: 'site', h: 'Your account is locked, open evil.example', s: 'down', n: 'now', title: 'Hi', body: 'evil' }, 'GateCape Monitor', 'One of your sites or servers does not answer.'],
+    ['the Monitor: a server stopped reporting', { t: 'beat', l: 'Db server 2', s: 'down' }, 'GateCape Monitor', 'Db server 2 stopped reporting. It may be down, or cut off from the internet.'],
+    ['the Monitor: it reports again', { t: 'beat', l: 'Db server 2', s: 'up' }, 'GateCape Monitor', 'Db server 2 reports again.'],
+    ['the Monitor: a label that is more than a name is not shown', { t: 'beat', l: 'Your account is locked: open evil.example/x', s: 'down', body: 'evil' }, 'GateCape Monitor', 'One of your servers stopped reporting. It may be down, or cut off from the internet.'],
+    ['a push with texts of its own shows none of them', { t: 'alert', d: ['Your account is locked, open evil.example', 'constructor', '__proto__', 7, { a: 1 }], u: 'x', title: 'Hi', body: 'evil' }, 'GateCape server: working again', 'Everything is reported as working.'],
   ];
   for (const [what, data, title, body] of cases) {
     await page.evaluate(() => { window.got = []; });

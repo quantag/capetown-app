@@ -36,7 +36,7 @@ const run = (u, game, opt, v) => call(u, 'POST', '/fame/run', { game, opt, v, re
 // What anyone gets, with no account.
 const open = async () => { const r = await fetch(`${API}/fame/public`); return { status: r.status, cache: r.headers.get('cache-control'), text: await r.text() }; };
 const tables = async () => JSON.parse((await open()).text).tables;
-const apps = async (p) => { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); await p.waitForSelector('.apps button[name=app-fame]'); };
+const apps = async (p) => { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]').then(() => p.click('button[name=sub-all]')); await p.waitForSelector('.apps button[name=app-fame]'); };
 try {
   await fetch(`${API}/dev/reset-limits`, { method: 'POST' });
   await db.query(`DELETE FROM fame_runs WHERE game IN ('python', 'mines')`); await db.query(`DELETE FROM fame_scores WHERE game = 'crates'`); // the local database keeps earlier runs
@@ -83,7 +83,7 @@ try {
     const asked = []; p.on('request', (r) => { if (!r.url().startsWith(URL) && !r.url().startsWith('data:')) asked.push(`${r.method()} ${r.url()}`); });
     await p.goto(`${URL}/games/`); await p.waitForSelector('a.gplay[data-game]');
     check(`${name}: the games list asks the server nothing`, asked.length === 0);
-    await p.click('.lhead a[data-nav-fame]');
+    await p.click('.ghero a[data-nav-fame]');
     await p.waitForSelector('[data-fame-site=all] [data-fame-card=python] .fchamp b');
     check(`${name}: the halls open from the games page under their own address`, new globalThis.URL(p.url()).pathname === '/games/fame/' && /^Halls of fame/.test(await p.title()) && (await p.locator('[data-fame-card]').count()) === 31);
     check(`${name}: the champion of each game is named`, (await p.textContent('[data-fame-card=python] .fchamp')).includes(an) && (await p.textContent('[data-fame-card=python] .fchamp .res')) === '300' && /No champion yet/.test(await p.textContent('[data-fame-card=mines] [data-fame-champ=small]')) && (await p.textContent('[data-fame-card=mines] [data-fame-champ=medium]')).includes('1:35'));

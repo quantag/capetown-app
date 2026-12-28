@@ -10,6 +10,18 @@
  */
 export interface JobLog { info: (o: object, msg: string) => void; warn: (o: object, msg: string) => void; error: (o: object, msg: string) => void }
 
+/**
+ * With several API nodes on one database a job runs once per interval, on whichever node comes first; the others
+ * learn from the database how that run ended, so "late" means the same on every node. index.ts gives this (table
+ * job_runs); without it, as in the tests of this file, every process runs its own jobs.
+ */
+export interface Turns {
+  /** True when this node takes the run that is due now; false when another node took it within the interval. */
+  take: (name: string, everyMs: number) => Promise<boolean>;
+  done: (name: string, overdue: number) => Promise<void>;
+  last: (name: string) => Promise<{ okAt: number | null; overdue: number } | null>;
+}
+
 interface Job {
   name: string;
   everyMs: number;
@@ -29,7 +41,16 @@ const LATE_AFTER = 3;
 const TRIES = 3;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms).unref());
 
-async function cycle(j: Job, log: JobLog, retryMs: number): Promise<void> {
+async function cycle(j: Job, log: JobLog, retryMs: number, turns?: Turns): Promise<void> {
+  if (turns) {
+    // Should the database not answer here, the job is tried by this node anyway: its own failure is then recorded.
+    const mine = await turns.take(j.name, j.everyMs).catch(() => true);
+    if (!mine) {
+      const l = await turns.last(j.name).catch(() => null);
+      if (l) { if (l.okAt) j.lastOk = Math.max(j.lastOk ?? 0, l.okAt); j.overdue = l.overdue; }
+      return;
+    }
+  }
   j.lastTry = Date.now();
   let err = '';
   for (let i = 0; i < TRIES; i++) {
@@ -38,6 +59,7 @@ async function cycle(j: Job, log: JobLog, retryMs: number): Promise<void> {
       const caughtUp = j.failsInRow > 0;
       j.lastOk = Date.now();
       j.failsInRow = 0;
+      await turns?.done(j.name, j.overdue).catch(() => {});
       if (j.overdue > 0) log.warn({ job: j.name, overdue: j.overdue }, 'cleanup ran but items past their deadline remain');
       else if (caughtUp) log.info({ job: j.name }, 'cleanup caught up after earlier failures');
       return;
@@ -61,10 +83,10 @@ function isLate(j: Job, now = Date.now()): boolean {
  * Registers a job: first run shortly after start (a server that is restarted often must still clean up), then at
  * its interval. Returns a function that runs one cycle now, for tests.
  */
-export function schedule(name: string, everyMs: number, run: Job['run'], log: JobLog, opts: { firstMs?: number; retryMs?: number; timers?: boolean } = {}): () => Promise<void> {
+export function schedule(name: string, everyMs: number, run: Job['run'], log: JobLog, opts: { firstMs?: number; retryMs?: number; timers?: boolean; turns?: Turns } = {}): () => Promise<void> {
   const j: Job = { name, everyMs, run, lastOk: null, lastTry: null, failsInRow: 0, overdue: 0 };
   jobs.set(name, j);
-  const go = () => cycle(j, log, opts.retryMs ?? 5_000);
+  const go = () => cycle(j, log, opts.retryMs ?? 5_000, opts.turns);
   if (opts.timers !== false) {
     // On a timer, outside any request: nothing may be thrown from here.
     const safe = () => { go().catch(() => {}); };

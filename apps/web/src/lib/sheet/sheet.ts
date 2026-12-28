@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { secureGet, secureSet, secureDelete } from '../storage';
+import { docSync, type DocSync } from '../tools/docs';
 import { Day, Err, MAX_COLS, MAX_ROWS, cellAt, cellName, dayDate, dayNumber, evaluate, reads, restructured, shifted, tidy, type Val } from './formula';
 
 /**
@@ -319,14 +320,45 @@ let queue: Promise<unknown> = Promise.resolve();
 const turn = <T>(f: () => Promise<T>): Promise<T> => { const p = queue.then(f); queue = p.catch(() => {}); return p; };
 const readList = async (): Promise<SheetInfo[]> => (await secureGet<SheetInfo[]>(LIST)) ?? [];
 
+const FORMATS: unknown[] = ['num', 'pct', 'EUR', 'USD', 'GBP'] satisfies Format[];
+/** A sheet that came from outside, checked piece by piece: whatever a sheet cannot have is left out. */
+export function sheetFrom(x: any): Sheet | null {
+  if (!x || typeof x !== 'object' || typeof x.id !== 'string' || !x.cells || typeof x.cells !== 'object') return null;
+  const whole = (v: unknown, from: number, to: number, or: number) => (Number.isInteger(v) ? Math.max(from, Math.min(to, v as number)) : or);
+  const s: Sheet = { id: x.id, name: String(x.name ?? '').trim().slice(0, NAME_MAX) || 'Spreadsheet', at: whole(x.at, 0, 1e15, Date.now()), rows: whole(x.rows, 1, MAX_ROWS, ROWS), cols: whole(x.cols, 1, MAX_COLS, COLS), cells: {}, w: {} };
+  for (const [k, c] of Object.entries<any>(x.cells)) {
+    const at = cellAt(k);
+    if (!at || cellName(at.c, at.r) !== k || at.c >= s.cols || at.r >= s.rows || !c || typeof c !== 'object' || typeof c.v !== 'string') continue;
+    s.cells[k] = {
+      v: c.v.slice(0, TEXT_MAX), ...(c.b === 1 ? { b: 1 } : {}), ...(c.a === 'l' || c.a === 'c' || c.a === 'r' ? { a: c.a } : {}), ...(FORMATS.includes(c.f) ? { f: c.f } : {}),
+      ...(Number.isInteger(c.d) ? { d: whole(c.d, 0, 10, 2) } : {}), ...(Number.isInteger(c.bg) ? { bg: whole(c.bg, 1, FILLS, 1) } : {}),
+    };
+  }
+  if (x.w && typeof x.w === 'object') for (let c = 0; c < s.cols; c++) if (Number.isFinite(x.w[c])) s.w[c] = whole(Math.round(x.w[c]), MIN_W, MAX_W, COL_W);
+  return s;
+}
+
 /** The sheets on this device, the one changed last on top. */
 export const listSheets = (): Promise<SheetInfo[]> => turn(async () => (await readList()).sort((a, b) => b.at - a.at));
 export const loadSheet = (id: string): Promise<Sheet | undefined> => turn(() => secureGet<Sheet>(key(id)));
-export const saveSheet = (s: Sheet): Promise<void> => turn(async () => {
+const put = (s: Sheet): Promise<void> => turn(async () => {
   await secureSet(key(s.id), s);
   await secureSet(LIST, [{ id: s.id, name: s.name, at: s.at }, ...(await readList()).filter((x) => x.id !== s.id)]);
 });
-export const deleteSheet = (id: string): Promise<void> => turn(async () => {
-  await secureSet(LIST, (await readList()).filter((x) => x.id !== id));
+const drop = (id: string): Promise<number> => turn(async () => {
+  const list = await readList();
+  await secureSet(LIST, list.filter((x) => x.id !== id));
   await secureDelete(key(id));
+  return list.find((x) => x.id === id)?.at ?? 0;
 });
+/**
+ * Sheets are the same on all of a person's devices (lib/tools/docs.ts): one that changed goes to the others, end-to-end
+ * encrypted, up to SHEET_LIMIT; a larger one stays where it is.
+ */
+export const SHEET_LIMIT = 1_000_000, SHEETS_MAX = 300;
+export const sheetDocs: DocSync = docSync<Sheet>({
+  k: 'sheet', limit: SHEET_LIMIT, max: SHEETS_MAX, nameMax: NAME_MAX,
+  list: () => turn(readList), load: loadSheet, put, drop: async (id) => { await drop(id); }, from: sheetFrom,
+});
+export const saveSheet = async (s: Sheet): Promise<void> => { await put(s); await sheetDocs.changed(s.id); };
+export const deleteSheet = async (id: string): Promise<void> => { await sheetDocs.removed(id, await drop(id)); };

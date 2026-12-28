@@ -31,6 +31,9 @@ try {
   await A.evaluate(([ids, t]) => window.capetown.createConversation('group', ids, t), [ids, 'Groupwithaverylongnamewithoutanyspacesatallinsideitsname']);
   await B.waitForSelector('.convlist li.swiperow', { timeout: 20000 }); await B.click('.convlist li.swiperow'); await B.waitForSelector('.composer textarea');
   await B.fill('.composer textarea', 'hello from the long name'); await B.waitForTimeout(100); await B.keyboard.press('Enter');
+  // A private profile is named in a group once its owner has written there.
+  await C.waitForSelector('.convlist li.swiperow', { timeout: 20000 }); await C.click('.convlist li.swiperow'); await C.waitForSelector('.composer textarea');
+  await C.fill('.composer textarea', 'hi'); await C.waitForTimeout(100); await C.keyboard.press('Enter'); await C.waitForSelector('.bubble:has-text("hi")');
   for (const [label, size] of [['computer', { width: 1100, height: 640 }], ['phone', { width: 390, height: 700 }]]) {
     await A.setViewportSize(size); await A.reload(); await A.waitForSelector('.sidebar');
     // The menu: the name and the address stay inside, the accounts arrow too.

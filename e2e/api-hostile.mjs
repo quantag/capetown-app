@@ -68,6 +68,10 @@ async function send(method, path, token, body, raw) {
   if (status === 429) limited++;
   // The server may close the connection on a body far over the limit before the client has sent it all.
   if (status === -1) cut++;
+  // A town with good numbers: nobody plays MET Norway in this test, and 503 is how the API says that it has no forecast.
+  if (status === 503 && where === 'POST /weather') return;
+  // The same for Astro's orbits: nobody plays the source of the satellites here, and 503 says that there are none right now.
+  if (status === 503 && where === 'POST /sky/satellites') return;
   if (status >= 500) { const k = `${where} -> ${status}${token ? '' : ' (no session)'}`; fives.set(k, (fives.get(k) ?? 0) + 1); }
   if (status === -1 && !(await health())) { down = true; console.log(`FAIL the API stopped answering after ${where}`); failed = true; }
 }

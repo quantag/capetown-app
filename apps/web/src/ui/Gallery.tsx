@@ -86,7 +86,7 @@ export function Gallery({ userId }: { userId: string }) {
 /** Who sees my public part right now, and that it is not end-to-end encrypted. */
 const publicNote = () => {
   const me = engine.me!;
-  return `${me.public && me.username ? 'Everybody in CapeTown can see these on your profile.' : 'Your profile is private, so these are seen by anyone who has a chat or a group with you, also a chat you have not answered.'} Somebody you blocked may still see them. They are not end-to-end encrypted: CapeTown's server can read them, and a moderator can remove what is reported.`;
+  return `${me.public && me.username ? `${engine.config.publicProfiles ? 'Everybody can see these on your profile, also without a GateCape account.' : 'Everybody in GateCape can see these on your profile.'}` : 'Your profile is private, so these are seen by anyone who has a chat or a group with you, also a chat you have not answered.'} Somebody you blocked may still see them. They are not end-to-end encrypted: GateCape's server can read them, and a moderator can remove what is reported.`;
 };
 
 /** The decrypted picture of a file as an address for <img>, loaded only once `wanted`. */

@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// Calls, notices and "Share to CapeTown" inside the iPhone app (apps/ios). This test plays the app's part of the
+// Calls, notices and "Share to GateCape" inside the iPhone app (apps/ios). This test plays the app's part of the
 // bridge and Apple's push service: the page must give the server the phone's push addresses, a call must be pushed
 // with nothing but its id, ring on the phone's own screen and not in the page, and follow what is pressed there.
 // Needs the API started with APNS_* pointing at port 9443 (e2e/run-all.sh sets them).
@@ -57,6 +57,14 @@ try {
   const sent = []; B.on('request', (r) => { if (/\/push\/native$/.test(r.url())) sent.push(r.postDataJSON()); });
   await A.click('button[title="New chat"]'); await A.fill('.modal input[name=who]', `ncb${s}@x.com`); await A.click('.modal button:has-text("Start")'); await A.waitForSelector('.composer textarea');
   await A.fill('.composer textarea', 'hi'); await A.waitForTimeout(100); await A.keyboard.press('Enter');
+  await B.waitForSelector('.convlist li:has-text("Message request")');
+  // A request that waits for its answer rings no phone: its sender is still a stranger.
+  const keys = (p) => p.evaluate(() => [...globalThis.capetown.conversations.keys()]);
+  const idsA = await keys(A); const direct = (await keys(B)).find((id) => idsA.includes(id));
+  await B.evaluate(() => globalThis.capetown.enablePush());
+  pushes.length = 0; const early = await A.evaluate((c) => globalThis.capetown.callInvite(c, false), direct); await A.waitForTimeout(1000);
+  const quiet = !!direct && !pushes.some((x) => x.type === 'voip');
+  await A.evaluate(([c, id]) => globalThis.capetown.callEnd(c, id, false), [direct, early]); await A.waitForTimeout(300);
   await B.click('.convlist li:has-text("Message request")'); await B.click('.request button:has-text("Accept")'); await B.waitForSelector('.composer textarea');
 
   // Notices are allowed with a tap; the phone's address for them goes to the server.
@@ -68,7 +76,8 @@ try {
     pushes.length = 0; await fresh(B); await from.click(how); await rang(B); await from.waitForTimeout(700);
     const r = pushes.some((x) => x.type === 'voip'); await hangUp(from); await until(() => said(B, 'over')); await gone(B, '.callbar'); return r;
   };
-  check('a call from somebody I never wrote to is not pushed as a ring', !(await rings(A)));
+  check('a call from somebody I never answered is not pushed as a ring', quiet, String(direct));
+  check('once I accepted their request it is (my own press, like an answer)', await rings(A));
   await B.fill('.composer textarea', 'hello'); await B.waitForTimeout(100); await B.keyboard.press('Enter'); await A.waitForSelector('.msg:has-text("hello"), .bubble:has-text("hello")');
   check('after I wrote there it is', await rings(A));
   const group = await A.evaluate((u) => globalThis.capetown.createConversation('group', [u], 'Ring group'), await B.evaluate(() => globalThis.capetown.me.id));

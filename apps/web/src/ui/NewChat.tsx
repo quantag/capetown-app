@@ -76,7 +76,7 @@ export function NewChat({ group: startGroup, channel = false, onClose, onOpen }:
       {canPublic && (
         <div className="chantype" role="radiogroup" aria-label="Channel type">
           <label className="checkrow"><input type="radio" name="chantype" value="private" checked={!isPublic} onChange={() => setIsPublic(false)} /> <span><b>Private</b><span className="muted small"> People join by invitation only. Nobody else can find the channel or read it.</span></span></label>
-          <label className="checkrow"><input type="radio" name="chantype" value="public" checked={isPublic} onChange={() => setIsPublic(true)} /> <span><b>Public</b><span className="muted small"> Anyone on CapeTown can find it in Public Channels, join and read it. Its name, picture and description are shown to everyone.</span></span></label>
+          <label className="checkrow"><input type="radio" name="chantype" value="public" checked={isPublic} onChange={() => setIsPublic(true)} /> <span><b>Public</b><span className="muted small"> Anyone on GateCape can find it in Public Channels, join and read it. Its name, picture and description are shown to everyone.</span></span></label>
           {isPublic && <textarea name="chanabout" placeholder="What is this channel about? (shown in Public Channels)" maxLength={CHANNEL_ABOUT_MAX} rows={2} value={about} onChange={(e) => setAbout(e.target.value)} />}
           <p className="muted small">You can switch between private and public at any time.</p>
         </div>
@@ -93,7 +93,7 @@ export function NewChat({ group: startGroup, channel = false, onClose, onOpen }:
       {group && iconError && <p className="error small" data-iconerror role="alert">{iconError}</p>}
       <PeoplePicker selected={people} onChange={setPeople} single={!group} onPick={start} />
       {group && <button name="creategroup" disabled={busy || (channel ? !title.trim() : people.length === 0)} onClick={create}>{channel ? (people.length ? `Create channel with ${people.length} ${people.length === 1 ? 'subscriber' : 'subscribers'}` : 'Create channel') : people.length ? `Create group with ${people.length} ${people.length === 1 ? 'person' : 'people'}` : 'Create group'}</button>}
-      <p className="muted small">People need to have signed in to CapeTown once before you can add them.</p>
+      <p className="muted small">People need to have signed in to GateCape once before you can add them.</p>
       {error && <p className="error">{error}</p>}
     </Modal>
   );

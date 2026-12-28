@@ -5,9 +5,10 @@ import { dateTime } from '../lib/time';
 import { useEffect, useState } from 'react';
 import { engine } from '../lib/engine';
 import {
-  REASONS, reasonLabel, modMe, answerInvite, listReports, closeChannel, removeMedia, closeReports, listSuspended, liftSuspension, listTeam, inviteModerator, removeFromTeam, listLog, totals,
+  REASONS, reasonLabel, modMe, answerInvite, listReports, closeChannel, removeMedia, removeListing, removeBusiness, listingPhoto, closeReports, listSuspended, liftSuspension, listTeam, inviteModerator, removeFromTeam, listLog, totals,
   type ModMe, type ReportedAccount, type SuspendedAccount, type TeamMember, type LogRow, type Totals,
 } from '../lib/moderation';
+import { coverOf, playName, SITES } from '../lib/page';
 import { Avatar } from './Avatar';
 import { GalleryMedia } from './Gallery';
 import { AllScreenTime } from './ScreenTime';
@@ -33,7 +34,7 @@ export function Moderation() {
   if (!me) return <p className="muted pad">{error || 'Loading…'}</p>;
   if (me.invited) return (
     <div className="group pad modinvite">
-      <b>You are invited to be a CapeTown moderator</b>
+      <b>You are invited to be a GateCape moderator</b>
       <p className="muted small">Moderators look at reports about accounts and can remove a profile from Browse or suspend an account. They can't read anyone's chats, calls or Stories, and don't see emails, contacts or who reported. Each action asks for your passkey and is written to a log the admin reads.</p>
       <div className="row">
         <button name="acceptmod" onClick={() => answerInvite(true).then(() => { engine.role = 'moderator'; load(); }).catch((e) => setError(e.message))}>Accept</button>
@@ -86,6 +87,26 @@ function ReportedMedia({ media, onRemove }: { media: NonNullable<ReportedAccount
   );
 }
 
+/** A reported listing of the Market: its words at once, its photos only on a press. */
+function ReportedListing({ listing, onRemove }: { listing: NonNullable<ReportedAccount['reports'][number]['listing']>; onRemove: () => void }) {
+  const [urls, setUrls] = useState<string[] | null>(null);
+  useEffect(() => () => { urls?.forEach((u) => u && URL.revokeObjectURL(u)); }, [urls]);
+  if (!listing.title) return <p className="muted small" data-modlisting={listing.id}>About a listing in the Market that is not there any more.</p>;
+  const price = listing.price === null || listing.price === undefined ? 'no price' : listing.price === 0 ? 'free' : `${(listing.price / 100).toFixed(2)} ${listing.currency ?? ''}`;
+  return (
+    <div className="modmedia" data-modlisting={listing.id}>
+      <span className="muted small">About this listing in the Market ({listing.kind === 'want' ? 'wanted' : 'for sale'}, {price}{listing.place ? `, ${listing.place}` : ''}{listing.state && listing.state !== 'open' ? `, ${listing.state}` : ''}):</span>
+      <blockquote><b>{listing.title}</b>{listing.body ? <><br />{listing.body}</> : null}</blockquote>
+      {listing.typedBy && <span className="muted small" data-modtyped>A listing of their business. Typed by {listing.typedBy.name || 'somebody of the business'}; the report is about the business, not about that person.</span>}
+      {urls && <div className="row" style={{ flexWrap: 'wrap' }}>{urls.map((u, i) => (u ? <img key={i} src={u} alt="" style={{ maxWidth: 220, maxHeight: 220, borderRadius: 8 }} /> : null))}</div>}
+      <div className="row">
+        {!urls && !!listing.photos && <button className="secondary" name="showlisting" onClick={() => { void Promise.all(Array.from({ length: listing.photos! }, (_, n) => listingPhoto(listing.id, n))).then(setUrls); }}>Show its {listing.photos === 1 ? 'photo' : `${listing.photos} photos`}</button>}
+        <button className="danger" name="removelisting" onClick={onRemove}>Take it down</button>
+      </div>
+    </div>
+  );
+}
+
 function Reports() {
   const [list, error, load, setError] = useLoad(listReports);
   const [suspend, setSuspend] = useState<string | null>(null);
@@ -113,6 +134,7 @@ function Reports() {
               {!!r.target.needs?.length && <div><span className="muted">Needs: </span>{r.target.needs.join(' · ')}</div>}
             </div>
           ) : null}
+          {r.target.page && r.target.username ? <ModPage username={r.target.username} page={r.target.page} /> : null}
           <div className="muted small">{r.reports.length} report{r.reports.length === 1 ? '' : 's'}</div>
           {r.reports.map((x) => (
             <div className="modreport" key={x.id}>
@@ -128,6 +150,16 @@ function Reports() {
                 </div>
               )}
               {x.media && <ReportedMedia media={x.media} onRemove={() => confirm('Take this down? The files are deleted. The owner sees that a moderator removed it, and the reason.') && act(removeMedia(r.target.id, r.reports.filter((y) => y.media?.id === x.media!.id).map((y) => y.id), x.media!.id, x.reason))} />}
+              {x.listing && <ReportedListing listing={x.listing} onRemove={() => confirm('Take this listing down? Its photos are deleted. The owner sees that a moderator removed it, and the reason.') && act(removeListing(r.target.id, r.reports.filter((y) => y.listing?.id === x.listing!.id).map((y) => y.id), x.listing!.id, x.reason))} />}
+              {x.business && (x.business.username
+                ? <div className="modchannel" data-modbusiness={x.business.username}>
+                    <span className="muted small">About their business{x.business.removed ? ' (taken down already)' : ''}:</span>
+                    <div className="row">
+                      <div className="grow"><b>{x.business.name}</b> <span className="muted">@{x.business.username}</span>{x.business.category && <span className="muted small"> · {x.business.category}</span>}{x.business.about && <div className="muted small">{x.business.about}</div>}</div>
+                      {!x.business.removed && <button className="danger" name="removebusiness" onClick={() => confirm(`Take @${x.business!.username} down? Its page is gone and nobody can start a chat with it. Its people keep their chats. An admin can put it back.`) && act(removeBusiness(r.target.id, r.reports.filter((y) => y.business?.id === x.business!.id).map((y) => y.id), x.business!.username!))}>Take it down</button>}
+                    </div>
+                  </div>
+                : <p className="muted small">About a business that is not there any more.</p>)}
               {x.note && <p>{x.note}</p>}
               {x.evidence.length > 0 && (
                 <div className="modevidence">
@@ -214,6 +246,28 @@ function Log() {
       {rows.map((r: LogRow) => (
         <div key={r.id} className="modlogrow"><span className="muted small">{when(r.at)}</span> <b>{r.actor.startsWith('server') || r.actor.startsWith('deleted') ? r.actor : `@${r.actor}`}</b> {ACTIONS[r.action] ?? r.action} {r.target}{r.detail ? <span className="muted small"> ({r.detail})</span> : null}</div>
       ))}
+    </div>
+  );
+}
+
+/** What a reported person's public page shows to everybody, since a report can be about that: its lines, links and cover. */
+function ModPage({ username, page }: { username: string; page: NonNullable<ReportedAccount['target']['page']> }) {
+  const [cover, setCover] = useState('');
+  useEffect(() => {
+    if (!page.cover) { setCover(''); return; }
+    let url = '', gone = false;
+    coverOf(username, page.cover).then((u) => { if (gone) { if (u) URL.revokeObjectURL(u); } else { url = u; setCover(u); } }).catch(() => {});
+    return () => { gone = true; if (url) URL.revokeObjectURL(url); };
+  }, [username, page.cover]);
+  const links = SITES.filter((s) => page.links[s.id]);
+  if (!page.cover && !page.about && !page.status && !links.length && !page.games.length) return null;
+  return (
+    <div className="small modservices modpage" data-modpage>
+      {page.cover ? <div><span className="muted">Cover of their own: </span>{cover ? <img className="modcover" src={cover} alt="The cover of this person's page" /> : 'loading…'}</div> : null}
+      {page.status && <div><span className="muted">Status: </span>{page.status}</div>}
+      {page.about && <div><span className="muted">About: </span>{page.about}</div>}
+      {!!links.length && <div><span className="muted">Links: </span>{links.map((s) => `${s.name} ${page.links[s.id]}`).join(' · ')}</div>}
+      {!!page.games.length && <div><span className="muted">Plays: </span>{page.games.map(playName).filter(Boolean).join(' · ')}</div>}
     </div>
   );
 }

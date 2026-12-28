@@ -4,7 +4,7 @@
 import { secureGet, secureSet } from '../storage';
 
 /**
- * Home Guard: CapeTown's own trap game for one player. It is the night before Christmas, burglars are on their way,
+ * Home Guard: GateCape's own trap game for one player. It is the night before Christmas, burglars are on their way,
  * and a boy has the house to himself. Before they come he searches the rooms for useful things (three fit in his
  * bag), puts one or two of them together to a trap at one of eleven places, and secures the house: bars the front
  * door with a chair, locks the kitchen window, calls the police. Tracks in the snow show which way each burglar will

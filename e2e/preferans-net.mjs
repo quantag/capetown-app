@@ -53,7 +53,7 @@ try {
   await A.waitForFunction((t) => document.querySelector('.chathead .title')?.textContent.includes(t), GR, { timeout: 20000 });
   for (const p of [B, C, D]) { await p.waitForSelector(`.convlist li:has-text("${GR}")`, { timeout: 20000 }); await open(p, GR); }
 
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]'); await A.waitForSelector('.apps');
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]').then(() => A.click('button[name=sub-all]')); await A.waitForSelector('.apps');
   await A.click('.apps button[name=app-preferans]'); await A.waitForSelector('.preferans [data-prfstart], .scroll button, .rules button');
   await A.evaluate(() => [...document.querySelectorAll('button')].find((x) => /^rules-(go|play)|rulesgo/.test(x.name))?.click());
   await A.waitForSelector('.preferans button[name=prf-who]'); await A.click('.preferans button[name=prf-who]'); await shot(A, 'net-choose');

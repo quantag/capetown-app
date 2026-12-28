@@ -198,7 +198,7 @@ function MinesGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?:
             ) : <div className="gameacts">
               {ask
                 ? <><span className="small">Start over? This game will be dropped.</span><button name="mf-new-yes" className="danger" onClick={again}>Start over</button><button name="mf-new-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
-                : <button name="mf-new" className={f.over ? '' : 'secondary'} onClick={() => (running ? setAsk(true) : again())}><Lbl d={G.again}>New game</Lbl></button>}
+                : <button name="mf-new" className={f.over ? 'gended' : 'secondary'} onClick={() => (running ? setAsk(true) : again())}><Lbl d={G.again}>New game</Lbl></button>}
               {!ask && onChallenge && <button name="mf-duel" className="secondary" onClick={() => onChallenge(st.level)}><Lbl d={G.duel}>Challenge</Lbl></button>}
             </div>}
           </>}

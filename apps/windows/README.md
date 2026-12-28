@@ -1,13 +1,13 @@
-# CapeTown for Windows
+# GateCape for Windows
 
-A small Windows program that shows CapeTown in its own window and keeps it running in the notification
+A small Windows program that shows GateCape in its own window and keeps it running in the notification
 area by the clock. It is built for the Microsoft Store.
 
 ## What it does
 
-- Opens the CapeTown site in a window of its own (Microsoft Edge WebView2, a part of Windows 10 and 11).
+- Opens the GateCape site in a window of its own (Microsoft Edge WebView2, a part of Windows 10 and 11).
 - Closing the window does not quit: the icon stays by the clock. Click it to open the window again;
-  right-click for the menu (Open CapeTown, Start with Windows, Reload, Quit CapeTown).
+  right-click for the menu (Open GateCape, Start with Windows, Reload, Quit GateCape).
 - The icon shows the number of unread messages; installed from the Store, the taskbar icon shows it too.
 - New messages and calls arrive as Windows notifications while the window is closed or minimised. A click
   on one opens the window. For a ringing call the window comes up by itself, without taking the keyboard.
@@ -22,7 +22,7 @@ one place where the encryption lives.
 
 ## Rules the program keeps
 
-- It shows one site, `https://capetown-app.site`, and nothing else. Any other address goes to the browser.
+- It shows one site, `https://gatecape.app`, and nothing else. Any other address goes to the browser.
 - The page has no channel into the program: web messages and host objects are off. Inside this window the
   page can do exactly what it can do in a browser. The program reads two things from it, both of which a
   browser shows on a tab anyway: the title (for the unread number) and its notifications.
@@ -49,7 +49,7 @@ On Windows with the .NET 10 SDK and the Windows SDK:
 writes `apps/windows/out/CapeTown_<version>_x64.msix`, signed with a throwaway certificate whose key is
 made for that one build and deleted at its end. This test package is for developers and build machines
 only: installing it needs `out/CapeTown-test.cer` in "Trusted People" of the local machine, which nobody
-should do on a computer they use. People install CapeTown from the Store.
+should do on a computer they use. People install GateCape from the Store.
 For the Store, pass the three values Partner Center shows for the app under Product identity; that
 package is left unsigned because the Store signs it:
 
@@ -58,7 +58,7 @@ package is left unsigned because the Store signs it:
 To run it without a package: `dotnet run --project apps/windows`. The code also compiles on Linux and
 macOS (`dotnet build apps/windows`), which is useful as a check; it runs only on Windows.
 
-`CapeTown.exe --selftest <folder>` opens the site, checks what works in the window, and writes
+`GateCape.exe --selftest <folder>` opens the site, checks what works in the window, and writes
 `results.json` with pictures into the folder. The build runs it on a Windows machine. It never touches
 an account on the computer: it works in an empty data folder of its own, which it deletes at the end, so
 it always sees the signed-out site.
@@ -79,5 +79,5 @@ the same set.
 
 - 64-bit Intel and AMD computers. Windows on Arm runs it through its built-in translation.
 - Windows 10 version 2004 or newer.
-- Notifications need the app to be running (by the clock is enough). After "Quit CapeTown" nothing arrives
+- Notifications need the app to be running (by the clock is enough). After "Quit GateCape" nothing arrives
   until it is started again; "Start with Windows" covers restarts of the computer.

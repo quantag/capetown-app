@@ -18,7 +18,7 @@ const mk = async (name) => { const p = await (await b.newContext({ viewport: { w
 const pick = async (p, names) => { for (const n of names) { await p.fill('.modal input[name=who]', `${n}${s}@x.com`); await p.click('.modal button:has-text("Add")'); await p.waitForSelector(`.modal .person:has-text("${n}${s}") input:checked`); } };
 const open = async (p, title) => { await p.click(`.convlist li:has-text("${title}")`); await p.waitForFunction((t) => document.querySelector('.chathead .title')?.textContent.includes(t), title); };
 const shot = (p, name) => p.screenshot({ path: `${SHOTS}/${name}.png` }).catch(() => {});
-const apps = async (p) => { if (await p.$('.apps')) return; await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); await p.waitForSelector('.apps'); };
+const apps = async (p) => { if (await p.$('.apps')) return; await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]').then(() => p.click('button[name=sub-all]')); await p.waitForSelector('.apps'); };
 const net = (p, st, timeout = 20000) => p.waitForFunction((x) => document.querySelector('.buggies')?.dataset.net === x, st, { timeout }).then(() => true, () => false);
 const cars = (p) => p.evaluate(() => { const g = window.__buggiesRace.game; return g ? g.cars.map((c) => ({ kind: c.kind, prog: c.prog, x: c.x, y: c.y, done: c.done })) : null; });
 const pilot = (p, on) => p.evaluate((on) => { window.__buggiesPilot = on; }, on);
@@ -98,6 +98,8 @@ try {
   await B.click('.card2.race button[name=racejoin]');
   check('the one who joined waits for the starter', (await net(B, 'lobby')) && !(await B.$('.buggies button[name=bg-start]')));
   await A.waitForFunction(() => document.querySelectorAll('.buggies .bglobby .bgrows li')[1]?.textContent !== 'Computer', null, { timeout: 15000 }).catch(() => {});
+  // The name of somebody with a private profile arrives a moment after they step to the line.
+  await A.waitForFunction((n) => document.querySelectorAll('.buggies .bglobby .bgrows li')[1]?.textContent === n, `bea${s}`, { timeout: 5000 }).catch(() => {});
   check('both see the two of them at the line', (await A.$$eval('.buggies .bglobby .bgrows li', (els) => els.map((e) => e.textContent).join())) === `You,bea${s},Computer,Computer` && (await B.$$eval('.buggies .bglobby .bgrows li', (els) => els.map((e) => e.textContent).join())) === `ann${s},You,Computer,Computer`);
   await shot(A, 'race-lobby');
   await A.click('.buggies button[name=bg-start]');
@@ -191,10 +193,10 @@ try {
   check('signed out, the home page says there is a race', /invited to a toy car race, Rally/.test(await D.textContent('.linvite.game')) && !(await D.textContent('.linvite.game')).includes(`ann${s}`));
   await D.fill('input[type=email]', `dan${s}@x.com`); await D.click('.devlogin button:has-text("Sign in")'); await D.waitForSelector('.welcome'); await D.click('.welcome button:has-text("Continue")');
   await D.waitForSelector('[data-gameinvite=buggies]');
-  check('after sign-in the newcomer is asked, with the name; nothing has started', (await D.textContent('[data-gameinvite=buggies]')).includes(`ann${s}`) && /toy car race/.test(await D.textContent('[data-gameinvite=buggies]')) && !(await D.$('.buggies')));
+  check('after sign-in the newcomer is asked (a private inviter is not named); nothing has started', /GateCape user invites you/.test(await D.textContent('[data-gameinvite=buggies]')) && /toy car race/.test(await D.textContent('[data-gameinvite=buggies]')) && !(await D.$('.buggies')));
   await D.click('button[name=invite-play]');
   check('Play takes the newcomer to the starting line', (await net(D, 'lobby', 30000)) && !!(await D.waitForSelector('.buggies button[name=bg-start]', { timeout: 10000 }).catch(() => null)));
-  if (await A.isVisible('button[name=folderback]')) await A.click('button[name=folderback]'); await A.click('button[aria-label="Back to chats"]').catch(() => {});
+  while (await A.isVisible('button[name=folderback]')) await A.click('button[name=folderback]'); await A.click('button[aria-label="Back to chats"]').catch(() => {});
   await A.waitForSelector(`.convlist li:not(.savedrow):has-text("dan${s}")`, { timeout: 30000 });
   await A.click(`.convlist li:not(.savedrow):has-text("dan${s}")`);
   await A.waitForSelector('.card2.race[data-race=open] button[name=racejoin]', { timeout: 20000 });

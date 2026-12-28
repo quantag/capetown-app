@@ -1,32 +1,36 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type PointerEvent as Ptr, type ReactNode } from 'react';
-import { encryptAndUpload } from '../lib/attachments';
-import { engine } from '../lib/engine';
-import { bars } from '../lib/recorder';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type CSSProperties, type ComponentType, type PointerEvent as Ptr, type ReactNode } from 'react';
 import { dateTime } from '../lib/time';
 import { Machine } from '../lib/synth/machine';
 import { recordMic, type MicTake } from '../lib/synth/mic';
-import { echoSteps, loudness, render, wav } from '../lib/synth/sound';
+import { echoSteps } from '../lib/synth/sound';
 import {
   BPM_MAX, BPM_MIN, ENGINES, KITS, MAX_BARS, MIC, NAME_MAX, PADS, PAD_NAMES, STEPS, TRACKS, blank, demo, double, isEmpty, lengthOf, setBars, setStep, stepTime, withDrums, withTrack,
   type Channel, type Song,
 } from '../lib/synth/song';
+import { onToolsArrived } from '../lib/tools/changed';
+import { onDocArrived } from '../lib/tools/docs';
 import { deleteTape, listTapes, loadTape, saveTape, type TapeInfo } from '../lib/synth/store';
-import { Avatar } from './Avatar';
-import { convAvatar, convTitle } from './Main';
 import { Screen, type Look, type Page } from './synthScreen';
+import { SaveWork } from './KeepWork';
+import type { Work } from '../lib/handOver';
+import { TrackTimes, useTrack, type SendProps } from './synthTrack';
 import { I, Icon } from './icons';
+import './sheet.css';
 import './synth.css';
 
 /**
  * The Pocket Synth, a tool in Apps, drawn after the person's own picture ("FORM 01"): eight sounds, drums, a tape of
  * four tracks and a mixer. The buttons stay where they are and mean something else on each page, as their labels
  * say. What a tape is lives in lib/synth/song, how it sounds in lib/synth/sound, playing and recording in
- * lib/synth/machine; this file is the front of the box. Tapes stay on this device until one is sent.
+ * lib/synth/machine; this file is the front of the box. Tapes are kept on the person's devices until one is sent.
+ *
+ * `Send` is the window that sends a track to a chat; the messenger brings it (SynthInChats.tsx). Without it, on the
+ * public page, Save leads into the messenger with the tape (KeepWork.tsx) or makes a sound file. Nothing of the chats may be imported here.
  */
-export default function Synth({ onClose }: { onClose: () => void }) {
+export default function Synth({ onClose, Send }: { onClose: () => void; Send?: ComponentType<SendProps> }) {
   const [song, setSong] = useState<Song | null>(null);
   const [shelf, setShelf] = useState(false);
   // The tape used last lies in the machine; the very first time it is a short tune, so that Play plays something.
@@ -35,17 +39,25 @@ export default function Synth({ onClose }: { onClose: () => void }) {
     listTapes().then(async (l) => (l[0] && (await loadTape(l[0].id))) || demo()).catch(() => demo()).then((s) => { if (live) setSong(s); });
     return () => { live = false; };
   }, []);
+  // The tape in the machine was changed or deleted on another device of the person: the machine holds what is kept.
+  const open = useRef<string | null>(null); open.current = song?.id ?? null;
+  const [turn, setTurn] = useState(0);
+  useEffect(() => onDocArrived((k, id, gone) => {
+    if (k !== 'tape' || id !== open.current) return;
+    (gone ? listTapes().then(async (l) => (l[0] && (await loadTape(l[0].id))) || demo()) : loadTape(id)).then((s) => { if (s && open.current === id) { setSong(s); setTurn((n) => n + 1); } }).catch(() => {});
+  }), []);
   return (
     <div className="backdrop top pxback" onClick={onClose}>
       <div className="modal pocket" onClick={(e) => e.stopPropagation()}>
-        {song && <Box key={song.id} start={song} asleep={shelf} onShelf={() => setShelf(true)} onClose={onClose} />}
+        {song && <Box key={`${song.id} ${turn}`} start={song} asleep={shelf} Send={Send} onShelf={() => setShelf(true)} onClose={onClose} />}
       </div>
-      {shelf && song && <Shelf now={song.id} onOpen={(s) => { setSong(s); setShelf(false); }} onClose={() => setShelf(false)} />}
+      {shelf && song && <Shelf now={song.id} chats={!!Send} onOpen={(s) => { setSong(s); setShelf(false); }} onClose={() => setShelf(false)} />}
     </div>
   );
 }
 
 const S = {
+  save: <path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14" />,
   undo: <path d="M8 5 4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3" />, redo: <path d="M16 5l4 4-4 4M20 9H10a6 6 0 0 0 0 12h3" />,
   tapes: <><rect x="3" y="6" width="18" height="12.500" rx="2.500" /><circle cx="8.500" cy="12" r="2" /><circle cx="15.500" cy="12" r="2" /><path d="M8.500 14h7" /></>,
   home: <path d="M7 6v12M18 6v12l-8-6z" fill="currentColor" strokeLinejoin="round" />, stop: <rect x="6.500" y="6.500" width="11" height="11" rx="1" fill="currentColor" stroke="none" />, rec: <circle cx="12" cy="12" r="6.500" fill="currentColor" stroke="none" />,
@@ -98,7 +110,7 @@ function Btn({ on, children, className = '', ...p }: { on?: boolean; children: R
 
 const useMedia = (q: string) => { const [m, set] = useState(() => matchMedia(q).matches); useEffect(() => { const l = matchMedia(q), f = () => set(l.matches); f(); l.addEventListener('change', f); return () => l.removeEventListener('change', f); }, [q]); return m; };
 
-function Box({ start, asleep, onShelf, onClose }: { start: Song; asleep: boolean; onShelf: () => void; onClose: () => void }) {
+function Box({ start, asleep, Send, onShelf, onClose }: { start: Song; asleep: boolean; Send?: ComponentType<SendProps>; onShelf: () => void; onClose: () => void }) {
   const [, redraw] = useReducer((x: number) => x + 1, 0);
   const box = useRef<Machine | null>(null); const m = (box.current ??= new Machine(start));
   const [page, setPage] = useState<Page>('synth');
@@ -106,7 +118,8 @@ function Box({ start, asleep, onShelf, onClose }: { start: Song; asleep: boolean
   const [pad, setPad] = useState(0), [strip, setStrip] = useState(0), [bar, setBar] = useState<number | null>(null), [roll, setRoll] = useState(false);
   const [say, setSay] = useState<string | null>(null);
   const [mic, setMic] = useState<MicTake | null>(null), [waiting, setWaiting] = useState(false);
-  const [dialog, setDialog] = useState<'send' | 'help' | null>(null);
+  const [dialog, setDialog] = useState<'send' | 'help' | 'keep' | null>(null);
+  const work = useMemo<Work>(() => ({ tool: 'synth', doc: m.song }), [dialog]);
   const [note, setNote] = useState<{ text: string; bad?: boolean } | null>(null);
   const [name, setName] = useState<string | null>(null);
   const s = m.song, small = useMedia('(max-width: 760px) and (orientation: portrait)');
@@ -158,6 +171,8 @@ function Box({ start, asleep, onShelf, onClose }: { start: Song; asleep: boolean
     try { const data = await t.stop(); m.apply({ ...withTrack(m.song, m.track, { p: m.song.tracks[m.track].p.map((p, i) => (i === MIC ? [...ENGINES[MIC].preset] : p)) }), mics: m.song.mics.map((x, i) => (i === m.track ? data : x)) }); tell('Play it on the keys.'); } catch (e: any) { tell(e.message, true); } finally { setWaiting(false); }
   }, [m]);
   const micStart = async () => {
+    // The public pages have no use of the microphone (deploy/apache/capetown-info.conf), so do not ask for it.
+    if (!Send) return tell('Recording with the microphone works in the GateCape messenger.', true);
     m.hush(); setWaiting(true); setNote(null);
     try { const t = await recordMic(() => void micStop()); if (!root.current || document.hidden) return t.cancel(); micRef.current = t; setMic(t); } catch (e: any) { tell(e.message, true); } finally { setWaiting(false); }
   };
@@ -266,7 +281,7 @@ function Box({ start, asleep, onShelf, onClose }: { start: Song; asleep: boolean
         <button className="round flat" name="synth-undo" aria-label="Undo" title="Undo" disabled={!m.canUndo} onClick={() => m.undo()}><Icon d={S.undo} /></button>
         <button className="round flat pxredo" name="synth-redo" aria-label="Redo" title="Redo" disabled={!m.canRedo} onClick={() => m.redo()}><Icon d={S.redo} /></button>
         <button className="round flat" name="synth-help" aria-label="How it works" title="How it works" onClick={() => setDialog('help')}><Icon d={I.info} /></button>
-        <button className="pxsend" name="synth-send" aria-label="Send" onClick={() => (isEmpty(s) ? tell('There is nothing on the tape yet.', true) : setDialog('send'))}><Icon d={I.send} size={17} /> <span>Send</span></button>
+        <button className="pxsend" name="synth-send" aria-label={Send ? 'Send' : 'Save'} onClick={() => (isEmpty(s) ? tell('There is nothing on the tape yet.', true) : setDialog(Send ? 'send' : 'keep'))}><Icon d={Send ? I.send : S.save} size={17} /> <span>{Send ? 'Send' : 'Save'}</span></button>
         <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
       </header>
       <div className="pxstage">
@@ -306,8 +321,9 @@ function Box({ start, asleep, onShelf, onClose }: { start: Song; asleep: boolean
           </div>
         </div>
       </div>
-      {dialog === 'send' && <SendTrack song={s} onClose={() => setDialog(null)} onSent={(to) => { setDialog(null); tell(`Sent to ${to}.`); }} />}
-      {dialog === 'help' && <Help onClose={() => setDialog(null)} />}
+      {dialog === 'send' && (Send ? <Send song={s} onClose={() => setDialog(null)} onSent={(to) => { setDialog(null); tell(`Sent to ${to}.`); }} /> : <SaveTrack song={s} onClose={() => setDialog(null)} />)}
+      {dialog === 'keep' && <SaveWork work={work} onFile={() => setDialog('send')} onClose={() => setDialog(null)} />}
+      {dialog === 'help' && <Help mic={!!Send} onClose={() => setDialog(null)} />}
     </>
   );
 }
@@ -403,10 +419,10 @@ function Strip({ m, i, on, onPick, onMute, onDone, gesture }: { m: Machine; i: n
 }
 
 // ---------- the tapes ----------
-function Shelf({ now, onOpen, onClose }: { now: string; onOpen: (s: Song) => void; onClose: () => void }) {
+function Shelf({ now, chats, onOpen, onClose }: { now: string; chats: boolean; onOpen: (s: Song) => void; onClose: () => void }) {
   const [list, setList] = useState<TapeInfo[] | null>(null), [err, setErr] = useState<string | null>(null), [gone, setGone] = useState<TapeInfo | null>(null);
   const load = () => listTapes().then(setList).catch((e) => { setList([]); setErr(e.message); });
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); return onToolsArrived(() => { void load(); }); }, []);
   const free = () => { const names = new Set(list?.map((x) => x.name)); let n = 1; while (names.has(`Tape ${n}`)) n++; return `Tape ${n}`; };
   return (
     <div className="backdrop top" onClick={(e) => { e.stopPropagation(); onClose(); }}>
@@ -423,7 +439,7 @@ function Shelf({ now, onOpen, onClose }: { now: string; onOpen: (s: Song) => voi
               {x.id !== now && <button className="round flat" aria-label={`Delete ${x.name}`} title="Delete" onClick={() => setGone(x)}><Icon d={I.trash} size={20} /></button>}
             </div>
           ))}
-          <p className="small muted">Tapes are kept encrypted on this device only: they do not go to the server, and not to your other devices. Send one to a chat to share it.</p>
+          <p className="small muted">{chats ? 'Tapes are kept encrypted on your devices: a tape made here appears on your other devices, and the server cannot read it. ' : 'Tapes are kept in this browser only. '}{chats ? 'Send one to a chat to share it.' : 'Here they are drafts: press Save to keep one in GateCape or as a sound file.'}</p>
         </div>
       </div>
       {gone && (
@@ -438,60 +454,29 @@ function Shelf({ now, onOpen, onClose }: { now: string; onOpen: (s: Song) => voi
   );
 }
 
-// ---------- sending ----------
-/** A track is sent as sound that everybody can play, never as the tape itself. Longer than this it gets too large. */
-const LONGEST = 150;
-function SendTrack({ song, onClose, onSent }: { song: Song; onClose: () => void; onSent: (to: string) => void }) {
-  const once = lengthOf(song) * stepTime(song), [times, setTimes] = useState(once < 12 ? 2 : 1), [to, setTo] = useState<string | null>(null), [q, setQ] = useState(''), [busy, setBusy] = useState<string | null>(null), [err, setErr] = useState<string | null>(null);
-  const alive = useRef(true); useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  const chats = [...engine.conversations.values()].filter((c) => engine.canForwardTo(c) && !engine.isSpareSaved(c) && convTitle(c).toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => b.lastAt - a.lastAt), saved = [...engine.conversations.values()].some((c) => c.saved);
-  const chosen = to ? engine.conversations.get(to) : undefined, fmt = (x: number) => `${Math.floor(x / 60)}:${String(Math.round(x % 60)).padStart(2, '0')}`;
-  const make = async () => { setErr(null); setBusy('Making the track…'); await new Promise((r) => setTimeout(r, 30)); const b = await render(song, times); return { b, file: new File([wav(b)], `${song.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Track'}.wav`, { type: 'audio/wav' }) }; };
-  const fail = (e: any) => { if (alive.current) { setErr(e?.message ?? 'That did not work.'); setBusy(null); } };
-  const send = async () => {
-    if (!chosen) return;
-    try {
-      const { b, file } = await make();
-      const ref = await encryptAndUpload(file, (p) => alive.current && setBusy(`Sending ${Math.round(p * 100)}%`), engine.uploadTtl(chosen.id), !!chosen.saved);
-      await engine.sendFile(chosen.id, ref, `🎹 ${song.name}`, false, { voice: { dur: b.duration, wave: bars(loudness(b), 48) } });
-      if (alive.current) onSent(convTitle(chosen));
-    } catch (e) { fail(e); }
-  };
-  const save = async () => {
-    try {
-      const { file } = await make(), url = URL.createObjectURL(file), a = document.createElement('a');
-      a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 10_000); if (alive.current) setBusy(null);
-    } catch (e) { fail(e); }
-  };
+// ---------- saving ----------
+/** On the public pages, where there is no chat to send to: only the file. */
+function SaveTrack({ song, onClose }: Omit<SendProps, 'onSent'>) {
+  const t = useTrack(song);
   return (
-    <div className="backdrop top" onClick={(e) => { e.stopPropagation(); if (!busy) onClose(); }}>
-      <div className="modal sharepick forwardpick pxsendto" onClick={(e) => e.stopPropagation()}>
-        <header><b>Send "{song.name}"</b><button className="round flat" aria-label="Close" disabled={!!busy} onClick={onClose}><Icon d={I.close} /></button></header>
-        <div className="pxtimes"><span>Play it</span><div className="seg">{[1, 2, 4].map((n) => <button key={n} type="button" name={`times-${n}`} className={times === n ? 'on' : ''} disabled={!!busy || (n > 1 && once * n > LONGEST)} onClick={() => setTimes(n)}>{n === 1 ? 'once' : `${n} times`}</button>)}</div><span className="muted">{fmt(once * times)}</span></div>
-        <label className="search"><Icon d={I.search} size={18} /><input name="sendsearch" placeholder="Search chats" value={q} onChange={(e) => setQ(e.target.value)} /></label>
-        <ul className="convlist body">{chats.map((c) => (
-          <li key={c.id} className={c.id === to ? 'active' : ''} data-chat={convTitle(c)} onClick={() => !busy && setTo(c.id)}>
-            {c.saved ? <span className="archicon savedicon"><Icon d={I.bookmark} size={22} /></span> : <Avatar name={convTitle(c)} src={convAvatar(c)} size={44} group={c.kind === 'group'} />}
-            <div className="meta"><span className="title">{convTitle(c)}</span></div>{c.id === to && <Icon d={I.tick} size={22} />}
-          </li>
-        ))}
-          {/* Saved Messages has no chat yet before its first use: this row makes it. */}
-          {!saved && 'saved messages'.includes(q.trim().toLowerCase()) && <li data-chat="Saved Messages" onClick={() => { if (!busy) engine.openSaved().then(setTo).catch(fail); }}><span className="archicon savedicon"><Icon d={I.bookmark} size={22} /></span><div className="meta"><span className="title">Saved Messages</span></div></li>}
-          {!chats.length && saved && <li className="muted small">No chats found.</li>}</ul>
-        {err && <p className="error small" role="alert">{err}</p>}
-        <div className="pxsendacts"><button name="track-send" disabled={!chosen || !!busy} onClick={send}>{busy ?? (chosen ? `Send to ${convTitle(chosen)}` : 'Choose a chat')}</button><button className="secondary" name="track-save" disabled={!!busy} onClick={save}>Save as a file</button></div>
+    <div className="backdrop top" onClick={(e) => { e.stopPropagation(); if (!t.busy) onClose(); }}>
+      <div className="modal confirm pxsaveas" onClick={(e) => e.stopPropagation()}>
+        <b>Save "{song.name}" as a sound file</b>
+        <TrackTimes track={t} />
+        {t.err && <p className="error small" role="alert">{t.err}</p>}
+        <button name="track-save" disabled={!!t.busy} onClick={() => void t.save()}>{t.busy ?? 'Save as a file'}</button><button className="secondary" disabled={!!t.busy} onClick={onClose}>Close</button>
       </div>
     </div>
   );
 }
 
-function Help({ onClose }: { onClose: () => void }) {
+function Help({ mic, onClose }: { mic: boolean; onClose: () => void }) {
   return (
     <div className="backdrop top" onClick={(e) => { e.stopPropagation(); onClose(); }}>
       <div className="modal shshelf pxhelp" onClick={(e) => e.stopPropagation()}>
         <header><b>How it works</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
-          <p><b>SYNTH.</b> 1 to 8 choose a sound, the knobs change it, SHIFT gives four more knobs, − and + move the keys by an octave, HOLD lets keys go on sounding. The four small numbers on the screen choose the track you play. Sound 8 is your microphone: record a word or a clap and play it on the keys.</p>
+          <p><b>SYNTH.</b> 1 to 8 choose a sound, the knobs change it, SHIFT gives four more knobs, − and + move the keys by an octave, HOLD lets keys go on sounding. The four small numbers on the screen choose the track you play. {mic ? 'Sound 8 is your microphone: record a word or a clap and play it on the keys.' : 'Sound 8 is a recording of your own; the microphone works in the GateCape messenger.'}</p>
           <p><b>DRUM.</b> Hit the pads, or choose one and set its 16 steps. 1 to 8 are patterns, − and + change the kit, ROLL repeats a pad you keep down.</p>
           <p><b>TAPE.</b> Four tracks and the drums, running round and round. 1 to 8 set how many bars; + doubles the tape with a copy of what is on it.</p>
           <p><b>MIX.</b> How loud each track is, left or right, echo and room.</p>

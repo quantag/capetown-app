@@ -4,7 +4,7 @@
 import { secureGet, secureSet } from '../storage';
 
 /**
- * Coconuts: CapeTown's own catching game for one player. Four palms stand on a beach, two on each side, and each
+ * Coconuts: GateCape's own catching game for one player. Four palms stand on a beach, two on each side, and each
  * lets coconuts roll down a bamboo chute. A monkey in the middle holds its basket under one of the four chutes. A
  * coconut that rolls off with no basket under it cracks and costs a heart; while the crab is out it carries the
  * coconut away instead, and that costs half a heart. The more coconuts are caught, the faster they come; every

@@ -4,7 +4,7 @@
 import UIKit
 import UniformTypeIdentifiers
 
-/// "CapeTown" in the share sheet of other apps. It puts what is shared into the folder it has in common with the app
+/// "GateCape" in the share sheet of other apps. It puts what is shared into the folder it has in common with the app
 /// (SharedInbox) and opens the app, where the person picks the chat. It has no network code and no keys.
 final class ShareViewController: UIViewController {
     private let heading = UILabel()
@@ -15,7 +15,7 @@ final class ShareViewController: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
-        heading.text = "CapeTown"
+        heading.text = "GateCape"
         heading.font = .preferredFont(forTextStyle: .headline)
         note.text = "Getting it ready…"
         note.font = .preferredFont(forTextStyle: .body)
@@ -46,7 +46,7 @@ final class ShareViewController: UIViewController {
     }
 
     private func collect() async {
-        guard let root = SharedInbox.newFolder() else { note.text = "Could not pass this to CapeTown."; return }
+        guard let root = SharedInbox.newFolder() else { note.text = "Could not pass this to GateCape."; return }
         var texts: [String] = [], files: [SharedInbox.File] = [], total = 0, tooMuch = false
         let items = (extensionContext?.inputItems as? [NSExtensionItem]) ?? []
         for provider in items.flatMap({ $0.attachments ?? [] }) {
@@ -69,10 +69,10 @@ final class ShareViewController: UIViewController {
         let item = SharedInbox.Item(at: Date(), text: String(said.joined(separator: "\n").prefix(4000)), files: files)
         guard !item.text.isEmpty || !files.isEmpty, SharedInbox.finish(root, item) else {
             SharedInbox.clear()
-            note.text = tooMuch ? "This is too large to share to CapeTown (100 MB at most)." : "CapeTown cannot take this."
+            note.text = tooMuch ? "This is too large to share to GateCape (100 MB at most)." : "GateCape cannot take this."
             return
         }
-        note.text = tooMuch ? "Not everything fits: up to 10 files and 100 MB at once." : "Ready. Pick the chat in CapeTown."
+        note.text = tooMuch ? "Not everything fits: up to 10 files and 100 MB at once." : "Ready. Pick the chat in GateCape."
         openButton.isHidden = false
         if !tooMuch { openApp() }
     }
@@ -91,20 +91,20 @@ final class ShareViewController: UIViewController {
     }
 
     /// iOS gives a share extension no documented way to open its app. The usual one goes through the application
-    /// object up the responder chain; where iOS refuses, the person opens CapeTown by hand and finds the item waiting.
+    /// object up the responder chain; where iOS refuses, the person opens GateCape by hand and finds the item waiting.
     @objc private func openApp() {
         let url = URL(string: "capetown://shared")!
         var next: UIResponder? = self
         while let r = next {
             if let app = r as? UIApplication {
                 app.open(url, options: [:]) { [weak self] ok in
-                    if ok { self?.finish() } else { self?.note.text = "Ready. Open CapeTown to pick the chat." }
+                    if ok { self?.finish() } else { self?.note.text = "Ready. Open GateCape to pick the chat." }
                 }
                 return
             }
             next = r.next
         }
-        note.text = "Ready. Open CapeTown to pick the chat."
+        note.text = "Ready. Open GateCape to pick the chat."
         openButton.isHidden = true
     }
 

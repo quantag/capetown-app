@@ -1,39 +1,39 @@
 {
-  "name": "CapeTown",
-  "short_name": "CapeTown",
+  "name": "GateCape",
+  "short_name": "GateCape",
   "description": "End-to-end encrypted messenger",
   "start_url": "/",
-  "related_applications": [{ "platform": "webapp", "url": "https://capetown-app.site/manifest.webmanifest" }, { "platform": "webapp", "url": "https://getcapetown.app/manifest.webmanifest" }],
+  "related_applications": [{ "platform": "webapp", "url": "https://capetown-app.site/manifest.webmanifest" }, { "platform": "webapp", "url": "https://getcapetown.app/manifest.webmanifest" }, { "platform": "webapp", "url": "https://gatecape.app/manifest.webmanifest" }],
   "display": "standalone",
   "background_color": "#0e1621",
   "theme_color": "#17212b",
   "icons": [
     {
-      "src": "/appicon/app3-192.png",
+      "src": "/appicon/app4-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/appicon/app3-512.png",
+      "src": "/appicon/app4-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/appicon/maskable3-192.png",
+      "src": "/appicon/maskable4-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/appicon/maskable3-512.png",
+      "src": "/appicon/maskable4-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
     },
     {
-      "src": "/appicon/mono3-512.png",
+      "src": "/appicon/mono4-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "monochrome"

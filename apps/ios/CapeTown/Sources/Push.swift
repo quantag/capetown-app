@@ -6,7 +6,7 @@ import UIKit
 import UserNotifications
 
 /// This phone's two addresses at Apple's push service: one for notices ("New activity"), one that rings for a call.
-/// The page passes them to the CapeTown server. Neither kind of push carries a name or any text of a chat.
+/// The page passes them to the GateCape server. Neither kind of push carries a name or any text of a chat.
 final class Push: NSObject, UNUserNotificationCenterDelegate, PKPushRegistryDelegate {
     static let shared = Push()
 

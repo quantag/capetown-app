@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// Other apps' audio: CapeTown stays "ambient" (mixes with music) until something really plays or records,
+// Other apps' audio: GateCape stays "ambient" (mixes with music) until something really plays or records,
 // and goes back to it afterwards. Uses a stand-in for Safari's navigator.audioSession.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');

@@ -18,7 +18,7 @@ final class OfflineView: UIView {
         title.textColor = .white
 
         let note = UILabel()
-        note.text = "CapeTown opens by itself as soon as the internet is back."
+        note.text = "GateCape opens by itself as soon as the internet is back."
         note.font = .preferredFont(forTextStyle: .body)
         note.adjustsFontForContentSizeCategory = true
         note.textColor = UIColor(white: 1, alpha: 0.65)

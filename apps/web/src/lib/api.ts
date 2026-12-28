@@ -4,12 +4,13 @@
 import { b64 } from './bytes';
 import { API_URL } from './apiUrl';
 
+import { isGuest, needAccount } from './guest';
 export { API_URL } from './apiUrl';
 
 /** The request never got an answer: offline, or the server is restarting. Nothing is wrong with the account. */
 export class NetworkError extends Error {
   constructor() {
-    super("Can't reach the CapeTown server right now. It will retry when you're back online.");
+    super("Can't reach the GateCape server right now. It will retry when you're back online.");
   }
 }
 
@@ -39,6 +40,8 @@ export const holdRequests = (p: Promise<void> | null) => (hold = p);
 export const requestsOpen = async () => { if (hold) await hold; };
 
 export async function api<T = any>(method: string, path: string, body?: unknown, opts?: { early?: boolean }): Promise<T> {
+  // On the public pages nobody is signed in: nothing is asked of the server in an account's name.
+  if (isGuest()) throw needAccount();
   if (hold && !opts?.early) await hold;
   const res = await fetch(API_URL + path, {
     method,
@@ -55,18 +58,48 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
 }
 
 export interface ServerConfig {
+  /** The server has the Market (its market.ts). */
+  market?: boolean;
   /** The server keeps halls of fame for the games (older servers don't send this). */
   fame?: boolean;
   /** The server has waiting rooms for the games: finding somebody to play with (older servers don't send this). */
+  /** The city of apps hands out passes for meeting others (server's city.ts). */
+  city?: boolean;
   seek?: boolean;
   /** The server adds up screen time (older servers don't send this). */
   screenTime?: boolean;
+  /** The server has the admin's Backend page (its backend.ts). */
+  backend?: boolean;
+  /** The server answers the Admin app (its admin.ts). */
+  adminApp?: boolean;
+  /** The server notes which game or tool an account opens, for the Admin app (lib/appUse.ts). */
+  appUse?: boolean;
+  /** The server has the Disk of Apps, Tools (its disk.ts). */
+  disk?: boolean;
   /** The server keeps the Public part of profile galleries (older servers don't send this). */
   publicGallery?: boolean;
   /** The server keeps links to single private photos and videos (older servers don't send this). */
   galleryShares?: boolean;
+  /** The server shows public profiles to people with no account (older servers don't send this). */
+  publicProfiles?: boolean; profilePage?: boolean;
+  /** The server has business accounts (older servers don't send this). */
+  businesses?: boolean;
+  /** The server has a line for the SSH client, and who may use it (older servers don't send this). */
+  ssh?: 'admin' | 'all';
+  /** Mail in Apps, Tools: who may open lines to mail servers through this server. Absent: nobody (an older server, or switched off). */
+  mail?: 'admin' | 'all';
+  /** The Tester in Apps, Tools: who may send requests to services through this server. Absent: nobody. */
+  tester?: 'admin' | 'all';
+  /** DB in Apps, Tools: who may connect to databases directly through this server. Not there: the server has no such line (yet). */
+  db?: 'admin' | 'all';
+  /** The line to people's own OpenVPN servers, for the SSH client: who may use it. Absent: this server has none (yet). */
+  vpn?: 'admin' | 'all';
+  /** The Monitor's checks (Apps, Tools): who may use them. Older servers and those without them don't send this. */
+  checks?: 'admin' | 'all';
   /** A new device can be let in by scanning its QR code (older servers don't send this). */
   qrLink?: boolean;
+  /** Files over `over` bytes go, sealed, through this Share-IT server (lib/bigFile.ts). Left out: they cannot be sent. */
+  bigFiles?: { url: string; over: number; max: number };
   /** The server can skip push for chats the person silenced (older servers don't send this). */
   quietChats?: boolean;
   /** The server takes `quiet` on a message: delivered as usual, but no push to closed apps. */
@@ -76,11 +109,18 @@ export interface ServerConfig {
   /** The server can hand a channel message to the devices of its owner and admins only (views of posts). */
   staffSend?: boolean;
   googleClientId: string;
+  /** The app's id at Microsoft: Mail signs in to Outlook mailboxes with it (lib/mail/oauth.ts). Public. */
+  microsoftClientId?: string;
   /** Google's client for the iPhone app, when the server has one: the app signs in with it (lib/nativeApp.ts). */
   googleIosClientId?: string;
   devLogin: boolean;
   /** The server supports passkeys (older servers don't send this). */
   passkeys?: boolean;
+  /** Signing in with Microsoft, with ORCID is set up on the server (lib/outside.ts). */
+  microsoft?: boolean;
+  orcid?: boolean;
+  /** The server keeps a list of ways to sign in per account (Settings, Sign-in Methods). */
+  signIns?: boolean;
   /** The server can reach the iPhone app through Apple's push service. */
   nativePush?: boolean;
   /** The server takes `ring` on a message that is a ringing call (older servers don't send this). */
@@ -117,6 +157,8 @@ export interface UserInfo {
   picture: string;
   username?: string | null;
   public?: boolean;
+  /** Somebody else's private profile, and they have not met me: I get the @username and no more. */
+  private?: boolean;
   privacy?: Partial<Privacy>;
   identityKey: string | null;
   identityEpoch: number;

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Reversi rules, written for CapeTown. 8 x 8 board, four discs in the middle at the start, dark moves first.
+ * Reversi rules, written for GateCape. 8 x 8 board, four discs in the middle at the start, dark moves first.
  * A move puts one disc on an empty square so that, in at least one of the eight directions, a straight row of
  * the other colour's discs lies between the new disc and another disc of the mover's colour. All discs caught
  * that way, in every direction, turn to the mover's colour. A move that turns nothing is not allowed. Who has

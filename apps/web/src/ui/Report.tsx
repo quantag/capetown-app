@@ -8,7 +8,7 @@ import { Modal } from './Modal';
 import { fmtTime } from './Main';
 
 /**
- * Report a person to CapeTown's moderators. The server can't read chats, so the moderators see only what is
+ * Report a person to GateCape's moderators. The server can't read chats, so the moderators see only what is
  * sent from here: the reason, a note, and the messages the reporter ticks. The dialog says so before sending.
  */
 export function ReportDialog({ userId, messageId, mediaId, onClose }: { userId: string; messageId?: string; mediaId?: string; onClose: () => void }) {
@@ -72,7 +72,7 @@ export function ReportDialog({ userId, messageId, mediaId, onClose }: { userId: 
           </>
         )}
         <p className="muted small reportnote">
-          {mediaId ? 'The moderators see this public photo or video, the reason and your note.' : <>CapeTown can't read your chats. The moderators see only what you send here: the reason, your note{picked.length ? `, and the ${picked.length} message${picked.length === 1 ? '' : 's'} you ticked, which ${picked.length === 1 ? 'is' : 'are'} ${name}'s own words, sent readable` : ''}.</>}
+          {mediaId ? 'The moderators see this public photo or video, the reason and your note.' : <>GateCape can't read your chats. The moderators see only what you send here: the reason, your note{picked.length ? `, and the ${picked.length} message${picked.length === 1 ? '' : 's'} you ticked, which ${picked.length === 1 ? 'is' : 'are'} ${name}'s own words, sent readable` : ''}.</>}
           They are not told who reported.
         </p>
         <button name="sendreport" disabled={!reason || busy} onClick={send}>{busy ? 'Sending…' : 'Send report'}</button>

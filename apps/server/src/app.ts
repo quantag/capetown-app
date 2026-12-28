@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { cleanupState } from './jobs.js';
+import { nodeTag } from './node.js';
+import { sharedState } from './shared.js';
+import { pool } from './db.js';
 import { sessionFromToken } from './auth.js';
 import Fastify, { type FastifyRequest } from 'fastify';
 import cors from '@fastify/cors';
@@ -12,6 +15,14 @@ import { readFile } from 'node:fs/promises';
 import { config } from './config.js';
 import { api } from './api.js';
 import { ws } from './ws.js';
+import { ssh } from './ssh.js';
+import { vpn } from './vpn.js';
+import { mail } from './mail.js';
+import { tester } from './tester.js';
+import { pg } from './pg.js';
+import { probes } from './probe.js';
+import { watches } from './watch.js';
+import { beats, heardFrom } from './beat.js';
 import { rateLimit } from './ratelimit.js';
 
 /** Believes X-Forwarded-For only from the configured number of proxies in front of the API. */
@@ -19,23 +30,26 @@ function trustProxy(): (addr: string, hop: number) => boolean {
   return (_addr, hop) => hop < config.trustProxyHops;
 }
 
-/** What the information site's games pages may ask for: the public halls of fame and how often games are played. */
-const INFO_ROUTES = new Set(['/fame/public', '/plays']);
+/** What the information site's games and tools pages may ask for: the public halls of fame, how often games are played, the forecast, the orbits of satellites, and the Market's list. */
+const INFO_ROUTES = new Set(['/fame/public', '/plays', '/weather', '/sky/satellites', '/market']);
+/** And the Market's listings and their photos, which are open to everybody (market.ts). Nothing of an account is behind these paths. */
+const INFO_MARKET = /^\/market\/[a-z2-9]{10}(\/photo\/[0-5])?$/;
 
 export async function buildApp() {
   // Request logs keep the method and path only: query strings can hold emails and signed attachment links.
   const app = Fastify({
     logger: {
       level: process.env.LOG_LEVEL ?? 'info',
-      serializers: { req: (req) => ({ method: req.method, url: (req.url ?? '').split('?')[0] }) },
+      // The address a server reports to (beat.ts) holds its secret: logged without it.
+      serializers: { req: (req) => ({ method: req.method, url: (req.url ?? '').split('?')[0]!.replace(/^\/beat\/.*/, '/beat/-') }) },
     },
     bodyLimit: 8 * 1024 * 1024,
     trustProxy: trustProxy(),
   });
   const allow = { origin: config.corsOrigins, credentials: false, methods: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE'] };
-  const allowInfo = { ...allow, origin: [...config.corsOrigins, config.infoOrigin], methods: ['GET', 'HEAD', 'POST'] };
+  const allowInfo = { ...allow, origin: [...config.corsOrigins, ...config.infoOrigins], methods: ['GET', 'HEAD', 'POST'] };
   await app.register(cors, () => (req: FastifyRequest, done: (e: Error | null, o: typeof allow) => void) =>
-    done(null, config.infoOrigin && INFO_ROUTES.has(req.url.split('?')[0]) ? allowInfo : allow));
+    done(null, config.infoOrigins.length && (INFO_ROUTES.has(req.url.split('?')[0]) || INFO_MARKET.test(req.url.split('?')[0])) ? allowInfo : allow));
   await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
   // PostgreSQL's ways of saying "this value cannot be stored or compared": a zero byte in text, text that is not a
   // number, date or id, a value out of range or too long. That is the caller's mistake, not the server's.
@@ -62,11 +76,20 @@ export async function buildApp() {
     const known = h?.startsWith('Bearer ') ? await sessionFromToken(h.slice(7)).catch(() => null) : null;
     if (!known) return reply.code(413).send({ error: 'too large' });
   });
+  // For beat.ts: a node that hears nothing from outside does not call other people's servers silent.
+  app.addHook('onRequest', async (req) => { heardFrom(req.ip); });
   rateLimit(app);
   // "cleanup" says only whether the housekeeping jobs keep their deadlines (jobs.ts); no details.
   // "since" is when this process started: the monitor tells a restart loop by it (monitor-core.ts).
   const since = Date.now();
-  app.get('/health', async () => ({ ok: true, since, cleanup: cleanupState() }));
+  // `node` tells apart the API nodes that answered (several can stand behind one address). `ready` is for whatever sends
+  // requests to the nodes: false, with 503, while this node cannot reach the database. A stopped Redis does not
+  // make a node unready: it goes on with what it has (hub.ts, shared.ts), and `shared` says so.
+  app.get('/health', async () => ({ ok: true, since, cleanup: cleanupState(), node: nodeTag, shared: await sharedState() }));
+  app.get('/ready', async (_req, reply) => {
+    const db = await Promise.race([pool.query('SELECT 1').then(() => true, () => false), new Promise<boolean>((r) => setTimeout(() => r(false), 2000).unref())]);
+    return reply.code(db ? 200 : 503).send({ ready: db, node: nodeTag });
+  });
   // Alerts the monitor prepared for the check from outside (monitor.ts, "sealed"): finished push requests that say
   // "the server cannot be reached" and nothing else. Whoever holds them can send exactly those, for some hours.
   // Only the holder of MONITOR_TOKEN gets them; to everybody else the address does not exist.
@@ -82,5 +105,13 @@ export async function buildApp() {
   });
   await app.register(api);
   await app.register(ws);
+  await app.register(ssh);
+  await app.register(vpn);
+  await app.register(mail);
+  await app.register(tester);
+  await app.register(pg);
+  await app.register(probes);
+  await app.register(watches);
+  await app.register(beats);
   return app;
 }

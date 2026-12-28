@@ -6,7 +6,12 @@ import { createPortal } from 'react-dom';
 import { I, Icon } from './icons';
 import { onSfx, onSound, setSound, sfx, soundOn } from '../lib/gameSound';
 import { musicOn, onMusic, playMusic, setMusic } from '../lib/gameMusic';
+import { famePath } from '../lib/gamesSite';
+import { appOpened } from '../lib/appUse';
 import { onPlays, playsOf, readPlays, watchPlays } from '../lib/plays';
+import { publicTables } from '../lib/famePublic';
+import { recordLink } from '../lib/record';
+import { APP_OPEN_URL } from '../lib/site';
 import { FAME_NAME_MAX, FAME_OFFER_TOP, fameFlush, fameJoin, fameMine, fameNoted, famePlace, fameRun, fameSpec, fameState, fameText, fameTop, onFame, onFameDone, type FameRun } from '../lib/fame';
 
 // The hall of fame is only loaded when somebody opens it (and never on the public games pages).
@@ -31,12 +36,13 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, count
   const [hall, setHall] = useState(false);
   const [fm, setFm] = useState(fameState);
   useEffect(() => onFame(setFm), []);
+  useEffect(() => { appOpened('g', game); }, [game]);
   const fameOn = fm.on;
   // The end of a game (a game marks it with the sounds 'over' and 'win', also while the sounds are off): when the
   // result stands among the first ten of its hall, say so. Someone who is not listed is offered the table right
   // there, with a field for the name; nothing about the result is sent before they agree (the table is only read).
   // Someone who is listed is told the place. Never in a challenge, which has its own table in the chat.
-  const [note, setNote] = useState<{ kind: 'offer' | 'in'; v: number; place: number; opt: string } | null>(null);
+  const [note, setNote] = useState<{ kind: 'offer' | 'in' | 'guest'; v: number; place: number; opt: string; link?: string } | null>(null);
   const [nick, setNick] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -91,6 +97,32 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, count
     });
     return () => { live = false; off(); };
   }, [fame, duel, fameOn, listed, out, game]);
+  // The public games pages: no account, so no row. A game that would stand among the first ten says so and leads to
+  // the messenger, with the result in the link. The table read here is the public one; nothing of the game is sent.
+  useEffect(() => {
+    if (!fame || duel || !fm.guest) return;
+    let live = true;
+    const off = onFameDone(async (run) => {
+      if (run.game !== game) return;
+      setNote(null);
+      try {
+        const place = famePlace(fameSpec(game)!.mode, (await publicTables())[`${game}/${run.opt}`] ?? [], run.v);
+        if (live && place <= FAME_OFFER_TOP) setNote({ kind: 'guest', v: run.v, place, opt: run.opt, link: recordLink(run) });
+      } catch { /* no connection: no note this time */ }
+    });
+    return () => { live = false; off(); };
+  }, [fame, duel, fm.guest, game]);
+  // The note belongs to the game that has ended. It stands over the lower part of the window, so it goes when the words
+  // over the field (.gover) go, or in a puzzle without them the mark of the end on its New button (.gended): the next game has begun and needs its buttons.
+  const noted = !!note;
+  useEffect(() => {
+    const m = head.current?.closest('.gamemodal');
+    if (!noted || !m) return;
+    let ended = !!m.querySelector('.gover, .gended');
+    const watch = new MutationObserver(() => { const now = !!m.querySelector('.gover, .gended'); if (ended && !now) setNote(null); ended = now; });
+    watch.observe(m, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    return () => watch.disconnect();
+  }, [noted]);
   const enter = () => {
     if (busy || nick.trim().length < 2) return;
     const was = note!, run = fameSpec(game)?.runs ? waiting.current : null;
@@ -161,7 +193,7 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, count
         <span className="gtitle"><b>{title}</b>{canFull && !!plays && <small data-plays={plays} title="How often this game was played, by everybody together">Played {plays.toLocaleString('en-US')} <span>{plays === 1 ? 'time' : 'times'}</span></small>}</span>
         <button className="round flat" name="game-sound" aria-label={sound ? 'Sound on' : 'Sound off'} title={sound ? 'Turn the sounds off' : 'Turn the sounds on'} aria-pressed={sound} onClick={() => { setSound(!sound); if (!sound) sfx('score'); }}><Icon d={sound ? I.speaker : G.quiet} /></button>
         {canFull && <button className="round flat" name="game-music" aria-label={music ? 'Music on' : 'Music off'} title={music ? 'Turn the music off' : 'Turn the music on'} aria-pressed={music} onClick={() => setMusic(!music)}><Icon d={music ? G.note : G.noteOff} /></button>}
-        {fame && fm.guest && <a className="round flat gfamelink" href={`/games/fame/${game}/`} aria-label="Hall of fame" title="Hall of fame: who is the champion" data-fame-site-link><Icon d={G.cup} /></a>}
+        {fame && fm.guest && <a className="round flat gfamelink" href={famePath(game)} aria-label="Hall of fame" title="Hall of fame: who is the champion" data-fame-site-link><Icon d={G.cup} /></a>}
         {fame && fameOn && <button className={`round flat${fm.name === null && !fm.removed ? ' famedot' : ''}`} name="game-fame" aria-label="Hall of fame" title="Hall of fame" onClick={() => { setNote(null); setHall(true); }}><Icon d={G.cup} /></button>}
         {about && <button className="round flat" name="game-about" aria-label="How to play" aria-expanded={open} onClick={() => setOpen(!open)}><Icon d={I.info} /></button>}
         {canFull && <button className="round flat gfullbtn" name="game-full" aria-label={full ? 'Leave full screen' : 'Full screen'} title={full ? 'Leave full screen' : 'Full screen'} aria-pressed={full} onClick={toggleFull}><Icon d={full ? G.small : G.full} /></button>}
@@ -171,7 +203,7 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, count
         // One line under the head, all through the game: where does this result go. In a challenge to the chat;
         // with no account (the public games pages) nowhere; otherwise to the hall of fame, under which name, or
         // by the offer at the end when it stands among the first ten.
-        if (fm.guest) return <a className="gfame" data-fame-line="guest" href="/"><Icon d={I.info} size={14} stroke={2.2} /><span>No account: results stay in this browser.</span><u>Sign in</u></a>;
+        if (fm.guest) return <a className="gfame" data-fame-line="guest" href={APP_OPEN_URL} target="_blank" rel="noopener"><Icon d={I.info} size={14} stroke={2.2} /><span>No account: results stay in this browser.</span><u>Sign in</u></a>;
         if (duel) return <div className="gfame" data-fame-line="duel"><Icon d={G.duel} size={14} stroke={2.2} /><span>Challenge: your result goes to the chat, not to the hall of fame.</span></div>;
         if (!fameOn || fm.removed || fm.name === undefined) return null;
         // A button that says what it opens, and next to it where this player stands.
@@ -196,7 +228,12 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, count
       {note && !hall && createPortal(
         <div className={`fameinvite g-${game}`} role="status" data-fame-invite={note.kind} data-fame-place={note.place}>
           <span className="gbi" aria-hidden="true"><Icon d={G.cup} size={22} stroke={2.2} /></span>
-          {note.kind === 'in' ? (
+          {note.kind === 'guest' ? (
+            <>
+              <span className="grow"><b>A record! {fameText(fameSpec(game)!.mode, note.v)} is place {note.place}</b><span className="small">To keep it in the Hall of Fame, sign in to GateCape. It is free, and your result comes along.</span></span>
+              <a className="gbtn" data-fame-signin href={note.link} target="_blank" rel="noopener">Sign in</a>
+            </>
+          ) : note.kind === 'in' ? (
             <>
               <span className="grow"><b>Place {note.place} in the hall of fame</b><span className="small">{fameSpec(game)?.mode === 'wins' ? `${note.v} ${note.v === 1 ? 'game' : 'games'} won` : `${fameSpec(game)?.runs ? 'This game' : 'Your best'}: ${fameText(fameSpec(game)!.mode, note.v)}`}, as {fm.name}.</span></span>
               <button name="fame-invite-table" onClick={() => { setNote(null); setHall(true); }}>Table</button>
@@ -204,7 +241,7 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, count
           ) : (
             <form className="grow" onSubmit={(e) => { e.preventDefault(); enter(); }}>
               <b>{fameSpec(game)?.mode === 'wins' ? `This win is place ${note.place} in the hall of fame` : `${fameText(fameSpec(game)!.mode, note.v)} is place ${note.place} in the hall of fame`}</b>
-              <span className="small">Enter a name to be listed. It and your results in the tables are public: in CapeTown and on its web page, for anyone.</span>
+              <span className="small">Enter a name to be listed. It and your results in the tables are public: in GateCape and on its web page, for anyone.</span>
               <span className="famerow">
                 <input name="fame-invite-name" placeholder="Your name in the table" maxLength={FAME_NAME_MAX} value={nick} onChange={(e) => setNick(e.target.value)} onKeyDown={(e) => e.stopPropagation()} onKeyUp={(e) => e.stopPropagation()} autoCapitalize="words" autoCorrect="off" spellCheck={false} />
                 <button name="fame-invite-join" disabled={busy || nick.trim().length < 2}>Add me</button>

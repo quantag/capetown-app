@@ -4,7 +4,7 @@
 // Home page: a visitor with no account on this device sees it at the site's address, with the sign-in on it.
 // Signing in from there works as before, an invite link is announced, and a signed-in person sees it only when they ask for it (Settings, or the address ending in #about).
 import { createRequire } from 'node:module';
-import { settingsPage } from './ui.mjs';
+import { menu } from './ui.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
 const b = await chromium.launch();
@@ -21,11 +21,11 @@ try {
     const icons = await p.evaluate(async () => Promise.all((await (await fetch('/manifest.webmanifest')).json()).icons.map(async (i) => { const r = await fetch(i.src); return [i.src, r.ok && /^image\//.test(r.headers.get('content-type') ?? '')]; })));
     const lost = icons.filter(([src, ok]) => !ok || src.startsWith('/icons/')); if (!icons.length || lost.length) throw new Error(`manifest icons: ${lost}`);
     const h1 = await p.textContent('.landing h1');
-    if (!/^CapeTown: .*alternative to Telegram and WhatsApp$/.test(await p.title())) throw new Error(`visitor title: ${await p.title()}`);
+    if (!/^GateCape: .*alternative to Telegram and WhatsApp$/.test(await p.title())) throw new Error(`visitor title: ${await p.title()}`);
     if ((await p.locator('.lwhy .lfeat').count()) !== 3) throw new Error('alternatives section missing');
     if (!/alternative to Telegram and WhatsApp/.test(h1)) throw new Error(`headline: ${h1}`);
     if (!(await p.textContent('.landing')).includes('Made by AI for Humans')) throw new Error('motto missing');
-    if (!(await p.textContent('.lfoot')).includes('© 2026 CapeTown')) throw new Error('copyright line missing');
+    if (!(await p.textContent('.lfoot')).includes('© GateCape 2027')) throw new Error('copyright line missing');
     // Open source: said in the headline, with links to the code that all point at the same public address. While the
     // switch in lib/site.ts is off (the public copy is not confirmed yet), the page must not make the claim at all.
     const links = await p.$$eval('.landing a[href*="github.com"]:not(.lbug):not(.lwinapp a)', (l) => l.map((e) => e.href));
@@ -61,7 +61,7 @@ try {
     if (await p.locator('.lwinapp').count()) throw new Error('the Windows download shows with the Mac steps');
     await p.click('.ltabs button:has-text("Windows")');
     // The Windows program is on hold: no download with the Windows steps either (WINDOWS_APP_URL in lib/site.ts).
-    if (await p.locator('.lwinapp, a[href*="CapeTown-Windows"]').count()) throw new Error('the Windows download is offered while it is on hold');
+    if (await p.locator('.lwinapp, a[href*="GateCape-Windows"]').count()) throw new Error('the Windows download is offered while it is on hold');
     const ww = await p.evaluate(() => { const l = document.querySelector('.landing'); return l.scrollWidth - l.clientWidth; });
     if (ww > 1) throw new Error(`${name}: the Windows download block is ${ww}px wider than the screen`);
     await p.screenshot({ path: `/tmp/e2e/landing-install-${name}.png` });
@@ -72,7 +72,7 @@ try {
     for (const im of await p.locator('.lgame img').all()) await im.scrollIntoViewIfNeeded();
     await p.locator('.lgames').scrollIntoViewIfNeeded();
     await p.waitForFunction(() => { const im = [...document.querySelectorAll('.lgame img')]; return im.length >= 32 && im.every((i) => i.complete && i.naturalWidth > 100); });
-    for (const g of ['Chess', 'Checkers', 'Reversi', 'Mines', 'Bricks', 'Sudoku', 'Maze', 'Blocks', 'Honix', 'Paratrooper', 'Lines', 'Solitaire', 'Snake', 'Runner', 'Dungeon', 'Treasure', 'Artillery', 'Rally', 'Helicopter', '3D Blocks', 'Pirates', 'Coconuts', 'Bomber', 'Hanoi', 'Volleyball', 'Kingdoms', 'Preferans', 'Trains', 'Pizza Driver', 'Builder', 'Home Guard', 'Numbers']) if (!(await p.textContent('.lgames')).includes(g)) throw new Error(`games section misses ${g}`);
+    for (const g of ['Chess', 'Checkers', 'Reversi', 'Mines', 'Bricks', 'Sudoku', 'Maze', 'Blocks', 'Honix', 'Paratrooper', 'Lines', 'Solitaire', 'Snake', 'Runner', 'Boom', 'Treasure', 'Artillery', 'Rally', 'Helicopter', '3D Blocks', 'Pirates', 'Coconuts', 'Bomber', 'Hanoi', 'Volleyball', 'Kingdoms', 'Preferans', 'Trains', 'Pizza Driver', 'Builder', 'Home Guard', 'Numbers']) if (!(await p.textContent('.lgames')).includes(g)) throw new Error(`games section misses ${g}`);
     await p.screenshot({ path: `/tmp/e2e/landing-games-${name}.png` });
     // Nothing may be wider than the screen.
     const wide = await p.evaluate(() => { const l = document.querySelector('.landing'); return l.scrollWidth - l.clientWidth; });
@@ -88,7 +88,7 @@ try {
     if (path() !== '/app') throw new Error(`after signing in the address is ${path()}, expected /app`);
     await p.reload(); await p.waitForSelector('.sidebar');
     if (await p.$('.landing')) throw new Error('home page shown inside the messenger');
-    if (!/^(\(\d+\) )?CapeTown v\d/.test(await p.title())) throw new Error(`signed-in title: ${await p.title()}`);
+    if (!/^(\(\d+\) )?GateCape v\d/.test(await p.title())) throw new Error(`signed-in title: ${await p.title()}`);
     // In the messenger the words in index.html stay hidden from the first moment.
     if (!(await p.evaluate(() => document.documentElement.classList.contains('known')))) throw new Error('boot script did not mark the messenger window');
     console.log(name, 'signed in from the home page: the messenger opens at /app and stays there after a reload');
@@ -111,7 +111,9 @@ try {
       await p.click('button[name=gohome]'); await p.waitForSelector('.aboutover .landing h1');
       if (path() !== '/') throw new Error(`the home page link led to ${path()}`);
       await p.goBack(); await p.waitForSelector('.aboutover', { state: 'detached' });
-      await settingsPage(p, 'CapeTown home page');
+      await menu(p, 'Settings');
+      if ((await p.textContent('.settings .copyline')) !== '© GateCape 2027') throw new Error('copyright line missing in Settings');
+      await p.click('.settings .rowbtn:has-text("GateCape home page")');
       await p.waitForSelector('.aboutover .landing h1');
       await p.goBack(); await p.waitForSelector('.aboutover', { state: 'detached' });
     }
@@ -137,11 +139,11 @@ try {
     const raw = { title: await q.title(), h1: await q.textContent('h1'), desc: await q.getAttribute('meta[name=description]', 'content'), keys: await q.getAttribute('meta[name=keywords]', 'content'), canon: await q.getAttribute('link[rel=canonical]', 'href'), ld: JSON.parse(await q.textContent('script[type="application/ld+json"]')), text: await q.textContent('#root') };
     if (!/alternative to Telegram and WhatsApp/.test(raw.title) || !/alternative to Telegram and WhatsApp/.test(raw.h1)) throw new Error(`static title/h1: ${raw.title} / ${raw.h1}`);
     for (const k of ['Telegram alternative', 'WhatsApp alternative']) if (!raw.desc.includes(k) || !raw.keys.includes(k) || !raw.text.includes(k)) throw new Error(`"${k}" missing from the static page`);
-    if (raw.ld['@type'] !== 'SoftwareApplication' || raw.ld.name !== 'CapeTown' || !raw.canon.startsWith('https://')) throw new Error('structured data or canonical address wrong');
+    if (raw.ld['@type'] !== 'SoftwareApplication' || raw.ld.name !== 'GateCape' || !raw.canon.startsWith('https://')) throw new Error('structured data or canonical address wrong');
     // "Open source" is said in every place or in none.
     const says = [raw.title, raw.h1, raw.desc, raw.keys].map((t) => /open source/i.test(t));
     if (new Set(says).size !== 1 || says[0] !== !!raw.ld.license) throw new Error(`open source wording differs between places: ${says}`);
-    for (const k of ['Add to Home Screen', 'Install CapeTown on Android with Chrome', 'Add to Dock']) if (!raw.text.includes(k)) throw new Error(`install steps: "${k}" missing from the static page`);
+    for (const k of ['Add to Home Screen', 'Install GateCape on Android with Chrome', 'Add to Dock']) if (!raw.text.includes(k)) throw new Error(`install steps: "${k}" missing from the static page`);
     if ((await q.locator('.lgame img').count()) < 3) throw new Error('game screenshots missing from the static page');
     for (const k of ['PQC enabled messenger', 'post-quantum encryption']) if (!raw.keys.includes(k)) throw new Error(`"${k}" missing from the keywords`);
     // Post-quantum encryption is a switch each person turns on: the page must say so wherever it says "enabled".

@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// The page inside the CapeTown app for iPhone and iPad (apps/ios). The app shows this same site in a window of
+// The page inside the GateCape app for iPhone and iPad (apps/ios). The app shows this same site in a window of
 // its own and tells the page so with `window.capetownApp`. The page may ask the app for a few things that a page
 // cannot do there by itself; the whole list is in apps/ios (Bridge in MainViewController.swift). Today that is
 // one thing: Google's sign-in, which Google refuses inside an app's own window and iOS offers as a system sheet.
@@ -59,7 +59,7 @@ export type NativeEvent =
   | { e: 'mute'; callId: string; on: boolean }
   /** A push rang the phone for this call, perhaps while the app is out of sight: look what has come. */
   | { e: 'wake'; callId: string }
-  /** Something was shared to CapeTown from another app. */
+  /** Something was shared to GateCape from another app. */
   | { e: 'shared' };
 
 let can: ReadonlySet<string> = new Set();
@@ -154,7 +154,7 @@ export function nativeCall(state: 'ring' | 'joined' | 'over' | 'mute', callId: s
   ask({ t: 'call', state, callId, name: (o.name ?? '').slice(0, 80), video: !!o.video, on: !!o.on }).catch(() => {});
 }
 
-/** What another app shared to CapeTown, read from the app piece by piece; it is deleted there once it is here. */
+/** What another app shared to GateCape, read from the app piece by piece; it is deleted there once it is here. */
 export async function nativeShared(): Promise<{ text: string; files: File[] } | null> {
   if (!nativeCan('share')) return null;
   const s = await ask({ t: 'share' });

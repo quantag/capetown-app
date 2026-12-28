@@ -43,11 +43,11 @@ export function LinkByQr({ onBack }: { onBack: () => void }) {
         : stopped ? <button onClick={() => { setStopped(false); setRound(round + 1); }}>Show a new code</button>
         : <div className="linkqr"><div className="spinner" /></div>}
       <ol>
-        <li>Open CapeTown on the device you already use.</li>
+        <li>Open GateCape on the device you already use.</li>
         <li>Go to <b>Settings → Devices</b> and press <b>Scan QR code</b>.</li>
         <li>Point its camera at this screen.</li>
       </ol>
-      <p className="muted small">You get the same account here, with your chats. The camera has to be opened inside CapeTown, not the phone's own camera app.</p>
+      <p className="muted small">You get the same account here, with your chats. The camera has to be opened inside GateCape, not the phone's own camera app.</p>
       {error && <p className="error">{error}</p>}
       <button className="link" onClick={onBack}>Sign in another way</button>
     </div>
@@ -55,7 +55,7 @@ export function LinkByQr({ onBack }: { onBack: () => void }) {
 }
 
 const cameraError = (e: any) =>
-  e?.name === 'NotAllowedError' ? 'CapeTown may not use the camera. Allow it in the settings of your browser or phone, then try again.'
+  e?.name === 'NotAllowedError' ? 'GateCape may not use the camera. Allow it in the settings of your browser or phone, then try again.'
     : e?.name === 'NotFoundError' ? 'No camera was found on this device.'
       : 'The camera could not be started. Close other apps that use it and try again.';
 
@@ -101,8 +101,8 @@ function Camera({ onCode }: { onCode: (c: Scanned) => void }) {
   return error ? <><p className="error">{error}</p><p className="muted small">You can also sign in on the new device, choose <b>Link to my other device</b>, and type the code it shows here.</p></> : (
     <>
       <video ref={video} className="qrcamera" muted playsInline />
-      <p className="muted small">{foreign ? 'This is not a code for adding a device to CapeTown.' : 'Point the camera at the QR code on the new device.'}</p>
-      <p className="muted small">On the new device open CapeTown and choose <b>{engine.config.qrLink ? 'Link with a QR code' : 'Link to my other device'}</b>{engine.config.qrLink ? '' : ' after signing in'}.</p>
+      <p className="muted small">{foreign ? 'This is not a code for adding a device to GateCape.' : 'Point the camera at the QR code on the new device.'}</p>
+      <p className="muted small">On the new device open GateCape and choose <b>{engine.config.qrLink ? 'Link with a QR code' : 'Link to my other device'}</b>{engine.config.qrLink ? '' : ' after signing in'}.</p>
     </>
   );
 }
@@ -151,7 +151,7 @@ export function ScanDevice({ onClose }: { onClose: () => void }) {
       <div className="body">
         {!code ? <Camera onCode={setCode} /> : done ? (
           <>
-            <p><b>{name}</b> is now in your account. Your chats are being copied to it. Keep CapeTown open here until they appear there.</p>
+            <p><b>{name}</b> is now in your account. Your chats are being copied to it. Keep GateCape open here until they appear there.</p>
             <div className="row"><button onClick={onClose}>Done</button></div>
           </>
         ) : (

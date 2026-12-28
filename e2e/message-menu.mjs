@@ -97,7 +97,7 @@ try {
   await A.tap('.msg:has-text("And the tickets")');
   if (SHOTS) await A.screenshot({ path: `${SHOTS}/phone-select.png` });
   await A.tap('.selbar button[name=seldelete]'); await A.waitForSelector('.modal.confirm');
-  check('two of mine: for me, or for me and the other', (await A.$$eval('.modal.confirm button[name]', (l) => l.map((x) => x.textContent).join())) === `Delete for me,Delete for me and mnb${s}` && /Delete 2 messages/.test(await A.textContent('.modal.confirm')));
+  check('two of mine: for me, or for me and the other', (await A.$$eval('.modal.confirm button[name]', (l) => l.map((x) => x.textContent).join())) === `Delete for me and mnb${s},Delete for me` && (await A.$$eval('.modal.confirm > *', (l) => l.length)) === 2);
   if (SHOTS) await A.screenshot({ path: `${SHOTS}/phone-delete.png` });
   await A.tap('.modal.confirm button[name=delall]');
   check('deleted here', (await gone(A, 'Bring the blue bag')) && (await gone(A, 'And the tickets')) && !(await A.$('.selbar')));

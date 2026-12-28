@@ -209,7 +209,7 @@ function SudokuGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?
             ) : <div className="gameacts">
               {ask
                 ? <><span className="small">Start over? This puzzle is lost.</span><button name="sdk-new-yes" className="danger" onClick={fresh}>Start over</button><button name="sdk-new-no" className="secondary" onClick={() => setAsk(false)}>Keep playing</button></>
-                : <button name="sdk-new" className={done ? '' : 'secondary'} onClick={() => (started(p) && !done ? setAsk(true) : fresh())}><Lbl d={G.again}>New puzzle</Lbl></button>}
+                : <button name="sdk-new" className={done ? 'gended' : 'secondary'} onClick={() => (started(p) && !done ? setAsk(true) : fresh())}><Lbl d={G.again}>New puzzle</Lbl></button>}
               {!ask && onChallenge && <button name="sdk-duel" className="secondary" onClick={() => onChallenge(st.level)}><Lbl d={G.duel}>Challenge</Lbl></button>}
               {!ask && st.won[st.level] > 0 && <span className="small muted" data-won>Solved on {LEVEL_NAMES[st.level]}: {st.won[st.level]}</span>}
             </div>}

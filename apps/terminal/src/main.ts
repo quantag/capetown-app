@@ -4,15 +4,16 @@
 // `capetown`: the messenger in a terminal, and commands for scripts. See README.md.
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
-import { DEFAULT_SERVER, install, setServer, VERSION } from './env';
+import { DEFAULT_SERVER, install, setServer, SYSTEM, VERSION } from './env';
 import { hand } from './remote';
 import { dataDir, NeedsPassphrase, Store, StoreBusy, useStore } from './store';
 import type { Job } from './jobs';
 import { clean } from './text';
 
-const HELP = `CapeTown for the terminal ${VERSION}
+const HELP = `GateCape for the terminal ${VERSION}
 
   capetown                          open the messenger (the first time: link this computer)
+  capetown --line [chat]            the same as plain lines, with no full screen; /help there lists its commands
   capetown link [--name "My server"] [--server https://api.example.com]
                                     link this computer to your account with a QR code
   capetown send <chat> <text>       send a message
@@ -34,7 +35,7 @@ CAPETOWN_DIR                chats and keys are kept here (default: ~/.local/shar
 CAPETOWN_PASSPHRASE_FILE    a file with the passphrase, for scripts
 CAPETOWN_NO_UPDATE_CHECK=1  do not look for a newer version once a day
 
-https://getcapetown.com/linux/`;
+https://gatecape.com/terminal/`;
 
 class Usage extends Error {}
 
@@ -89,10 +90,10 @@ async function main(): Promise<number> {
   try {
     a = parseArgs({
       allowPositionals: true,
-      options: { help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' }, json: { type: 'boolean' }, file: { type: 'string', multiple: true, short: 'f' }, as: { type: 'string' }, n: { type: 'string', short: 'n' }, name: { type: 'string' }, server: { type: 'string' } },
+      options: { help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' }, json: { type: 'boolean' }, file: { type: 'string', multiple: true, short: 'f' }, as: { type: 'string' }, line: { type: 'boolean' }, n: { type: 'string', short: 'n' }, name: { type: 'string' }, server: { type: 'string' } },
     });
   } catch (e) { throw new Usage((e as Error).message); }
-  const v = a.values, [cmd = '', ...rest] = a.positionals;
+  const v = a.values, [cmd = '', ...rest] = v.line ? ['', ...a.positionals] : a.positionals;
   if (v.version || cmd === 'version') { console.log(`capetown ${VERSION}`); return 0; }
   if (v.help || cmd === 'help') { console.log(HELP); return 0; }
   const need = (n: number, max = n) => { if (rest.length < n || rest.length > max) throw new Usage(`Wrong use of "capetown ${cmd}".`); };
@@ -100,7 +101,7 @@ async function main(): Promise<number> {
   let job: Job | undefined;
   let mode: 'tui' | 'link' | 'logout' | 'job' = 'job';
   switch (cmd) {
-    case '': mode = 'tui'; break;
+    case '': if (v.line) need(0, 1); mode = 'tui'; break;
     case 'link': need(0); mode = 'link'; break;
     case 'logout': need(0); mode = 'logout'; break;
     case 'passphrase': need(0); break;
@@ -108,7 +109,7 @@ async function main(): Promise<number> {
       need(1, 1000);
       const [to, ...words] = rest, paths = v.file ?? [];
       if (paths.filter((p) => p === '-').length + (words.length === 1 && words[0] === '-' ? 1 : 0) > 1) throw new Usage('The pipe can be used once.');
-      // Read here: the paths and the pipe are this process's, also when an open CapeTown does the sending.
+      // Read here: the paths and the pipe are this process's, also when an open GateCape does the sending.
       const { readForSending } = await import('./files');
       const files = paths.map((p) => { const f = p === '-' ? { name: v.as || 'file.txt', data: pipe() } : readForSending(p); return { name: paths.length === 1 && v.as ? v.as : f.name, data: f.data.toString('base64') }; });
       const text = words.length === 1 && words[0] === '-' ? pipe().toString('utf8') : words.join(' ');
@@ -124,7 +125,7 @@ async function main(): Promise<number> {
   }
 
   if (job) {
-    // While waiting for another command to finish, a CapeTown may be opened: both ways are tried in turn.
+    // While waiting for another command to finish, a GateCape may be opened: both ways are tried in turn.
     if (!Store.exists()) { process.stderr.write('This computer is not linked to an account. Run: capetown link\n'); return 3; }
     const r = await hand(dataDir(), job);
     if (r) {
@@ -139,7 +140,7 @@ async function main(): Promise<number> {
     if (p !== (p ? await ask('Once more: ', true) : '')) throw new Error('The two are not the same. Nothing was changed.');
     if (p && p.length < 8) throw new Error('Use at least 8 characters. Nothing was changed.');
     s.setPassphrase(p);
-    process.stderr.write(p ? 'From now on CapeTown asks for this passphrase when it starts. If you forget it, the chats on this computer are lost.\n' : 'The chats on this computer have no passphrase now.\n');
+    process.stderr.write(p ? 'From now on GateCape asks for this passphrase when it starts. If you forget it, the chats on this computer are lost.\n' : 'The chats on this computer have no passphrase now.\n');
     s.close();
     return 0;
   }
@@ -147,12 +148,12 @@ async function main(): Promise<number> {
   const linkedTo = s.get<unknown>('kv', 'session') ? s.get<string>('local', 'terminal.server') : undefined;
   if (v.server && linkedTo && v.server.replace(/\/+$/, '') !== linkedTo) throw new Error(`This computer is linked at ${linkedTo}. "capetown logout" ends that.`);
   setServer(linkedTo ?? v.server ?? DEFAULT_SERVER);
-  const name = [...clean(v.name ?? 'Terminal on Linux')].slice(0, 40).join('');
+  const name = [...clean(v.name ?? `Terminal on ${SYSTEM}`)].slice(0, 40).join('');
   install(name);
   const { app } = await import('./app');
   const { server } = await import('./env');
   s.set('local', 'terminal.server', server());
-  try { return await app({ mode, job, name, version: VERSION, ask }); } finally { try { s.close(); } catch { /* closed */ } }
+  try { return await app({ mode, job, line: v.line ? rest[0] ?? '' : undefined, name, version: VERSION, ask }); } finally { try { s.close(); } catch { /* closed */ } }
 }
 
 main().then((code) => process.exit(code), (e) => {

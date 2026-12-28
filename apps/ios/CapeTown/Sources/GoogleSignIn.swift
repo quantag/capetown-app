@@ -10,8 +10,8 @@ import UIKit
 /// Google does not sign people in inside an app's own web view, so the app uses what iOS has for it: a
 /// system sheet (ASWebAuthenticationSession) that shows Google's page with its address, in a browser that
 /// the app cannot look into. The app never sees the password. What comes back is a one-time code, which the
-/// app exchanges at Google for an ID token: a signed statement "this is account X", made out to CapeTown's
-/// iOS client. The page sends that token to the CapeTown server, exactly as it does with the token it gets
+/// app exchanges at Google for an ID token: a signed statement "this is account X", made out to GateCape's
+/// iOS client. The page sends that token to the GateCape server, exactly as it does with the token it gets
 /// from Google's button in a browser, and the server checks Google's signature on it.
 ///
 /// The exchange is the standard one for apps (authorisation code with PKCE): the code is useless without a

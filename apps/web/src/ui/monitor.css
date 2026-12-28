@@ -1,0 +1,97 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+.modal.monitor { max-width: 620px; height: min(860px, 92vh); max-height: none; overflow: hidden; --mon-ok: #2c9a6c; --mon-warn: #d28a12; --mon-bad: var(--danger); --mon-none: color-mix(in srgb, var(--muted) 55%, transparent); }
+.monitor header { gap: 4px; }
+.monitor header b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monitor .body { flex: 1; min-height: 0; gap: 14px; }
+.monitor p { margin: 0; line-height: 1.45; }
+.monitor h3 { margin: 0; font-size: 15px; font-weight: 600; }
+.monitor a { color: inherit; }
+.monitor a svg { vertical-align: -2px; margin-left: 2px; }
+.monitor .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.monitor .mok { color: var(--mon-ok); } .monitor .mwarn { color: var(--mon-warn); } .monitor .mbad { color: var(--mon-bad); }
+
+.monempty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 10px 0; }
+.monempty > button { min-width: 220px; }
+.monempty > .small { margin-top: 10px; text-align: left; }
+.monsign { width: 76px; height: 76px; border-radius: 50%; display: grid; place-items: center; background: var(--tint); color: var(--mon-ok); }
+
+.montop { display: flex; flex-direction: column; gap: 6px; padding: 18px 20px; border-radius: 18px; color: #fff; background: linear-gradient(160deg, #1f7a55, #2c9a6c); }
+.montop[data-level=warn] { background: linear-gradient(160deg, #a5670b, #cf8c1c); }
+.montop[data-level=bad] { background: linear-gradient(160deg, #a52a2a, #d24545); }
+.montop[data-level=none] { background: linear-gradient(160deg, #4a5663, #66727f); }
+.montop .small { opacity: .92; line-height: 1.4; overflow-wrap: anywhere; }
+.monitor .monbig { font-size: 28px; font-weight: 600; line-height: 1.2; letter-spacing: -.4px; }
+.monsay { font-weight: 500; line-height: 1.4; }
+.monrowline { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 2px; }
+.montop .seg { background: rgba(0, 0, 0, .22); }
+.montop .seg { flex-wrap: wrap; max-width: 100%; }
+.montop .seg button { color: rgba(255, 255, 255, .88); padding: 6px 10px; font-size: 14px; white-space: nowrap; flex: 1 0 auto; }
+.montop .seg button.on, html.light .montop .seg button.on { background: #fff; color: #1d2b36; }
+.monnow { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; background: rgba(255, 255, 255, .95); color: #1d2b36; padding: 8px 14px; font-size: 14px; }
+.monnow:disabled { opacity: .6; }
+
+.monlist { display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; background: color-mix(in srgb, var(--text) 6%, var(--panel)); }
+.monrow { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: none; color: var(--text); text-align: left; border-radius: 0; box-shadow: none; font-weight: 400; min-width: 0; }
+.monrow + .monrow { border-top: 1px solid var(--border); }
+.monrow:hover { background: var(--tint); }
+.monrow[data-busy] .mondot { animation: monpulse 1s ease-in-out infinite; }
+@keyframes monpulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .monrow[data-busy] .mondot { animation: none; } }
+.mondot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: var(--mon-none); }
+.mondot[data-level=ok] { background: var(--mon-ok); box-shadow: 0 0 0 4px color-mix(in srgb, var(--mon-ok) 20%, transparent); }
+.mondot[data-level=warn] { background: var(--mon-warn); box-shadow: 0 0 0 4px color-mix(in srgb, var(--mon-warn) 22%, transparent); }
+.mondot[data-level=bad] { background: var(--mon-bad); box-shadow: 0 0 0 4px color-mix(in srgb, var(--mon-bad) 22%, transparent); }
+.monitor .rowtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.monwhere { display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.monwhere svg { flex: none; }
+.monnote { line-height: 1.35; }
+.monside { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; font-variant-numeric: tabular-nums; }
+
+.monticks { display: flex; gap: 2px; align-items: flex-end; height: 18px; }
+.monticks i { width: 3px; height: 100%; border-radius: 2px; background: var(--mon-none); opacity: .35; }
+.monticks i[data-level] { opacity: 1; }
+.monticks i[data-level=ok] { background: var(--mon-ok); }
+.monticks i[data-level=warn] { background: var(--mon-warn); }
+.monticks i[data-level=bad] { background: var(--mon-bad); }
+.monhist { display: flex; flex-direction: column; gap: 6px; }
+.monhist .monticks { height: 30px; gap: 3px; }
+.monhist .monticks i { flex: 1; width: auto; max-width: 8px; }
+
+.monfacts { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; }
+.monfact { min-width: 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--text) 6%, var(--panel)); display: flex; flex-direction: column; gap: 2px; }
+.monfact b { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+
+.moninside { display: flex; flex-direction: column; gap: 10px; padding-top: 14px; border-top: 1px solid var(--border); }
+.moninside > button { align-self: flex-start; min-width: 160px; }
+.monfind { padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, currentColor 12%, transparent); font-weight: 500; }
+.monbar { display: flex; flex-direction: column; gap: 5px; }
+.monbarhead { display: flex; justify-content: space-between; gap: 10px; align-items: baseline; }
+.monbarhead > :first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.monbarhead .small { flex: none; }
+.monmeter { height: 8px; border-radius: 4px; background: color-mix(in srgb, var(--text) 12%, transparent); overflow: hidden; display: block; }
+.monmeter i { display: block; height: 100%; width: var(--part); border-radius: 4px; background: var(--mon-ok); }
+.monbar[data-level=warn] .monmeter i { background: var(--mon-warn); }
+.monbar[data-level=bad] .monmeter i { background: var(--mon-bad); }
+
+.monalert { display: flex; flex-direction: column; gap: 8px; padding-top: 14px; border-top: 1px solid var(--border); }
+.monswitch { display: flex; align-items: center; gap: 10px; cursor: pointer; }
+.monswitch input { width: 20px; height: 20px; flex: none; accent-color: var(--mon-ok); }
+.monbell { display: inline-flex; margin-left: 6px; color: var(--muted); vertical-align: -2px; }
+.monacts { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 6px; }
+.monacts > button:first-child { flex: 1; min-width: 140px; }
+.monitor button.flat:not(.round) { background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); }
+.monitor button.flat:not(.round):hover { background: color-mix(in srgb, var(--text) 16%, transparent); }
+.monitor button.flat.danger { background: var(--danger); color: #fff; }
+.monform { display: flex; flex-direction: column; gap: 12px; }
+.monform label { display: flex; flex-direction: column; gap: 4px; }
+.monpair { display: flex; gap: 10px; }
+.monpair label:last-child { width: 96px; }
+.monpair label.grow, .monpair label.grow:last-child { flex: 1; width: auto; min-width: 0; }
+.monwant { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 480px) { .monitor .monbig { font-size: 23px; } .montop { padding: 16px; } .monrow { padding: 12px 10px; gap: 10px; } .monnow { margin-left: 0; } .monfacts { grid-template-columns: 1fr 1fr; } }
+
+.moncron pre { margin: 6px 0 8px; padding: 10px 12px; border-radius: 10px; background: rgba(0, 0, 0, .28); overflow-x: auto; font-size: 12.5px; user-select: all; }
+html.light .moncron pre { background: rgba(0, 0, 0, .06); }
+.moncron p { margin: 0; }
+@media (max-width: 520px) { .montop .seg { display: grid; grid-template-columns: repeat(3, 1fr); width: 100%; } }

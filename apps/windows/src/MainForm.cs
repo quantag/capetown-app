@@ -56,7 +56,7 @@ internal sealed partial class MainForm : Form
         _mayShow = !startHidden;
         _notifier = new Notifier(_tray, a => { try { BeginInvoke(a); } catch (InvalidOperationException) { } });
 
-        Text = "CapeTown";
+        Text = "GateCape";
         Icon = Icons.App(32);
         BackColor = Backdrop;
         StartPosition = FormStartPosition.Manual;
@@ -155,7 +155,7 @@ internal sealed partial class MainForm : Form
             {
                 _settings.ToldAboutTray = true;
                 _settings.Save();
-                _tray.ShowBalloonTip(6000, "CapeTown is still running",
+                _tray.ShowBalloonTip(6000, "GateCape is still running",
                     "It stays here by the clock and tells you about new messages and calls. Right-click the icon to quit.", ToolTipIcon.None);
             }
             return;
@@ -209,12 +209,12 @@ internal sealed partial class MainForm : Form
 
     private void BuildTray()
     {
-        var open = new ToolStripMenuItem("Open CapeTown") { Font = new Font(SystemFonts.MenuFont ?? Font, FontStyle.Bold) };
+        var open = new ToolStripMenuItem("Open GateCape") { Font = new Font(SystemFonts.MenuFont ?? Font, FontStyle.Bold) };
         open.Click += (_, _) => ShowWindow();
         _autostartItem.Click += async (_, _) => await ToggleAutostart();
         var reload = new ToolStripMenuItem("Reload");
         reload.Click += (_, _) => { if (_web.CoreWebView2 != null) _web.CoreWebView2.Navigate(Program.Start); };
-        var quit = new ToolStripMenuItem("Quit CapeTown");
+        var quit = new ToolStripMenuItem("Quit GateCape");
         quit.Click += (_, _) => Quit();
 
         var menu = new ContextMenuStrip();
@@ -234,9 +234,9 @@ internal sealed partial class MainForm : Form
         _autostartItem.Checked = now == Autostart.State.On;
         if (!want || now == Autostart.State.On) return;
         var text = now == Autostart.State.TurnedOffInWindows
-            ? "Starting with Windows was turned off for CapeTown in Windows itself. Turn it on again in Windows Settings, under Apps, Startup."
-            : "Windows does not allow CapeTown to start by itself on this computer.";
-        MessageBox.Show(this, text, "CapeTown", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            ? "Starting with Windows was turned off for GateCape in Windows itself. Turn it on again in Windows Settings, under Apps, Startup."
+            : "Windows does not allow GateCape to start by itself on this computer.";
+        MessageBox.Show(this, text, "GateCape", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
     private void ShowUnread(int unread)
@@ -245,7 +245,7 @@ internal sealed partial class MainForm : Form
         var old = _tray.Icon;
         _tray.Icon = Icons.Tray(unread, SystemInformation.SmallIconSize.Width);
         old?.Dispose();
-        _tray.Text = unread > 0 ? $"CapeTown · {unread} unread" : "CapeTown";
+        _tray.Text = unread > 0 ? $"GateCape · {unread} unread" : "GateCape";
         Notifier.Badge(unread);
         if (IsHandleCreated) ShowUnreadOnTaskbar();
     }
@@ -283,7 +283,7 @@ internal sealed partial class MainForm : Form
         }
         catch (Exception e)
         {
-            MessageBox.Show($"CapeTown could not start its window.\n\n{e.Message}", "CapeTown", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            MessageBox.Show($"GateCape could not start its window.\n\n{e.Message}", "GateCape", MessageBoxButtons.OK, MessageBoxIcon.Error);
             Quit(1);
             return;
         }
@@ -475,8 +475,8 @@ internal sealed partial class MainForm : Form
     {
         const string page = "https://developer.microsoft.com/microsoft-edge/webview2/";
         var answer = MessageBox.Show(
-            "CapeTown needs Microsoft Edge WebView2, a part of Windows that is missing on this computer.\n\nOpen Microsoft's page to install it?",
-            "CapeTown", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+            "GateCape needs Microsoft Edge WebView2, a part of Windows that is missing on this computer.\n\nOpen Microsoft's page to install it?",
+            "GateCape", MessageBoxButtons.YesNo, MessageBoxIcon.Information);
         if (answer == DialogResult.Yes) OpenOutside(page);
         Quit(1);
     }

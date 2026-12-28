@@ -60,7 +60,7 @@ export function ChatBackgroundPicker({ scope, onError }: { scope: string; onErro
           {draft && <button type="button" name="bg-save" onClick={() => apply(draft.bg, draft.photo)}>Use This Photo</button>}
         </div>
       )}
-      <p className="groupnote">This is the background of this chat only. Only you see it. Your own photo stays on this device, in the encrypted store, and is not uploaded.</p>
+      <p className="groupnote">This is the background of this chat only. Only you see it. Your own photo is kept in the encrypted store of your devices. It goes to your other devices end-to-end encrypted; GateCape's server cannot see it.</p>
     </div>
   );
 }

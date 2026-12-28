@@ -7,6 +7,7 @@ import type pg from 'pg';
 import { requireDevice } from './auth.js';
 import { pool, tx } from './db.js';
 import { notify } from './hub.js';
+import { take } from './shared.js';
 
 /**
  * Public channels.
@@ -38,32 +39,15 @@ const PAGE = 30;
 /** Requests one account may have waiting at the same time, and new ones per hour: per account, and per channel. */
 const MAX_WAITING = 10;
 const JOINS_PER_HOUR = 10, CHANNEL_JOINS_PER_HOUR = 60;
-// In memory (one API instance), like the other limits.
-const asked = new Map<string, number[]>();
-function takeJoin(key: string, max: number, now = Date.now()): boolean {
-  const list = (asked.get(key) ?? []).filter((t) => now - t < 3600_000);
-  if (list.length >= max) { asked.set(key, list); return false; }
-  list.push(now);
-  asked.set(key, list);
-  return true;
-}
+// Counted in the shared store, like the other limits: fixed one-hour windows, the same on every API node.
+const takeJoin = (key: string, max: number): Promise<boolean> => take(`join:${key}`, max, 3_600_000);
 /**
  * A message for those who run a channel only ("I have viewed the posts", see the messages route): how large it may
- * be, and how many one device may send into one channel in an hour. In memory, fixed one-hour windows.
+ * be, and how many one device may send into one channel in an hour.
  */
 export const STAFF_MESSAGE_MAX = 1024;
 const STAFF_MESSAGES_PER_HOUR = 60;
-const staffSent = new Map<string, { n: number; reset: number }>();
-export function staffMessageAllowed(key: string, now = Date.now()): boolean {
-  let h = staffSent.get(key);
-  if (!h || h.reset <= now) {
-    if (staffSent.size > 100_000) for (const [k, v] of staffSent) if (v.reset <= now) staffSent.delete(k);
-    staffSent.set(key, (h = { n: 0, reset: now + 3_600_000 }));
-  }
-  return ++h.n <= STAFF_MESSAGES_PER_HOUR;
-}
-/** For the browser tests (see /dev/reset-limits). */
-export function resetJoinLimits() { asked.clear(); staffSent.clear(); }
+export const staffMessageAllowed = (key: string): Promise<boolean> => take(`staff:${key}`, STAFF_MESSAGES_PER_HOUR, 3_600_000);
 /** A JPEG as our own app makes it: the data really starts like one. */
 const isJpeg = (dataUrl: string) => { const b = Buffer.from(dataUrl.slice(dataUrl.indexOf(',') + 1, dataUrl.indexOf(',') + 9), 'base64'); return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff; };
 /** How long a device has to add a newcomer before the request is offered to another device. */
@@ -100,10 +84,12 @@ async function setAdmins(c: pg.PoolClient, conversationId: string, admins: strin
 }
 
 /** Called when a commit added devices: their owners no longer wait, and the owner adding someone lifts a ban. */
-export async function joinsServed(c: pg.PoolClient, conversationId: string, userIds: string[], byUser: string) {
-  if (!userIds.length) return;
-  await c.query('DELETE FROM channel_joins WHERE conversation_id=$1 AND user_id = ANY($2)', [conversationId, userIds]);
+export async function joinsServed(c: pg.PoolClient, conversationId: string, userIds: string[], byUser: string): Promise<string[]> {
+  if (!userIds.length) return [];
+  // Who had asked to join by themselves: their own press, so whoever made the channel may see their name (KNOWS_SQL in api.ts).
+  const asked = (await c.query('DELETE FROM channel_joins WHERE conversation_id=$1 AND user_id = ANY($2) RETURNING user_id', [conversationId, userIds])).rows.map((r) => r.user_id as string);
   await c.query('DELETE FROM channel_bans b USING conversations cv WHERE b.conversation_id=$1 AND cv.id=$1 AND cv.created_by=$3 AND b.user_id = ANY($2)', [conversationId, userIds, byUser]);
+  return asked;
 }
 
 /** Whether newcomers who are kept out of this channel are among `userIds` (so nobody but the owner lets them in). */
@@ -241,8 +227,8 @@ export function channelRoutes(app: FastifyInstance) {
       const n = (await pool.query('SELECT count(*)::int AS n FROM channel_joins WHERE user_id=$1', [s.userId])).rows[0].n as number;
       if (n >= MAX_WAITING) return reply.code(429).send({ error: 'You are waiting to join many channels. Please wait for those first.' });
       // New requests are limited per account and per channel: each one costs every device in the channel a message.
-      if (!takeJoin(`u:${s.userId}`, JOINS_PER_HOUR)) return reply.code(429).header('retry-after', 600).send({ error: 'You have asked to join many channels. Please try again later.' });
-      if (!takeJoin(`c:${id}`, CHANNEL_JOINS_PER_HOUR)) return reply.code(429).header('retry-after', 600).send({ error: 'Many people are joining this channel right now. Please try again later.' });
+      if (!(await takeJoin(`u:${s.userId}`, JOINS_PER_HOUR))) return reply.code(429).header('retry-after', 600).send({ error: 'You have asked to join many channels. Please try again later.' });
+      if (!(await takeJoin(`c:${id}`, CHANNEL_JOINS_PER_HOUR))) return reply.code(429).header('retry-after', 600).send({ error: 'Many people are joining this channel right now. Please try again later.' });
       await pool.query(`DELETE FROM channel_joins WHERE created_at < now() - interval '7 days'`);
       await pool.query('INSERT INTO channel_joins (conversation_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [id, s.userId]);
     }

@@ -1,0 +1,98 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+.modal.food { --fd: color-mix(in srgb, var(--text) 6%, var(--panel)); --fdtrack: color-mix(in srgb, var(--text) 12%, var(--panel)); --fdfill: #2f9e8f; --fdover: #d9534a; --fdlow: #c98a1b; max-width: 680px; height: min(900px, 92vh); max-height: none; overflow: hidden; }
+html.light .modal.food { --fdfill: #1f8577; --fdover: #c23a34; --fdlow: #9a6a0c; }
+.food header { gap: 4px; }
+.food header > b { flex: 1; }
+.food .body { flex: 1; min-height: 0; gap: 14px; }
+.food p { margin: 0; line-height: 1.45; }
+.food a { color: var(--accent-2); }
+.food h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.food h3 .muted { margin-left: auto; font-weight: 400; font-size: 14px; }
+.fdday { display: flex; align-items: center; gap: 2px; }
+.fdday span { min-width: 92px; text-align: center; font-weight: 500; font-variant-numeric: tabular-nums; }
+.fdday button:disabled { opacity: .3; }
+
+.fdadd { display: flex; gap: 8px; }
+.fdadd input[name=food-text] { flex: 1; min-width: 0; }
+.fdadd button { flex: none; }
+.fdadd .fdcam { padding: 8px 12px; display: inline-flex; align-items: center; }
+.fdmiss { background: var(--fd); border-radius: 10px; padding: 8px 12px; }
+.fdhint { background: var(--fd); border-radius: 10px; padding: 8px 12px; }
+
+.fdbalance { background: var(--fd); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 14px; }
+.fdenergy p { font-size: 15px; margin-bottom: 6px; }
+.fdenergy b { font-size: 30px; font-weight: 600; letter-spacing: -.5px; font-variant-numeric: tabular-nums; }
+.food em { font-style: normal; font-weight: 600; }
+.food [data-state=over] em { color: var(--fdover); }
+.food [data-state=under] em { color: var(--fdlow); }
+.fdbar { position: relative; height: 8px; border-radius: 4px; background: var(--fdtrack); }
+.fdbar i { position: absolute; inset: 0 auto 0 0; border-radius: 4px; background: var(--fdfill); min-width: 0; }
+.food [data-state=over] .fdbar i { background: var(--fdover); }
+.food [data-state=under] .fdbar i { background: var(--fdlow); }
+/* The value of the day, as a mark across the bar. */
+.fdbar u { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; background: var(--text); border-radius: 1px; opacity: .55; }
+.fdmeters { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 22px; }
+.fdmeter { display: grid; grid-template-columns: 1fr; gap: 3px; min-width: 0; font-size: 14px; }
+.fdmeter .fdname { color: var(--muted); font-size: 13px; }
+.fdmeter .fdvalue { font-variant-numeric: tabular-nums; }
+.fdmeter .fdbar { height: 6px; margin-top: 2px; }
+
+.fdadvice { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.fdadvice li { display: flex; gap: 10px; align-items: baseline; background: var(--fd); border-radius: 12px; padding: 10px 14px; border-left: 4px solid var(--fdfill); line-height: 1.4; }
+.fdadvice li b { flex: none; min-width: 74px; font-size: 13px; }
+.fdadvice li[data-way=high] { border-left-color: var(--fdover); } .fdadvice li[data-way=high] b { color: var(--fdover); }
+.fdadvice li[data-way=low] { border-left-color: var(--fdlow); } .fdadvice li[data-way=low] b { color: var(--fdlow); }
+.fdadvice li[data-way=good] b { color: var(--fdfill); }
+
+.fdblood { background: var(--fd); border-radius: 14px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; }
+.fdrough { font-size: 12px; font-weight: 500; color: var(--muted); border: 1px solid var(--border); border-radius: 10px; padding: 1px 8px; }
+.fdnow b { font-size: 26px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.fdwarn { border-left: 4px solid var(--fdover); padding: 8px 12px; background: color-mix(in srgb, var(--fdover) 10%, transparent); border-radius: 0 10px 10px 0; font-size: 14px; }
+.fdcurve { margin: 0; position: relative; }
+.fdcurve svg { display: block; width: 100%; height: auto; touch-action: pan-y; }
+.fdgrid { stroke: var(--fdtrack); stroke-width: 1; }
+.fdtick { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.fdlimit { stroke: var(--fdover); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.fdlimitname { fill: var(--text); }
+.fdmid { fill: none; stroke: var(--accent-2); stroke-width: 2.5; stroke-linejoin: round; }
+.fdhigh { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 2 4; stroke-linecap: round; }
+.fdnowline, .fdcross { stroke: var(--text); stroke-width: 1; opacity: .5; }
+.fdcross { stroke-dasharray: 3 3; }
+.fddot { fill: var(--accent-2); stroke: var(--fd); stroke-width: 2; }
+.food .fdtip { position: absolute; top: 0; transform: translateX(8px); background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 4px 8px; font-size: 13px; white-space: nowrap; pointer-events: none; }
+.food .fdtip[data-side=left] { transform: translateX(calc(-100% - 8px)); }
+.fdkey { display: inline-block; width: 18px; height: 0; vertical-align: middle; margin: 0 4px 0 8px; border-top: 2.5px solid var(--accent-2); }
+.fdkey.high { border-top: 2px dotted var(--muted); }
+.fdkey.mid { margin-left: 0; }
+
+.fdpart { display: flex; flex-direction: column; }
+.fdrow { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; background: none; color: var(--text); font-weight: 400; padding: 9px 4px; border-radius: 8px; box-shadow: none; border-bottom: 1px solid var(--border); }
+.fdrow:hover { background: var(--fd); }
+.fdrow time { flex: none; width: 44px; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+.fdrow .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.fdrow .fdtitle { overflow-wrap: anywhere; }
+.fdrow b { flex: none; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+.fdover { z-index: 45; }
+.modal.fddialog { max-width: 460px; }
+.fddialog p { margin: 0; line-height: 1.45; }
+.fdwhat { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; }
+.fdwhat b { font-size: 17px; overflow-wrap: anywhere; }
+.fdfound { display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
+.fdtwo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.fddialog select { font: inherit; font-size: max(16px, 1em); padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); width: 100%; }
+.fdchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.fdchips button { font-weight: 400; font-size: 14px; padding: 6px 12px; border-radius: 16px; }
+.fdchips button[aria-pressed=true] { outline: 2px solid var(--accent-2); }
+.fdsum { background: color-mix(in srgb, var(--text) 6%, var(--panel)); border-radius: 10px; padding: 8px 12px; font-size: 14px; }
+.fdbuttons { margin-top: 4px; }
+.fdbuttons .grow { flex: 1; }
+.fdcheck { display: flex; gap: 10px; align-items: center; }
+.fdcheck input { width: auto; flex: none; }
+.fdphoto img { width: 100%; max-height: 240px; object-fit: cover; border-radius: 12px; }
+
+@media (max-width: 560px) {
+  .fdmeters { grid-template-columns: 1fr; }
+  .fdday span { min-width: 70px; font-size: 14px; }
+}

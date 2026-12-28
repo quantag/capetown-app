@@ -9,7 +9,12 @@ import {
   COL_W, FILLS, MAX_W, MIN_W, NAME_MAX, ROWS, TEXT_MAX, asText, blank, clear, deleteSheet, editable, fill, fromCsv, listSheets, loadSheet, putClip, putText, restructure, saveSheet, show, style,
   sumOver, toCsv, typeInto, used, values, type Block, type Cell, type Clip, type Format, type Sheet as Doc, type SheetInfo,
 } from '../lib/sheet/sheet';
+import { takeKept, type Work } from '../lib/handOver';
+import { SaveWork } from './KeepWork';
 import { I, Icon } from './icons';
+import { onToolsArrived } from '../lib/tools/changed';
+import { onDocArrived } from '../lib/tools/docs';
+import './sheet.css';
 
 /**
  * The spreadsheet, a tool in Apps: a list of the person's sheets, and the sheet itself with cells, formulas, a few
@@ -17,13 +22,25 @@ import { I, Icon } from './icons';
  *
  * On a computer one types straight into a cell, with the keys people know from spreadsheets. On a touch screen a
  * tap selects, a second tap (or a tap on the line above) types in the line above the grid, which the keyboard never
- * covers. In a formula, a press on another cell writes that cell into it. Sheets stay on this device.
+ * covers. In a formula, a press on another cell writes that cell into it. Sheets are kept on the person's devices.
+ *
+ * `guest`: on the public page, with no account. There a sheet in the browser is only a draft, and Save leads into the
+ * messenger with it (KeepWork.tsx) or makes a file.
  */
-export default function Sheet({ onClose }: { onClose: () => void }) {
+export default function Sheet({ guest = false, onClose }: { guest?: boolean; onClose: () => void }) {
   const [doc, setDoc] = useState<Doc | null>(null);
+  useEffect(() => { const id = takeKept(); if (id) loadSheet(id).then((d) => { if (d) setDoc(d); }).catch(() => {}); }, []);
+  // The open sheet was changed or deleted on another device of the person: what is shown is what is kept.
+  const open = useRef<string | null>(null); open.current = doc?.id ?? null;
+  const [turn, setTurn] = useState(0);
+  useEffect(() => onDocArrived((k, id, gone) => {
+    if (k !== 'sheet' || id !== open.current) return;
+    if (gone) return setDoc(null);
+    loadSheet(id).then((d) => { if (d && open.current === id) { setDoc(d); setTurn((n) => n + 1); } }).catch(() => {});
+  }), []);
   return doc
-    ? <Editor key={doc.id} start={doc} onBack={() => setDoc(null)} onClose={onClose} />
-    : <Shelf onOpen={setDoc} onClose={onClose} />;
+    ? <Editor key={`${doc.id} ${turn}`} start={doc} guest={guest} onBack={() => setDoc(null)} onClose={onClose} />
+    : <Shelf guest={guest} onOpen={setDoc} onClose={onClose} />;
 }
 
 const S = {
@@ -38,13 +55,13 @@ const S = {
 };
 
 // ---------- the list ----------
-function Shelf({ onOpen, onClose }: { onOpen: (d: Doc) => void; onClose: () => void }) {
+function Shelf({ guest, onOpen, onClose }: { guest: boolean; onOpen: (d: Doc) => void; onClose: () => void }) {
   const [list, setList] = useState<SheetInfo[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [gone, setGone] = useState<SheetInfo | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const load = () => listSheets().then(setList).catch((e) => { setList([]); setErr(e.message); });
-  useEffect(() => { void load(); }, []);
+  useEffect(() => { void load(); return onToolsArrived(() => { void load(); }); }, []);
   const make = (d: Doc) => { setErr(null); saveSheet(d).then(() => onOpen(d)).catch((e) => setErr(e.message)); };
   const free = (base: string) => { const names = new Set(list?.map((x) => x.name)); let n = 1; while (names.has(n === 1 ? base : `${base} ${n}`)) n++; return n === 1 ? base : `${base} ${n}`; };
   const open = (id: string) => loadSheet(id).then((d) => (d ? onOpen(d) : setErr('This spreadsheet could not be opened.'))).catch((e) => setErr(e.message));
@@ -82,14 +99,14 @@ function Shelf({ onOpen, onClose }: { onOpen: (d: Doc) => void; onClose: () => v
               <button className="round flat" aria-label={`Delete ${s.name}`} title="Delete" onClick={() => setGone(s)}><Icon d={I.trash} size={20} /></button>
             </div>
           ))}
-          <p className="small muted">Tables with sums and formulas, for yourself. They are kept encrypted on this device only: they do not go to the server, and not to your other devices. To take one along, save it as a CSV file.</p>
+          <p className="small muted">{guest ? 'Tables with sums and formulas, for yourself. Here they are drafts in this browser and go to no server. Open one and press Save to keep it in GateCape or as a file.' : 'Tables with sums and formulas, for yourself. They are kept encrypted on your devices: a sheet made here appears on your other devices, and the server cannot read it. For another program, save one as a CSV file.'}</p>
         </div>
       </div>
       {gone && (
         <div className="backdrop top" onClick={(e) => { e.stopPropagation(); setGone(null); }}>
           <div className="modal confirm" onClick={(e) => e.stopPropagation()}>
             <b>Delete "{gone.name}"?</b>
-            <p className="small muted">It is only on this device and cannot be brought back.</p>
+            <p className="small muted">It is deleted on your other devices too and cannot be brought back.</p>
             <button className="danger" name="sheet-delete" onClick={() => { deleteSheet(gone.id).then(load).catch((e) => setErr(e.message)); setGone(null); }}>Delete</button>
             <button className="secondary" onClick={() => setGone(null)}>Cancel</button>
           </div>
@@ -129,13 +146,14 @@ const Row = memo(function Row({ r, doc, get, xs }: { r: number; doc: Doc; get: (
   return <div className="shr" role="row" aria-rowindex={r + 1} style={{ top: HEAD_H + r * ROW_H }}><div className="shrh" role="rowheader" data-rh={r}>{r + 1}</div>{cells}</div>;
 });
 
-function Editor({ start, onBack, onClose }: { start: Doc; onBack: () => void; onClose: () => void }) {
+function Editor({ start, guest, onBack, onClose }: { start: Doc; guest: boolean; onBack: () => void; onClose: () => void }) {
   const [doc, setDocState] = useState(start);
   const [sel, setSelState] = useState<Sel>({ a: { c: 0, r: 0 }, f: { c: 0, r: 0 } });
   const [edit, setEditState] = useState<Edit | null>(null);
   const [menu, setMenu] = useState<{ which: Menu; x: number; y: number } | null>(null);
   const [name, setName] = useState<string | null>(null);
   const [about, setAbout] = useState(false);
+  const [toKeep, setToKeep] = useState<Work | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [steps, setSteps] = useState({ back: 0, on: 0 });
   // Handlers read what is true now, also between two drawings of the window.
@@ -482,6 +500,7 @@ function Editor({ start, onBack, onClose }: { start: Doc; onBack: () => void; on
           {name === null
             ? <button className="shname" name="sheet-name" title="Rename" onClick={() => { commit(); setName(doc.name); }}><b>{doc.name}</b></button>
             : <form className="grow" onSubmit={(e) => { e.preventDefault(); (e.currentTarget.firstChild as HTMLElement).blur(); }}><input name="sheet-newname" aria-label="Name" autoFocus maxLength={NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setName(null); } }} onBlur={() => { const n = name.trim(); if (n && n !== doc.name) setDoc({ ...docR.current, name: n, at: Date.now() }); setName(null); }} /></form>}
+          {guest && <button className="shsave" name="sheet-save" onClick={() => { commit(); flush(); setToKeep({ tool: 'sheet', doc: docR.current }); }}>Save</button>}
           <button className="round flat" name="sheet-about" aria-label="Help" title="Help" onClick={() => { commit(); setAbout(true); }}><Icon d={I.info} /></button>
           <button className="round flat" aria-label="Close" onClick={leave(onClose)}><Icon d={I.close} /></button>
         </header>
@@ -533,8 +552,9 @@ function Editor({ start, onBack, onClose }: { start: Doc; onBack: () => void; on
             : cur instanceof Err && !many ? <span className="error">{ERROR_TEXT[cur.code]}</span>
             : facts?.n ? <><span>Sum <b data-sum>{facts.sum}</b></span><span>Average <b>{facts.mean}</b></span><span>Numbers <b>{facts.n}</b></span></>
             : facts?.full ? <span>Filled cells <b>{facts.full}</b></span>
-            : <span className="muted">Kept on this device</span>}
+            : <span className="muted">{guest ? 'Draft in this browser' : 'Kept on your devices'}</span>}
         </div>
+        {toKeep && <SaveWork work={toKeep} onFile={() => { setToKeep(null); csv(); }} onClose={() => setToKeep(null)} />}
         {about && (
           <div className="shabout" onClick={() => setAbout(false)}>
             <div onClick={(e) => e.stopPropagation()}>

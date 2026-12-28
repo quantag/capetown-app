@@ -62,7 +62,7 @@ export function EmojiPicker({ onPick, onClose, onSticker }: { onPick: (e: string
         {!groups && <p className="muted small">Loading…</p>}
         {onSticker && !found && (
           <div className="emojisec stickersec">
-            <div className="sechead">CapeTown</div>
+            <div className="sechead">GateCape</div>
             <div className="tiles">
               {Object.entries(STICKERS).map(([name, st]) => (
                 <button type="button" key={name} className="stickertile" title={st.label} aria-label={st.label} onClick={() => onSticker(name)}><Sticker name={name} size={44} /></button>

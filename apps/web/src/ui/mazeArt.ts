@@ -166,7 +166,7 @@ function shine(c: C, x: number, y: number, r: number, colour: string, a: number)
 /** Something that just happened, fading out; x and y in cells. */
 export interface Fx { kind: 'ring' | 'bits' | 'text'; x: number; y: number; at: number; for: number; colour: string; text: string }
 /** The pixel letters, for the canvas and the signs on the field (CSS .maze). */
-export const PIXEL_FONT = 'CapeTown Pixel';
+export const PIXEL_FONT = 'GateCape Pixel';
 let scene: [HTMLCanvasElement, C] | null = null;
 
 /** Paints the whole field on a canvas of any size with the shape COLS by ROWS. */

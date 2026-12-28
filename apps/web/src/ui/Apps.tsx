@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { engine, type Conversation, type Message } from '../lib/engine';
 import { getMessage } from '../lib/storage';
 import { GAME_KINDS, firstColour, gameName, type GameKind } from '../lib/games';
@@ -13,6 +13,8 @@ import { InlinePage } from './Modal';
 import { DuelPicker, DuelPlay, DuelTable, duelStatus } from './Duel';
 import { GameBoard, colourName, gameStatus } from './GameBoard';
 import { CardArt } from './cardArt';
+import { ALL, gameGroups, nameFound } from '../lib/appGroups';
+import { SubFolder } from './SubFolder';
 import { G, GameHead, type GameId } from './GameKit';
 import { Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, SkyGuard, Fives, Solitaire, Python, Rooftops, Cellars, Crates, Salvo, Buggies, Rotors, Pit, Coconuts, HomeGuard, Hanoi, Ahoy, Bomber, Volley, Kingdoms, Preferans, Trains, Builder, Pizza } from './gameWindows';
 import { fameWin } from '../lib/fame';
@@ -28,7 +30,7 @@ import { waitingCounts, type SeekGame } from '../lib/seek';
 const TWO_HINT: Record<GameKind, string> = { chess: 'The classic game, all rules', checkers: 'You must capture, kings fly', reversi: 'Catch discs and turn them yours', salvo: 'Artillery in turns, each on their own device' };
 
 /** The Games folder of the Apps tab (the folders are in AppFolders.tsx, the other apps in Tools.tsx): Chess, Checkers and Reversi for two, Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Pit, Claim, Sky Guard, Fives, Solitaire, Python, Rooftops, Cellars, Crates, Salvo, Buggies, Rotors, Ahoy, Coconuts, Bomber and Hanoi for one. */
-export function Apps({ title, photo }: { title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined }) {
+export function Apps({ title, photo, sub, onSub, find }: { /** Shows only the games of all subfolders whose name holds this (the search of Apps). */ find?: string; title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined; /** The subfolder open (lib/appGroups.ts): none shows the subfolders, 'all' every game as the folder did before. */ sub: string | null; onSub: (s: string) => void }) {
   const version = useEngine();
   const [start, setStart] = useState<GameKind | null>(null);
   const [colour, setColour] = useState<'me' | 'them' | 'any'>('any');
@@ -104,7 +106,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
     return () => { live = false; clearInterval(t); };
   }, [seekOn, seekPhase]);
   const [hall, setHall] = useState(false);
-  /** The game somebody outside CapeTown is being invited to (the link window). */
+  /** The game somebody outside GateCape is being invited to (the link window). */
   const [outside, setOutside] = useState<Exclude<GameKind, 'salvo'> | LiveGame | null>(null);
   const people = [...engine.conversations.values()]
     .filter((c) => c.kind === 'direct' && !c.saved && !c.hidden && !c.left && !c.into && !c.request && c.userIds.length === 2 && title(c).toLowerCase().includes(q.trim().toLowerCase()))
@@ -138,52 +140,73 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
       {counts[id] > 0 && <span className="gwaiting" data-waiting={counts[id]}><span className="seekdot" />{counts[id] === 1 ? '1 person is' : `${counts[id]} people are`} looking for a player</span>}
     </button>
   );
+  const SOLO: [GameId, string, string, () => void][] = [
+    ['doubles', 'Numbers', 'Join equal tiles up to 2048', () => setSolo(true)],
+    ['mines', 'Mines', 'Clear the field, touch no mine', () => setMines(true)],
+    ['bricks', 'Bricks', 'A ball, a bar and a wall of bricks', () => setBricks(true)],
+    ['sudoku', 'Sudoku', 'The number puzzle, three levels', () => setSudoku(true)],
+    ['maze', 'Maze', 'Pick up every dot, dodge the chasers', () => setMaze(true)],
+    ['blocks', 'Blocks', 'Turn the falling pieces, fill the rows', () => setBlocks(true)],
+    ['pit', '3D Blocks', 'Falling pieces in 3D, seen from above', () => setPit(true)],
+    ['coconuts', 'Coconuts', 'Catch what the palms drop, in time', () => setCoconuts(true)],
+    ['homeguard', 'Home Guard', 'Set your traps before the burglars get in', () => setHomeGuard(true)],
+    ['hanoi', 'Hanoi', 'Move the tower, disc by disc', () => setHanoi(true)],
+    ['claim', 'Honix', 'Cut off the water, away from the balls', () => setClaim(true)],
+    ['skyguard', 'Paratrooper', 'Stop the jumpers before they land', () => setSky(true)],
+    ['fives', 'Lines', 'Line up five balls of one colour', () => setFives(true)],
+    ['solitaire', 'Solitaire', 'The classic card patience', () => setSolitaire(true)],
+    ['python', 'Snake', 'Eat, grow and mind your tail', () => setPython(true)],
+    ['rooftops', 'Runner', 'Run and jump across the roofs', () => setRooftops(true)],
+    ['cellars', 'Boom', 'First-person shooter: monsters, keys, a way out', () => setCellars(true)],
+    ['crates', 'Treasure', 'A pirate, chests of gold, and where to push them', () => setCrates(true)],
+    ['salvo', 'Artillery', 'A battle in turns: two teams, one hill', () => setSalvo(true)],
+    ['buggies', 'Rally', 'Toy cars: race the computer or friends', () => setBuggies(true)],
+    ['rotors', 'Helicopter', 'Fly in 3D: five islands to free', () => setRotors(true)],
+    ['ahoy', 'Pirates', 'Pirate ships in 3D: take all four harbours', () => setAhoy(true)],
+    ['bomber', 'Bomber', 'Lay a bomb and run: the last one standing wins', () => setBomber(true)],
+    ['volley', 'Volleyball', 'Beach volleyball: beat the computer or a friend', () => setVolley(true)],
+    ['kingdoms', 'Kingdoms', 'Castles, armies and a hero: win the land in turns', () => setKingdoms(true)],
+    ['preferans', 'Preferans', 'The card game for three, with the Sochi score', () => setPreferans(true)],
+    ['trains', 'Trains', 'Lay the track, throw the switches, last long', () => setTrains(true)],
+    ['builder', 'Builder', 'Your own island of cubes: dig, collect, build', () => setBuilder(true)],
+    ['pizza', 'Pizza Driver', 'For children: drive and learn the road signs', () => setPizza(true)],
+  ];
+  const two = GAME_KINDS.map((k) => card(k.id, k.name, TWO_HINT[k.id], () => { setStart(k.id); setColour('any'); setQ(''); }));
+  const solos = SOLO.map(([id, name, hint, open]) => card(id, name, hint, open));
+  // The subfolders: every card by its id, and the groups that hold something.
+  const cards = new Map<string, ReactElement>([...GAME_KINDS.map((k, i): [string, ReactElement] => [k.id, two[i]]), ...SOLO.map((x, i): [string, ReactElement] => [x[0], solos[i]])]);
+  const groups = gameGroups([...cards.keys()]);
+  const sign = (id: string) => <span key={id} className={`gmark g-${id}`}><Icon d={I[id as GameId]} size={24} stroke={1.9} /></span>;
+  const count = (n: number) => `${n} ${n === 1 ? 'game' : 'games'}`;
+  const waiting = (ids: string[]) => ids.reduce((n, id) => n + (counts[id] ?? 0), 0);
+  const names: [string, string][] = [...GAME_KINDS.map((k): [string, string] => [k.id, k.name]), ...SOLO.map(([id, name]): [string, string] => [id, name])];
+  const hits = find === undefined ? [] : names.filter(([, name]) => nameFound(name, find));
+  const inSub = sub && sub !== ALL ? groups.find((g) => g.id === sub) : undefined;
   return (
     <div className="pagebody apps">
+      {hits.length > 0 && <div className="gamegrid">{hits.map(([id]) => cards.get(id))}</div>}
+      {find === undefined && <>
       {engine.config.fame && (
         <button className="rowbtn famerowbtn" name="app-fame" onClick={() => setHall(true)}>
           <span className="gmark" aria-hidden="true"><Icon d={G.cup} size={22} stroke={2} /></span>
-          <span className="grow"><span className="rowtitle">Halls of fame</span><span className="small muted">The best results of every game, across CapeTown</span></span>
+          <span className="grow"><span className="rowtitle">Halls of fame</span><span className="small muted">The best results of every game, across GateCape</span></span>
         </button>
       )}
-      <h3 className="sect">Games for two</h3>
-      <div className="gamegrid">
-        {GAME_KINDS.map((k) => card(k.id, k.name, TWO_HINT[k.id], () => { setStart(k.id); setColour('any'); setQ(''); }))}
-      </div>
-      <h3 className="sect">Alone, or as a challenge</h3>
-      <div className="gamegrid">
-        {card('doubles', 'Numbers', 'Join equal tiles up to 2048', () => setSolo(true))}
-        {card('mines', 'Mines', 'Clear the field, touch no mine', () => setMines(true))}
-        {card('bricks', 'Bricks', 'A ball, a bar and a wall of bricks', () => setBricks(true))}
-        {card('sudoku', 'Sudoku', 'The number puzzle, three levels', () => setSudoku(true))}
-        {card('maze', 'Maze', 'Pick up every dot, dodge the chasers', () => setMaze(true))}
-        {card('blocks', 'Blocks', 'Turn the falling pieces, fill the rows', () => setBlocks(true))}
-        {card('pit', '3D Blocks', 'Falling pieces in 3D, seen from above', () => setPit(true))}
-        {card('coconuts', 'Coconuts', 'Catch what the palms drop, in time', () => setCoconuts(true))}
-        {card('homeguard', 'Home Guard', 'Set your traps before the burglars get in', () => setHomeGuard(true))}
-        {card('hanoi', 'Hanoi', 'Move the tower, disc by disc', () => setHanoi(true))}
-        {card('claim', 'Honix', 'Cut off the water, away from the balls', () => setClaim(true))}
-        {card('skyguard', 'Paratrooper', 'Stop the jumpers before they land', () => setSky(true))}
-        {card('fives', 'Lines', 'Line up five balls of one colour', () => setFives(true))}
-        {card('solitaire', 'Solitaire', 'The classic card patience', () => setSolitaire(true))}
-        {card('python', 'Snake', 'Eat, grow and mind your tail', () => setPython(true))}
-        {card('rooftops', 'Runner', 'Run and jump across the roofs', () => setRooftops(true))}
-        {card('cellars', 'Dungeon', 'First person: find the key, pop the slimes', () => setCellars(true))}
-        {card('crates', 'Treasure', 'A pirate, chests of gold, and where to push them', () => setCrates(true))}
-        {card('salvo', 'Artillery', 'A battle in turns: two teams, one hill', () => setSalvo(true))}
-        {card('buggies', 'Rally', 'Toy cars: race the computer or friends', () => setBuggies(true))}
-        {card('rotors', 'Helicopter', 'Fly in 3D: five islands to free', () => setRotors(true))}
-        {card('ahoy', 'Pirates', 'Pirate ships in 3D: take all four harbours', () => setAhoy(true))}
-        {card('bomber', 'Bomber', 'Lay a bomb and run: the last one standing wins', () => setBomber(true))}
-        {card('volley', 'Volleyball', 'Beach volleyball: beat the computer or a friend', () => setVolley(true))}
-        {card('kingdoms', 'Kingdoms', 'Castles, armies and a hero: win the land in turns', () => setKingdoms(true))}
-        {card('preferans', 'Preferans', 'The card game for three, with the Sochi score', () => setPreferans(true))}
-        {card('trains', 'Trains', 'Lay the track, throw the switches, last long', () => setTrains(true))}
-        {card('builder', 'Builder', 'Your own island of cubes: dig, collect, build', () => setBuilder(true))}
-        {card('pizza', 'Pizza Driver', 'For children: drive and learn the road signs', () => setPizza(true))}
-      </div>
+      {!sub && <div className="appfolders subfolders">
+        {groups.map((g) => <SubFolder key={g.id} id={g.id} name={g.name} hint={waiting(g.ids) ? `${count(g.ids.length)}, ${waiting(g.ids)} looking for a player` : count(g.ids.length)} signs={g.ids.map(sign)} onOpen={() => onSub(g.id)} />)}
+        <SubFolder id={ALL} name="All games" hint={count(cards.size)} signs={groups.slice(0, 4).map((g) => sign(g.ids[0]))} onOpen={() => onSub(ALL)} />
+      </div>}
+      {inSub && <div className="gamegrid">{inSub.ids.map((id) => cards.get(id))}</div>}
+      {sub === ALL && <>
+        <h3 className="sect">Games for two</h3>
+        <div className="gamegrid">{two}</div>
+        <h3 className="sect">Alone, or as a challenge</h3>
+        <div className="gamegrid">{solos}</div>
+      </>}
       <p className="small muted">Chess, Checkers and Reversi you play with one person, inside your chat with them. The other games you play alone, or you challenge a chat: a friend or a whole group plays the same game and the chat ranks the results. Moves and results are end-to-end encrypted like every message; the server sees no board, no move and no score{engine.config.fame ? ', unless you join the halls of fame: then it keeps your results under the name you chose, and the tables are public' : ''}.</p>
+      </>}
       {err && <p className="error small">{err}</p>}
+      {find === undefined && <>
       {running.length > 0 && <><h3 className="sect">Your games</h3><div className="group">{running.map(row)}</div></>}
       {duels.length > 0 && <><h3 className="sect">Challenges</h3><div className="group">{duels.map((m) => {
         const c = engine.conversations.get(m.conv)!, d = m.duel!, what = optName(d.game, d.opt);
@@ -195,6 +218,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
         );
       })}</div></>}
       {done.length > 0 && <><h3 className="sect">Finished</h3><div className="group">{done.map(row)}</div></>}
+      </>}
       {start && (
         <div className="backdrop top" onClick={() => setStart(null)}>
           <div className={`modal gamemodal gamedialog g-${start}`} onClick={(e) => e.stopPropagation()} data-gamestart={start}>
@@ -215,7 +239,7 @@ export function Apps({ title, photo }: { title: (c: Conversation) => string; pho
                 ))}
               </ul>
               {!people.length && <p className="small muted">No chat with one person yet. Start a chat first, or invite somebody with a link.</p>}
-              {start !== 'salvo' && <button className="secondary" name="gameinvite" onClick={() => { setOutside(start); setStart(null); }}>Invite someone who is not on CapeTown yet</button>}
+              {start !== 'salvo' && <button className="secondary" name="gameinvite" onClick={() => { setOutside(start); setStart(null); }}>Invite someone who is not on GateCape yet</button>}
             </div>
           </div>
         </div>

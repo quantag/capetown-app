@@ -7,10 +7,11 @@ import { isOfficial, officialId } from '../lib/official';
 import { openProfile } from './profileBus';
 import { canInstall, install, isInstalled, onInstallChange, platform, type Platform } from '../lib/install';
 import { GUIDES, INSTALL_ALWAYS, INSTALL_INTRO, PLATFORMS, WINDOWS_WAYS } from '../lib/guides';
+import { linkOrigin } from '../lib/place';
 import { WINDOWS_APP_BUTTON, WINDOWS_APP_URL } from '../lib/site';
 
 /** The address people type, without the scheme. On a test or private server it is that server's address. */
-const SITE = location.host;
+const SITE = new URL(linkOrigin()).host;
 
 /** A text from lib/guides.ts: **words** become bold, {site} becomes this site's address. */
 export function rich(text: string): ReactNode {
@@ -18,7 +19,7 @@ export function rich(text: string): ReactNode {
 }
 
 /**
- * Help: how to put CapeTown on the Home Screen or desktop, per platform. Shown inside Settings and, for people
+ * Help: how to put GateCape on the Home Screen or desktop, per platform. Shown inside Settings and, for people
  * who have no account yet, on the home page.
  */
 export function Help() {
@@ -27,7 +28,7 @@ export function Help() {
   const [done, setDone] = useState(false);
   useEffect(() => onInstallChange(() => tick((x) => x + 1)), []);
   const g = GUIDES[tab];
-  // Support is the official CapeTown account, reached like any chat. Offered only once that account exists.
+  // Support is the official GateCape account, reached like any chat. Offered only once that account exists.
   const support = officialId();
   const signedIn = !!engine.session?.approved;
   const [supportErr, setSupportErr] = useState<string | null>(null);
@@ -39,13 +40,13 @@ export function Help() {
   };
   return (
     <div className="help">
-      <h5 className="grouptitle">Install CapeTown as an app</h5>
+      <h5 className="grouptitle">Install GateCape as an app</h5>
       <div className="group pad">
         <p className="small">{INSTALL_INTRO}</p>
         {isInstalled() || done ? (
-          <p className="small helpok">{done ? 'Installed. Look for the CapeTown icon on this device.' : 'You are using the installed app on this device.'}</p>
+          <p className="small helpok">{done ? 'Installed. Look for the GateCape icon on this device.' : 'You are using the installed app on this device.'}</p>
         ) : canInstall() && (
-          <button className="helpinstall" onClick={() => install().then(setDone).catch(() => {})}>Install CapeTown</button>
+          <button className="helpinstall" onClick={() => install().then(setDone).catch(() => {})}>Install GateCape</button>
         )}
       </div>
 
@@ -97,12 +98,12 @@ export function Help() {
           <div className="group pad">
             {signedIn ? (
               <>
-                <p className="small">Write to the CapeTown team in a chat. It is end-to-end encrypted like every chat. The real account carries the mark Official CapeTown account in its profile; no other account speaks for CapeTown.</p>
+                <p className="small">Write to the GateCape team in a chat. It is end-to-end encrypted like every chat. The real account carries the mark Official GateCape account in its profile; no other account speaks for GateCape.</p>
                 <button className="helpinstall" onClick={contact}>Contact support</button>
                 {supportErr && <p className="small error">{supportErr}</p>}
               </>
             ) : (
-              <p className="small">Once you have opened CapeTown, Help in Settings has a Contact support button. It starts an end-to-end encrypted chat with the CapeTown team.</p>
+              <p className="small">Once you have opened GateCape, Help in Settings has a Contact support button. It starts an end-to-end encrypted chat with the GateCape team.</p>
             )}
           </div>
         </>

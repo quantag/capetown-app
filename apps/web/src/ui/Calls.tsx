@@ -8,7 +8,7 @@ import { useEngine } from './App';
 import { Avatar } from './Avatar';
 import { I, Icon } from './icons';
 import { convAvatar, convTitle, fmtTime } from './Main';
-import { openProfile } from './profileBus';
+import { go, openProfile } from './profileBus';
 
 /** Recent calls (from the call messages in each chat). Tap to call back. */
 export function Calls({ onCall, onOpen }: { onCall: (convId: string, video: boolean) => void; onOpen?: (convId: string, msgId: string) => void }) {
@@ -23,6 +23,7 @@ export function Calls({ onCall, onOpen }: { onCall: (convId: string, video: bool
   }, [version, now]);
   return (
     <div className="pagebody">
+      <div className="group"><button className="rowbtn" name="opencalendar" onClick={() => go({ to: 'calendar' })}><Icon d={I.clock} size={22} /><span className="grow">Calendar</span><span className="chev"><Icon d={I.chevron} size={18} /></span></button></div>
       {upcoming.length > 0 && (
         <>
           <h5 className="grouptitle">Upcoming</h5>

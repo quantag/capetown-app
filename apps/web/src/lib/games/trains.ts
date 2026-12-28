@@ -5,7 +5,7 @@ import { secureGet, secureSet } from '../storage';
 import { seeded } from './duel';
 
 /**
- * Trains: CapeTown's own railway game for one player. A town in the top left corner, a town in the bottom right one,
+ * Trains: GateCape's own railway game for one player. A town in the top left corner, a town in the bottom right one,
  * and nothing between them. The player picks a piece of rail, puts it on a square, and has to join the towns before
  * the first engines leave. Then trains keep coming from both sides, each to the town of its own colour: the player
  * throws the switches so that they pass each other, and goes on laying track, because more towns open and the trains

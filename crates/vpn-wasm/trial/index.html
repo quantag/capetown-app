@@ -1,0 +1,74 @@
+<!-- Copyright 2026 Quantag IT Solutions GmbH -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!doctype html><meta charset="utf-8"><title>trial</title><pre id="log"></pre>
+<script type="module">
+import initVpn, { Vpn } from './vpn/capetown_vpn.js';
+import initSsh, { Ssh } from './ssh/capetown_ssh.js';
+const log = (s) => { document.getElementById('log').textContent += s + '\n'; console.log(s); };
+const get = async (f) => (await fetch('pki/' + f)).text();
+const q = new URLSearchParams(location.search);
+window.result = (async () => {
+  const t0 = performance.now();
+  await Promise.all([initVpn(), initSsh()]);
+  log(`modules loaded in ${Math.round(performance.now() - t0)} ms`);
+  const [ca, cert, key, tc] = await Promise.all(['ca.crt', 'client.crt', 'client.key', q.get('key') ?? 'tc.key'].map(get));
+  const ws = new WebSocket(`ws://${location.host}/?port=${q.get('port') ?? 11940}`); ws.binaryType = 'arraybuffer';
+  await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = no; });
+  const t1 = performance.now();
+  const vpn = new Vpn(ca, cert, key, q.get('wrap') ?? 'tls-crypt', tc, 1, 'SHA1', '', '', Date.now());
+  const step = () => { const out = vpn.step(Date.now()); if (out.length && ws.readyState === 1) ws.send(out); };
+  // Lines through the tunnel: what is to be written waits here until the stack takes it.
+  const lines = new Map();
+  const pump = () => {
+    step();
+    for (const [id, l] of lines) {
+      while (l.out.length) { const n = vpn.write(id, l.out[0]); if (n < l.out[0].length) { l.out[0] = l.out[0].subarray(n); break; } l.out.shift(); }
+      const b = vpn.read(id); if (b.length) l.data(b);
+      const s = vpn.line(id); if (s !== l.state) { l.state = s; l.change?.(s); }
+    }
+    step();
+  };
+  ws.onmessage = (e) => { vpn.feed(new Uint8Array(e.data), Date.now()); pump(); };
+  const timer = setInterval(pump, 20);
+  const until = (f, ms, what) => new Promise((ok, no) => { const t = setTimeout(() => no(new Error('timeout: ' + what)), ms), i = setInterval(() => { const x = f(); if (x) { clearTimeout(t); clearInterval(i); ok(x); } }, 5); });
+  await until(() => vpn.state() !== 'connecting', 20000, 'vpn');
+  if (vpn.state() !== 'up') throw new Error('VPN: ' + vpn.why());
+  const vpnMs = Math.round(performance.now() - t1);
+  log(`VPN up in ${vpnMs} ms: ${vpn.given()}`);
+  const open = (address, port, data) => { const id = vpn.open(address, port); const l = { out: [], data, state: 'connecting' }; lines.set(id, l); pump(); return { id, l, send: (b) => { l.out.push(new Uint8Array(b)); pump(); } }; };
+
+  // An SSH session through the tunnel, with the SSH client of GateCape as it is.
+  const target = q.get('target') ?? '10.8.0.1';
+  let ssh;
+  const line = open(target, 2222, (b) => ssh.feed(b));
+  line.l.change = (x) => log('line: ' + x);
+  let hostKey = '';
+  ssh = new Ssh((b) => line.send(b), (type, print) => { hostKey = `${type} ${print}`; return true; });
+  const t2 = performance.now();
+  await ssh.handshake(undefined);
+  const r = await ssh.password('trial', 'trial-pass-1');
+  if (!r.ok) throw new Error('SSH sign-in refused');
+  let screen = '';
+  const ended = ssh.shell(80, 24, (b) => { screen += new TextDecoder().decode(b); });
+  await new Promise((ok) => setTimeout(ok, 300));
+  ssh.write(new TextEncoder().encode('echo answer-$((6*7)); ip -4 -o addr 2>/dev/null | wc -l; who am i; echo $SSH_CLIENT\n'));
+  await until(() => /answer-42[\s\S]*\d+\.\d+\.\d+\.\d+ \d+ 2222/.test(screen), 15000, 'shell');
+  const sshMs = Math.round(performance.now() - t2);
+  const from = /(\d+\.\d+\.\d+\.\d+) \d+ 2222/.exec(screen)[1];
+  log(`SSH session in ${sshMs} ms, host key ${hostKey}; the server sees the client at ${from}`);
+  // Typing: time from a key to its echo.
+  const echo = [];
+  for (let i = 0; i < 30; i++) { const mark = `k${i}z`, at = performance.now(), had = screen.length; ssh.write(new TextEncoder().encode(mark)); await until(() => screen.slice(had).includes(mark), 5000, 'echo'); echo.push(performance.now() - at); }
+  echo.sort((a, b) => a - b);
+  log(`key to echo: median ${echo[15].toFixed(1)} ms, slowest ${echo[29].toFixed(1)} ms`);
+
+  // Speed: 52 MB from a machine behind the VPN.
+  let got = 0, at = 0;
+  const dl = open(target, 9, (b) => { if (!got) at = performance.now(); got += b.length; });
+  await until(() => got > 0 && dl.l.state === 'closed', 120000, 'download');
+  const s = (performance.now() - at) / 1000;
+  log(`download: ${got} bytes in ${s.toFixed(2)} s = ${(got / s / 1e6).toFixed(1)} MB/s`);
+  clearInterval(timer); ws.close();
+  return { vpnMs, sshMs, from, given: vpn.given(), mbps: got / s / 1e6, got, echo: echo[15] };
+})().catch((e) => { log('FAILED: ' + (e.message ?? e)); return { failed: String(e.message ?? e) }; });
+</script>

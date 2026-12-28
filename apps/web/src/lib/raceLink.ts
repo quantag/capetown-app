@@ -10,7 +10,7 @@ import { MAX_PACKET, MAX_PIECE } from './games/race';
  * packets only: no microphone, no camera. The call server only carries the packets. Each one is encrypted here,
  * before it leaves, with AES-256-GCM under a key that only the chat's members can make:
  *
- *   secret = the chat's MLS exporter (label "capetown-race", "capetown-ahoy" for a battle of ships, "capetown-bomber" for a match of Bomber, "capetown-volley" for volleyball, "capetown-preferans" for a table of cards; context: the race's id), per MLS epoch
+ *   secret = the chat's MLS exporter (label "capetown-race", "capetown-ahoy" for a battle of ships, "capetown-bomber" for a match of Bomber, "capetown-volley" for volleyball, "capetown-preferans" for a table of cards, "capetown-vr" for a room of VR chat; context: the race's id), per MLS epoch
  *   key    = HKDF(secret, salt: a random value the sender chose when it joined, info: the sender's user:device)
  *   nonce  = the kind of packet and a counter that only grows
  *
@@ -29,7 +29,7 @@ const HEAD = 1 + 4 + 16 + 8 + 8;
 const LATE_MS = 4000, OLD_KEY_MS = 5000, CLOCKS_MS = 5 * 60_000;
 const te = new TextEncoder();
 
-export type RaceLabel = 'capetown-race' | 'capetown-ahoy' | 'capetown-bomber' | 'capetown-volley' | 'capetown-preferans';
+export type RaceLabel = 'capetown-race' | 'capetown-ahoy' | 'capetown-bomber' | 'capetown-volley' | 'capetown-preferans' | 'capetown-vr';
 export interface Person { id: string; user: string; at: number }
 export interface RaceLink {
   me: string;
@@ -117,9 +117,12 @@ export async function joinRace(convId: string, raceId: string, on: { packet: (fr
     waiting++;
     inbox = inbox.then(() => open(p.identity, payload)).catch(() => {}).then(() => { waiting--; });
   });
+  // Whoever stands at the line chose to: their name is open to me now, if it was not before.
+  room.on(RoomEvent.ParticipantConnected, (p) => void engine.maybeOpened(p.identity.split(':')[0]!).then(() => on.change()));
   room.on(RoomEvent.ParticipantConnected, on.change).on(RoomEvent.ParticipantDisconnected, on.change);
   room.on(RoomEvent.Disconnected, () => { const was = closed; close(); if (!was) on.closed(); });
   try { await room.connect(url, token, { autoSubscribe: false }); } catch (e) { close(); throw e; }
+  for (const p of room.remoteParticipants.values()) void engine.maybeOpened(p.identity.split(':')[0]!).then(() => on.change());
   const joinedAt = Date.now();
 
   let outbox: Promise<void> = Promise.resolve();

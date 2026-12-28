@@ -1,0 +1,30 @@
+# Copyright 2026 Quantag IT Solutions GmbH
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "capetown-ssh"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "SSH client (russh) for the browser: the SSH client tool of GateCape"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+wasm-bindgen = "0.2"
+wasm-bindgen-futures = "0.4"
+js-sys = "0.3"
+futures = "0.3"
+tokio = { version = "1", default-features = false, features = ["io-util", "sync"] }
+# Pinned: a new version is a decision, not something that happens to a build. No compression, no 3DES, no SHA-1.
+russh = { version = "=0.67.1", default-features = false, features = ["ring", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-rsa", "key-encryption"] }
+# russh's crypto takes its randomness from the browser (crypto.getRandomValues).
+ring = { version = "0.17", features = ["wasm32_unknown_unknown_js"] }
+rand = "0.10"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1

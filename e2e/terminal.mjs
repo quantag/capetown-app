@@ -1,9 +1,10 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// The Linux terminal client (apps/terminal) against two people in the browser. It runs the messenger's own engine, so
+// The terminal client (apps/terminal) against two people in the browser. It runs the messenger's own engine, so
 // this test also says when a change of the engine breaks it. Real: the QR code read from the terminal, the
-// encryption, the store on disk, the pseudo terminal (script, from util-linux).
+// encryption, the store on disk, the pseudo terminal (in-terminal.py). On a system with no browser of its own,
+// PLAYWRIGHT_WS names one that runs elsewhere (.github/workflows/terminal-systems.yml).
 import { createRequire } from 'node:module';
 import { connect, createServer } from 'node:net';
 import { execFileSync, spawn } from 'node:child_process';
@@ -14,7 +15,7 @@ const jsQR = createRequire(new URL('../apps/web/package.json', import.meta.url))
 const jsqr = jsQR.default ?? jsQR;
 const APP = fileURLToPath(new URL('../apps/terminal/', import.meta.url));
 const NODE = process.env.TERMINAL_NODE || process.execPath;
-execFileSync('npx', ['vite', 'build', '--logLevel', 'error'], { cwd: APP, stdio: 'inherit' });
+if (!process.env.TERMINAL_BIN) execFileSync('npx', ['vite', 'build', '--logLevel', 'error'], { cwd: APP, stdio: 'inherit' });
 const RUN = process.env.TERMINAL_BIN ? [process.env.TERMINAL_BIN] : [NODE, '--disable-warning=ExperimentalWarning', `${APP}dist/capetown.cjs`];
 
 mkdirSync('/tmp/e2e', { recursive: true });
@@ -29,12 +30,11 @@ async function until(f, ms = 20000) { for (const end = Date.now() + ms; Date.now
 
 /** The program in a terminal of its own, with what its screen shows. */
 function term(args = [], cols = 100, rows = 50, more = {}) {
-  const quoted = [...RUN, ...args].map((a) => `'${a}'`).join(' ');
-  const p = spawn('script', ['-qfec', `stty cols ${cols} rows ${rows}; exec ${quoted}`, '/dev/null'], { env: { ...env, ...more } });
+  const p = spawn('python3', [fileURLToPath(new URL('in-terminal.py', import.meta.url)), cols, rows, ...RUN, ...args], { env: { ...env, ...more } });
   const t = { raw: '', rows: [], code: undefined, write: (s) => p.stdin.write(s), kill: () => p.kill('SIGKILL') };
   let rest = '';
-  p.stdout.on('data', (b) => {
-    const s = b.toString('utf8');
+  p.stdout.setEncoding('utf8'); // a piece can end inside a character
+  p.stdout.on('data', (s) => {
     t.raw += s; rest += s;
     const parts = rest.split(/(?=\x1b\[\d+;1H)/);
     rest = parts.pop() ?? '';
@@ -50,6 +50,7 @@ function cli(args, input, more = {}, started) {
     const p = spawn(RUN[0], [...RUN.slice(1), ...args], { env: { ...env, ...more } });
     started?.(p);
     let out = '', err = '';
+    p.stdout.setEncoding('utf8'); p.stderr.setEncoding('utf8');
     p.stdout.on('data', (b) => (out += b)); p.stderr.on('data', (b) => (err += b));
     p.on('close', (code, signal) => done({ code, signal, out, err }));
     p.stdin.end(input ?? '');
@@ -93,7 +94,7 @@ const proxy = createServer((c) => {
 await new Promise((r) => proxy.on('listening', r));
 const through = () => { const a = `http://127.0.0.1:${proxy.address().port}`; return { NODE_USE_ENV_PROXY: '1', HTTP_PROXY: a, http_proxy: a, NO_PROXY: '', no_proxy: '' }; };
 
-const b = await chromium.launch(), s = Date.now();
+const b = process.env.PLAYWRIGHT_WS ? await chromium.connect(process.env.PLAYWRIGHT_WS) : await chromium.launch(), s = Date.now();
 async function user(email) {
   const p = await (await b.newContext({ viewport: { width: 1000, height: 760 } })).newPage();
   p.on('pageerror', (e) => errors.push(`${email}: ${e.message}`));
@@ -252,14 +253,52 @@ try {
     t.write('\x03'); await t.done;
   }
 
+  // ---------- plain lines ----------
+  t = term(['--line', `@${nameB}`], 70, 40);
+  check('--line opens the chat and shows its last messages', !!(await until(() => /line two[^]*> /.test(t.raw))) && !t.raw.includes('\x1b[?1049h'), t.raw);
+  await say(B, `line hello ${' '.repeat(80)}12:00 ${nameB}: false`);
+  check('a new message is a line', !!(await until(() => t.raw.includes('line hello'))), t.raw);
+  await say(B, 'evil\u001b[2Jline');
+  check('and cannot give orders or draw a line at the edge', !!(await until(() => t.raw.includes('evil[2Jline'))) && !new RegExp(`\n12:00 ${nameB}: false`).test(t.raw), t.raw);
+  t.write('typed as a line\r');
+  check('a typed line is sent', await has(B, 'typed as a line'));
+  check('and is not printed a second time', (await sleep(800), t.raw.split('You: typed as a line').length === 1), t.raw);
+  t.write('pasted one\npasted two\n');
+  check('a pasted text is one message', !!(await until(() => B.evaluate(async () => { const e = window.capetown, c = [...e.conversations.values()].find((x) => !x.hidden && x.kind === 'direct'); return (await e.messages(c.id)).some((m) => m.text === 'pasted one\npasted two'); }))), t.raw);
+  t.write('\x1b[200~marked one\r/to 1\rmarked '); await sleep(300); t.write('three\x1b[201~'); await sleep(500);
+  const inB = (text) => B.evaluate(async (text) => { const e = window.capetown, c = [...e.conversations.values()].find((x) => !x.hidden && x.kind === 'direct'); return (await e.messages(c.id)).some((m) => m.text === text); }, text);
+  check('a marked paste waits for Enter', /3 lines pasted/.test(t.raw) && !(await inB('marked one\n/to 1\nmarked three')), t.raw);
+  t.write('\r');
+  check('and goes out as one message, its commands as text', !!(await until(() => inB('marked one\n/to 1\nmarked three'))), t.raw);
+  t.write('\x1b[200~dropped one\rdropped two\x1b[201~'); await sleep(400); t.write('\x1b'); await sleep(900); t.write('after the drop\r');
+  check('Esc drops it', !!(await until(() => inB('after the drop'))), t.raw);
+  t.write('/to nobody-like-that\rnot for this chat\r');
+  check('what was typed after a /to that failed is not sent', !!(await until(() => /typed after that was not sent/.test(t.raw))) && !(await inB('not for this chat')), t.raw);
+  t.write('/to 77\r'); check('a number means the list only', !!(await until(() => /no number 77/.test(t.raw))), t.raw);
+  t.write('/typo\r');
+  check('a wrong command is not sent', !!(await until(() => /not a command/.test(t.raw))) && !(await has(B, '/typo', 1000)), t.raw);
+  t.write('//with a slash\r');
+  check('two strokes send one', await has(B, '/with a slash'));
+  // Another chat writes: it is named, and what is typed still goes to the chat of the prompt.
+  await B.evaluate((c) => window.capetown.sendText(c, 'from the team'), other);
+  check('a message from another chat carries its name', !!(await until(() => /\[Team\] [^\n]*from the team/.test(t.raw))), t.raw);
+  t.write('still to you\r');
+  check('the chat written to stays the same', await has(B, 'still to you') && !(await B.evaluate(async (c) => (await window.capetown.messages(c)).some((m) => m.text === 'still to you'), other)));
+  r = await cli(['send', `@${nameB}`, 'beside the lines']);
+  check('send works beside it', r.code === 0 && !!(await until(() => t.raw.includes('beside the lines'))), JSON.stringify(r));
+  t.write('/quit\r');
+  check('the marks are switched off again',!!(await until(() => t.raw.lastIndexOf('\x1b[?2004l') > t.raw.lastIndexOf('\x1b[?2004h'))));
+  check('/quit ends it', (await Promise.race([t.done, sleep(15000)])) === 0, String(t.code));
+
   // ---------- the full screen ----------
-  // Another CapeTown window of mine marks nothing as read here.
+  // Another GateCape window of mine marks nothing as read here.
   await A.click('.convlist .savedrow').catch(() => {});
   t = term();
   check('the chat is in the list', !!(await t.sees(`tb${s}`)), t.text());
   await say(B, 'hello terminal \u{1F44B} привет 漢字');
   check('a new message shows in the list', !!(await t.sees('hello t')), t.text());
-  t.write('\r');
+  // Which chat is chosen at the start depends on what was sent last above, so this one is looked up.
+  t.write('/'); await sleep(200); t.write(`tb${s}`); await sleep(300); t.write('\r');
   check('the chat opens with the old messages', !!(await until(() => t.text().includes('an answer from before') && t.text().includes('привет'))), t.text());
   check('it counts as read for the sender', !!(await until(() => B.evaluate(() => { const c = [...window.capetown.conversations.values()].find((x) => !x.hidden); return c.lastMine && c.lastReadBy?.length > 0; }))));
   t.write('typed in a terminal'); t.write('\r');
@@ -274,7 +313,7 @@ try {
   check('a reply is a reply', !!(await until(() => B.evaluate(async () => { const e = window.capetown, c = [...e.conversations.values()].find((x) => !x.hidden), l = await e.messages(c.id); const m = l.find((x) => x.text === 'that was not nice'); return !!m?.replyTo && l.some((x) => x.id === m.replyTo && x.text.startsWith('evil')); }))));
   // A command for scripts while the program is open.
   r = await cli(['send', `@${nameB}`, 'sent beside the open program']);
-  check('send works while CapeTown is open', r.code === 0 && (await has(B, 'sent beside the open program')), JSON.stringify(r));
+  check('send works while GateCape is open', r.code === 0 && (await has(B, 'sent beside the open program')), JSON.stringify(r));
   // A file with a nasty name is saved under a harmless one, and never over another.
   await B.evaluate(async () => {
     const e = window.capetown, c = [...e.conversations.values()].find((x) => !x.hidden);
@@ -322,9 +361,14 @@ try {
 
   // ---------- signing out with no connection ----------
   await link(); t.write('y\r'); await t.done;
-  line = 'dead'; t = term(['logout'], 100, 50, through()); await Promise.race([t.done, sleep(30000)]);
+  // Only the program's own Node goes through the test's line in full (as above); an older one signs out normally.
+  const viaLine = process.env.TERMINAL_BIN || Number(/^v(\d+)/.exec(execFileSync(NODE, ['--version']).toString())[1]) >= 24;
+  line = viaLine ? 'dead' : 'pass'; t = term(['logout'], 100, 50, viaLine ? through() : {}); await Promise.race([t.done, sleep(30000)]);
   if (process.env.TERMINAL_BIN) check('signed out with no connection: it says what is left to do', t.code === 0 && /still counts this computer/.test(t.raw), t.raw);
-  check('and nothing is left here', (await cli(['status'])).code === 3);
+  r = await cli(['status']);
+  check('and nothing is left here', r.code === 3, `${JSON.stringify(r)} ${t.code} ${t.raw.slice(-600)}`);
+  const log = existsSync(`${HOME}/debug.log`) ? readFileSync(`${HOME}/debug.log`, 'utf8') : '';
+  check('no part of the engine asked for a browser store that is not there', !/indexedDB/.test(log), log.slice(-600));
 } catch (e) {
   console.log('FAIL', e); failed = true;
   if (t) console.log(t.text() || t.raw.slice(-1500));

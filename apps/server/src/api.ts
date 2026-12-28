@@ -3,34 +3,51 @@
 
 import type { FastifyInstance } from 'fastify';
 import { resetRateLimits } from './ratelimit.js';
+import { dropValues, giveBack, locked, take } from './shared.js';
 import { z } from 'zod';
 import { AccessToken } from 'livekit-server-sdk';
 import { createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
-import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { pipeline } from 'node:stream/promises';
 import type { Readable } from 'node:stream';
 import { config } from './config.js';
-import { pool, tx } from './db.js';
-import { createSession, requireDevice, requireUser, upsertUser, verifyGoogleIdToken } from './auth.js';
+import { BUSINESS_OUT, BUSINESS_OUT_SQL, businessChat, businessRoutes, handOverBusinesses, mayAddToBusinessChat, tellBusinessPeople, usernameFree } from './business.js';
+import { pool, sharedSecret, tx } from './db.js';
+import { fileRoutes, keptBytes, openBlob, readMeta, removeAttachment, removeFilesOf, takeUpload, writeMeta } from './files.js';
+import { createSession, requireDevice, requireUser, verifyGoogleIdToken } from './auth.js';
+import { signInBy, signInRoutes, SUSPENDED_WAY_SQL } from './signins.js';
+import { OUTSIDE_KINDS, OUTSIDE_PROOF, outsideIdentity, outsideOn, outsideRoutes } from './oidc.js';
 import { b64, deviceCertMessage, linkCode, parseChainCert, unb64, verifyDeviceChain, verifyEd25519 } from './crypto.js';
 import { notify, isOnline } from './hub.js';
+import { SHOWS_SQL } from './profiles.js';
 import { hasPasskeys, passkeyRoutes, passkeyTicket, requireFresh } from './passkeys.js';
 import { activeRole, logAction, modRoutes } from './mod.js';
 import { sha256 } from './crypto.js';
-import { isPushEndpoint, nativePushOn, pushWake, vapidPublicKey, woken } from './push.js';
+import { isPushEndpoint, nativePushOn, pushWake, takeNoted, takeWoken, vapidPublicKey } from './push.js';
 import { APNS_TOKEN } from './apns.js';
 import { devicesToPush, mayRing, phoneCallId } from './wakeup.js';
 import { kickUntilGone } from './calls.js';
 import { cancelReset, pendingReset, resetGate } from './resets.js';
-import { STAFF_MESSAGE_MAX, staffMessageAllowed, channelRoutes, joinsServed, keptOut, mayChangeMembers, resetJoinLimits } from './channels.js';
+import { STAFF_MESSAGE_MAX, staffMessageAllowed, channelRoutes, joinsServed, keptOut, mayChangeMembers } from './channels.js';
 import { fameRoutes } from './fame.js';
 import { playsRoutes } from './plays.js';
+import { cityRoutes } from './city.js';
+import { resetWeather, weatherRoutes } from './weather.js';
+import { resetSky, skyRoutes } from './sky.js';
+import { sweep as sweepWatches } from './watch.js';
+import { sweep as sweepBeats } from './beat.js';
 import { galleryRoutes } from './gallery.js';
+import { diskRoom, diskRoutes } from './disk.js';
 import { shareRoutes } from './shares.js';
+import { profileRoutes } from './profiles.js';
+import { keepShopListings, marketRoutes } from './market.js';
 import { screenTimeRoutes } from './screentime.js';
+import { backendRoutes } from './backend.js';
+import { adminRoutes } from './admin.js';
 import { justMet, resetSeats, seekRoutes } from './seek.js';
+import { resetSshLimits } from './ssh.js';
+import { resetVpnLimits } from './vpn.js';
+import { resetMailLimits } from './mail.js';
+import { resetTesterLimits } from './tester.js';
+import { resetDbLimits } from './pg.js';
 import { qrLinkRoutes } from './qrlink.js';
 import { notOfficial, officialMessageAllowed, officialRoutes, reservedUsername } from './official.js';
 
@@ -38,14 +55,16 @@ const B64 = z.string().max(4 * 1024 * 1024);
 const CHANNEL_MAX_DEVICES = 1000;
 const UUID = z.string().uuid();
 /** @username: 3-32 chars, letters, digits, underscore, starting with a letter. Unique ignoring case. */
-const USERNAME = /^[A-Za-z][A-Za-z0-9_]{2,31}$/;
+export const USERNAME = /^[A-Za-z][A-Za-z0-9_]{2,31}$/;
 /** Per device and per suite. */
 const MAX_KEY_PACKAGES = 200;
 /** 'c' classical, 'pq' hybrid post-quantum. Callers that predate the choice send nothing and get classical. */
 const SUITE = z.enum(['c', 'pq']).default('c');
 
-// Attachments are opaque ciphertext stored on disk, reached through short-lived signed URLs.
-const urlKey = randomBytes(32);
+// Attachments are opaque ciphertext stored on disk, reached through short-lived signed URLs. The key that signs
+// them is the same on every API node (a link made by one node is used on another); until api() has read it from
+// the database this is a key of this process alone.
+let urlKey: Buffer = randomBytes(32);
 export function signAttachment(method: 'PUT' | 'GET', id: string, size = 0): string {
   const exp = Math.floor(Date.now() / 1000) + 900;
   const sig = createHmac('sha256', urlKey).update(`${method}:${id}:${size}:${exp}`).digest('base64url');
@@ -58,58 +77,23 @@ function checkAttachment(method: 'PUT' | 'GET', id: string, q: { exp?: string; s
   const got = Buffer.from(q.sig, 'base64url');
   return got.length === want.length && timingSafeEqual(got, want) ? size : null;
 }
-/** A user's display name for others: never their email (older accounts used it when Google had no name). */
-/** Rows Browse gives the service's own account, which sees every account (see /users/browse). */
+/** Rows Browse gives an account that sees every account (see /users/browse). */
 const BROWSE_ALL_LIMIT = 500;
-const NAME_SQL = (t: string) => `CASE WHEN ${t}.name = ${t}.email OR ${t}.name LIKE '%@%' THEN 'CapeTown user' ELSE ${t}.name END`;
+/** A user's display name for others: never their email (older accounts used it when Google had no name). */
+export const NAME_SQL = (t: string) => `CASE WHEN ${t}.name = ${t}.email OR ${t}.name LIKE '%@%' THEN 'GateCape user' ELSE ${t}.name END`;
 
-const blobPath = (id: string) => join(config.attachmentsDir, id);
+// Files: what they are and where their bytes lie is in files.ts.
+export { readMeta, removeAttachment };
+export type { AttachmentMeta } from './files.js';
 
-/** Sidecar "<id>.meta" next to each blob: who uploaded it and when it expires (if it has a ttl). */
-export interface AttachmentMeta { owner: string; exp?: number; keep?: boolean; size?: number }
-const metaPath = (id: string) => join(config.attachmentsDir, `${id}.meta`);
-async function writeMeta(id: string, meta: AttachmentMeta) {
-  await mkdir(config.attachmentsDir, { recursive: true });
-  await writeFile(metaPath(id), JSON.stringify(meta), { flag: 'wx' });
-}
-/** Bytes of kept files (Saved Messages): this account's and everyone's. */
-async function keptBytes(userId: string): Promise<{ mine: number; all: number }> {
-  let mine = 0, all = 0;
-  for (const f of await readdir(config.attachmentsDir).catch(() => [] as string[])) {
-    if (!f.endsWith('.meta')) continue;
-    const m = await readMeta(f.slice(0, -5));
-    if (!m?.keep) continue;
-    all += m.size ?? 0;
-    if (m.owner === userId) mine += m.size ?? 0;
-  }
-  return { mine, all };
-}
-
-export async function readMeta(id: string): Promise<AttachmentMeta | null> {
-  try {
-    return JSON.parse(await readFile(metaPath(id), 'utf8'));
-  } catch {
-    return null;
-  }
-}
-export async function removeAttachment(id: string) {
-  await Promise.all([blobPath(id), `${blobPath(id)}.part`, metaPath(id)].map((p) => unlink(p).catch(() => {})));
-}
-
-// Upload quota: bytes of attachment upload links handed out per user in the last 24 hours.
-// In memory (one API instance); stops one account from filling the server's disk.
-const uploads = new Map<string, { at: number; size: number }[]>();
-function takeUploadQuota(userId: string, size: number): boolean {
-  const since = Date.now() - 24 * 3600 * 1000;
-  const list = (uploads.get(userId) ?? []).filter((u) => u.at > since);
-  const used = list.reduce((n, u) => n + u.size, 0);
-  if (used + size > config.maxUploadBytesPerDay || list.length >= config.maxUploadsPerDay) {
-    uploads.set(userId, list);
-    return false;
-  }
-  list.push({ at: Date.now(), size });
-  uploads.set(userId, list);
-  return true;
+// Upload quota: bytes and number of attachment upload links handed out per user in 24 hours (a fixed window that
+// starts with the first upload). Counted in the shared store; stops one account from filling the server's disk.
+const DAY_MS = 24 * 3600 * 1000;
+async function takeUploadQuota(userId: string, size: number): Promise<boolean> {
+  if (!(await take(`up-n:${userId}`, config.maxUploadsPerDay, DAY_MS))) return false;
+  if (await take(`up-b:${userId}`, config.maxUploadBytesPerDay, DAY_MS, size)) return true;
+  await giveBack(`up-n:${userId}`);
+  return false;
 }
 
 /**
@@ -126,16 +110,61 @@ async function cutOffDevices(c: { query: typeof pool.query }, deviceIds: string[
 }
 
 /** Google photo shown to others only if the owner's photo privacy allows it (contacts = shares a chat). */
-const PHOTO_SQL = (shares: string) =>
+const PHOTO_SQL = (me: string) =>
   `CASE WHEN u.custom_avatar THEN ''
+        WHEN (NOT u.public OR NOT ${SHOWS_SQL('photo')}) AND NOT ${KNOWS_SQL(me)} THEN ''
         WHEN coalesce(u.privacy->>'photo','everyone')='everyone' THEN u.picture
-        WHEN u.privacy->>'photo'='contacts' AND ${shares} THEN u.picture
+        WHEN u.privacy->>'photo'='contacts' AND ${SHARES_SQL(me)} THEN u.picture
         ELSE '' END`;
-const SHARES_SQL = (me: string) =>
+/** The photo a public profile shows to everybody, in Browse and at its own address. */
+export const PUBLIC_PHOTO_SQL =
+  `CASE WHEN coalesce(u.privacy->>'photo','everyone')<>'everyone' THEN ''
+        ELSE COALESCE(u.public_avatar, CASE WHEN u.custom_avatar THEN '' ELSE u.picture END) END`;
+function SHARES_SQL(me: string) {
+  return (
   // A channel does not count: its subscribers are strangers to each other.
   `EXISTS (SELECT 1 FROM conversation_devices a JOIN conversation_devices b ON b.conversation_id=a.conversation_id
             JOIN conversations cv ON cv.id=a.conversation_id AND NOT cv.channel
-            WHERE a.user_id=${me} AND b.user_id=u.id)`;
+            WHERE a.user_id=${me} AND b.user_id=u.id)`);
+}
+/**
+ * The asker is somebody this person has met: they share a chat (not a channel) that this person made, or wrote in.
+ * A chat that a stranger opened with them does not count until they answer; ring_ok holds who wrote in a chat or
+ * accepted its request. In a channel, whoever made it is known to its subscribers. A subscriber is known to that
+ * person only after asking to join by themselves (joinsServed, written when that request is served): whoever runs a channel can add anybody's devices,
+ * so being in it says nothing about the subscriber's will.
+ * Only the owner's own press may write ring_ok: a message that an app sends by itself must
+ * stay quiet or soft (never 'people' in the client's Engine.wakes), or it would open the name.
+ */
+function KNOWS_SQL(me: string) {
+  return (
+  `(EXISTS (SELECT 1 FROM conversation_devices a JOIN conversation_devices b ON b.conversation_id=a.conversation_id
+            JOIN conversations cv ON cv.id=a.conversation_id AND NOT cv.channel
+            WHERE a.user_id=${me} AND b.user_id=u.id
+              AND (cv.created_by=u.id OR EXISTS (SELECT 1 FROM ring_ok r WHERE r.conversation_id=cv.id AND r.user_id=u.id)))
+   OR EXISTS (SELECT 1 FROM conversation_devices a JOIN conversation_devices b ON b.conversation_id=a.conversation_id
+            JOIN conversations cv ON cv.id=a.conversation_id AND cv.channel
+            WHERE a.user_id=${me} AND b.user_id=u.id
+              AND (cv.created_by=u.id OR (cv.created_by=${me} AND EXISTS (SELECT 1 FROM ring_ok r WHERE r.conversation_id=cv.id AND r.user_id=u.id)))))`);
+}
+
+/**
+ * The name somebody else gets. Of a private profile, or a public one whose owner took the name off their page, people
+ * get the @username alone, until that person has met them (KNOWS_SQL): found by exact email or written to by a
+ * stranger, they stay unnamed until they answer.
+ */
+const SHOWN_NAME_SQL = (me: string) =>
+  `CASE WHEN u.public AND ${SHOWS_SQL('name')} THEN ${NAME_SQL('u')} WHEN ${KNOWS_SQL(me)} THEN ${NAME_SQL('u')} ELSE COALESCE('@' || u.username, 'GateCape user') END`;
+/**
+ * The service's own view: its account and active admins see every account whole (the person's rule "админ видит все"),
+ * on an approved device only, and a role counts only with a passkey. It follows from the session, never from the request.
+ */
+async function seesAll(s: { userId: string; deviceId?: string | null; official?: boolean }): Promise<boolean> {
+  return !!s.deviceId && (!!s.official || (await activeRole(s.userId)) === 'admin')
+    && (await pool.query('SELECT 1 FROM devices WHERE id=$1 AND user_id=$2 AND cert IS NOT NULL AND revoked_at IS NULL', [s.deviceId, s.userId])).rowCount! > 0;
+}
+/** Private, and the asker has not met them: the profile says "Profile is private" and no more. */
+const CLOSED_SQL = (me: string) => `(NOT u.public AND NOT ${KNOWS_SQL(me)})`;
 
 /** Tells devices that something waits for them. A closed app is woken by push, unless its owner silenced that chat. */
 /**
@@ -147,7 +176,9 @@ async function ringable(userIds: string[], conversationId: string, callerId: str
     `SELECT u.id FROM users u WHERE u.id = ANY($1::uuid[]) AND COALESCE(u.privacy->>'calls', 'everyone') <> 'nobody'
         AND (EXISTS (SELECT 1 FROM ring_ok r WHERE r.conversation_id=$2 AND r.user_id=u.id)
           OR EXISTS (SELECT 1 FROM conversations c WHERE c.id=$2 AND c.created_by=u.id))`, [userIds, conversationId]);
-  return new Set(rows.map((r) => r.id as string).filter((u) => mayRing(callerId, u)));
+  const out = new Set<string>();
+  for (const r of rows) if (await mayRing(callerId, r.id as string)) out.add(r.id as string);
+  return out;
 }
 
 async function wakeDevices(deviceIds: string[], conversationId?: string, noPush = false, pushOnly?: ReadonlySet<string>, ring?: { call: string; devices: ReadonlySet<string> }) {
@@ -194,31 +225,16 @@ async function userInfo(userId: string) {
 }
 
 // Relay budget: what one account may put into other devices' queues per hour, as bytes times recipients. Without
-// it one signed-in account could fill the database's disk with large messages in minutes. In memory, like the
-// upload quota. An ordinary message is a few kilobytes, so nobody meets this limit by writing.
-const relayed = new Map<string, { start: number; bytes: number }>();
-function takeRelayBudget(userId: string, bytes: number, now = Date.now()): boolean {
-  let b = relayed.get(userId);
-  if (!b || now - b.start > 3_600_000) relayed.set(userId, (b = { start: now, bytes: 0 }));
-  if (b.bytes + bytes > config.relayBytesPerHour) return false;
-  b.bytes += bytes;
-  if (relayed.size > 50_000) for (const [k, v] of relayed) if (now - v.start > 3_600_000) relayed.delete(k);
-  return true;
-}
+// it one signed-in account could fill the database's disk with large messages in minutes. Counted in the shared
+// store, like the upload quota. An ordinary message is a few kilobytes, so nobody meets this limit by writing.
+const takeRelayBudget = (userId: string, bytes: number): Promise<boolean> => take(`relay:${userId}`, config.relayBytesPerHour, 3_600_000, bytes);
 const RELAY_FULL = { error: 'You are sending a lot of data. Please wait a while and try again.', code: 'relay_limit' };
 
 // Key packages are single-use, and anyone signed in may take one of any device (that is how people are added to
 // chats). So that one account cannot empty somebody's supply and make them unreachable, an account gets only a few
 // packages of the same device per hour; the owner's app tops the supply up after every one taken.
 const CLAIMS_PER_DEVICE_PER_HOUR = 10;
-const claimed = new Map<string, { start: number; n: number }>();
-function mayClaim(userId: string, deviceId: string, now = Date.now()): boolean {
-  const k = `${userId}|${deviceId}`;
-  let c = claimed.get(k);
-  if (!c || now - c.start > 3_600_000) claimed.set(k, (c = { start: now, n: 0 }));
-  if (claimed.size > 200_000) for (const [key, v] of claimed) if (now - v.start > 3_600_000) claimed.delete(key);
-  return ++c.n <= CLAIMS_PER_DEVICE_PER_HOUR;
-}
+const mayClaim = (userId: string, deviceId: string): Promise<boolean> => take(`claim:${userId}:${deviceId}`, CLAIMS_PER_DEVICE_PER_HOUR, 3_600_000);
 
 export async function api(app: FastifyInstance) {
   /**
@@ -226,6 +242,7 @@ export async function api(app: FastifyInstance) {
    * request. Retried and checked again until the old join tokens have run out; the outcome is logged (calls.ts).
    */
   const leaveCalls = (identities: string[], conversationId?: string) => kickUntilGone(identities, conversationId, app.log);
+  urlKey = await sharedSecret('attachment-links', () => randomBytes(32));
 
   // ---------- auth ----------
   app.post('/auth/google', async (req, reply) => {
@@ -236,22 +253,51 @@ export async function api(app: FastifyInstance) {
     } catch (e) {
       return reply.code(401).send({ error: 'invalid Google credential' });
     }
-    const userId = await upsertUser(claims.sub, claims.email, claims.name, claims.picture);
+    const userId = await signInBy('google', claims.sub, claims);
     // With passkeys on the account, Google alone is not enough: the app continues with /auth/passkey or /auth/recovery.
     const ticket = await passkeyTicket(userId);
     if (ticket) return { needsPasskey: true, ticket };
     return { token: await createSession(userId), user: await userInfo(userId) };
   });
 
+  // Microsoft, ORCID: the app comes back from the service with a result that only it can use (oidc.ts), and
+  // signs in with it.
+  outsideRoutes(app);
+  for (const kind of OUTSIDE_KINDS) {
+    if (!outsideOn(kind)) continue;
+    app.post(`/auth/${kind}/finish`, async (req, reply) => {
+      const { ticket, verifier } = OUTSIDE_PROOF.parse(req.body);
+      const who = await outsideIdentity(kind, ticket, verifier);
+      if (!who) return reply.code(401).send({ error: 'This sign-in has run out. Start again.' });
+      // No email is taken from these services: the account has none. The owner sees the label in the list of ways.
+      const userId = await signInBy(kind, who.sub, { email: '', name: who.name, picture: '', label: who.label });
+      const second = await passkeyTicket(userId);
+      if (second) return { needsPasskey: true, ticket: second };
+      return { token: await createSession(userId), user: await userInfo(userId) };
+    });
+  }
+
   if (config.devLogin) {
     app.log.warn('DEV_LOGIN is enabled: anyone can log in as any email');
     // The browser tests all come from one address and would use up each other's limits (e2e/run-all.sh).
-    app.post('/dev/reset-limits', async () => { resetRateLimits(); resetJoinLimits(); resetSeats(); return { ok: true }; });
+    app.post('/dev/reset-limits', async () => { await resetRateLimits(); await resetSeats(); resetSshLimits(); resetMailLimits(); resetVpnLimits(); await resetTesterLimits(); await resetDbLimits(); await resetWeather(); await resetSky(); return { ok: true }; });
     // e2e/wake.mjs: which devices the server decided to wake by push since the last look (nothing is sent in a test).
-    app.post('/dev/woken', async () => ({ woken: woken.splice(0) }));
+    // e2e/monitor.mjs: every watch of the Monitor is due at once and is checked, without the wait between two checks and
+    // without what another watch of the same address learned a moment ago.
+    app.post('/dev/watches-run', async () => { await dropValues('probe:w:'); await pool.query('UPDATE probe_watches SET next_at = now()'); return { n: await sweepWatches(app.log), notes: await takeNoted() }; });
+    // e2e/monitor.mjs: the servers that report by themselves last did so `ago` seconds earlier than they did; then the
+    // look for silent ones, with this node's own line taken as `ours` says. The answer lists the alerts.
+    app.post('/dev/beats-run', async (req) => {
+      const { ago, ours, clear } = z.object({ ago: z.number().int().min(0).max(100_000), ours: z.boolean(), clear: z.boolean().optional() }).parse(req.body);
+      // What an earlier run of the test left behind would report here too.
+      if (clear) { await pool.query('DELETE FROM probe_beats'); await takeNoted(); return { n: 0, notes: [] }; }
+      await pool.query('UPDATE probe_beats SET last_at = last_at - make_interval(secs => $1) WHERE last_at IS NOT NULL', [ago]);
+      return { n: await sweepBeats(app.log, ours), notes: await takeNoted() };
+    });
+    app.post('/dev/woken', async () => ({ woken: await takeWoken() }));
     app.post('/auth/dev', async (req) => {
       const { email, name } = z.object({ email: z.string().email(), name: z.string().optional() }).parse(req.body);
-      const userId = await upsertUser(`dev:${email}`, email, name ?? email.split('@')[0], '');
+      const userId = await signInBy('dev', email, { email, name: name ?? email.split('@')[0]!, picture: '' });
       const ticket = await passkeyTicket(userId);
       if (ticket) return { needsPasskey: true, ticket };
       return { token: await createSession(userId), user: await userInfo(userId) };
@@ -260,28 +306,45 @@ export async function api(app: FastifyInstance) {
 
   app.get('/config', async () => ({
     googleClientId: config.googleClientId,
+    ...(/^[0-9a-f-]{36}$/i.test(config.microsoftClientId) ? { microsoftClientId: config.microsoftClientId } : {}),
     // Only when set: the iPhone app then signs in through iOS's own sheet with this client.
     googleIosClientId: config.googleIosClientId || undefined,
     devLogin: config.devLogin,
     vapidPublicKey: vapidPublicKey(),
     livekitUrl: config.livekit.url,
     passkeys: true,
+    // An account can have several ways to sign in, managed in Settings (signins.ts).
+    signIns: true,
+    // The outside services, besides Google, that this server is set up to sign in with.
+    microsoft: outsideOn('microsoft') || undefined, orcid: outsideOn('orcid') || undefined,
     // The server can reach the iPhone app through Apple, and takes `ring` on a message.
     nativePush: nativePushOn() || undefined, ring: true,
-    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, softSend: true, staffSend: true, fame: true, seek: true, screenTime: config.screenTime, publicGallery: config.publicGallery, galleryShares: true, qrLink: true,
+    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, softSend: true, staffSend: true, fame: true, seek: true, city: true, screenTime: config.screenTime, backend: true, adminApp: true, appUse: config.appUse, disk: config.disk.on || undefined, publicGallery: config.publicGallery, galleryShares: true, publicProfiles: config.publicProfiles, profilePage: config.publicProfiles, market: config.market.on || undefined, businesses: config.businesses || undefined, qrLink: true, ssh: config.sshRelay === 'off' ? undefined : config.sshRelay, mail: config.mailRelay === 'off' ? undefined : config.mailRelay, tester: config.testerRelay === 'off' ? undefined : config.testerRelay, db: config.dbRelay === 'off' ? undefined : config.dbRelay, calendarLine: config.calendarRelay === 'off' ? undefined : config.calendarRelay, checks: config.checks === 'off' ? undefined : config.checks, vpn: config.vpnRelay === 'off' ? undefined : config.vpnRelay, sky: config.sky.on || undefined,
+    // A little under the limit: the sealed file is larger than the file itself.
+    bigFiles: config.bigFilesUrl ? { url: config.bigFilesUrl, over: Math.floor(config.maxAttachmentBytes * 0.999), max: config.maxBigFileBytes } : undefined,
     // This server keeps post-quantum key packages apart from classical ones. An app must see this before it
     // uploads any: an older server would hand them out to apps that cannot use them.
     pq: config.pq,
   }));
 
   passkeyRoutes(app, userInfo);
+  signInRoutes(app);
   await modRoutes(app);
   channelRoutes(app);
   fameRoutes(app);
   playsRoutes(app);
+  cityRoutes(app);
+  weatherRoutes(app);
+  skyRoutes(app);
   screenTimeRoutes(app);
+  backendRoutes(app);
+  adminRoutes(app);
   galleryRoutes(app);
+  diskRoutes(app);
   shareRoutes(app);
+  profileRoutes(app);
+  businessRoutes(app);
+  marketRoutes(app);
   seekRoutes(app);
   officialRoutes(app, userInfo, createSession, requireDevice);
   qrLinkRoutes(app, userInfo, createSession);
@@ -488,18 +551,20 @@ export async function api(app: FastifyInstance) {
   app.post('/users/devices', { preHandler: requireDevice }, async (req) => {
     const { userIds } = z.object({ userIds: z.array(UUID).max(200) }).parse(req.body);
     // Never another user's email (only your own); the Google photo follows the owner's photo privacy.
+    const all = await seesAll(req.session!);
     const { rows } = await pool.query(
-      `SELECT u.id AS user_id, CASE WHEN u.id=$2 THEN u.name ELSE ${NAME_SQL('u')} END AS name, u.username, u.identity_key, u.identity_epoch, d.id AS device_id, d.signature_key, d.cert,
+      `SELECT u.id AS user_id, CASE WHEN u.id=$2 THEN u.name ELSE ${all ? NAME_SQL('u') : SHOWN_NAME_SQL('$2')} END AS name, u.username, u.identity_key, u.identity_epoch, d.id AS device_id, d.signature_key, d.cert,
               ($3 AND EXISTS (SELECT 1 FROM key_packages k WHERE k.device_id=d.id AND k.suite='pq')) AS pq,
               CASE WHEN u.id=$2 THEN u.email ELSE '' END AS email,
-              CASE WHEN u.id=$2 THEN u.picture ELSE ${PHOTO_SQL(SHARES_SQL('$2'))} END AS picture
+              CASE WHEN u.id=$2 THEN u.picture ELSE ${PHOTO_SQL('$2')} END AS picture,
+              (u.id<>$2 AND ${all ? 'false' : CLOSED_SQL('$2')}) AS private
        FROM users u LEFT JOIN devices d ON d.user_id=u.id AND d.cert IS NOT NULL AND d.revoked_at IS NULL
        WHERE u.id = ANY($1)`,
       [userIds, req.session!.userId, config.pq],
     );
     const out: Record<string, any> = {};
     for (const r of rows) {
-      out[r.user_id] ??= { id: r.user_id, name: r.name, email: r.email, picture: r.picture, username: r.username, identityKey: r.identity_key ? b64(r.identity_key) : null, identityEpoch: r.identity_epoch, devices: [] };
+      out[r.user_id] ??= { id: r.user_id, name: r.name, email: r.email, picture: r.picture, username: r.username, identityKey: r.identity_key ? b64(r.identity_key) : null, identityEpoch: r.identity_epoch, ...(r.private ? { private: true } : {}), devices: [] };
       if (r.device_id) out[r.user_id].devices.push({ id: r.device_id, signatureKey: b64(r.signature_key), cert: b64(r.cert), pq: r.pq });
     }
     return Object.values(out);
@@ -513,7 +578,7 @@ export async function api(app: FastifyInstance) {
     // devices, and the limit exists to stop somebody else from emptying a supply.
     const own = new Set((await pool.query('SELECT id FROM devices WHERE user_id=$1 AND id = ANY($2::uuid[])', [req.session!.userId, deviceIds])).rows.map((r) => r.id as string));
     for (const d of suite === 'pq' && !config.pq ? [] : [...new Set(deviceIds)]) {
-      if (!own.has(d) && !mayClaim(req.session!.userId, d)) { out[d] = null; continue; }
+      if (!own.has(d) && !(await mayClaim(req.session!.userId, d))) { out[d] = null; continue; }
       const { rows } = await pool.query(
         `DELETE FROM key_packages WHERE id = (SELECT id FROM key_packages WHERE device_id=$1 AND suite=$2 ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING data`,
         [d, suite],
@@ -533,12 +598,12 @@ export async function api(app: FastifyInstance) {
     if (!byEmail && !USERNAME.test(value)) return reply.code(400).send({ error: 'enter an email or a @username' });
     // The answer never carries an email, even when the caller searched by one.
     const { rows } = await pool.query(
-      `SELECT u.id, ${NAME_SQL('u')} AS name, '' AS email, ${PHOTO_SQL(SHARES_SQL('$2'))} AS picture, u.username
-         FROM users u WHERE ${byEmail ? 'lower(u.email)=lower($1)' : 'lower(u.username)=lower($1) AND u.public AND NOT u.unlisted'} AND u.identity_key IS NOT NULL
+      `SELECT u.id, ${SHOWN_NAME_SQL('$2')} AS name, '' AS email, ${PHOTO_SQL('$2')} AS picture, u.username, ${CLOSED_SQL('$2')} AS private
+         FROM users u WHERE ${byEmail ? 'lower(u.email)=lower($1)' : 'lower(u.username)=lower($1) AND NOT u.unlisted'} AND u.identity_key IS NOT NULL
           AND NOT COALESCE(u.suspended_until > now(), false)`,
       [value, req.session!.userId],
     );
-    if (!rows[0]) return reply.code(404).send({ error: byEmail ? 'no CapeTown user with that email' : 'no public CapeTown profile with that username' });
+    if (!rows[0]) return reply.code(404).send({ error: byEmail ? 'no GateCape user with that email' : 'no GateCape profile with that username' });
     return rows[0];
   });
 
@@ -594,26 +659,25 @@ export async function api(app: FastifyInstance) {
     void confirm;
     const userId = req.session!.userId;
     const devices = (await pool.query<{ id: string }>('SELECT id FROM devices WHERE user_id=$1', [userId])).rows.map((r) => r.id);
+    let heirs: string[] = [];
     await tx(async (c) => {
       // A suspended account may delete itself, but the suspension waits for the same sign-in to come back: only a
-      // hash of the sign-in's id is kept, until the suspension runs out.
+      // hash of the id of each of its ways to sign in is kept, until the suspension runs out.
       await c.query(
-        `INSERT INTO suspended_signins (sub_hash, until, reason) SELECT sha256(convert_to('capetown-suspended:' || google_sub, 'UTF8')), suspended_until, COALESCE(suspended_reason, 'other')
-           FROM users WHERE id=$1 AND suspended_until > now()
+        `INSERT INTO suspended_signins (sub_hash, until, reason) SELECT ${SUSPENDED_WAY_SQL('s')}, u.suspended_until, COALESCE(u.suspended_reason, 'other')
+           FROM users u JOIN sign_ins s ON s.user_id = u.id WHERE u.id=$1 AND u.suspended_until > now()
          ON CONFLICT (sub_hash) DO UPDATE SET until=EXCLUDED.until, reason=EXCLUDED.reason`, [userId]);
       await cutOffDevices(c, devices);
       await c.query('UPDATE conversations SET created_by=NULL WHERE created_by=$1', [userId]);
+      heirs = await handOverBusinesses(c, userId);
+      await keepShopListings(c, userId);
       await c.query('DELETE FROM users WHERE id=$1', [userId]); // cascades to devices, sessions, key packages, memberships
     });
     for (const d of devices) notify(d, { t: 'revoked' });
+    await tellBusinessPeople(heirs).catch(() => {});
     leaveCalls(devices.map((d) => `${userId}:${d}`));
-    // Uploaded files (attachments, stories, history bundles): found by the owner in their sidecar.
-    const files = await readdir(config.attachmentsDir).catch(() => [] as string[]);
-    for (const f of files) {
-      if (!f.endsWith('.meta')) continue;
-      const id = f.slice(0, -5);
-      if ((await readMeta(id))?.owner === userId) await removeAttachment(id);
-    }
+    // Uploaded files (attachments, stories, history bundles).
+    await removeFilesOf(userId);
     req.log.info('account deleted');
     return reply.send({ ok: true });
   });
@@ -643,7 +707,7 @@ export async function api(app: FastifyInstance) {
   app.post('/me/public', { preHandler: [requireUser, notOfficial] }, async (req) => {
     const { public: isPublic } = z.object({ public: z.boolean() }).parse(req.body);
     // Going private erases what was public by choice: the services lists and "open to work".
-    await pool.query(`UPDATE users SET public=$2${isPublic ? '' : ", offers='{}', needs='{}', open_to_work=false"} WHERE id=$1`, [req.session!.userId, isPublic]);
+    await pool.query(`UPDATE users SET public=$2${isPublic ? '' : ", offers='{}', needs='{}', open_to_work=false, page='{}', cover=NULL, cover_at=NULL"} WHERE id=$1`, [req.session!.userId, isPublic]);
     return { public: isPublic };
   });
 
@@ -670,39 +734,53 @@ export async function api(app: FastifyInstance) {
   app.get('/users/:id/services', { preHandler: requireUser }, async (req) => {
     const { id } = z.object({ id: UUID }).parse(req.params);
     const r = (await pool.query(
-      `SELECT offers, needs, open_to_work FROM users WHERE id=$1 AND public AND username IS NOT NULL AND NOT unlisted AND NOT COALESCE(suspended_until > now(), false)`, [id])).rows[0];
+      `SELECT CASE WHEN ${SHOWS_SQL('offers')} THEN u.offers ELSE '{}' END AS offers, CASE WHEN ${SHOWS_SQL('needs')} THEN u.needs ELSE '{}' END AS needs,
+              u.open_to_work AND ${SHOWS_SQL('offers')} AS open_to_work
+         FROM users u WHERE u.id=$1 AND u.public AND u.username IS NOT NULL AND NOT u.unlisted AND NOT COALESCE(u.suspended_until > now(), false)`, [id])).rows[0];
     return { offers: r?.offers ?? [], needs: r?.needs ?? [], openToWork: !!r?.open_to_work };
+  });
+
+  // "Admin" or "Moderator" on a profile, for everybody to see. The role that counts right now, so none without a
+  // passkey; an id nobody has answers like an ordinary user.
+  app.get('/users/:id/role', { preHandler: requireUser }, async (req) => {
+    const { id } = z.object({ id: UUID }).parse(req.params);
+    return { role: await activeRole(id) };
   });
 
   // Public profiles with a username, searchable by @username or name. No emails here.
   //
-  // The service's own account (official.ts) administers the service and gets every account that has finished
-  // setting up: private, not listed and suspended ones too, each marked as such. Only on an approved device, and
-  // that account cannot work without a passkey. Still no emails, and nothing here says more than name, @username
-  // and the photo the owner's photo privacy allows. Nobody else can ask for this view: it follows from the
-  // session's account, never from the request.
+  // The service's own account (official.ts) and accounts with the admin role (mod.ts) administer the service and get
+  // every account that has finished setting up: private, not listed and suspended ones too, each marked as such.
+  // Only on an approved device, and only with a passkey on the account: the service's account cannot work without
+  // one, and a role does not count without one. Moderators do not get it. Still no emails, and nothing here says more
+  // than name, @username, services and the photo the owner's photo privacy allows. Nobody else can ask for this
+  // view: it follows from the session's account, never from the request.
   app.get('/users/browse', { preHandler: requireUser }, async (req) => {
     const { q, show } = z.object({ q: z.string().trim().max(64).default(''), show: z.enum(['all', 'offers', 'needs', 'work', 'private']).default('all') }).parse(req.query);
     const term = q.replace(/^@/, '').replace(/[\\%_]/g, (c) => '\\' + c);
     const s = req.session!;
-    const everyone = s.official && !!s.deviceId
-      && (await pool.query('SELECT 1 FROM devices WHERE id=$1 AND user_id=$2 AND cert IS NOT NULL AND revoked_at IS NULL', [s.deviceId, s.userId])).rowCount! > 0;
+    const everyone = await seesAll(s);
     if (show === 'private' && !everyone) return [];
+    // A part the owner took off their page is not listed either. The service's own view has everything.
+    const off = everyone ? 'u.offers' : `(CASE WHEN ${SHOWS_SQL('offers')} THEN u.offers ELSE '{}' END)`;
+    const need = everyone ? 'u.needs' : `(CASE WHEN ${SHOWS_SQL('needs')} THEN u.needs ELSE '{}' END)`;
+    const work = everyone ? 'u.open_to_work' : `(u.open_to_work AND ${SHOWS_SQL('offers')})`;
+    const name = everyone ? NAME_SQL('u') : SHOWN_NAME_SQL('$2');
     const { rows } = await pool.query(
-      `SELECT u.id, ${NAME_SQL('u')} AS name, u.username, u.offers, u.needs, u.open_to_work AS "openToWork",
-              CASE WHEN NOT u.public THEN ${PHOTO_SQL(SHARES_SQL('$2'))}
-                   WHEN coalesce(u.privacy->>'photo','everyone')<>'everyone' THEN ''
-                   ELSE COALESCE(u.public_avatar, CASE WHEN u.custom_avatar THEN '' ELSE u.picture END) END AS picture
+      `SELECT u.id, ${name} AS name, u.username, ${off} AS offers, ${need} AS needs, ${work} AS "openToWork",
+              CASE WHEN NOT u.public THEN ${PHOTO_SQL('$2')}
+                   WHEN ${everyone ? 'false' : `NOT ${SHOWS_SQL('photo')} AND NOT ${KNOWS_SQL('$2')}`} THEN ''
+                   ELSE ${PUBLIC_PHOTO_SQL} END AS picture
               ${everyone ? `, NOT u.public AS private, u.unlisted, COALESCE(u.suspended_until > now(), false) AS suspended` : ''}
          FROM users u
         WHERE u.identity_key IS NOT NULL AND u.id <> $2
           AND ${everyone ? 'true' : 'u.public AND u.username IS NOT NULL AND NOT u.unlisted AND NOT COALESCE(u.suspended_until > now(), false)'}
-          AND ($1 = '' OR lower(u.username) LIKE lower($1) || '%' OR lower(${NAME_SQL('u')}) LIKE '%' || lower($1) || '%'
-               OR ($3 <> 'needs' AND lower(array_to_string(u.offers, E'\n')) LIKE '%' || lower($1) || '%')
-               OR ($3 <> 'offers' AND lower(array_to_string(u.needs, E'\n')) LIKE '%' || lower($1) || '%'))
-          AND CASE $3 WHEN 'offers' THEN cardinality(u.offers) > 0 WHEN 'needs' THEN cardinality(u.needs) > 0 WHEN 'work' THEN u.open_to_work
+          AND ($1 = '' OR lower(u.username) LIKE lower($1) || '%' OR lower(${name}) LIKE '%' || lower($1) || '%'
+               OR ($3 <> 'needs' AND lower(array_to_string(${off}, E'\n')) LIKE '%' || lower($1) || '%')
+               OR ($3 <> 'offers' AND lower(array_to_string(${need}, E'\n')) LIKE '%' || lower($1) || '%'))
+          AND CASE $3 WHEN 'offers' THEN cardinality(${off}) > 0 WHEN 'needs' THEN cardinality(${need}) > 0 WHEN 'work' THEN ${work}
                       WHEN 'private' THEN NOT u.public ELSE true END
-        ORDER BY lower(u.username) NULLS LAST, lower(${NAME_SQL('u')}), u.id LIMIT ${everyone ? BROWSE_ALL_LIMIT : 50}`,
+        ORDER BY lower(u.username) NULLS LAST, lower(${name}), u.id LIMIT ${everyone ? BROWSE_ALL_LIMIT : 50}`,
       [term, s.userId, show],
     );
     return rows;
@@ -717,7 +795,13 @@ export async function api(app: FastifyInstance) {
     // Names that would pass for the service itself. Same answer as for a name somebody else holds.
     if (value !== null && reservedUsername(value)) return reply.code(409).send({ error: 'That username is taken.' });
     try {
-      await pool.query(`UPDATE users SET username=$2${value === null ? ", offers='{}', needs='{}', open_to_work=false" : ''} WHERE id=$1`, [req.session!.userId, value]);
+      const ok = await tx(async (c) => {
+        // People and businesses share one space of names.
+        if (value !== null && !(await usernameFree(c, value, { user: req.session!.userId }))) return false;
+        await c.query(`UPDATE users SET username=$2${value === null ? ", offers='{}', needs='{}', open_to_work=false, page='{}', cover=NULL, cover_at=NULL" : ''} WHERE id=$1`, [req.session!.userId, value]);
+        return true;
+      });
+      if (!ok) return reply.code(409).send({ error: 'That username is taken.' });
     } catch (e: any) {
       if (e.code === '23505') return reply.code(409).send({ error: 'That username is taken.' });
       throw e;
@@ -727,18 +811,19 @@ export async function api(app: FastifyInstance) {
 
   // ---------- conversations ----------
   app.post('/conversations', { preHandler: requireDevice }, async (req, reply) => {
-    const { id, kind, peer, channel, met } = z.object({ id: UUID, kind: z.enum(['direct', 'group']), peer: UUID.optional(), channel: z.boolean().optional(), met: z.boolean().optional() }).parse(req.body);
+    const { id, kind, peer, channel, met, business, team } = z.object({ id: UUID, kind: z.enum(['direct', 'group']), peer: UUID.optional(), channel: z.boolean().optional(), met: z.boolean().optional(), business: UUID.optional(), team: z.boolean().optional() }).parse(req.body);
+    if (business && (kind !== 'group' || channel)) return reply.code(400).send({ error: 'A chat of a business is a group.' });
     const isChannel = kind === 'group' && channel === true;
     const s = req.session!;
     if (kind === 'direct' && (!peer || peer === s.userId)) return reply.code(400).send({ error: 'direct chat needs another user' });
     if (kind === 'group' && s.official) return reply.code(403).send({ error: 'Not available for this account.' });
     const directKey = kind === 'direct' ? [s.userId, peer!].sort().join(':') : null;
-    return tx(async (c) => {
+    const made = await tx(async (c) => {
       // A direct chat this user has left (none of their devices remain in it) no longer blocks a new one.
       // Two who have just found each other in a game's waiting room (seek.ts) may also start anew when it was the
       // other one who had deleted their old chat: picking somebody there is their wish to be in touch.
       if (directKey) {
-        const outs = met && justMet(s.userId, peer!) ? [s.userId, peer!] : [s.userId];
+        const outs = met && (await justMet(s.userId, peer!)) ? [s.userId, peer!] : [s.userId];
         await c.query(
           `UPDATE conversations SET direct_key=NULL WHERE direct_key=$1 AND created_at < now() - interval '2 minutes'
            AND EXISTS (SELECT 1 FROM unnest($2::uuid[]) AS o(u)
@@ -746,9 +831,17 @@ export async function api(app: FastifyInstance) {
           [directKey, outs],
         );
       }
+      // A chat of a business (business.ts): its company group, or this person's one chat with it.
+      let customer: string | null = null;
+      if (business) {
+        const b = await businessChat(c, business, s.userId, team === true);
+        if ('error' in b) return b;
+        if ('existing' in b) return { id: b.existing, existing: true };
+        customer = b.customer;
+      }
       const ins = await c.query(
-        'INSERT INTO conversations (id, kind, created_by, direct_key, channel) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (direct_key) DO NOTHING RETURNING id',
-        [id, kind, s.userId, directKey, isChannel],
+        'INSERT INTO conversations (id, kind, created_by, direct_key, channel, business, business_customer) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (direct_key) DO NOTHING RETURNING id',
+        [id, kind, s.userId, directKey, isChannel, business ?? null, customer],
       );
       if (!ins.rowCount) {
         // The two users already have a direct chat (maybe started by the other side at the same time).
@@ -758,22 +851,29 @@ export async function api(app: FastifyInstance) {
       await c.query('INSERT INTO conversation_devices (conversation_id, device_id, user_id) VALUES ($1,$2,$3)', [id, s.deviceId, s.userId]);
       return { id, existing: false, epoch: 0 };
     });
+    if ('error' in made) return reply.code(made.code).send({ error: made.error });
+    return made;
   });
 
   app.get('/conversations', { preHandler: requireDevice }, async (req) => {
     const { rows } = await pool.query(
-      `SELECT c.id, c.kind, c.epoch, c.created_at, c.channel, c.pub_ever,
-              array_agg(DISTINCT cd2.user_id) AS user_ids
+      `SELECT c.id, c.kind, c.epoch, c.created_at, c.channel, c.pub_ever, c.business, c.business_customer,
+              (SELECT b.name FROM businesses b WHERE b.id=c.business) AS business_name,
+              array_agg(DISTINCT cd2.user_id) AS user_ids,
+              (c.created_by = $2 OR EXISTS (SELECT 1 FROM ring_ok r WHERE r.conversation_id=c.id AND r.user_id=$2)) IS TRUE AS met
        FROM conversation_devices cd JOIN conversations c ON c.id=cd.conversation_id
        JOIN conversation_devices cd2 ON cd2.conversation_id=c.id
        WHERE cd.device_id=$1 GROUP BY c.id ORDER BY c.created_at`,
-      [req.session!.deviceId],
+      [req.session!.deviceId, req.session!.userId],
     );
     // For a channel the answer has a number, not the subscribers.
     return rows.map((r) => (r.channel
       // guarded: it is or was public, so only its owner and admins change who is in it.
       ? { id: r.id, kind: r.kind, epoch: Number(r.epoch), userIds: [], channel: true, count: r.user_ids.length, ...(r.pub_ever ? { guarded: true } : {}) }
-      : { id: r.id, kind: r.kind, epoch: Number(r.epoch), userIds: r.user_ids }));
+      // met: this person made the chat or took part in it (KNOWS_SQL); their app keeps photo and About out of a
+      // group that somebody else put them into until then.
+      // biz: the chat belongs to a business: its company group, or (customer) that person's chat with it.
+      : { id: r.id, kind: r.kind, epoch: Number(r.epoch), userIds: r.user_ids, met: !!r.met, ...(r.business ? { biz: { id: r.business, name: r.business_name ?? '', ...(r.business_customer ? { customer: r.business_customer } : {}) } } : {}) }));
   });
 
   /**
@@ -798,11 +898,11 @@ export async function api(app: FastifyInstance) {
     // Counted against the sender's relay budget before anything is stored: the commit goes to every member device,
     // the welcome to every added one.
     const members = (await pool.query('SELECT count(*)::int AS n FROM conversation_devices WHERE conversation_id=$1', [id])).rows[0].n as number;
-    if (!takeRelayBudget(s.userId, Math.ceil(body.commit.length * 0.75) * members + Math.ceil((body.welcome?.length ?? 0) * 0.75) * body.addDevices.length)) {
+    if (!(await takeRelayBudget(s.userId, Math.ceil(body.commit.length * 0.75) * members + Math.ceil((body.welcome?.length ?? 0) * 0.75) * body.addDevices.length))) {
       return reply.code(429).header('retry-after', 600).send(RELAY_FULL);
     }
     const result = await tx(async (c) => {
-      const conv = await c.query('SELECT epoch, channel, kind, pub_ever, created_by FROM conversations WHERE id=$1 FOR UPDATE', [id]);
+      const conv = await c.query('SELECT epoch, channel, kind, pub_ever, created_by, business, business_customer FROM conversations WHERE id=$1 FOR UPDATE', [id]);
       if (!conv.rows[0]) return { code: 404, error: 'no such conversation' };
       if (conv.rows[0].channel && body.addDevices.length) {
         // The measured limit of a channel (see CHANGELOG 1.25): beyond it every join gets slow for everyone.
@@ -811,10 +911,16 @@ export async function api(app: FastifyInstance) {
       }
       const member = await c.query('SELECT 1 FROM conversation_devices WHERE conversation_id=$1 AND device_id=$2', [id, s.deviceId]);
       if (!member.rowCount) return { code: 403, error: 'not a member' };
+      // Somebody who is no longer in the business changes nothing in its chats (business.ts).
+      if (conv.rows[0].business && (await c.query(`SELECT 1 WHERE ${BUSINESS_OUT_SQL('$1::uuid', '$2::uuid')}`, [id, s.userId])).rowCount) return BUSINESS_OUT;
       // A channel that is or was public has strangers in it. The server cannot read a commit, so it cannot let a
       // subscriber make "only harmless" ones: there, nobody but the owner and the admins changes the group at all.
       if (conv.rows[0].channel && conv.rows[0].pub_ever && !(await mayChangeMembers(c, id, conv.rows[0].created_by, s.userId))) {
         return { code: 403, error: 'Only the owner and admins can change who is in this channel.', errorCode: 'posters_only' };
+      }
+      // A chat of a business takes its people and its customer, and nobody else.
+      if (conv.rows[0].business && body.addDevices.length && !(await mayAddToBusinessChat(c, conv.rows[0].business, conv.rows[0].business_customer, s.userId, body.addDevices))) {
+        return { code: 403, error: 'Only people of this business can be added to this chat.', errorCode: 'business_only' };
       }
       // The official account is only ever in chats with one person: it cannot be put into a group or channel.
       if (conv.rows[0].kind !== 'direct' && body.addDevices.length) {
@@ -829,7 +935,7 @@ export async function api(app: FastifyInstance) {
       const epoch = Number(conv.rows[0].epoch);
       if (epoch !== body.epoch) return { code: 409, error: 'epoch mismatch', epoch };
       // Fan the commit out to every current member device except the sender.
-      const { rows: recipients } = await c.query('SELECT device_id FROM conversation_devices WHERE conversation_id=$1 AND device_id<>$2', [id, s.deviceId]);
+      const { rows: recipients } = await c.query(`SELECT cd.device_id FROM conversation_devices cd WHERE cd.conversation_id=$1 AND cd.device_id<>$2 AND NOT ${BUSINESS_OUT_SQL('cd.conversation_id', 'cd.user_id')}`, [id, s.deviceId]);
       const commit = unb64(body.commit);
       await c.query('INSERT INTO conversation_commits (conversation_id, epoch, hash) VALUES ($1,$2,$3)', [id, epoch, createHash('sha256').update(commit).digest()]);
       for (const r of recipients) {
@@ -846,11 +952,13 @@ export async function api(app: FastifyInstance) {
       const added: string[] = [], invited = new Set<string>();
       if (body.addDevices.length) {
         const { rows: devs } = await c.query('SELECT id, user_id FROM devices WHERE id = ANY($1) AND cert IS NOT NULL AND revoked_at IS NULL', [body.addDevices]);
-        if (conv.rows[0].channel) await joinsServed(c, id, [...new Set(devs.map((d) => d.user_id as string))], s.userId);
+        const asked = conv.rows[0].channel ? await joinsServed(c, id, [...new Set(devs.map((d) => d.user_id as string))], s.userId) : [];
         // Somebody who left and is brought back by another person has not written in the chat since.
         await c.query(
           `DELETE FROM ring_ok r WHERE r.conversation_id=$1 AND r.user_id = ANY($2::uuid[])
              AND NOT EXISTS (SELECT 1 FROM conversation_devices x WHERE x.conversation_id=$1 AND x.user_id=r.user_id)`, [id, devs.map((d) => d.user_id)]);
+        // Only a join request that this commit serves counts as the subscriber's own press, never an older row.
+        if (asked.length) await c.query('INSERT INTO ring_ok (conversation_id, user_id) SELECT $1, unnest($2::uuid[]) ON CONFLICT DO NOTHING', [id, asked]);
         const welcome = unb64(body.welcome!);
         for (const d of devs) {
           await c.query('INSERT INTO conversation_devices (conversation_id, device_id, user_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [id, d.id, d.user_id]);
@@ -882,6 +990,18 @@ export async function api(app: FastifyInstance) {
   });
 
   /** Submit an MLS application message (ciphertext). */
+  // "Accept" on a message request: the owner's own press, which counts like an answer (KNOWS_SQL, ringable).
+  app.post('/conversations/:id/met', { preHandler: requireDevice }, async (req) => {
+    const { id } = z.object({ id: UUID }).parse(req.params);
+    const s = req.session!;
+    await pool.query(
+      `INSERT INTO ring_ok (conversation_id, user_id)
+       SELECT cv.id, $2 FROM conversations cv WHERE cv.id=$1 AND NOT cv.channel
+          AND EXISTS (SELECT 1 FROM conversation_devices cd WHERE cd.conversation_id=cv.id AND cd.device_id=$3 AND cd.user_id=$2)
+       ON CONFLICT DO NOTHING`, [id, s.userId, s.deviceId]);
+    return { ok: true };
+  });
+
   app.post('/conversations/:id/messages', { preHandler: requireDevice }, async (req, reply) => {
     const { id } = z.object({ id: UUID }).parse(req.params);
     // `quiet`: the sender's app says this message needs no wake-up of a closed app (a follow-up such as the next
@@ -899,23 +1019,25 @@ export async function api(app: FastifyInstance) {
     const s = req.session!;
     const data = unb64(payload);
     const { rows } = await pool.query(
-      `SELECT cd.device_id, cd.user_id, u.official, c.channel,
+      `SELECT cd.device_id, cd.user_id, u.official, c.channel, ${BUSINESS_OUT_SQL('c.id', 'cd.user_id')} AS out,
               (c.created_by = cd.user_id OR EXISTS (SELECT 1 FROM channel_admins a WHERE a.conversation_id=c.id AND a.user_id=cd.user_id)) AS runs
          FROM conversation_devices cd JOIN users u ON u.id = cd.user_id JOIN conversations c ON c.id = cd.conversation_id
         WHERE cd.conversation_id=$1`, [id]);
     if (!rows.some((r) => r.device_id === s.deviceId)) return reply.code(403).send({ error: 'not a member' });
+    // Somebody who is no longer in the business neither writes into its chats nor gets anything of them (business.ts).
+    if (rows.some((r) => r.device_id === s.deviceId && r.out)) return reply.code(403).send({ error: BUSINESS_OUT.error, code: BUSINESS_OUT.errorCode });
     if (staff) {
       if (!rows[0].channel) return reply.code(400).send({ error: 'Only a channel has this.' });
       if (data.length > STAFF_MESSAGE_MAX) return reply.code(413).send({ error: 'too large' });
-      if (!staffMessageAllowed(`${s.deviceId}:${id}`)) return reply.code(429).header('retry-after', 600).send({ error: 'Too many of these. Please try again later.' });
+      if (!(await staffMessageAllowed(`${s.deviceId}:${id}`))) return reply.code(429).header('retry-after', 600).send({ error: 'Too many of these. Please try again later.' });
     }
     // Anyone can write to the official account without being accepted first, so what one person sends is capped.
-    if (!s.official && rows.some((r) => r.official) && !officialMessageAllowed(s.userId)) {
+    if (!s.official && rows.some((r) => r.official) && !(await officialMessageAllowed(s.userId))) {
       return reply.code(429).header('retry-after', 600).send({ error: 'You have sent a lot of messages to support. Please wait a while.' });
     }
-    const reached = rows.filter((r) => (!staff || r.runs) && r.device_id !== s.deviceId);
+    const reached = rows.filter((r) => (!staff || r.runs) && r.device_id !== s.deviceId && !r.out);
     const targets = reached.map((r) => r.device_id as string);
-    if (!takeRelayBudget(s.userId, data.length * targets.length)) return reply.code(429).header('retry-after', 600).send(RELAY_FULL);
+    if (!(await takeRelayBudget(s.userId, data.length * targets.length))) return reply.code(429).header('retry-after', 600).send(RELAY_FULL);
     if (targets.length) {
       await pool.query(
         `INSERT INTO inbox (device_id, conversation_id, kind, sender_device, epoch, payload)
@@ -927,6 +1049,7 @@ export async function api(app: FastifyInstance) {
     const people = reached.map((r) => ({ device: r.device_id as string, user: r.user_id as string }));
     const usersOnline = soft && !noPush ? await usersConnected([...new Set(people.map((p) => p.user).filter((u) => u !== s.userId))]) : undefined;
     // Something a person did in this chat, not what an app sends by itself: from now on calls here may ring them.
+    // The app keeps the same test for "I took part" (sendWire in the web's lib/engine.ts: not quiet, wakes 'people'). Change both together.
     if (!noPush && !soft && !own && !rows[0].channel) await pool.query('INSERT INTO ring_ok (conversation_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING', [id, s.userId]);
     let rings: { call: string; devices: Set<string> } | undefined;
     if (ring && !noPush && !rows[0].channel) {
@@ -951,8 +1074,8 @@ export async function api(app: FastifyInstance) {
     const { after } = z.object({ after: z.coerce.number().int().default(0) }).parse(req.query);
     const { rows } = await pool.query(
       `SELECT id, conversation_id, kind, sender_device, epoch, payload, created_at FROM inbox
-       WHERE device_id=$1 AND id>$2 ORDER BY id LIMIT 500`,
-      [req.session!.deviceId, after],
+       WHERE device_id=$1 AND id>$2 AND NOT ${BUSINESS_OUT_SQL('inbox.conversation_id', '$3::uuid')} ORDER BY id LIMIT 500`,
+      [req.session!.deviceId, after, req.session!.userId],
     );
     return rows.map((r) => ({
       id: Number(r.id), conversationId: r.conversation_id, kind: r.kind, senderDevice: r.sender_device,
@@ -976,6 +1099,7 @@ export async function api(app: FastifyInstance) {
     if ((kind === 'data') !== callId.startsWith('race-')) return reply.code(400).send({ error: 'wrong kind of room' });
     const m = await pool.query('SELECT 1 FROM conversation_devices WHERE conversation_id=$1 AND device_id=$2', [conversationId, s.deviceId]);
     if (!m.rowCount) return reply.code(403).send({ error: 'not a member' });
+    if ((await pool.query(`SELECT 1 WHERE ${BUSINESS_OUT_SQL('$1::uuid', '$2::uuid')}`, [conversationId, s.userId])).rowCount) return reply.code(403).send({ error: BUSINESS_OUT.error, code: BUSINESS_OUT.errorCode });
     const room = `${conversationId}.${callId}`;
     const at = new AccessToken(config.livekit.apiKey, config.livekit.apiSecret, { identity: `${s.userId}:${s.deviceId}`, ttl: config.callTokenSeconds });
     if (kind === 'data') at.addGrant({ room, roomJoin: true, canPublish: false, canSubscribe: true, canPublishData: true });
@@ -988,16 +1112,30 @@ export async function api(app: FastifyInstance) {
     // ttl (seconds, at most 30 days): the blob is deleted after it, e.g. 25 hours for a story.
     // keep: a file in the uploader's Saved Messages. It is exempt from the 30-day cleanup and counts against a
     // per-account and a server-wide limit instead. The server cannot check what the file is for, only the limits.
-    const { size, ttl, keep } = z.object({ size: z.number().int().positive(), ttl: z.number().int().positive().max(30 * 24 * 3600).optional(), keep: z.boolean().optional() }).parse(req.body);
+    // disk: a file of the uploader's Disk (disk.ts): no cleanup either, and limits of its own.
+    const { size, ttl, keep, disk } = z.object({ size: z.number().int().positive(), ttl: z.number().int().positive().max(30 * 24 * 3600).optional(), keep: z.boolean().optional(), disk: z.boolean().optional() }).parse(req.body);
+    if (disk && (keep || !config.disk.on)) return reply.code(400).send({ error: 'bad request' });
     if (size > config.maxAttachmentBytes) return reply.code(413).send({ error: 'too large' });
-    if (!takeUploadQuota(req.session!.userId, size)) return reply.code(429).send({ error: 'daily upload limit reached, try again later' });
+    if (!(await takeUploadQuota(req.session!.userId, size))) return reply.code(429).send({ error: 'daily upload limit reached, try again later' });
     if (keep) {
       const used = await keptBytes(req.session!.userId);
       if (used.mine + size > config.keepBytesPerUser) return reply.code(507).send({ error: 'Your Saved Messages storage is full. Delete some saved files to make room.', code: 'keep_full' });
       if (used.all + size > config.keepBytesTotal) return reply.code(507).send({ error: 'The server has no room for more saved files right now.', code: 'keep_full' });
     }
     const id = randomUUID();
-    await writeMeta(id, { owner: req.session!.userId, exp: !keep && ttl ? Date.now() + ttl * 1000 : undefined, ...(keep ? { keep: true, size } : {}) });
+    if (disk) {
+      // The look at the room and the writing down of this upload are one step per account: several announcements
+      // at the same moment must not all pass on the room that only one of them fits into.
+      const me = req.session!.userId;
+      const full = await locked(`disk-room:${me}`, async () => {
+        const no = await diskRoom(me, size);
+        if (!no) await writeMeta(id, { owner: me, disk: true, size });
+        return no;
+      });
+      if (full) return reply.code(507).send({ error: full, code: 'disk_full' });
+      return { id, uploadUrl: signAttachment('PUT', id, size) };
+    }
+    await writeMeta(id, { owner: req.session!.userId, exp: !keep && !disk && ttl ? Date.now() + ttl * 1000 : undefined, ...(keep ? { keep: true, size } : {}), ...(disk ? { disk: true, size } : {}) });
     return { id, uploadUrl: signAttachment('PUT', id, size) };
   });
 
@@ -1022,31 +1160,22 @@ export async function api(app: FastifyInstance) {
     const size = checkAttachment('PUT', id, req.query as any);
     if (size === null) return reply.code(403).send({ error: 'bad or expired link' });
     if (Number(req.headers['content-length']) !== size) return reply.code(400).send({ error: 'size mismatch' });
-    await mkdir(config.attachmentsDir, { recursive: true });
-    const final = blobPath(id);
-    if (await stat(final).catch(() => null)) return reply.code(409).send({ error: 'exists' });
-    const tmp = `${final}.part`;
-    try {
-      await pipeline(req.body as Readable, createWriteStream(tmp, { flags: 'wx' }));
-      if ((await stat(tmp)).size !== size) throw new Error('size mismatch');
-      await rename(tmp, final);
-    } catch (e) {
-      await unlink(tmp).catch(() => {});
-      return reply.code(400).send({ error: 'upload failed' });
-    }
+    const took = await takeUpload(id, req.body as Readable, size);
+    if (took === 'exists') return reply.code(409).send({ error: 'exists' });
+    if (took === 'failed') return reply.code(400).send({ error: 'upload failed' });
     return { ok: true };
   });
 
   app.get('/attachments/:id/blob', async (req, reply) => {
     const { id } = z.object({ id: UUID }).parse(req.params);
     if (checkAttachment('GET', id, req.query as any) === null) return reply.code(403).send({ error: 'bad or expired link' });
-    const meta = await readMeta(id);
-    if (meta?.exp && meta.exp < Date.now()) return reply.code(404).send({ error: 'not found' });
-    const st = await stat(blobPath(id)).catch(() => null);
-    if (!st) return reply.code(404).send({ error: 'not found' });
-    reply.header('content-type', 'application/octet-stream').header('content-length', st.size).header('cache-control', 'private, max-age=900');
-    return reply.send(createReadStream(blobPath(id)));
+    // From this server's folder, or fetched first from the server that has it (files.ts).
+    const file = await openBlob(id);
+    if (!file) return reply.code(404).send({ error: 'not found' });
+    reply.header('content-type', 'application/octet-stream').header('content-length', file.size).header('cache-control', 'private, max-age=900');
+    return reply.send(file.stream);
   });
+  fileRoutes(app);
 
   // ---------- push ----------
   // Wake-ups for scheduled calls. The device sends the full list of moments it wants; the server learns nothing else.

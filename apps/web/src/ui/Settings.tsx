@@ -5,15 +5,19 @@ import { dateTime } from '../lib/time';
 import { Help } from './Help';
 import { COPY_HISTORY_DEFAULT, CopyHistoryChoice } from './CopyHistory';
 import { SOURCE_URL } from './Landing';
-import { goHome } from '../lib/place';
+import { COPYRIGHT } from '../lib/site';
+import { goHome, movedHere } from '../lib/place';
+import { MovedSteps } from './Moved';
 import { messageSound, messageSoundOn, setMessageSound } from '../lib/messageSound';
 import { SKINS, getSkin, getTheme, setSkin, setTheme } from '../lib/theme';
 import { animWanted, setAnimWanted } from '../lib/animEmoji';
 import { EmojiPicker } from './EmojiPicker';
 import { AppLock } from './AppLock';
 import { lockConfig } from '../lib/applock';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, Suspense, lazy } from 'react';
 import { nativeApp } from '../lib/nativeApp';
+import { PageForm, Vis } from './PageForm';
+import { profileLink } from '../lib/profileLink';
 import { api, type Privacy as PrivacyT, type Who } from '../lib/api';
 import { ABOUT_MAX, URGENT_PER_HOUR, engine } from '../lib/engine';
 import { fileClear, fileStats } from '../lib/storage';
@@ -22,27 +26,36 @@ const fmtBytes = (n: number) => (n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` 
 import { I, Icon, Tile } from './icons';
 import { BUILD, RELEASES, VERSION } from '../lib/update';
 import { Passkeys } from './Passkeys';
+import { SignIns } from './SignIns';
 import { ServicesForm } from './Services';
 import { Moderation } from './Moderation';
+import { Backend } from './Backend';
 import { ScreenTime } from './ScreenTime';
 import { modMe } from '../lib/moderation';
 import { DevicePicker } from './DevicePicker';
+import { StaffMark } from './StaffMark';
 import { Avatar } from './Avatar';
 import { squarePhoto } from '../lib/photo';
 import { Gallery } from './Gallery';
 import { ScanDevice } from './LinkDevice';
 
 
+/** Businesses are fetched when their page is opened. */
+const Businesses = lazy(() => import('./Business'));
+const FigureEditor = lazy(() => import('./FigureEditor'));
+
 interface Device { id: string; name: string; approved: boolean; approvedBy?: string | null; linkCode: string | null; signatureKey: string; lastSeen: string }
 
 export type SettingsTab = 'calls' | 'contacts';
 
 /** The Settings tab: profile header, grouped rows, and sub-pages. */
-export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; start?: 'profile' | 'help' | 'devices' }) {
-  const [page, setPage] = useState<'home' | 'profile' | 'devices' | 'notifications' | 'privacy' | 'blocked' | 'whatsnew' | 'stories' | 'delete' | 'storage' | 'passkeys' | 'applock' | 'moderation' | 'screentime' | 'help'>(start ?? 'home');
+export function Settings({ onTab, start, onOpenChat, business }: { onTab?: (t: SettingsTab) => void; start?: 'profile' | 'help' | 'devices' | 'signins' | 'business'; onOpenChat?: (convId: string) => void; /** With start 'business': the one to open. */ business?: string }) {
+  const [page, setPage] = useState<'home' | 'profile' | 'devices' | 'notifications' | 'privacy' | 'blocked' | 'whatsnew' | 'stories' | 'delete' | 'storage' | 'passkeys' | 'signins' | 'applock' | 'moderation' | 'backend' | 'screentime' | 'help' | 'business'>(start ?? 'home');
+  const [movedSteps, setMovedSteps] = useState(false);
   const [store, setStore] = useState<{ count: number; bytes: number } | null>(null);
   const [, setAnimTick] = useState(0);
   const [skinOpen, setSkinOpen] = useState(false);
+  const [figure, setFigure] = useState(false);
   useEffect(() => { fileStats().then(setStore).catch(() => {}); }, [page]);
   // Staff, or someone invited to be a moderator, get a Moderation row. An older server has no such address.
   const [staffRow, setStaffRow] = useState(engine.role !== 'user');
@@ -87,6 +100,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
     }
     await load();
     engine.reconcileAll().catch(() => {});
+    if (await import('../lib/vault/store').then((m) => m.vaultHere()).catch(() => false)) alert('Was that device lost, or not yours? Then open the Vault, its settings, Change the master password, and tick "I have lost a device". What it could open there is worth nothing afterwards.');
   };
 
   const photoInput = useRef<HTMLInputElement>(null);
@@ -113,12 +127,16 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
 
   if (page === 'profile') return sub('My Profile', (
     <>
+      <div className={me.public ? 'group pad profilekind public' : 'group pad profilekind'} data-profilekind={me.public ? 'public' : 'private'}>
+        <b>{me.public ? 'Your profile is public' : 'Your profile is private'}</b>
+        <span className="muted small">{me.public ? 'Each part below says whether it is Public. Change the profile itself in Privacy and Security.' : 'Nothing here is public. People who find you by @username or exact email see "Profile is private" and can write to you.'}</span>
+      </div>
       <Gallery userId={me.id} />
       <div className="group pad">
-        <div className="field"><span className="muted small">Name (from Google)</span><b>{me.name}</b></div>
-        <div className="field"><span className="muted small">Email</span><span>{me.email}</span></div>
+        <div className="field"><span className="muted small">Name (from Google) {me.public && engine.config.profilePage ? null : <Vis kind={me.public ? 'public' : 'known'} />}</span><b>{me.name}</b></div>
+        <div className="field"><span className="muted small">Email <Vis kind="me" /></span><span>{me.email}</span></div>
       </div>
-      <h5 className="grouptitle">Username</h5>
+      <h5 className="grouptitle">Username {me.username && <Vis kind="public" />}</h5>
       <form className="group pad row" onSubmit={async (e) => {
         e.preventDefault();
         setError(null);
@@ -133,22 +151,32 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
         <input placeholder="@username" value={nick} onChange={(e) => setNick(e.target.value)} autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={33} />
         <button disabled={nick.trim().replace(/^@/, '') === (me.username ?? '')}>Save</button>
       </form>
-      <p className="groupnote">{nickMsg ?? '3 to 32 letters, digits or _. With a public profile people can find you by @username; otherwise only by exact email.'}</p>
-      <h5 className="grouptitle">About and status</h5>
+      <p className="groupnote">{nickMsg ?? '3 to 32 letters, digits or _. People find you by your @username. With a private profile they see the @username and "Profile is private", nothing else, until you answer them.'}</p>
+      {me.username && (me.public
+        ? <><MyLink link={profileLink(me.username)} /><p className="groupnote">{engine.config.publicProfiles ? 'Your page opens at this address for anyone, also without an account. Below you choose what is on it.' : 'Your profile opens at this address for anyone who is signed in to GateCape.'}</p>
+          {engine.config.profilePage && <><h5 className="grouptitle">Public page <Vis kind="public" /></h5><PageForm onError={setError} /></>}</>
+        : <><MyLink link={profileLink(me.username)} /><p className="groupnote">Your address. While your profile is private it shows your @username, "Profile is private" and a Message button, and nothing else.</p></>)}
+      <h5 className="grouptitle">About and status <Vis kind="chats" /></h5>
       <AboutForm onError={setError} />
       <p className="groupnote">A short line about you and one emoji next to your name. They go to the people who may see your photo, end-to-end encrypted.</p>
       {engine.config.services && (
         <>
-          <h5 className="grouptitle">Services</h5>
+          <h5 className="grouptitle">Services {me.public && me.username && <Vis kind="public" />}</h5>
           <ServicesForm onError={setError} />
         </>
       )}
-      <h5 className="grouptitle">Profile picture</h5>
+      <h5 className="grouptitle">Profile picture <Vis kind={engine.privacy.photo !== 'everyone' ? 'chats' : me.public ? 'public' : 'known'} /></h5>
       <div className="group">
         <button className="rowbtn" onClick={() => photoInput.current?.click()}><Tile d={I.camera} color="#3390ec" /><span>Change Profile Photo</span></button>
         {engine.profile.avatar && <button className="rowbtn danger" onClick={() => engine.setAvatar(null).catch((e) => setError(e.message))}><Tile d={I.close} color="#e5484d" /><span>Remove Photo</span></button>}
       </div>
       <p className="groupnote">Your photo goes to the people you chat with, end-to-end encrypted. Who sees it is set in Privacy and Security.</p>
+      <h5 className="grouptitle">3D person <Vis kind={me.public && me.username ? 'public' : 'me'} /></h5>
+      <div className="group">
+        <button className="rowbtn" name="figure-edit" onClick={() => setFigure(true)}><Tile d={I.user} color="#ff9d4a" /><span>Edit my 3D person</span></button>
+      </div>
+      <p className="groupnote">How you look in GateCape Village, the 3D village of apps. With a public profile others there see this figure and your photo beside your @username; otherwise they see a figure with no name.</p>
+      {figure && <Suspense fallback={null}><FigureEditor shownToOthers={!!me.public && !!me.username} onClose={() => setFigure(false)} onSaved={async (look) => { const { publishLook } = await import('../lib/figure/shown'); await publishLook(look); }} /></Suspense>}
       <input ref={photoInput} type="file" accept="image/*" hidden onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
     </>
   ));
@@ -198,12 +226,12 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
             <p className="small">Enabled. Notifications never include message text.</p>
             {engine.config.pushTest && <button className="secondary" name="testpush" onClick={() => { setPushNote('Sending…'); engine.testPush().then(setPushNote).catch((e) => setPushNote(e.message)); }}>Send test notification</button>}
             {pushNote && <p className="small" data-pushnote="1">{pushNote}</p>}
-            {!nativeApp() && <p className="small muted">Notifications arrive while CapeTown is closed only if the browser is allowed to run in the background. On Windows the sound is the system's notification sound.</p>}
+            {!nativeApp() && <p className="small muted">Notifications arrive while GateCape is closed only if the browser is allowed to run in the background. On Windows the sound is the system's notification sound.</p>}
           </>
         ) : engine.pushBlocker() === 'ios-install' ? (
-          <p className="small">On iPhone and iPad, notifications work only in the installed app (iOS 16.4 or newer). In Safari or Chrome tap <b>Share</b> → <b>Add to Home Screen</b>, then open CapeTown from the Home Screen icon, sign in there and enable notifications here.</p>
+          <p className="small">On iPhone and iPad, notifications work only in the installed app (iOS 16.4 or newer). In Safari or Chrome tap <b>Share</b> → <b>Add to Home Screen</b>, then open GateCape from the Home Screen icon, sign in there and enable notifications here.</p>
         ) : engine.pushBlocker() ? (
-          <p className="small muted">{engine.pushBlocker() === 'not-configured' ? 'Notifications are not set up on this server.' : nativeApp() ? 'Update the CapeTown app to get notifications.' : "This browser doesn't support notifications."}</p>
+          <p className="small muted">{engine.pushBlocker() === 'not-configured' ? 'Notifications are not set up on this server.' : nativeApp() ? 'Update the GateCape app to get notifications.' : "This browser doesn't support notifications."}</p>
         ) : (
           <button onClick={() => engine.enablePush().then(setPush).catch((e) => setError(e.message))}>Enable notifications</button>
         )}
@@ -225,6 +253,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
       <Privacy onError={setError} />
       <div className="group">
         <Row icon={<Tile d={I.block} color="#e5484d" />} label="Blocked Users" value={engine.blocked.size || 'None'} onClick={() => setPage('blocked')} />
+        {engine.config.signIns && !me.official && <Row icon={<Tile d={I.lock} color="#3478f6" />} label="Sign-in Methods" onClick={() => setPage('signins')} />}
         {engine.config.passkeys && <Row icon={<Tile d={I.lock} color="#3d8a5f" />} label="Passkeys" onClick={() => setPage('passkeys')} />}
         <Row icon={<Tile d={I.lock} color="#5b6cff" />} label="App Lock" value={lockConfig() ? 'On' : 'Off'} onClick={() => setPage('applock')} />
         <Row icon={<Tile d={I.eye} color="#a695e7" />} label="Hide My Stories From" value={engine.storyHidden.size || 'Nobody'} onClick={() => setPage('stories')} />
@@ -232,8 +261,11 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
     </>
   ));
 
+  if (page === 'signins') return sub('Sign-in Methods', <SignIns />);
   if (page === 'passkeys') return sub('Passkeys', <Passkeys />);
   if (page === 'moderation') return sub('Moderation', <Moderation />);
+  if (page === 'backend') return sub('Backend', <Backend />);
+  if (page === 'business') return sub('Businesses', <Suspense fallback={<p className="groupnote">Loading…</p>}><Businesses start={business} onOpenChat={(id) => onOpenChat?.(id)} /></Suspense>);
   if (page === 'screentime') return sub('Screen Time', <ScreenTime />);
   if (page === 'applock') return sub('App Lock', <AppLock />);
 
@@ -271,7 +303,7 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
     <>
       {RELEASES.map((r) => (
         <div key={r.version}>
-          <p className="groupnote center" style={{ margin: "14px 14px 6px", textAlign: "left" }}>CapeTown v{r.version}{r.date && ` · ${r.date}`}</p>
+          <p className="groupnote center" style={{ margin: "14px 14px 6px", textAlign: "left" }}>GateCape v{r.version}{r.date && ` · ${r.date}`}</p>
           <div className="group releasenotes">
             <ul>{r.notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
           </div>
@@ -284,8 +316,9 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
   if (page === 'storage') return (
     <div className="settings">
       <div className="subhead">
-        <button className="icon" aria-label="Back" onClick={() => setPage('home')}><Icon d={I.back} /></button>
+        <button className="round" aria-label="Back" onClick={() => setPage('home')}><Icon d={I.back} /></button>
         <b>Storage</b>
+        <span className="round-spacer" />
       </div>
       <div className="pagebody">
         <p><b>{store ? `${fmtBytes(store.bytes)} in ${store.count} ${store.count === 1 ? 'file' : 'files'}` : '…'}</b></p>
@@ -346,11 +379,18 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
         </button>
         <h2>{me.name}</h2>
         <div className="muted">{[me.username && `@${me.username}`, me.email].filter(Boolean).join(' · ')}</div>
+        <StaffMark userId={me.id} />
       </div>
       <div className="group">
         <button className="rowbtn accent" onClick={() => photoInput.current?.click()}><span className="plainicon"><Icon d={I.camera} /></span><span>Change Profile Photo</span></button>
       </div>
 
+      {movedHere() && (
+        <div className="group">
+          <Row icon={<Tile d={I.share} color="#3390ec" />} label="GateCape is now at gatecape.app" onClick={() => setMovedSteps(true)} />
+        </div>
+      )}
+      {movedSteps && <MovedSteps onClose={() => setMovedSteps(false)} />}
       <div className="group">
         <Row icon={<Tile d={I.user} color="#e5484d" />} label="My Profile" onClick={() => setPage('profile')} />
       </div>
@@ -377,23 +417,28 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
                     </button>
                   ); })}
                 </div>
-                <p className="small muted">The look of the whole app, with a sound of its own for new messages. Works with Night Mode on and off. Kept on this device.</p>
+                <p className="small muted">The look of the whole app, with a sound of its own for new messages. Works with Night Mode on and off. The same on all your devices.</p>
               </div>
             </div>
           </div>
         )}
         <Row icon={<Tile d={I.file} color="#3d8a5f" />} label="Storage" value={store ? fmtBytes(store.bytes) : ''} onClick={() => setPage('storage')} />
         <Row icon={<Tile d={I.lock} color="#8e8e93" />} label="Privacy and Security" value={me.public ? 'Public' : 'Private'} onClick={() => setPage('privacy')} />
+        {engine.config.businesses && !me.official && <Row icon={<Tile d={I.group} color="#c2410c" />} label="Businesses" value={engine.myBusinesses.some((b) => b.state === 'invited') ? 'Invitation' : engine.myBusinesses.length || undefined} onClick={() => setPage('business')} />}
         {engine.config.screenTime && <Row icon={<Tile d={I.clock} color="#5b6cff" />} label="Screen Time" onClick={() => setPage('screentime')} />}
         {staffRow && <Row icon={<Tile d={I.shield} color="#c2410c" />} label="Moderation" onClick={() => setPage('moderation')} />}
+        {engine.config.backend && engine.role === 'admin' && <Row icon={<Tile d={I.server} color="#0f6e8c" />} label="Backend" onClick={() => setPage('backend')} />}
       </div>
       <div className="group">
         <Row icon={<Tile d={I.info} color="#3390ec" />} label="Help" onClick={() => setPage('help')} />
-        <Row icon={<Tile d={I.chats} color="#0f6e8c" />} label="CapeTown home page" onClick={goHome} />
+        <Row icon={<Tile d={I.chats} color="#0f6e8c" />} label="GateCape home page" onClick={goHome} />
       </div>
       <div className="group">
         <button className="rowbtn danger" onClick={async () => {
           const unsent = await engine.historyUnsent().catch(() => false);
+          // The Vault has no copy on the server: on the last device that has it, signing out is the end of it.
+          const vault = !unsent && await import('../lib/vault/store').then((m) => m.vaultHere()).catch(() => false);
+          if (vault && !confirm(engine.otherDeviceCount() ? 'Your Vault with passwords is deleted from this device too. Make sure that it opens on another device of yours, or save a backup first (Apps, Tools, Vault, Settings). Go on?' : 'Your Vault with passwords is only on this device. Signing out deletes it for good. Save a backup first (Apps, Tools, Vault, Settings). Go on without a backup?')) return;
           if (confirm(unsent ? 'Your chats have not been sent to your new device yet. If you sign out now, they may be lost for good. Sign out anyway?' : 'Sign out of this device? Its keys and history are deleted.')) engine.logout();
         }}>
           <Tile d={I.logout} color="#e5484d" /><span>Sign Out of This Device</span>
@@ -403,8 +448,9 @@ export function Settings({ onTab, start }: { onTab?: (t: SettingsTab) => void; s
         </button>
       </div>
       <button className="groupnote center versionline" onClick={() => setPage('whatsnew')}>
-        CapeTown v{VERSION} <span className="build">({BUILD.split('-')[0]})</span> · What's new<br />End-to-end encrypted with MLS
+        GateCape v{VERSION} <span className="build">({BUILD.split('-')[0]})</span> · What's new<br />End-to-end encrypted with MLS
       </button>
+      <p className="groupnote center copyline">{COPYRIGHT}</p>
       {SOURCE_URL !== '' && <a className="groupnote center sourceline" href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Open source, Apache 2.0 · Source code</a>}
       <input ref={photoInput} type="file" accept="image/*" hidden onChange={(e) => { pickPhoto(e.target.files?.[0]); e.target.value = ''; }} />
       {error && <p className="error">{error}</p>}
@@ -429,6 +475,18 @@ const WHO: { value: Who; label: string }[] = [
   { value: 'nobody', label: 'Nobody' },
 ];
 
+/** The address of my own public profile, to copy or to share. */
+function MyLink({ link }: { link: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="invitelink mylink">
+      <span>{link.replace(/^https?:\/\//, '')}</span>
+      <button type="button" name="copymylink" onClick={() => navigator.clipboard?.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); })}>{copied ? 'Copied' : 'Copy link'}</button>
+      {typeof navigator.share === 'function' && <button type="button" className="round flat" aria-label="Share" onClick={() => navigator.share({ url: link }).catch(() => {})}><Icon d={I.shareOut} /></button>}
+    </div>
+  );
+}
+
 /** Privacy choices. They are enforced by my own devices: the server can't read calls, photos or messages. */
 function Privacy({ onError }: { onError: (e: string) => void }) {
   const p = engine.privacy;
@@ -445,8 +503,8 @@ function Privacy({ onError }: { onError: (e: string) => void }) {
       </label>
       <div className="muted small">
         {engine.me!.public
-          ? `Public: listed in Browse with your name, @username and ${engine.profile.avatar ? (p.photo === 'everyone' ? 'your photo (shown there without end-to-end encryption)' : 'initials instead of a photo') : 'Google photo'}, never your email. Anyone can message you directly.`
-          : "Private: other users don't see you in Browse and can find you by your exact email. A first message from someone who is not your contact arrives as a request you can accept or decline."}
+          ? `Public: ${engine.config.publicProfiles ? 'anyone can open your profile by its link, also without an account, and it is' : 'It is'} listed in Browse with your name, @username and ${engine.profile.avatar ? (p.photo === 'everyone' ? 'your photo (shown without end-to-end encryption)' : 'initials instead of a photo') : 'Google photo'}, never your email. Anyone can message you directly.`
+          : "Private: you are not in Browse. Whoever knows your @username or exact email sees the @username and \"Profile is private\" and can write to you; their first message arrives as a request you can accept or decline. Your name and photo show to them once you answer."}
         {!engine.me!.username && ' Set a username to be able to go public.'}
       </div>
       <label className="checkrow">
@@ -515,7 +573,7 @@ function DeleteAccount() {
   return (
     <>
       <div className="group pad deletenote">
-        <p><b>This permanently deletes your CapeTown account.</b></p>
+        <p><b>This permanently deletes your GateCape account.</b></p>
         <ul>
           <li>Your profile, email, @username, photo, contacts list, devices and stories are removed from the server, with every file you uploaded.</li>
           <li>All your devices are signed out and their keys and chat history are erased.</li>
@@ -595,7 +653,7 @@ function LinkCode() {
       <div className="item">
         <div className="grow">
           <div>Add a device with a code</div>
-          <div className="muted small">For this account on a phone or another computer. On that device open CapeTown, choose <b>Have a code?</b> on the first screen and enter the code. Then approve it here.</div>
+          <div className="muted small">For this account on a phone or another computer. On that device open GateCape, choose <b>Have a code?</b> on the first screen and enter the code. Then approve it here.</div>
           {code && <>
             <div className="linkcode">{code.code}</div>
             <div className="muted small">Works once, for {Math.floor(left / 60)}:{String(left % 60).padStart(2, '0')} more. Tell it to nobody.</div>

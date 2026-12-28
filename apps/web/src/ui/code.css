@@ -1,0 +1,81 @@
+/* Copyright 2026 Quantag IT Solutions GmbH
+   SPDX-License-Identifier: Apache-2.0 */
+
+/* The code editor (ui/Code.tsx). Its window borrows the frame, the toolbar and the list rows of the spreadsheet,
+   which are in styles.css; here is what is its own: the tabs, the editor's colours and the row of signs. The colours
+   of the code are set for Night Mode and for the light look, and stand on the skin's own ground. */
+.cdmark { background: #5b4bc4; }
+.modal.sheet.cdwin {
+  --sh: #7c6cf0; --cdline: color-mix(in srgb, var(--text) 13%, var(--panel)); --cdground: color-mix(in srgb, var(--bg) 55%, var(--panel));
+  --c-key: #c792ea; --c-str: #a5d6a7; --c-num: #f6b26b; --c-com: #7d8e9e; --c-name: #82b1ff; --c-type: #ffcb6b; --c-prop: #80cbc4; --c-tag: #f07178; --c-op: #89ddff; --c-bad: #ff5370;
+}
+html.light .modal.sheet.cdwin { --sh: #5b4bc4; --c-key: #7b2fb5; --c-str: #1a7f37; --c-num: #b35900; --c-com: #6e7781; --c-name: #0b55c4; --c-type: #8a5a00; --c-prop: #0a6c74; --c-tag: #c0263a; --c-op: #3b5bdb; --c-bad: #c0263a; }
+
+.cdtabs { display: flex; align-items: stretch; gap: 2px; padding: 4px 8px 0; overflow-x: auto; flex: none; scrollbar-width: none; border-bottom: 1px solid var(--cdline); } .cdtabs::-webkit-scrollbar { display: none; }
+.cdtab { flex: none; display: inline-flex; align-items: center; max-width: 240px; border-radius: 10px 10px 0 0; color: var(--muted); }
+.cdtab.on { background: var(--cdground); color: var(--text); box-shadow: inset 0 2px 0 var(--sh); }
+.cdtab button { background: none; color: inherit; border-radius: 0; }
+.cdtab button[role=tab] { min-width: 0; padding: 9px 4px 9px 12px; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cdtab .cdx { flex: none; width: 28px; height: 28px; margin-right: 4px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; opacity: .7; }
+.cdtab .cdx:hover { background: var(--hover); opacity: 1; }
+.cdadd { flex: none; width: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: none; color: var(--muted); } .cdadd:hover { color: var(--text); }
+.cdwin .shtool.shfmt { font-size: 13.500px; font-weight: 600; white-space: nowrap; }
+.menu.shmenu.cdmenu { overflow-y: auto; }
+
+.cdhost { flex: 1; min-height: 0; display: flex; background: var(--cdground); }
+.cdhost .cm-editor { flex: 1; min-width: 0; height: 100%; color: var(--text); background: transparent; font-size: 14px; }
+.cdhost .cm-editor.cm-focused { outline: none; }
+.cdhost .cm-scroller { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, 'Liberation Mono', monospace; line-height: 1.5; overscroll-behavior: contain; }
+.cdhost .cm-content { caret-color: var(--text); padding-bottom: 40vh; }
+.cdhost .cm-cursor, .cdhost .cm-dropCursor { border-left-color: var(--text); border-left-width: 2px; }
+.cdhost .cm-gutters { background: transparent; color: var(--muted); border-right: 1px solid var(--cdline); }
+.cdhost .cm-lineNumbers .cm-gutterElement { padding: 0 8px 0 10px; min-width: 34px; font-size: 12.500px; }
+.cdhost .cm-activeLine { background: color-mix(in srgb, var(--text) 5%, transparent); }
+.cdhost .cm-activeLineGutter { background: color-mix(in srgb, var(--text) 8%, transparent); color: var(--text); }
+.cdhost .cm-editor .cm-selectionBackground, .cdhost .cm-editor.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cdhost .cm-content ::selection { background: color-mix(in srgb, var(--sh) 38%, transparent); }
+.cdhost .cm-selectionMatch { background: color-mix(in srgb, var(--sh) 20%, transparent); }
+.cdhost .cm-searchMatch { background: color-mix(in srgb, #f6c443 38%, transparent); outline: 1px solid color-mix(in srgb, #f6c443 70%, transparent); } .cdhost .cm-searchMatch-selected { background: color-mix(in srgb, #ff8a3d 60%, transparent); }
+.cdhost .cm-editor.cm-focused .cm-matchingBracket { background: color-mix(in srgb, var(--sh) 34%, transparent); outline: 1px solid var(--sh); } .cdhost .cm-editor.cm-focused .cm-nonmatchingBracket { background: color-mix(in srgb, var(--danger) 40%, transparent); }
+.cdhost .cm-foldPlaceholder { background: var(--hover); border-color: var(--border); color: var(--muted); }
+.cdhost .cm-tooltip { background: var(--card); color: var(--text); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; box-shadow: 0 8px 28px rgba(0, 0, 0, .35); }
+.cdhost .cm-tooltip-autocomplete ul li[aria-selected] { background: var(--sh); color: #fff; }
+.cdhost .cm-panels { background: var(--panel); color: var(--text); border-color: var(--cdline); }
+.cdhost .cm-panel.cm-search { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 40px 8px 10px; font-size: 14px; } .cdhost .cm-panel.cm-search br { flex-basis: 100%; height: 0; }
+.cdhost .cm-panel input.cm-textfield { flex: 1 1 150px; min-width: 0; width: auto; margin: 0; padding: 7px 10px; font-size: 16px; border-radius: 9px; border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.cdhost .cm-panel button.cm-button { width: auto; margin: 0; padding: 7px 11px; font-size: 13.500px; border: 0; border-radius: 9px; background: var(--card); background-image: none; color: var(--text); }
+.cdhost .cm-panel label { display: inline-flex; align-items: center; gap: 5px; margin: 0; font-size: 13px; color: var(--muted); white-space: nowrap; } .cdhost .cm-panel label input { width: auto; margin: 0; }
+.cdhost .cm-panel.cm-search button[name=close] { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; padding: 0; font-size: 22px; background: none; color: var(--muted); }
+.cdhost .cm-panel.cm-gotoLine { padding: 8px 10px; display: flex; align-items: center; gap: 8px; } .cdhost .cm-panel.cm-gotoLine label { flex: 1; } .cdhost .cm-panel.cm-gotoLine input.cm-textfield { flex: 1; }
+
+.cdhost .tok-keyword, .cdhost .tok-modifier, .cdhost .tok-controlKeyword, .cdhost .tok-definitionKeyword, .cdhost .tok-moduleKeyword { color: var(--c-key); }
+.cdhost .tok-string, .cdhost .tok-string2, .cdhost .tok-inserted { color: var(--c-str); }
+.cdhost .tok-number, .cdhost .tok-bool, .cdhost .tok-atom, .cdhost .tok-literal, .cdhost .tok-url { color: var(--c-num); }
+.cdhost .tok-comment, .cdhost .tok-meta { color: var(--c-com); } .cdhost .tok-comment { font-style: italic; }
+.cdhost .tok-variableName.tok-definition, .cdhost .tok-macroName, .cdhost .tok-labelName, .cdhost .tok-variableName2 { color: var(--c-name); }
+.cdhost .tok-typeName, .cdhost .tok-className, .cdhost .tok-namespace { color: var(--c-type); }
+.cdhost .tok-propertyName { color: var(--c-prop); }
+.cdhost .tok-operator, .cdhost .tok-punctuation.tok-definition { color: var(--c-op); }
+.cdhost .tok-heading { color: var(--c-tag); font-weight: 700; } .cdhost .tok-emphasis { font-style: italic; } .cdhost .tok-strong { font-weight: 700; } .cdhost .tok-link { color: var(--c-name); text-decoration: underline; }
+.cdhost .tok-deleted, .cdhost .tok-invalid { color: var(--c-bad); }
+/* Tags and their attributes, in HTML and XML. */
+.cdhost .tok-typeName.tok-tag, .cdhost .tok-tagName { color: var(--c-tag); } .cdhost .tok-attributeName { color: var(--c-type); }
+
+.cdkeys { display: none; gap: 5px; padding: 5px 8px; overflow-x: auto; flex: none; scrollbar-width: none; border-top: 1px solid var(--cdline); } .cdkeys::-webkit-scrollbar { display: none; }
+.cdkeys button { flex: 0 0 auto; min-width: 38px; height: 38px; padding: 0 9px; background: var(--card); color: var(--text); font-weight: 600; font-size: 16px; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+.cdwin .shfoot [data-at] { font-variant-numeric: tabular-nums; }
+@media (pointer: coarse) {
+  .cdkeys { display: flex; }
+  /* An iPhone enlarges the page when text smaller than this is typed into. */
+  .cdhost .cm-editor { font-size: 16px; } .cdhost .cm-content { padding-bottom: 30vh; }
+  .cdhost .cm-lineNumbers .cm-gutterElement { padding: 0 5px 0 6px; min-width: 26px; } .cdhost .cm-foldGutter { display: none !important; }
+}
+/* With the keyboard up there is room for the text and the row of signs, not for the line below them. */
+.kb-open .cdwin .shfoot { display: none; } .kb-open .cdwin .cdkeys { padding-bottom: 5px; }
+@media (max-width: 760px) { .backdrop.shback:has(> .cdwin) { top: var(--app-top, 0px); bottom: auto; height: var(--app-height, 100%); } .cdwin .shsave { padding: 8px 12px; } }
+/* A file of a server: where it is, so that it is never taken for a file of the device. */
+.cdwhere { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 12.500px; overflow-wrap: anywhere; color: var(--text); } .cdask .cdwhere { margin: 0; padding: 8px 10px; border-radius: 9px; background: var(--hover); user-select: text; -webkit-user-select: text; }
+.shfoot .cdwhere { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 0 1 auto; direction: rtl; text-align: left; unicode-bidi: plaintext; }
+.modal.shshelf.cdpick { max-width: 520px; height: min(640px, 90vh); } .cdpick .body { flex: 1; min-height: 0; gap: 2px; }
+.cdpath { display: flex; gap: 6px; align-items: center; } .cdpath input { flex: 1; min-width: 0; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 16px; } .cdpath button { flex: none; width: auto; }
+.cdentry { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 6px 8px; background: none; color: var(--text); text-align: left; border-radius: 10px; } .cdentry:hover:not(:disabled) { background: var(--hover); } .cdentry:disabled { opacity: .45; }
+.cdentry svg { flex: none; color: var(--muted); } .cdentry.dir svg { color: var(--sh, #7c6cf0); } .cdentry .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 14px; } .cdentry .small { flex: none; }

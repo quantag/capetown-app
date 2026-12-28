@@ -6,7 +6,8 @@ import UIKit
 /// The one site this program shows, and what it tells the page about itself.
 enum Site {
     /// The page's storage (keys, messages) belongs to this address: after the first release it must not change.
-    static let host = "capetown-app.site"
+    /// It was capetown-app.site before the first release.
+    static let host = "gatecape.app"
     static let home = URL(string: "https://\(host)/")!
     /// The colour behind the page until the page names its own (the site's theme colour).
     static let background = UIColor(red: 0x17 / 255.0, green: 0x21 / 255.0, blue: 0x2B / 255.0, alpha: 1)

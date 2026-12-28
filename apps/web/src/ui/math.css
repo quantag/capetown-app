@@ -1,0 +1,100 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+.modal.mathlab { --mx: color-mix(in srgb, var(--text) 6%, var(--panel)); max-width: 820px; height: min(900px, 92vh); max-height: none; overflow: hidden; }
+.mathlab header { gap: 4px; }
+.mathlab header b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mathlab .body { flex: 1; min-height: 0; gap: 12px; }
+.mathlab p { margin: 0; line-height: 1.45; }
+.mathlab code { font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: .93em; }
+
+/* Names with a value, above the lines. */
+.mnames { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 8px 16px; border-bottom: 1px solid var(--border); flex: none; }
+.mnames button { flex: none; background: var(--mx); color: var(--muted); font-weight: 400; font-size: 13.500px; padding: 5px 10px; border-radius: 14px; box-shadow: none; white-space: nowrap; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+.mnames button b { color: var(--text); font-weight: 600; }
+
+/* The lines and their answers. */
+.mathlab .mcells { gap: 0; padding: 4px 16px 12px; }
+.mcell { padding: 12px 0 14px; border-bottom: 1px solid var(--border); display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.mcell:last-of-type { border-bottom: 0; }
+.msrc { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.msrc .mtyped { flex: 1; min-width: 0; background: none; box-shadow: none; padding: 2px 0; border-radius: 6px; text-align: left; color: var(--muted); font-weight: 400; overflow-wrap: anywhere; }
+.msrc .mtyped code::before { content: '› '; opacity: .7; }
+.msrc .round.small { width: 28px; height: 28px; flex: none; opacity: .55; }
+.mout { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Times New Roman", serif; font-size: 20px; line-height: 1.5; overflow-x: auto; overflow-y: hidden; padding: 4px 0; scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; white-space: nowrap; }
+.mroots { display: flex; flex-direction: column; gap: 4px; }
+.mlead { color: var(--muted); }
+.mlead sub { font-size: .65em; }
+.mabout { color: var(--muted); font-size: .8em; }
+.mpair + .mpair { margin-left: 14px; }
+.mathlab .mtext { white-space: pre-wrap; overflow-wrap: anywhere; }
+.macts { display: flex; gap: 18px; }
+.macts .link { display: inline-flex; align-items: center; gap: 5px; padding: 2px 0; font-size: 14px; }
+.mathlab .merr { padding: 0 16px 6px; }
+
+.mfirst { display: flex; flex-direction: column; gap: 14px; padding: 18px 0; }
+.mtry { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.mtry button { background: var(--mx); color: var(--text); font-weight: 400; text-align: left; padding: 12px 14px; border-radius: 12px; box-shadow: none; overflow-wrap: anywhere; }
+
+/* An expression as it is written by hand. */
+.mx { font-family: 'Cambria Math', 'STIX Two Math', 'Latin Modern Math', 'Times New Roman', serif; display: inline-flex; align-items: baseline; font-variant-numeric: lining-nums; }
+.mxrow { display: inline-flex; align-items: baseline; white-space: pre; }
+.mxup { font-family: 'Cambria Math', 'STIX Two Math', 'Times New Roman', serif; white-space: pre; }
+.mxfrac { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; align-self: center; margin: 0 3px; font-size: .86em; line-height: 1.25; }
+.mxfrac > span { display: flex; justify-content: center; padding: 0 4px; }
+.mxfrac > span + span { border-top: 1.5px solid currentColor; padding-top: 1px; align-self: stretch; }
+.mxfrac .mxfrac { font-size: .92em; }
+.mxpow { display: inline-flex; align-items: baseline; }
+.mxpow > sup, .mxroot > sup { font-size: .68em; line-height: 1; align-self: flex-start; margin-left: 1px; }
+.mxroot { display: inline-flex; align-items: stretch; }
+.mxroot > sup { margin: 0 -5px 0 0; position: relative; top: -1px; }
+.mxsign { display: inline-flex; align-items: flex-end; line-height: 1; padding-bottom: .12em; }
+.mxunder { border-top: 1.5px solid currentColor; padding: 1px 2px 0 1px; margin-top: .1em; display: inline-flex; align-items: baseline; }
+.mxpar { display: inline-flex; align-items: baseline; }
+.mxpar.tall { align-items: center; }
+.mxpar.tall > span[aria-hidden] { transform: scaleY(1.9); font-weight: 300; }
+.mxabs { display: inline-flex; align-items: baseline; border-left: 1.5px solid currentColor; border-right: 1.5px solid currentColor; padding: 0 4px; margin: 0 2px; }
+.mxmat { display: inline-grid; gap: 4px 16px; align-items: center; justify-items: center; vertical-align: middle; align-self: center; padding: 4px 8px; margin: 2px 3px; position: relative; border-left: 1.5px solid currentColor; border-right: 1.5px solid currentColor; border-radius: 7px; }
+
+/* A graph. */
+.mgraph { margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.mgraph figcaption { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13.500px; color: var(--muted); font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+.mgraph figcaption span { display: inline-flex; align-items: center; gap: 6px; overflow-wrap: anywhere; }
+.mgraph figcaption i { width: 14px; height: 3px; border-radius: 2px; flex: none; }
+.mgbox { position: relative; height: min(420px, 52vh); min-height: 220px; border-radius: 14px; background: var(--mx); overflow: hidden; }
+.mgbox canvas { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.mgbox canvas:active { cursor: grabbing; }
+.mgspot { position: absolute; left: 8px; top: 8px; background: color-mix(in srgb, var(--panel) 88%, transparent); border-radius: 8px; padding: 3px 8px; font-size: 13px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.mgbtns { position: absolute; right: 6px; bottom: 6px; display: flex; gap: 2px; background: color-mix(in srgb, var(--panel) 80%, transparent); border-radius: 20px; }
+.mgbtns .round { width: 36px; height: 36px; }
+
+/* The line that is typed, and the signs above it. */
+.mkeys { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 8px 12px 0; border-top: 1px solid var(--border); flex: none; }
+.mkeys button { flex: none; min-width: 40px; height: 38px; padding: 0 10px; background: var(--mx); color: var(--text); font-weight: 500; font-size: 16px; border-radius: 10px; box-shadow: none; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; }
+.mkeys button.word { font-size: 14px; color: var(--accent-2); }
+.mline { display: flex; gap: 8px; padding: 8px 12px 12px; align-items: center; flex: none; }
+.mline input { flex: 1; min-width: 0; font-family: ui-monospace, 'SF Mono', Menlo, Consolas, monospace; font-size: 17px; padding: 11px 14px; border-radius: 12px; }
+.mline .round { flex: none; background: var(--accent-2); color: #fff; }
+.mline .round:disabled { opacity: .4; }
+
+/* What Math can do. */
+.mhelp section { display: flex; flex-direction: column; gap: 6px; }
+.mhelp h4 { margin: 6px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+.mhlist, .mslist { display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; background: var(--mx); }
+.mslist:empty { display: none; }
+.mhlist button { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 14px; padding: 10px 14px; background: none; color: var(--text); text-align: left; border-radius: 0; font-weight: 400; box-shadow: none; }
+.mhlist button + button, .msrow + .msrow { border-top: 1px solid var(--border); }
+.mhlist button span { color: var(--muted); font-size: 14px; }
+.msrow { display: flex; align-items: center; gap: 4px; padding-right: 8px; }
+.msrow .msopen { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; align-items: flex-start; padding: 11px 14px; background: none; color: var(--text); text-align: left; border-radius: 0; font-weight: 400; box-shadow: none; }
+.msrow .msopen[aria-current=true] .rowtitle { color: var(--accent-2); font-weight: 600; }
+.msrow .msopen span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) { .mhlist button:hover, .msrow .msopen:hover, .mtry button:hover, .mkeys button:hover, .mnames button:hover { background: var(--hover); } .msrc .mtyped:hover { color: var(--text); } .msrc .round.small:hover { opacity: 1; } }
+
+@media (max-width: 760px) {
+  .backdrop:has(> .modal.mathlab) { padding: 0; }
+  .modal.mathlab { max-width: none; height: 100%; border: 0; border-radius: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  .mout { font-size: 18px; }
+  .mgbox { height: min(340px, 46vh); }
+}
+/* On the public page a line below the window says that this is a try: on a phone it is two lines high. */
+@media (max-width: 560px) { .gsite.trying .mline { padding-bottom: 20px; } }

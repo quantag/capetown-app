@@ -6,7 +6,7 @@ import UIKit
 import UserNotifications
 import WebKit
 
-/// The whole screen: the CapeTown site in a web view, and the native parts around it.
+/// The whole screen: the GateCape site in a web view, and the native parts around it.
 ///
 /// Rules this screen keeps (the same ones the Windows program keeps):
 /// - It shows one site and nothing else. Any other address opens in the person's browser.
@@ -102,7 +102,7 @@ final class MainViewController: UIViewController {
 
     // MARK: What the program reads from the page
 
-    /// The site puts the number of unread messages in front of its title: "(3) CapeTown v1.70".
+    /// The site puts the number of unread messages in front of its title: "(3) GateCape v1.70".
     private func showUnread(from title: String?) {
         var count = 0
         if let title, title.hasPrefix("("), let end = title.firstIndex(of: ")") {

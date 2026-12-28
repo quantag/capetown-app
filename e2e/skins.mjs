@@ -48,6 +48,7 @@ try {
       await A.click('.rowbtn:has-text("Skin")'); await A.click(`.skinpick button[name=skin-${skin}]`);
       check(`${skin}: is on the page`, await wears(A, skin));
       check(`${skin}: marked as chosen`, await A.evaluate((k) => document.querySelector(`.skinpick button[name=skin-${k}]`).classList.contains('on'), skin));
+      if (skin === 'classic') check('the names in the list', (await A.$$eval('.skinpick button > span:nth-child(2)', (els) => els.map((e) => e.textContent).join())) === 'Classic,TG,WA,ICQ,Retro,Modern');
       if (skin === 'modern') await shot(A, `skin-pick-${light ? 'light' : 'dark'}`);
       await A.click('.modal button[aria-label="Close"]');
       await A.click('button[aria-label="Back to chats"]');

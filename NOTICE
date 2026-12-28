@@ -1,4 +1,4 @@
-CapeTown
+GateCape
 Copyright 2026 Quantag IT Solutions GmbH
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
@@ -30,5 +30,71 @@ It bundles the following third-party material, which stays under its own licence
   Creative Commons CC0 1.0 (public domain). Cropped to the picture and recoloured; taken from the
   npm package @letele/playing-cards 0.1.0 (CC0-1.0).
 
+- Language packs of the translator (fetched when the site is built, served from /translate/)
+  By Mozilla, from Firefox Translations. Mozilla Public License 2.0, https://www.mozilla.org/MPL/2.0/ .
+  Unchanged; which files, and where they come from: apps/web/src/lib/translate/packs.ts.
+  Their source: https://github.com/mozilla/translations
+
+- Foods and drinks of the Food tool (apps/web/src/assets/food.json)
+  From the Food and Nutrient Database for Dietary Studies 2021-2023 (FoodData Central, survey foods, October 2024),
+  by the U.S. Department of Agriculture, Agricultural Research Service, https://fdc.nal.usda.gov/ . Public domain
+  (CC0 1.0). A selection in another form, with metric pours for drinks, made by tools/food/build.mts.
+
+- Dish classifier of the Food tool (apps/web/models/food/dishes.tflite, served from /food/)
+  "aiy/vision/classifier/food_V1" by Google. Apache License, Version 2.0, as stated on the model's page.
+  Unchanged; see apps/web/models/food/NOTICE. tools/food/dishes.txt is the list of names inside it.
+
+- Towns of the Weather tool (apps/web/src/assets/places.bin)
+  By GeoNames, https://www.geonames.org/ . Creative Commons Attribution 4.0 International (CC BY 4.0),
+  https://creativecommons.org/licenses/by/4.0/ . A selection in another form, made by tools/places/build.py
+  from the copy in the Python package geonamescache 3.0.2 (MIT).
+
+- Stars and constellations of the Astro tool (apps/web/src/assets/sky.json)
+  From the data files of d3-celestial, https://github.com/ofrohn/d3-celestial . Copyright (c) 2015, Olaf Frohn.
+  BSD 3-Clause License. The stars are from XHIP: An Extended Hipparcos Compilation (Anderson and Francis, 2012).
+  A selection in another form, made by tools/sky/build.mjs.
+
+- Bergamot translator 0.4.9 (npm package @browsermt/bergamot-translator, served from /assets/translator-0.4.9/)
+  By the Bergamot project. Mozilla Public License 2.0. Unchanged.
+  Its source: https://github.com/browsermt/bergamot-translator
+
+- Files of PDF.js 6.5.438 (npm package pdfjs-dist, served from /pdfjs/ for the PDFs tool)
+  By Mozilla and the PDF.js contributors. Apache License, Version 2.0. Unchanged, straight from the package.
+  With them come, each with its own licence file in the same folder: Adobe's character tables (cmaps, BSD 3-Clause),
+  the Foxit fonts (BSD 3-Clause) and the Liberation fonts (their own licence, GPL 2 with the font exception),
+  a colour profile (CC0 1.0), and the readers for scanned pictures: OpenJPEG (BSD 2-Clause), the JBIG2 reader
+  of PDFium (BSD 3-Clause) and qcms (MIT).
+  Its source: https://github.com/mozilla/pdf.js
+
+The Weather tool shows forecasts of MET Norway, https://www.met.no/en (CC BY 4.0); they are fetched while it runs and
+are not part of this repository.
+The Astro tool shows satellites by orbits from CelesTrak, https://celestrak.org/ ; they are fetched while it runs and
+are not part of this repository.
+
 Libraries installed from npm and crates.io are not part of this repository and keep
-their own licences (mostly MIT, Apache-2.0, ISC and BSD; hpke-rs and web-push are MPL-2.0).
+their own licences (mostly MIT, Apache-2.0, ISC and BSD; hpke-rs and web-push are MPL-2.0; DOMPurify is used
+under Apache-2.0; webpki-roots, Mozilla's list of certificate authorities, is CDLA-Permissive-2.0).
+
+- Depth model of PhotoEdit (apps/web/models/depth-anything-v2-small-q8.onnx)
+  Depth Anything V2 Small, by Lihe Yang and others, https://github.com/DepthAnything/Depth-Anything-V2 .
+  Apache License, Version 2.0. Changed: taken in its ONNX form and its weights stored as bytes, by
+  tools/depth/build.py, which names the source file and its sum.
+
+- ONNX Runtime (fetched from its npm package onnxruntime-web when the site is built, served from /assets/depth-*/)
+  Copyright Microsoft Corporation. MIT License. Unchanged.
+
+- Example photo of PhotoEdit (apps/web/src/assets/photoedit-example.jpg)
+  A cup of coffee, by Rachel Michetti, courtesy of Pikolo Espresso Bar, released under Creative Commons CC0 1.0
+  (no copyright restrictions); taken from the sample pictures of scikit-image.
+
+- FFmpeg for the browser (fetched from npm when the site is built, served from /assets/convert-0.13.0/)
+  ffmpeg.wasm core, npm package @ffmpeg/core 0.13.0, by Jerome Wu and the FFmpeg developers, with x264, x265,
+  libvpx, LAME, Opus, Vorbis, libwebp and others built in. GNU General Public License, version 2 or later,
+  https://www.gnu.org/licenses/old-licenses/gpl-2.0.html . Unchanged. It is a program of its own: the Convert tool
+  starts it in a worker and passes it a file and a command line, and it is no part of GateCape's own program.
+  Its licence and its complete source (the recipe of ffmpeg.wasm 0.13.0 and every library at the commit it names)
+  are served with the program, under /sources/ffmpeg-core-0.13.0/ of the site, and the tool's window links both.
+  The two files that load and start it, apps/web/src/lib/convert/worker.ts and core.ts, are under the GPL,
+  version 2 or later, as well, and are served with that source.
+  Which files, with their sums: apps/web/src/lib/convert/core.ts and sources.ts. The licence text:
+  apps/web/src/lib/convert/GPL-2.0.txt.

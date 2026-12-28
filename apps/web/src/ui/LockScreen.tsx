@@ -68,10 +68,10 @@ export function LockScreen() {
   }, [forgot, hasPasskeys]);
 
   return (
-    <div className="lockscreen" role="dialog" aria-label="CapeTown is locked">
+    <div className="lockscreen" role="dialog" aria-label="GateCape is locked">
       <div className="lockcard">
         <div className="lockicon"><Icon d={I.lock} size={34} /></div>
-        <h2>CapeTown is locked</h2>
+        <h2>GateCape is locked</h2>
         {ringing && <p className="lockcall">Incoming call. Unlock to answer.</p>}
         {!forgot ? (
           <>
@@ -100,7 +100,7 @@ export function LockScreen() {
               </>
             )}
             {hasPasskeys === false && (
-              <p className="muted small">Without the passcode, the only way back in is to erase CapeTown on this device and sign in again. A passkey on your account would let you keep everything, but this account has none.</p>
+              <p className="muted small">Without the passcode, the only way back in is to erase GateCape on this device and sign in again. A passkey on your account would let you keep everything, but this account has none.</p>
             )}
             {error && <p className="error">{error}</p>}
             {hasPasskeys !== null && (erase
@@ -110,7 +110,7 @@ export function LockScreen() {
                   <div className="row"><button className="flat" onClick={() => setErase(false)}>Cancel</button><button className="danger" name="erase" disabled={busy} onClick={() => { setBusy(true); engine.logout(); }}>Erase and Sign Out</button></div>
                 </>
               )
-              : <button className="link danger" name="askerase" onClick={() => setErase(true)}>Erase CapeTown on this device</button>)}
+              : <button className="link danger" name="askerase" onClick={() => setErase(true)}>Erase GateCape on this device</button>)}
             <button className="link" onClick={() => { setForgot(false); setError(null); }}>Back</button>
           </>
         )}

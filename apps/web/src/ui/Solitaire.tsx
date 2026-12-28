@@ -298,7 +298,7 @@ function SolitaireGame({ onClose, duel, onChallenge }: { onClose: () => void; du
                   {!done && canFinish(g) && <button name="sol-finish" onClick={finish}>Finish</button>}
                   {!done && <button name="sol-undo" className="secondary" disabled={!undoN} onClick={back}><Lbl d={G.undo}>Undo</Lbl></button>}
                   {!done && <button name="sol-again" className="secondary" disabled={!g.moves} onClick={() => setAsk('again')}><Lbl d={G.again}>Start again</Lbl></button>}
-                  {duel ? <button name="duel-finish" className="secondary" onClick={() => setAsk('new')}><Lbl d={G.flag}>Give up</Lbl></button> : <button name="sol-new" className={done ? '' : 'secondary'} onClick={() => (running(g) ? setAsk('new') : fresh())}><Lbl d={G.again}>New deal</Lbl></button>}
+                  {duel ? <button name="duel-finish" className="secondary" onClick={() => setAsk('new')}><Lbl d={G.flag}>Give up</Lbl></button> : <button name="sol-new" className={done ? 'gended' : 'secondary'} onClick={() => (running(g) ? setAsk('new') : fresh())}><Lbl d={G.again}>New deal</Lbl></button>}
                   {!duel && onChallenge && <button name="sol-duel" className="secondary" onClick={() => onChallenge(String(st.draw))}><Lbl d={G.duel}>Challenge</Lbl></button>}
                   {st.won[st.draw] > 0 && <span className="small muted" data-won>Solved: {st.won[st.draw]}{best?.m ? `, fewest moves ${best.m}` : ''}</span>}
                 </>}

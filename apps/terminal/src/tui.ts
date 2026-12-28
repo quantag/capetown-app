@@ -2,10 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The full-screen messenger: chats on the left, the open chat on the right, everything with the keyboard.
+import { spawn } from 'node:child_process';
 import { unreadOf } from '../../web/src/lib/engine';
 import { chats, closedBecause, engine, expand, idle, readForSending, saveFile, sendFile, titleOf, usernameOf, type Conversation, type Message } from './client';
 import { clock, describe, oneLine, shortTime, TODAY } from './describe';
-import { hooks, setVisible, VERSION } from './env';
+import { hooks, setVisible, SYSTEM, VERSION } from './env';
 import { Input } from './input';
 import { Keys, type Key } from './keys';
 import { render, Screen, type Bit, type Line } from './screen';
@@ -237,7 +238,7 @@ export async function runTui(newer: () => Promise<string>): Promise<string> {
     const changed = engine.blockedBy(c.id);
     if (name === 'ctrl+t' && changed) {
       if (!engine.canAcceptKey(changed.id)) return say('This key cannot be accepted here.');
-      return choose(`Go on with the new key of ${clean(engine.nameOf(changed.id))}? Ask them first, on another way, if they really set up CapeTown anew. (y/n)`, { y: () => attempt(engine.acceptKeyChange(changed.id)), n: () => {} });
+      return choose(`Go on with the new key of ${clean(engine.nameOf(changed.id))}? Ask them first, on another way, if they really set up GateCape anew. (y/n)`, { y: () => attempt(engine.acceptKeyChange(changed.id)), n: () => {} });
     }
     if (name === 'tab' || name === 'backtab') { focus = 'list'; return; }
     if (name === 'esc') {
@@ -276,7 +277,7 @@ export async function runTui(newer: () => Promise<string>): Promise<string> {
         saveFile(m).then((p) => say(`Saved: ${p}`, 15_000), (e) => say(e.message, 12_000));
         return;
       case 'e':
-        if (!m.mine || m.type !== 'text' || m.once || m.sched || m.sticker || m.game || m.duel || m.race || m.loc || m.card) return say('Only your own text messages can be edited.');
+        if (!m.mine || m.type !== 'text' || m.once || m.sched || m.todo || m.sticker || m.game || m.duel || m.race || m.loc || m.card) return say('Only your own text messages can be edited.');
         editing = m; replyTo = null; field = new Input(m.text ?? ''); leave(); up = 0; return;
       case 'd':
         return choose(m.mine && real ? 'Delete for (e)veryone, only on (m)y devices, or (n)ot at all?' : 'Delete on your devices? (m/n)', {
@@ -290,8 +291,17 @@ export async function runTui(newer: () => Promise<string>): Promise<string> {
       }
       case 'y': {
         if (m.once) return;
+        const text = clean(m.text ?? describe(m), true);
+        // The Mac's own Terminal does not know the way below.
+        if (SYSTEM === 'macOS' && !process.env.SSH_CONNECTION) {
+          const p = spawn('/usr/bin/pbcopy', { stdio: ['pipe', 'ignore', 'ignore'], env: { LC_CTYPE: 'UTF-8' } });
+          p.on('error', () => say('Could not copy.')); p.on('close', (code) => say(code ? 'Could not copy.' : 'Copied.'));
+          p.stdin.on('error', () => {});
+          p.stdin.end(text);
+          return;
+        }
         // Asks the terminal to put it on the clipboard; works over SSH in most of them.
-        process.stdout.write(`\x1b]52;c;${Buffer.from(clean(m.text ?? describe(m), true)).toString('base64')}\x07`);
+        process.stdout.write(`\x1b]52;c;${Buffer.from(text).toString('base64')}\x07`);
         return say('Copied, if your terminal allows it.');
       }
     }
@@ -355,7 +365,7 @@ export async function runTui(newer: () => Promise<string>): Promise<string> {
   function chatRows(w: number, h: number): { rows: string[]; cursor: { x: number; y: number } | null } {
     const c = conv();
     if (!c) {
-      const text = ['', 'CapeTown', '', 'Choose a chat with ↑ ↓ and Enter.', 'n: new chat    /: find    ?: all keys', ''];
+      const text = ['', 'GateCape', '', 'Choose a chat with ↑ ↓ and Enter.', 'n: new chat    /: find    ?: all keys', ''];
       const top = Math.max(0, (h - text.length) >> 1);
       return { rows: Array.from({ length: h }, (_, i) => { const t = text[i - top] ?? ''; return render([{ t: ' '.repeat(Math.max(0, (w - width(t)) >> 1)) + t, s: i - top === 1 ? 'accent' : 'dim' }], w); }), cursor: null };
     }
@@ -400,16 +410,16 @@ export async function runTui(newer: () => Promise<string>): Promise<string> {
   function draw() {
     if (!engine.session) return;
     const W = screen.cols, H = screen.rows, total = chats().reduce((n, c) => n + unreadOf(c), 0);
-    screen.title(total ? `(${total}) CapeTown` : 'CapeTown');
+    screen.title(total ? `(${total}) GateCape` : 'GateCape');
     // Notices that are about the account come first and stay until they are dealt with.
     const top: string[] = [], warn = (t: string) => { for (const l of wrap(t, W - 2)) top.push(render([{ t: ` ${l}`, s: 'warn' }], W)); };
-    if (engine.resetPending) warn('Someone asked to replace all devices of your account. If it was not you, open CapeTown on your phone and cancel it.');
-    for (const d of engine.pendingDevices.slice(0, 1)) warn(`New sign-in on "${clean(d.name)}". Open CapeTown on your phone to approve or refuse it.`);
+    if (engine.resetPending) warn('Someone asked to replace all devices of your account. If it was not you, open GateCape on your phone and cancel it.');
+    for (const d of engine.pendingDevices.slice(0, 1)) warn(`New sign-in on "${clean(d.name)}". Open GateCape on your phone to approve or refuse it.`);
     for (const d of engine.addedDevices.slice(0, 1)) warn(`"${clean(d.name)}" was added to your account on ${new Date(d.at).toLocaleDateString()}. Not you? Remove it in Settings, Devices, on your phone. Ctrl+G closes this.`);
     const h = H - top.length - 1;
     let body: string[], cursor: { x: number; y: number } | null = null;
     if (help) {
-      const rows = [`CapeTown for the terminal ${VERSION}`, '', ...HELP.map(([k, t]) => `${fill(k, 22)} ${t}`)];
+      const rows = [`GateCape for the terminal ${VERSION}`, '', ...HELP.map(([k, t]) => `${fill(k, 22)} ${t}`)];
       body = Array.from({ length: h }, (_, i) => render([{ t: `  ${rows[i - 1] ?? ''}`, s: i === 1 ? 'accent' : undefined }], W));
     } else if (narrow()) {
       if (focus === 'list') body = listRows(W, h);
@@ -464,7 +474,7 @@ export async function runTui(newer: () => Promise<string>): Promise<string> {
   engine.onSchedReminder((r) => { screen.bell(); say(r.kind === 'now' ? 'A scheduled call starts now. Join it in the app.' : 'A scheduled call starts in 10 minutes.', 60_000); });
   const slow = setInterval(() => { presence(); draw(); }, 20_000);
   selected = chats()[0]?.id ?? null;
-  newer().then((v) => { if (v) { update = `Version ${v} is out: getcapetown.com/linux`; draw(); } }, () => {});
+  newer().then((v) => { if (v) { update = `Version ${v} is out: gatecape.com/terminal`; draw(); } }, () => {});
   draw();
   let why = '';
   try {

@@ -35,7 +35,7 @@ const call = async (u, method, path, body) => {
 const rowsOf = async (id) => (await db.query('SELECT game, opt, v FROM fame_scores WHERE user_id=$1 UNION ALL SELECT game, opt, v FROM fame_runs WHERE user_id=$1 ORDER BY game, opt, v', [id])).rows;
 let refN = 0; const ref = () => (Date.now().toString(16) + String(refN++).padStart(4, '0')).padStart(16, '0').slice(-16);
 const run = (u, game, opt, v, r = ref()) => call(u, 'POST', '/fame/run', { game, opt, v, ref: r });
-const apps = async (p) => { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); await p.waitForSelector('.apps button[name=app-doubles]'); };
+const apps = async (p) => { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]').then(() => p.click('button[name=sub-all]')); await p.waitForSelector('.apps button[name=app-doubles]'); };
 const table = (p) => p.$$eval('.fame .famelist li', (ls) => ls.map((l) => ({ place: l.querySelector('.place').textContent, who: l.querySelector('.who').textContent, res: l.querySelector('.res').textContent, me: l.classList.contains('me') })));
 const shown = (p, game, opt = '') => p.waitForFunction(([g, o]) => { const f = document.querySelector('.fame'); return f?.dataset.fame === g && f.dataset.fameOpt === o && (f.querySelector('.famelist') || f.querySelector('[data-fame-empty]')); }, [game, opt]);
 try {
@@ -62,7 +62,7 @@ try {
   await shown(A.p, 'doubles', '4');
   const text = await A.p.textContent('.fame');
   check('the hall opens on the game and board being played, empty', !!(await A.p.$('.fame [data-fame-empty]')));
-  check('it says plainly what joining means', /not listed/.test(text) && /everyone who uses CapeTown sees them/.test(text) && /anyone on the web, with no account/.test(text) && /not encrypted/.test(text) && /No result is sent before you join/.test(text));
+  check('it says plainly what joining means', /not listed/.test(text) && /everyone who uses GateCape sees them/.test(text) && /anyone on the web, with no account/.test(text) && /not encrypted/.test(text) && /No result is sent before you join/.test(text));
   check('and that results are not checked', /are not checked/.test(text));
   await A.p.screenshot({ path: `${SHOTS}/join.png` }).catch(() => {});
   await A.p.fill('.fame input[name=fame-name]', `  ${an}  `); await A.p.click('.fame button[name=fame-join]');
@@ -75,7 +75,7 @@ try {
   check('once listed, the line in the game says under which name', (await A.p.textContent('.doubles [data-fame-line=in]')).includes(`you play as ${an}`));
   // Names: one person each, nothing that passes for the service.
   check('the same name in other letters is taken', (await call(B, 'POST', '/fame/me', { name: an.toUpperCase() })).status === 409);
-  check('a name of the service is refused', (await call(B, 'POST', '/fame/me', { name: 'CapeTown Team' })).status === 400 && (await call(B, 'POST', '/fame/me', { name: 'Supp0rt' })).status === 400);
+  check('a name of the service is refused', (await call(B, 'POST', '/fame/me', { name: 'GateCape Team' })).status === 400 && (await call(B, 'POST', '/fame/me', { name: 'Supp0rt' })).status === 400);
   check('a name with @ or markup is refused', (await call(B, 'POST', '/fame/me', { name: '@someone' })).status === 400 && (await call(B, 'POST', '/fame/me', { name: '<b>x</b>' })).status === 400 && (await call(B, 'POST', '/fame/me', { name: 'x' })).status === 400);
   await db.query('UPDATE users SET username=$2 WHERE id=$1', [C.id, `fmc${s}`]);
   check('another account\'s @username is refused as a name', (await call(B, 'POST', '/fame/me', { name: `FMC${s}` })).status === 409);
@@ -139,7 +139,7 @@ try {
 
   // A phone: the table fits.
   const P = await mk('fmp', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  await P.p.click('.tabbar button:has-text("Apps")'); await P.p.click('button[name=folder-games]'); await P.p.click('.apps button[name=app-fame]'); await shown(P.p, 'chess', '');
+  await P.p.click('.tabbar button:has-text("Apps")'); await P.p.click('button[name=folder-games]').then(() => P.p.click('button[name=sub-all]')); await P.p.click('.apps button[name=app-fame]'); await shown(P.p, 'chess', '');
   await P.p.selectOption('.fame select[name=fame-game]', 'doubles'); await shown(P.p, 'doubles', '4');
   check('on a phone nothing sticks out of the window', await P.p.evaluate(() => { const m = document.querySelector('.fame').getBoundingClientRect(); return m.left >= 0 && m.right <= innerWidth && m.bottom <= innerHeight && [...document.querySelectorAll('.fame .body > *')].every((e) => e.getBoundingClientRect().right <= m.right + 1); }));
   await P.p.screenshot({ path: `${SHOTS}/phone.png` }).catch(() => {});
@@ -172,10 +172,10 @@ try {
   };
   // Someone who is not listed and whose result stands among the first ten is offered the table right there.
   const D = await mk('fmd', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  await D.p.click('.tabbar button:has-text("Apps")'); await D.p.click('button[name=folder-games]');
+  await D.p.click('.tabbar button:has-text("Apps")'); await D.p.click('button[name=folder-games]').then(() => D.p.click('button[name=sub-all]'));
   await playOut(D.p);
   await D.p.waitForSelector('.fameinvite[data-fame-invite=offer]');
-  check('not listed, a result in the top ten: the end of the game offers the table with the place', /246 is place 1 in the hall of fame/.test(await D.p.textContent('.fameinvite')) && /are public: in CapeTown and on its web page/.test(await D.p.textContent('.fameinvite')));
+  check('not listed, a result in the top ten: the end of the game offers the table with the place', /246 is place 1 in the hall of fame/.test(await D.p.textContent('.fameinvite')) && /are public: in GateCape and on its web page/.test(await D.p.textContent('.fameinvite')));
   check('the note fits the phone and nothing was sent', await D.p.evaluate(() => { const r = document.querySelector('.fameinvite').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }) && (await rowsOf(D.id)).length === 0);
   await D.p.waitForTimeout(500);
   await D.p.screenshot({ path: `${SHOTS}/end-of-game.png` }).catch(() => {});
@@ -231,7 +231,7 @@ try {
   const asked = []; G.on('request', (r) => { if (r.url().startsWith(API)) asked.push(r.url()); });
   await G.goto(`${URL}/games/doubles/`); await G.waitForSelector('.gamemodal button[name=game-sound]');
   check('the public games page has no cup and asks the server only how often the games were played', !(await G.$('button[name=game-fame]')) && asked.every((u) => u === `${API}/plays`));
-  check('it says in the game that there is no account and results stay in the browser, with a way to sign in', /No account: results stay in this browser/.test(await G.textContent('.gamemodal [data-fame-line=guest]')) && (await G.getAttribute('.gamemodal a[data-fame-line=guest]', 'href')) === '/');
+  check('it says in the game that there is no account and results stay in the browser, with a way to sign in', /No account: results stay in this browser/.test(await G.textContent('.gamemodal [data-fame-line=guest]')) && (await G.getAttribute('.gamemodal a[data-fame-line=guest]', 'href')) === 'https://gatecape.app/');
   await G.setViewportSize({ width: 390, height: 844 }); await G.waitForTimeout(300);
   check('the line fits a phone', await G.evaluate(() => { const l = document.querySelector('.gamemodal .gfame').getBoundingClientRect(); return l.left >= 0 && l.right <= innerWidth && l.height < 36; }));
   await G.screenshot({ path: `${SHOTS}/line-guest.png` }).catch(() => {});

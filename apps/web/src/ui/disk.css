@@ -1,0 +1,60 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+.modal.disk { max-width: 620px; height: min(860px, 92vh); max-height: none; overflow: hidden; position: relative; }
+.disk header { gap: 4px; }
+.disk header b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.disk .body { flex: 1; min-height: 0; gap: 12px; }
+.disk p { margin: 0; line-height: 1.45; }
+.disk form { display: flex; flex-direction: column; gap: 10px; align-self: stretch; }
+.disk form label { display: flex; flex-direction: column; gap: 4px; text-align: left; }
+.disk .link { padding: 0; }
+.dkwait { padding: 60px 0; text-align: center; }
+.dklock, .dkempty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 20px 0; }
+.dklock > button, .dkempty > button { min-width: 180px; }
+.dksign { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: var(--tint); color: var(--accent-2); flex: none; }
+@media (hover: none) { .dkhint { display: none; } }
+
+.dkpath { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 0; font-size: 14px; min-width: 0; }
+.dkpath span { display: inline-flex; align-items: center; min-width: 0; }
+.dkpath i { margin: 0 6px; color: var(--muted); font-style: normal; }
+.dkpath b, .dkpath .link { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; font-weight: 600; }
+.dkpath .link { font-weight: 400; }
+
+.dklist, .dkjobs { display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; background: color-mix(in srgb, var(--text) 6%, var(--panel)); flex: none; }
+.dkrow, .dkjob { display: flex; align-items: center; min-width: 0; }
+.dkrow + .dkrow, .dkjob + .dkjob { border-top: 1px solid var(--border); }
+.dkjob { gap: 12px; padding: 10px 14px; }
+.dkjob progress { width: 70px; flex: none; accent-color: var(--accent); }
+.dkmain { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 10px 4px 10px 14px; background: none; color: var(--text); text-align: left; border-radius: 0; box-shadow: none; font-weight: 400; }
+.dkmain:hover { background: var(--tint); }
+.dkmark { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--text) 9%, transparent); color: var(--muted); }
+.dkmark.dkfolder { background: color-mix(in srgb, #3a78c2 22%, transparent); color: #3a78c2; }
+.disk .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.disk .rowtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+
+.dkfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: auto; padding-top: 6px; }
+.dkbar { flex: 1 1 100%; height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--text) 12%, transparent); overflow: hidden; }
+.dkbar i { display: block; height: 100%; background: #3a78c2; border-radius: 3px; }
+.dkfoot .small { flex: 1; }
+
+.disk > .backdrop { position: absolute; border-radius: inherit; }
+.modal.dkask { max-width: 380px; max-height: 86%; }
+.dkask .body { gap: 10px; }
+.dkask .rowtitle { overflow-wrap: anywhere; white-space: normal; }
+.disk button.dkred { color: var(--danger); }
+.dkplaces { display: flex; flex-direction: column; overflow-y: auto; min-height: 0; }
+.dkplaces { gap: 4px; }
+.dkplaces button { flex: none; justify-content: flex-start; text-align: left; gap: 8px; display: flex; align-items: center; }
+
+.dkcode { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; margin: auto 0; }
+.dkcode code { font: 600 19px/1.5 ui-monospace, monospace; letter-spacing: 1px; padding: 12px 14px; border-radius: 12px; background: var(--tint); overflow-wrap: anywhere; user-select: all; }
+.dkcode > button { min-width: 180px; }
+.dkback { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.dkback input { width: 9em; text-align: center; font: 600 17px ui-monospace, monospace; letter-spacing: 2px; }
+
+.dkdrop { position: absolute; inset: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: color-mix(in srgb, var(--panel) 88%, transparent); border: 3px dashed #3a78c2; border-radius: inherit; color: #3a78c2; pointer-events: none; }
+.dkview { flex-direction: column; background: rgba(0, 0, 0, .92); padding: 0; }
+.dkview img { flex: 1; min-height: 0; max-width: 100%; object-fit: contain; }
+.dkviewbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; color: #fff; align-self: stretch; }
+.dkviewbar .rowtitle { flex: 1; }
+@media (max-width: 480px) { .dkmain { padding-left: 10px; gap: 10px; } .dkcode code { font-size: 16px; } }

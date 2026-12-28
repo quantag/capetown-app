@@ -1,0 +1,53 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+.modal.money { max-width: 620px; height: min(860px, 92vh); max-height: none; overflow: hidden; position: relative; }
+.money header { gap: 4px; }
+.money header b { flex: 1; }
+.money .body { flex: 1; min-height: 0; gap: 14px; }
+.money p { margin: 0; line-height: 1.45; }
+.money h3 { margin: 0 0 6px; font-size: 15px; font-weight: 600; }
+.money h4 { margin: 12px 0 2px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.money a { color: var(--accent-2); }
+.money a svg { vertical-align: -2px; margin-left: 2px; }
+.money form { display: flex; flex-direction: column; gap: 10px; }
+.money form label { display: flex; flex-direction: column; gap: 4px; }
+.money .link { align-self: center; padding: 6px 8px; }
+.money p .link { padding: 0; }
+.mnsteps { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 6px; line-height: 1.45; }
+.mnwait { padding: 60px 0; text-align: center; }
+.mnnote { background: var(--tint); border-radius: 12px; padding: 10px 12px; }
+
+.mnlock { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; text-align: center; padding: 20px 0; }
+.mnlock > button:not(.link) { min-width: 180px; }
+.mnsign { width: 72px; height: 72px; border-radius: 50%; display: grid; place-items: center; background: var(--tint); color: var(--accent-2); }
+
+.mntotal { display: flex; flex-direction: column; gap: 4px; padding: 18px 20px; border-radius: 18px; color: #fff; background: linear-gradient(160deg, #1f6b52, #2c8a66); }
+.mntotal .small { opacity: .9; line-height: 1.4; }
+.money .mnbig { font-size: 34px; font-weight: 600; line-height: 1.2; letter-spacing: -.5px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.mntotal .seg { align-self: flex-start; margin-top: 8px; background: rgba(0, 0, 0, .22); }
+.mntotal .seg button { color: rgba(255, 255, 255, .85); padding: 6px 14px; font-size: 14px; }
+.mntotal .seg button.on, html.light .mntotal .seg button.on { background: #fff; color: #17523f; }
+
+.mnlist { display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; background: color-mix(in srgb, var(--text) 6%, var(--panel)); }
+.mnrow { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: none; color: var(--text); text-align: left; border-radius: 0; box-shadow: none; font-weight: 400; min-width: 0; }
+.mnrow + .mnrow { border-top: 1px solid var(--border); }
+.mnrow:hover { background: var(--tint); }
+.mnmark { flex: none; width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, #2c8a66 22%, transparent); color: #2c8a66; }
+.money .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.money .rowtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.money .grow .small { overflow-wrap: anywhere; }
+.mnsum { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.mnsum b { font-weight: 600; }
+.mnminus { color: var(--danger); }
+.mnplus { color: #2c9a6c; }
+
+.mnhead { display: flex; flex-direction: column; gap: 2px; }
+.mnflow { display: flex; gap: 10px; }
+.mnflow span { flex: 1; min-width: 0; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--text) 6%, var(--panel)); display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: var(--muted); }
+.mnflow b { font-size: 16px; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.mnflow b.mnplus { color: #2c9a6c; }
+.mnrows { display: flex; flex-direction: column; }
+.mnentry { display: flex; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid var(--border); min-width: 0; }
+.modal.mnask { max-width: 380px; }
+.money > .backdrop { position: absolute; border-radius: inherit; }
+@media (max-width: 480px) { .money .mnbig { font-size: 28px; } .mntotal { padding: 16px; } .mnrow { padding: 12px 10px; gap: 10px; } }

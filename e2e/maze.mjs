@@ -27,7 +27,7 @@ const kept = (p) => p.evaluate(async () => (await import('/src/lib/storage.ts'))
 const game = (p) => p.evaluate(() => { const g = window.__maze.current; return { phase: g.phase, lives: g.lives, score: g.score, level: g.level, left: g.left, frozen: g.frozen, me: { ...g.me }, chasers: g.chasers.map((x) => ({ ...x })) }; });
 const field = (p) => p.evaluate(() => { const r = document.querySelector('.mzfield canvas').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; });
 const openGame = async (p, phone) => {
-  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]'); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); }
+  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]').then(() => p.click('button[name=sub-all]')); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]').then(() => p.click('button[name=sub-all]')); }
   await p.click('.apps button[name=app-maze]'); await p.waitForSelector('.maze canvas');
 };
 // Closing saves the game; the wait lets that write land before a test writes its own.
@@ -182,7 +182,7 @@ try {
   check(`stored data: a real game is taken (${rules.goodIs}), anything else is dropped`, rules.good && rules.bad);
 
   // On a computer: the row in Apps, the keys, pause.
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]').then(() => A.click('button[name=sub-all]'));
   check('Apps lists Maze next to Bricks, Numbers and Chess', !!(await A.$('.apps button[name=app-maze]')) && !!(await A.$('.apps button[name=app-bricks]')) && !!(await A.$('.apps button[name=app-doubles]')) && !!(await A.$('.apps button[name=app-chess]')));
   await A.click('.apps button[name=app-maze]'); await A.waitForSelector('.maze canvas');
   check('a new game: waiting, level 1, score 0, three lives', (await state(A)) === 'ready' && (await score(A)) === 0 && (await A.getAttribute('.maze', 'data-lives')) === '3' && (await A.getAttribute('.maze', 'data-level')) === '1');

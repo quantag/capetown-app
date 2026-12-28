@@ -1,0 +1,177 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
+import { connect } from 'node:net';
+import { describe, expect, it } from 'vitest';
+import { hex, md5 } from '../src/lib/db/md5';
+import { DbError, PgError, Session, cancelRequest, ident, md5Answer, scram, type Pipe } from '../src/lib/db/wire';
+
+const enc = new TextEncoder();
+
+describe('signing in to a database', () => {
+  it('md5, by the examples of RFC 1321', () => {
+    expect(hex(md5(enc.encode('')))).toBe('d41d8cd98f00b204e9800998ecf8427e');
+    expect(hex(md5(enc.encode('abc')))).toBe('900150983cd24fb0d6963f7d28e17f72');
+    expect(hex(md5(enc.encode('12345678901234567890123456789012345678901234567890123456789012345678901234567890')))).toBe('57edf4a22be3c955ac49da2e2107b67a');
+    expect(hex(md5(enc.encode('a'.repeat(56))))).toBe('3b0c8ac703f828b04c6c197006d17218');
+  });
+  it('the old md5 answer of PostgreSQL', () => {
+    // md5(md5('secret' + 'ann') + salt), as PostgreSQL's own client computes it.
+    const inner = hex(md5(enc.encode('secretann')));
+    expect(md5Answer('ann', 'secret', new Uint8Array([1, 2, 3, 4]))).toBe(`md5${hex(md5(new Uint8Array([...enc.encode(inner), 1, 2, 3, 4])))}`);
+  });
+  it('SCRAM-SHA-256, by the example of RFC 7677', async () => {
+    const s = scram('pencil', 'rOprNGfwEbeRWgbNEkqO', 'user');
+    expect(s.first).toBe('n,,n=user,r=rOprNGfwEbeRWgbNEkqO');
+    const a = await s.answer('r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,s=W22ZaJ0SNY7soEsUEjb6gQ==,i=4096');
+    expect(a.final).toBe('c=biws,r=rOprNGfwEbeRWgbNEkqO%hvYDpWUa2RaTCAfuxFIlj)hNlF$k0,p=dHzbZapWIk4jUhN+Ute9ytag9zjfMHgsqmmiz7AndVQ=');
+    expect(a.server).toBe('6rriTRBi23WpRR/wtup+mMhUZUn/dB5nLTJRsjl95G4=');
+  });
+  it('SCRAM: a server that does not take up the nonce, or names no salt, gets nothing more', async () => {
+    await expect(scram('x', 'abc').answer('r=zzz,s=AAAA,i=4096')).rejects.toBeInstanceOf(DbError);
+    await expect(scram('x', 'abc').answer('r=abc,s=AAAA,i=4096')).rejects.toBeInstanceOf(DbError);
+    await expect(scram('x', 'abc').answer('r=abcdef,i=4096')).rejects.toBeInstanceOf(DbError);
+    await expect(scram('x', 'abc').answer('r=abcdef,s=AAAA,i=0')).rejects.toBeInstanceOf(DbError);
+  });
+  it('names inside statements', () => {
+    expect(ident('a"b')).toBe('"a""b"');
+    expect(cancelRequest({ pid: 1, key: 2 })).toEqual(new Uint8Array([0, 0, 0, 16, 4, 210, 22, 46, 0, 0, 0, 1, 0, 0, 0, 2]));
+  });
+});
+
+// ---------- a played database: what the sign-in does when the other end is not honest ----------
+const int32 = (n: number) => { const b = new Uint8Array(4); new DataView(b.buffer).setInt32(0, n); return b; };
+const cat = (...p: Uint8Array[]) => { const out = new Uint8Array(p.reduce((n, x) => n + x.length, 0)); let at = 0; for (const x of p) { out.set(x, at); at += x.length; } return out; };
+const m = (type: string, ...body: Uint8Array[]) => { const b = cat(...body); return cat(enc.encode(type), int32(b.length + 4), b); };
+/** A pipe whose far end answers each thing written with the next of `answers`. */
+function played(answers: Uint8Array[], tls = true): Pipe & { sent: Uint8Array[] } {
+  const queue: Uint8Array[] = []; let wake: (() => void) | null = null, closed = false, i = 0;
+  const p = {
+    tls, sent: [] as Uint8Array[],
+    write(b: Uint8Array) { p.sent.push(b); if (i < answers.length) { queue.push(answers[i++]); wake?.(); } },
+    async read() { while (!queue.length) { if (closed) return null; await new Promise<void>((ok) => { wake = ok; }); } return queue.shift()!; },
+    close() { closed = true; wake?.(); },
+  };
+  return p;
+}
+const who = (password: string | null = 'pw', plain = true) => ({ user: 'ann', database: 'shop', password: async () => password, plain: async () => plain });
+const OK = m('R', int32(0)), READY = m('Z', enc.encode('I'));
+
+describe('a database that is not honest', () => {
+  it('"welcome" in the middle of SCRAM, with no proof: the connection ends', async () => {
+    const p = played([m('R', int32(10), enc.encode('SCRAM-SHA-256\0\0')), cat(OK, READY)]);
+    await expect(new Session(p).start(who())).rejects.toThrow(/not right|without showing/);
+  });
+  it('SCRAM with a wrong last signature: the connection ends', async () => {
+    let nonce = '', n = 0;
+    const sent: Uint8Array[] = [];
+    // The answers depend on the nonce, so they are made as the client speaks.
+    const s = new Session({ tls: true, write(b) { sent.push(b); n++; const t = new TextDecoder().decode(b);
+      if (n === 1) feed(m('R', int32(10), enc.encode('SCRAM-SHA-256\0\0')));
+      else if (n === 2) { nonce = /r=([A-Za-z0-9+/=]+)/.exec(t)![1]; feed(m('R', int32(11), enc.encode(`r=${nonce}srv,s=AAAAAAAA,i=4096`))); }
+      else if (n === 3) feed(cat(m('R', int32(12), enc.encode('v=AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=')), OK, READY));
+    }, read, close() { done = true; wake?.(); } });
+    await expect(s.start(who())).rejects.toThrow(/could not show/);
+    expect(s.ended).toBe(true);
+  });
+  it('a password in the clear with no TLS: asked first, and not sent on a no', async () => {
+    const p = played([m('R', int32(3))], false);
+    await expect(new Session(p).start(who('pw', false))).rejects.toThrow(/not sent/);
+    expect(p.sent.some((b) => new TextDecoder().decode(b).includes('pw\0'))).toBe(false);
+    const q = played([m('R', int32(3)), cat(OK, READY)], false), s = new Session(q);
+    await s.start(who('pw', true));
+    expect(s.how).toBe('password');
+  });
+  it('Kerberos and the like: refused in words', async () => {
+    await expect(new Session(played([m('R', int32(7))])).start(who())).rejects.toThrow(/does not work here/);
+  });
+  it('a refused password is told apart', async () => {
+    const p = played([m('R', int32(5), new Uint8Array(4)), m('E', enc.encode('SFATAL\0C28P01\0Mpassword authentication failed for user "ann"\0\0'))]);
+    await expect(new Session(p).start(who())).rejects.toMatchObject({ kind: 'password' });
+  });
+});
+const waiting: Uint8Array[] = []; let wake: (() => void) | null = null, done = false;
+const feed = (b: Uint8Array) => { waiting.push(b); wake?.(); };
+const read = async (): Promise<Uint8Array | null> => { while (!waiting.length) { if (done) return null; await new Promise<void>((ok) => { wake = ok; }); } return waiting.shift()!; };
+
+// ---------- a real database, where the tests have one (DATABASE_URL) ----------
+const url = process.env.DATABASE_URL && URL.canParse(process.env.DATABASE_URL) ? new URL(process.env.DATABASE_URL) : null;
+/** A plain connection: only for this test, on the machine itself. The app never has one. */
+function tcp(host: string, port: number): Promise<Pipe> {
+  return new Promise((ok, no) => {
+    const queue: (Uint8Array | null)[] = []; let w: (() => void) | null = null;
+    const s = connect({ host, port });
+    s.on('data', (b) => { queue.push(new Uint8Array(b)); w?.(); });
+    s.on('close', () => { queue.push(null); w?.(); });
+    s.on('error', no);
+    s.on('connect', () => ok({ tls: true, write: (b) => { s.write(b); }, async read() { while (!queue.length) await new Promise<void>((r) => { w = r; }); return queue.shift()!; }, close: () => s.destroy() }));
+  });
+}
+const live = async (password?: string): Promise<Session> => {
+  const s = new Session(await tcp(url!.hostname, Number(url!.port || 5432)));
+  await s.start({ user: decodeURIComponent(url!.username), database: url!.pathname.slice(1), password: async () => password ?? decodeURIComponent(url!.password), plain: async () => false });
+  return s;
+};
+
+describe.skipIf(!url)('against a real PostgreSQL', () => {
+  it('signs in, and a wrong password is refused', async () => {
+    const s = await live();
+    expect(s.params.server_version).toBeTruthy();
+    expect(['SCRAM-SHA-256', 'md5', 'no password asked']).toContain(s.how);
+    s.close();
+    if (s.how !== 'no password asked') await expect(live('surely not this one')).rejects.toMatchObject({ kind: 'password' });
+  });
+  it('several statements, NULL, long cells, caps, errors with a position', async () => {
+    const s = await live();
+    const a = await s.run(`SELECT 1 AS one, NULL AS nothing, 'žluťoučký' AS word; SELECT generate_series(1, 50) AS n; SELECT repeat('x', 5000) AS long`, { rows: 20, cell: 100, bytes: 1e9 });
+    expect(a.error).toBeUndefined();
+    expect(a.results.map((r) => r.tag)).toEqual(['SELECT 1', 'SELECT 50', 'SELECT 1']);
+    expect(a.results[0].rows).toEqual([['1', null, 'žluťoučký']]);
+    expect(a.results[0].columns.map((c) => c.name)).toEqual(['one', 'nothing', 'word']);
+    expect(a.results[1].rows.length).toBe(20); expect(a.results[1].dropped).toBe(30);
+    expect(a.results[2].rows[0][0]!.length).toBe(100); expect(a.results[2].cut).toBe(1);
+    const bad = await s.run('SELECT 1; SELEC 2');
+    expect(bad.error).toBeInstanceOf(PgError); expect(bad.error!.code).toBe('42601'); expect(bad.error!.position).toBe(11);
+    // What was done before the error is still told.
+    const half = await s.run('SELECT 1; SELECT 1/0; SELECT 3');
+    expect(half.results.map((r) => r.tag)).toEqual(['SELECT 1']); expect(half.error!.code).toBe('22012');
+    // The session goes on after an error.
+    expect((await s.run('SELECT 2')).results[0].rows).toEqual([['2']]);
+    s.close();
+  });
+  it('values apart from the statement cannot become part of it', async () => {
+    const s = await live();
+    const evil = `'; DROP TABLE users; --`;
+    const r = await s.rows('SELECT $1::text AS v, $2::text IS NULL AS n', [evil, null]);
+    expect(r.rows).toEqual([[evil, 't']]);
+    await expect(s.rows('SELECT * FROM surely_no_such_table_here')).rejects.toBeInstanceOf(PgError);
+    expect((await s.rows('SELECT 3')).rows).toEqual([['3']]);
+    s.close();
+  });
+  it('a transaction is seen, COPY from the device is refused, and a statement can be stopped', async () => {
+    const s = await live();
+    expect((await s.run('BEGIN')).state).toBe('T');
+    expect((await s.run('SELEC')).state).toBe('E');
+    expect((await s.run('ROLLBACK')).state).toBe('I');
+    await s.run('CREATE TEMP TABLE t_copy (a int)');
+    const c = await s.run('COPY t_copy FROM STDIN');
+    expect(c.error?.message).toMatch(/COPY/);
+    expect((await s.ask('COPY t_copy FROM STDIN')).error?.message).toMatch(/COPY/);
+    expect((await s.rows('SELECT 4')).rows).toEqual([['4']]);
+    expect((await s.run('COPY (SELECT generate_series(1, 5)) TO STDOUT')).results[0].dropped).toBe(5);
+    const slow = s.run('SELECT pg_sleep(30)');
+    await new Promise((r) => setTimeout(r, 300));
+    const k = await tcp(url!.hostname, Number(url!.port || 5432));
+    k.write(cancelRequest(s.backend!)); setTimeout(() => k.close(), 200);
+    expect((await slow).error?.code).toBe('57014');
+    s.close();
+  });
+  it('an answer over the cap asks for the stop once and keeps nothing more', async () => {
+    const s = await live();
+    let stops = 0;
+    const a = await s.run(`SELECT repeat('y', 1000) FROM generate_series(1, 400)`, { rows: 1000, cell: 2000, bytes: 100_000 }, () => { stops++; });
+    expect(stops).toBe(1); expect(a.over).toBe(true);
+    expect(a.results[0].rows.length).toBeLessThan(120); expect(a.results[0].rows.length + a.results[0].dropped).toBe(400);
+    s.close();
+  });
+});

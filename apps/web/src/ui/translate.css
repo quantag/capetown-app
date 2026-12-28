@@ -1,0 +1,31 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+.modal.translate { max-width: 600px; height: min(720px, 90vh); }
+.modal.translate .body { flex: 1; min-height: 0; }
+.trlangs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; }
+.trlangs select { font: inherit; font-size: max(16px, 1em); font-weight: 600; min-height: 44px; width: 100%; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--bg); color: var(--text); }
+.modal.translate .body > .trbox { flex: 1 1 150px; min-height: 150px; }
+.trbox { display: flex; flex-direction: column; border: 1px solid var(--border); border-radius: 14px; background: var(--bg); overflow: hidden; }
+.trbox:focus-within { border-color: var(--accent-2); }
+.trbox textarea { flex: 1; min-height: 0; max-height: none; border: 0; border-radius: 0; outline: none; background: transparent; padding: 13px 15px 4px; font-size: 18px; line-height: 1.45; }
+.trtext { flex: 1; min-height: 0; overflow-y: auto; padding: 13px 15px 4px; font-size: 18px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.trtext.wait:not(.muted) { opacity: .6; }
+.tracts { display: flex; align-items: center; gap: 2px; min-height: 46px; padding: 0 8px 3px; }
+.tracts .link { min-height: 40px; }
+.tracts .trhot { background: var(--danger); color: #fff; }
+.trget { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 16px; text-align: center; max-width: 380px; }
+.trget p { margin: 0; line-height: 1.45; }
+.trget button { min-height: 44px; min-width: 150px; }
+.trget progress { width: 100%; accent-color: var(--accent-2); }
+.trcheck { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.trcheck input { width: 20px; height: 20px; flex: none; margin: 0; padding: 0; accent-color: var(--accent-2); }
+.modal.translate .body > p { margin: 0; line-height: 1.45; }
+.modal.translate .body > p .link { padding: 4px 0; }
+.trshelf { border-radius: 14px; background: var(--bg); padding: 4px 14px 10px; }
+.trshelf > p { margin: 8px 0 0; }
+.trrow { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.trrow .grow { flex: 1; min-width: 0; }
+@media (max-width: 760px) {
+  .backdrop:has(> .modal.translate) { padding: 0; }
+  .modal.translate { max-width: none; height: 100%; max-height: none; border: 0; border-radius: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+}

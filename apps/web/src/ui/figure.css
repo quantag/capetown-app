@@ -1,0 +1,24 @@
+/* Copyright 2026 Quantag IT Solutions GmbH
+   SPDX-License-Identifier: Apache-2.0 */
+
+/* The editor of one's own person in 3D (ui/FigureEditor.tsx). */
+.modal.figed { max-width: 760px; width: min(760px, 96vw); max-height: 94vh; }
+.figbody { display: flex; gap: 14px; padding: 14px 16px; min-height: 0; flex: 1; }
+.figview { flex: none; width: 240px; display: flex; flex-direction: column; gap: 10px; align-items: stretch; }
+.figview canvas { width: 240px; height: 340px; border-radius: 14px; background: linear-gradient(#bfe0f0, #e9f3e2 62%, #a9cf86 62%, #8fbf6c); touch-action: none; cursor: grab; }
+.figparts { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding-right: 4px; }
+.figpart { border: 0; margin: 0; padding: 0; min-width: 0; }
+.figpart legend { font-size: 13px; font-weight: 600; color: var(--muted); padding: 0; margin-bottom: 5px; }
+.figrow { display: flex; flex-wrap: wrap; gap: 6px; }
+.figrow button { background: var(--tint); color: var(--text); font-weight: 500; font-size: 14px; padding: 7px 12px; border-radius: 18px; box-shadow: none; min-height: 34px; }
+.figrow button[aria-pressed=true] { background: var(--accent-2); color: #fff; }
+.figrow.swatches button { width: 34px; height: 34px; padding: 0; border-radius: 50%; border: 2px solid #00000022; }
+.figrow.swatches button[aria-pressed=true] { outline: 3px solid var(--accent-2); outline-offset: 2px; }
+.modal.figed footer { display: flex; gap: 12px; align-items: center; padding: 10px 16px 14px; border-top: 1px solid var(--border); }
+.modal.figed footer p { margin: 0; flex: 1; }
+@media (max-width: 640px) {
+  .figbody { flex-direction: column; overflow-y: auto; }
+  .figview { width: auto; flex-direction: row; align-items: flex-end; justify-content: center; }
+  .figview canvas { width: 170px; height: 230px; }
+  .figparts { overflow: visible; }
+}

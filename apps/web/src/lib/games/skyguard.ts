@@ -4,7 +4,7 @@
 import { secureGet, secureSet } from '../storage';
 
 /**
- * Sky Guard: CapeTown's own sky defence game for one player. A tower stands in the middle of the ground and
+ * Sky Guard: GateCape's own sky defence game for one player. A tower stands in the middle of the ground and
  * turns its barrel. Airships cross the sky and let drifters down under canopies; a drifter that lands walks to
  * the tower and takes one of its lives. From the third wave on, fast darts throw a weight at the tower. Hits in
  * the air charge the Pulse, which clears the ground once. A wave is done when the sky and the ground are empty.

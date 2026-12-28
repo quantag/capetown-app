@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// Share to CapeTown: the service worker takes what another app shared, the app asks which chat, then shows the usual
+// Share to GateCape: the service worker takes what another app shared, the app asks which chat, then shows the usual
 // preview. Nothing shared goes to the server or the address before the person presses Send.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -12,7 +12,7 @@ let ok = true;
 const check = (name, v) => { console.log(`${name}:`, v); if (!v) ok = false; };
 const s = Date.now();
 const mk = async (email) => { const p = await (await b.newContext({ viewport: { width: 1000, height: 760 } })).newPage(); p.on('pageerror', (e) => errors.push(e.message)); await p.goto(URL); await p.fill('input[type=email]', email); await p.click('.devlogin button:has-text("Sign in")'); await p.waitForSelector('.welcome'); await p.click('.welcome button:has-text("Continue")'); await p.waitForSelector('.sidebar'); return p; };
-// What the system does when the person picks CapeTown in the share menu: a form POST to the manifest's address.
+// What the system does when the person picks GateCape in the share menu: a form POST to the manifest's address.
 const share = (p, fields, file) => p.evaluate(async ({ fields, file }) => {
   const f = new FormData();
   for (const [k, v] of Object.entries(fields)) f.append(k, v);
@@ -22,7 +22,7 @@ const share = (p, fields, file) => p.evaluate(async ({ fields, file }) => {
 }, { fields, file });
 try {
   const m = await (await fetch(`${URL}/manifest.webmanifest`)).json();
-  check('the manifest offers CapeTown as a share target', m.share_target?.action === '/share-target' && m.share_target.method === 'POST' && m.share_target.enctype === 'multipart/form-data' && m.share_target.params.files[0].name === 'files');
+  check('the manifest offers GateCape as a share target', m.share_target?.action === '/share-target' && m.share_target.method === 'POST' && m.share_target.enctype === 'multipart/form-data' && m.share_target.params.files[0].name === 'files');
   const A = await mk(`ha${s}@x.com`), B = await mk(`hb${s}@x.com`);
   await A.click('button[title="New chat"]'); await A.fill('.modal input[name=who]', `hb${s}@x.com`); await A.click('.modal button:has-text("Start")');
   await A.waitForFunction((n) => document.querySelector('.chathead .title')?.textContent.includes(n), `hb${s}`);

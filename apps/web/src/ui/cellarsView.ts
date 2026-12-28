@@ -1,466 +1,235 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { BRICK, BRUTE, DOOR, EMPTY, HEALTH, KINDS, SPITTER, STONE, cast, hit, sees, type Game } from '../lib/games/cellars';
-import { oddball } from './cast';
+import { ASLEEP, ATTACK, BAR, BARREL, DEAD, DOOR, DYING, EXIT, EYE, F_SKY, F_TOXIC, HOUND, KINDS, LIFT, PAIN, SWITCH, WALL, WEAPONS, type Game } from '../lib/games/cellars';
+import { paintFlats, paintSky, paintWalls, SKY_H, SKY_W, TS } from './cellarsPaint';
+import { figures, type Frame } from './cellarsFigures';
 
 /**
- * The picture of Cellars: what you see from where you stand.
+ * The picture of Boom: what you see from where you stand.
  *
- * The cellar itself is counted point by point into a picture of half the screen's sharpness, which is then
- * stretched over the canvas in one go; that costs the same on every device, with or without a fast graphics
- * chip. First the floor and the ceiling: every row of the picture lies at one distance. Then the walls, column
- * by column: for every column one look from your place to the first wall, and a strip of that wall's picture
- * as tall as the wall is near. Over that come what stands and lies in the cellars, from far to near and
- * hidden where a wall is nearer, then your own hand with the wand, and the numbers.
+ * The level is counted point by point into a small picture (at most 360 points wide), which is then stretched
+ * over the canvas with hard edges, so it looks the same and costs the same on every device, with or without a
+ * fast graphics chip. Column by column one look goes out from your eyes through the cells. Of every cell it
+ * crosses, the look paints the floor and the ceiling it sees, then the step up or the drop of the ceiling to
+ * the next cell, and what is left open of the column narrows until a wall closes it. Every point remembers how
+ * far away it is; what stands in the level is drawn after that, point by point, wherever it is nearer.
  *
- * The cellars are dark. Light comes from the lamp you carry (it reaches a few cells) and from torches on the
- * walls; how much of it falls on every corner of every cell is counted once per level. All the wall, floor and
- * ceiling pictures are painted here by the program itself when the game opens; there are no picture files.
+ * Light belongs to the room: every cell has its own, things farther away are darker, and a shot lights the
+ * place up for a moment. All pictures are painted by the program itself when the game opens (cellarsPaint.ts
+ * and cellarsFigures.ts); there are no picture files.
  */
-const GOLD = '#e0a526', RED = '#d95a48', DARK = '#161b24', GREEN = '#5fb24c', PURPLE = '#8f66dc', ORANGE = '#e08a2e';
 /** How wide the picture looks: half the width of the view at one cell's distance. */
-const PLANE = 0.66;
-/** The colour of the dark, and how many steps from dark to full light a wall picture is kept in. */
-const NIGHT = [7, 9, 15], STEPS = 14;
-/** The lamp in your hand: how bright next to you, and how fast it fades with the distance. The cellar's own dim light. */
-const LAMP = 0.9, FADE = 0.15, DIM = 0.06;
-/** Side of a wall picture and of a floor picture, in pixels. */
-const TS = 128, FS = 64;
+const PLANE = 0.7;
+/** Steps of light, and how fast it falls with the distance. */
+const LV = 16, FALL = 0.5;
+const KEY_COLOURS = { red: '#d8372c', blue: '#3f7be0', yellow: '#e6c02a' };
 
-type Ctx = CanvasRenderingContext2D;
 const sheet = (w: number, h: number) => { const k = document.createElement('canvas'); k.width = w; k.height = h; return k; };
-/** Numbers that look like chance but are the same every time, so the walls look the same on every device. */
-const dice = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-const mix = (a: number, b: number) => { let h = Math.imul(a + 374761393, 668265263) ^ Math.imul(b + 1274126177, 2246822519); h = Math.imul(h ^ (h >>> 13), 1274126177); return (h ^ (h >>> 16)) >>> 0; };
-const tone = (r: number, g: number, b: number, k: number) => `rgb(${Math.round(r * k)},${Math.round(g * k)},${Math.round(b * k)})`;
-/** Fine grain over a whole picture, so that no surface is flat. */
-function grain(x: Ctx, size: number, amount: number, r: () => number) {
-  const im = x.getImageData(0, 0, size, size), d = im.data;
-  for (let i = 0; i < d.length; i += 4) { const n = (r() - 0.5) * amount; d[i] += n; d[i + 1] += n; d[i + 2] += n; }
-  x.putImageData(im, 0, 0);
+/** A picture in one step of light, as plain numbers (one per point). */
+function dimmed(src: Uint32Array, level: number): Uint32Array {
+  const k = Math.round(256 * ((level + 1) / LV) ** 0.85), out = new Uint32Array(src.length);
+  for (let i = 0; i < src.length; i++) { const p = src[i]; out[i] = 0xff000000 | ((((p >>> 16) & 255) * k >> 8) << 16) | ((((p >>> 8) & 255) * k >> 8) << 8) | ((p & 255) * k >> 8); }
+  return out;
 }
-/** One stone or brick as in a cartoon: a flat colour, a darker foot, one shine and a dark line around it. Drawn twice where it runs over the right edge, so the picture repeats without a seam. */
-function block(x: Ctx, bx: number, by: number, w: number, h: number, rgb: number[], k: number, round: number) {
-  for (const off of bx + w > TS ? [0, -TS] : [0]) {
-    const rx = bx + off + 1.5, ry = by + 1.5, rw = w - 3, rh = h - 3, line = Math.max(1.6, h * 0.045);
-    x.beginPath(); x.roundRect(rx, ry, rw, rh, round); x.fillStyle = tone(rgb[0], rgb[1], rgb[2], k); x.fill();
-    x.save(); x.clip();
-    x.fillStyle = 'rgba(0,0,0,0.2)'; x.fillRect(rx, ry + rh * 0.76, rw, rh * 0.24);
-    x.fillStyle = 'rgba(255,255,255,0.34)'; x.beginPath(); x.roundRect(rx + line * 2, ry + line * 1.7, rw * 0.3, Math.max(1.5, rh * 0.09), 2); x.fill();
-    x.restore();
-    x.beginPath(); x.roundRect(rx, ry, rw, rh, round); x.strokeStyle = '#10141c'; x.lineWidth = line; x.stroke();
-  }
-}
-function stones(r: () => number) {
-  const k = sheet(TS, TS), x = k.getContext('2d')!;
-  x.fillStyle = '#20252d'; x.fillRect(0, 0, TS, TS);
-  for (let row = 0; row < 2; row++) for (let n = 0; n < 2; n++) block(x, n * 64 + row * 32, row * 64, 64, 64, [122, 138, 170], 0.86 + r() * 0.24, 11);
-  // A few pits and a crack or two.
-  for (let n = 0; n < 12; n++) { x.fillStyle = r() < 0.6 ? 'rgba(0,0,0,0.22)' : 'rgba(255,255,255,0.1)'; x.fillRect(r() * TS, r() * TS, 1 + r() * 2, 1 + r() * 2); }
-  x.strokeStyle = 'rgba(16,20,28,0.7)'; x.lineWidth = 1.8;
-  for (let n = 0; n < 2; n++) { let px = 12 + r() * 100, py = 8 + r() * 30; x.beginPath(); x.moveTo(px, py); for (let s = 0; s < 5; s++) { px += (r() - 0.5) * 12; py += 4 + r() * 6; x.lineTo(px, py); } x.stroke(); }
-  grain(x, TS, 4, r);
-  return k;
-}
-function moss(base: HTMLCanvasElement, r: () => number) {
-  const k = sheet(TS, TS), x = k.getContext('2d')!;
-  x.drawImage(base, 0, 0);
-  for (let n = 0; n < 60; n++) { const low = r() * r(); x.fillStyle = `rgba(${60 + r() * 30},${118 + r() * 40},${58 + r() * 20},${0.25 + r() * 0.35})`; x.beginPath(); x.arc(r() * TS, TS - low * 70, 2 + r() * 6, 0, Math.PI * 2); x.fill(); }
-  // Damp runs down from the joint.
-  for (let n = 0; n < 4; n++) { const px = r() * TS; x.fillStyle = 'rgba(10,20,26,0.22)'; x.fillRect(px, 62, 2 + r() * 2, 20 + r() * 40); }
-  return k;
-}
-function torch(base: HTMLCanvasElement, flick: number) {
-  const k = sheet(TS, TS), x = k.getContext('2d')!;
-  x.drawImage(base, 0, 0);
-  // The light it throws on its own wall.
-  const g = x.createRadialGradient(64, 40, 2, 64, 44, 62);
-  g.addColorStop(0, 'rgba(255,196,96,0.75)'); g.addColorStop(0.4, 'rgba(255,150,50,0.28)'); g.addColorStop(1, 'rgba(255,140,40,0)');
-  x.globalCompositeOperation = 'lighter'; x.fillStyle = g; x.fillRect(0, 0, TS, TS); x.globalCompositeOperation = 'source-over';
-  // An iron holder with a wooden stick in it.
-  x.fillStyle = '#15181d'; x.fillRect(60, 66, 8, 30); x.fillRect(52, 92, 24, 5);
-  x.beginPath(); x.moveTo(52, 60); x.lineTo(76, 60); x.lineTo(71, 70); x.lineTo(57, 70); x.closePath(); x.fill();
-  x.fillStyle = '#6b4424'; x.fillRect(60.5, 50, 7, 12);
-  // The flame, two shapes one in the other; it leans a little from picture to picture.
-  const lean = flick ? 3 : -2, tall = flick ? 30 : 26;
-  const flame = (w: number, h: number, colour: string) => { x.fillStyle = colour; x.beginPath(); x.moveTo(64 - w, 54); x.bezierCurveTo(64 - w * 1.3, 54 - h * 0.5, 64 + lean - 2, 54 - h * 0.7, 64 + lean, 54 - h); x.bezierCurveTo(64 + lean + 2, 54 - h * 0.6, 64 + w * 1.3, 54 - h * 0.5, 64 + w, 54); x.quadraticCurveTo(64, 60, 64 - w, 54); x.fill(); };
-  flame(9, tall, '#ff8a1e'); flame(6, tall * 0.72, '#ffc23a'); flame(3, tall * 0.42, '#fff3c0');
-  return k;
-}
-/** A framed portrait of one of the oddballs of the town, hung on the wall. */
-function portrait(base: HTMLCanvasElement, kind: number, colour: string) {
-  const k = sheet(TS, TS), x = k.getContext('2d')!;
-  x.drawImage(base, 0, 0);
-  x.strokeStyle = '#10141c'; x.lineWidth = 2; x.beginPath(); x.moveTo(44, 34); x.lineTo(64, 20); x.lineTo(84, 34); x.stroke();
-  x.fillStyle = '#10141c'; x.beginPath(); x.roundRect(33, 31, 62, 68, 6); x.fill();
-  x.fillStyle = GOLD; x.beginPath(); x.roundRect(35, 33, 58, 64, 5); x.fill();
-  x.fillStyle = '#10141c'; x.fillRect(41, 39, 46, 52); x.fillStyle = '#f3e3bd'; x.fillRect(43, 41, 42, 48);
-  oddball(x, 64, 85, 33, kind, colour, { t: 0.6, shut: false, mood: 'smile' });
-  return k;
-}
-function bricks(r: () => number, worn: boolean) {
-  const k = sheet(TS, TS), x = k.getContext('2d')!;
-  x.fillStyle = '#2c201c'; x.fillRect(0, 0, TS, TS);
-  for (let row = 0; row < 8; row++) for (let n = 0; n < 4; n++) {
-    const dark = worn && r() < 0.14;
-    block(x, n * 32 + (row % 2) * 16, row * 16, 32, 16, dark ? [92, 58, 50] : [204 + r() * 14, 104 + r() * 14, 72 + r() * 10], 0.86 + r() * 0.24, 4);
-  }
-  for (let n = 0; n < 10; n++) { x.fillStyle = r() < 0.7 ? 'rgba(0,0,0,0.2)' : 'rgba(255,230,200,0.12)'; x.fillRect(r() * TS, r() * TS, 1 + r() * 2, 1 + r()); }
-  if (worn) for (let n = 0; n < 26; n++) { const low = r() * r(); x.fillStyle = `rgba(70,${110 + r() * 40},62,${0.2 + r() * 0.3})`; x.beginPath(); x.arc(r() * TS, TS - low * 50, 2 + r() * 5, 0, Math.PI * 2); x.fill(); }
-  grain(x, TS, 4, r);
-  return k;
-}
-function door(r: () => number) {
-  const k = sheet(TS, TS), x = k.getContext('2d')!;
-  // Four planks with their grain.
-  for (let n = 0; n < 4; n++) {
-    const s = 0.85 + r() * 0.3, g = x.createLinearGradient(n * 32, 0, n * 32 + 32, 0);
-    g.addColorStop(0, tone(150, 98, 48, s * 0.8)); g.addColorStop(0.5, tone(150, 98, 48, s * 1.08)); g.addColorStop(1, tone(150, 98, 48, s * 0.78));
-    x.fillStyle = g; x.fillRect(n * 32, 0, 32, TS);
-    x.strokeStyle = 'rgba(50,28,10,0.35)'; x.lineWidth = 1;
-    for (let l = 0; l < 4; l++) { const px = n * 32 + 4 + r() * 24; x.beginPath(); x.moveTo(px, 0); x.bezierCurveTo(px + (r() - 0.5) * 8, 40, px + (r() - 0.5) * 8, 90, px + (r() - 0.5) * 4, TS); x.stroke(); }
-    x.fillStyle = 'rgba(20,10,4,0.75)'; x.fillRect(n * 32, 0, 1.5, TS);
-  }
-  // A stone frame at both sides and on top, two iron bands with rivets, and a brass lock.
-  x.fillStyle = '#2a2f38'; x.fillRect(0, 0, 7, TS); x.fillRect(TS - 7, 0, 7, TS); x.fillRect(0, 0, TS, 7);
-  x.fillStyle = 'rgba(255,255,255,0.12)'; x.fillRect(7, 7, TS - 14, 1.5);
-  for (const by of [26, 92]) {
-    x.fillStyle = '#1d2128'; x.fillRect(7, by, TS - 14, 12);
-    x.fillStyle = 'rgba(255,255,255,0.14)'; x.fillRect(7, by, TS - 14, 1.5);
-    x.fillStyle = '#8b93a0'; for (let n = 0; n < 6; n++) { x.beginPath(); x.arc(17 + n * 19, by + 6, 2, 0, Math.PI * 2); x.fill(); }
-  }
-  x.fillStyle = '#7a5410'; x.beginPath(); x.roundRect(88, 54, 20, 26, 3); x.fill();
-  x.fillStyle = GOLD; x.beginPath(); x.roundRect(89.5, 55.5, 17, 23, 2.5); x.fill();
-  x.fillStyle = '#1a1206'; x.beginPath(); x.arc(98, 64, 3, 0, Math.PI * 2); x.fill(); x.fillRect(96.8, 64, 2.4, 8);
-  grain(x, TS, 4, r);
-  return k;
-}
-/** A floor or ceiling picture as three lists of numbers (red, green, blue), which the point-by-point drawing reads fastest. */
-function ground(paint: (x: Ctx, r: () => number) => void, seed: number) {
-  const k = sheet(FS, FS), x = k.getContext('2d', { willReadFrequently: true })!, r = dice(seed);
-  paint(x, r); grain(x, FS, 5, r);
-  const d = x.getImageData(0, 0, FS, FS).data, n = FS * FS, red = new Uint8Array(n), green = new Uint8Array(n), blue = new Uint8Array(n);
-  for (let i = 0; i < n; i++) { red[i] = d[i * 4]; green[i] = d[i * 4 + 1]; blue[i] = d[i * 4 + 2]; }
-  return { red, green, blue };
-}
-const flags = (x: Ctx, r: () => number) => {
-  // Stone slabs, two to a cell, each row moved half a slab.
-  x.fillStyle = '#17191d'; x.fillRect(0, 0, FS, FS);
-  for (let row = 0; row < 2; row++) for (let n = 0; n < 2; n++) for (const off of [0, -FS]) {
-    const s = 0.8 + r() * 0.35;
-    x.fillStyle = tone(104, 108, 116, s); x.beginPath(); x.roundRect(n * 32 + row * 16 + off + 1, row * 32 + 1, 30, 30, 3); x.fill();
-    x.fillStyle = 'rgba(255,255,255,0.1)'; x.fillRect(n * 32 + row * 16 + off + 3, row * 32 + 2, 26, 1);
-  }
-  for (let n = 0; n < 8; n++) { x.fillStyle = 'rgba(0,0,0,0.2)'; x.fillRect(r() * FS, r() * FS, 1 + r() * 2, 1 + r() * 2); }
-};
-const planks = (x: Ctx, r: () => number) => {
-  // Boards overhead, with a heavy beam across every cell.
-  for (let n = 0; n < 4; n++) { x.fillStyle = tone(96, 66, 40, 0.75 + r() * 0.4); x.fillRect(n * 16, 0, 16, FS); x.fillStyle = 'rgba(0,0,0,0.5)'; x.fillRect(n * 16, 0, 1.5, FS); }
-  x.fillStyle = '#2a1c10'; x.fillRect(0, 0, FS, 9); x.fillStyle = 'rgba(255,255,255,0.08)'; x.fillRect(0, 9, FS, 1); x.fillStyle = 'rgba(0,0,0,0.35)'; x.fillRect(0, 10, FS, 3);
-};
-
-interface Paints { walls: HTMLCanvasElement[]; floor: ReturnType<typeof ground>; roof: ReturnType<typeof ground> }
-// The wall pictures by number.
-const P_STONE = 0, P_MOSS = 1, P_TORCH = 2, P_TORCH2 = 3, P_BRICK = 4, P_WORN = 5, P_DOOR = 6, P_FACE = 7, P_FACE2 = 8;
+interface Paints { walls: Uint32Array[]; flats: Uint32Array[]; sky: Uint32Array; litWalls: (Uint32Array | undefined)[]; litFlats: (Uint32Array | undefined)[] }
 let paints: Paints | null = null;
-/** Every wall picture in every step of light, as plain numbers (one per point), made when first needed. */
-const lit: (Uint32Array | undefined)[] = [];
-let plain: Uint8ClampedArray[] = [];
-function painted(): Paints {
-  if (paints) return paints;
-  const plain = stones(dice(11));
-  paints = { walls: [plain, moss(plain, dice(23)), torch(plain, 0), torch(plain, 1), bricks(dice(37), false), bricks(dice(41), true), door(dice(53)), portrait(plain, 3, '#3d8fd9'), portrait(plain, 5, '#de4f72')], floor: ground(flags, 61), roof: ground(planks, 73) };
-  return paints;
-}
-function shaded(picture: number, step: number): Uint32Array {
-  const at = picture * STEPS + step;
-  let k = lit[at];
-  if (!k) {
-    if (!plain.length) plain = painted().walls.map((w) => w.getContext('2d')!.getImageData(0, 0, TS, TS).data);
-    const d = plain[picture], b = Math.round((step + 1) / STEPS * 256);
-    k = lit[at] = new Uint32Array(TS * TS);
-    for (let i = 0; i < k.length; i++) k[i] = 0xff000000 | ((NIGHT[2] + (((d[i * 4 + 2] - NIGHT[2]) * b) >> 8)) << 16) | ((NIGHT[1] + (((d[i * 4 + 1] - NIGHT[1]) * b) >> 8)) << 8) | (NIGHT[0] + (((d[i * 4] - NIGHT[0]) * b) >> 8));
-  }
-  return k;
-}
+const painted = (): Paints => paints ?? (paints = { walls: paintWalls(), flats: paintFlats(), sky: paintSky(), litWalls: [], litFlats: [] });
+const litWall = (P: Paints, tex: number, level: number) => P.litWalls[tex * LV + level] ?? (P.litWalls[tex * LV + level] = dimmed(P.walls[tex], level));
+const litFlat = (P: Paints, tex: number, level: number) => P.litFlats[tex * LV + level] ?? (P.litFlats[tex * LV + level] = dimmed(P.flats[tex], level));
 
 export interface CellarsColours { text: string; accent: string }
 /** Makes the drawing for one canvas. `draw` paints one picture of the game as it is now. */
 export function cellarsView(cv: HTMLCanvasElement) {
   const c = cv.getContext('2d', { alpha: false })!;
-  const look = hit();
-  let depth = new Float32Array(0);
-  // The small picture for floor and ceiling.
-  let small = sheet(2, 2), sc = small.getContext('2d')!, image = sc.createImageData(2, 2), dots = new Uint32Array(image.data.buffer);
-  let dim = new Float32Array(0);
-  // What belongs to one level: which wall picture every cell wears, the light on every corner and in every
-  // cell, and which walls have been seen (for the small map). Counted again for a new level, a new life, and
-  // when the door opens (light then falls through it).
-  let of: number[] | null = null, doors = -1;
-  let wear = new Uint8Array(0), corner = new Float32Array(0), glow = new Float32Array(0), seen = new Uint8Array(0);
-  const learn = (g: Game, fresh: boolean) => {
-    const w = g.w, h = g.h, n = w * h, open = (x: number, y: number) => x >= 0 && y >= 0 && x < w && y < h && g.cells[y * w + x] === EMPTY;
-    if (fresh) { seen = new Uint8Array(n); wear = new Uint8Array(n); }
-    // Torches: on stone walls that face a room, spread out so that no two hang close together.
-    const hung: { x: number; y: number; lx: number; ly: number }[] = [];
-    const places: { i: number; key: number }[] = [];
-    for (let i = 0; i < n; i++) {
-      const x = i % w, y = Math.floor(i / w), key = mix(i, g.level * 7919);
-      if (g.cells[i] === BRICK) wear[i] = key % 3 === 0 ? P_WORN : P_BRICK;
-      else if (g.cells[i] === DOOR) wear[i] = P_DOOR;
-      else if (g.cells[i] === STONE) { wear[i] = key % 9 === 1 ? P_FACE : key % 9 === 2 ? P_FACE2 : key % 4 === 0 ? P_MOSS : P_STONE; if (open(x + 1, y) || open(x - 1, y) || open(x, y + 1) || open(x, y - 1)) places.push({ i, key }); }
-    }
-    places.sort((a, b) => a.key - b.key);
-    for (const p of places) {
-      const x = p.i % w, y = Math.floor(p.i / w);
-      if (hung.some((t) => Math.hypot(t.x - x, t.y - y) < 4.3)) continue;
-      const to = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([ax, ay]) => open(x + ax, y + ay))!;
-      hung.push({ x, y, lx: x + to[0] + 0.5, ly: y + to[1] + 0.5 }); wear[p.i] = P_TORCH;
-    }
-    // Light in every open cell: the cellar's own dim light, and every torch that can be seen from there.
-    glow = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-      if (g.cells[i] !== EMPTY) continue;
-      const x = (i % w) + 0.5, y = Math.floor(i / w) + 0.5;
-      let sum = DIM;
-      for (const t of hung) { const d = Math.hypot(t.lx - x, t.ly - y); if (d < 6 && sees(g, t.lx, t.ly, x, y)) sum += 0.95 / (1 + d * d * 0.42); }
-      glow[i] = sum;
-    }
-    // On a corner: the middle of the open cells that meet there, so that light changes smoothly over a floor.
-    corner = new Float32Array((w + 1) * (h + 1));
-    for (let y = 0; y <= h; y++) for (let x = 0; x <= w; x++) {
-      let sum = 0, count = 0;
-      for (const [ax, ay] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) if (open(x + ax, y + ay)) { sum += glow[(y + ay) * w + x + ax]; count++; }
-      corner[y * (w + 1) + x] = count ? sum / count : 0;
-    }
-  };
-  /** The light that torches throw on a place. */
-  const lightAt = (g: Game, x: number, y: number) => {
-    const cx = Math.floor(x), cy = Math.floor(y);
-    if (cx < 0 || cy < 0 || cx >= g.w || cy >= g.h) return 0;
-    const ux = x - cx, uy = y - cy, i = cy * (g.w + 1) + cx, top = corner[i] + (corner[i + 1] - corner[i]) * ux, low = corner[i + g.w + 1] + (corner[i + g.w + 2] - corner[i + g.w + 1]) * ux;
-    return top + (low - top) * uy;
-  };
+  let small = sheet(2, 2), sc = small.getContext('2d')!, image = sc.createImageData(2, 2), dots = new Uint32Array(image.data.buffer), depth = new Float32Array(4);
+  // Which cells have been seen, for the small map. Counted again for a new level and a new life.
+  let of: Uint8Array | null = null, seen = new Uint8Array(0);
 
-  // The figures. Each is drawn in cells: 0, 0 is the spot on the floor it stands on, up is minus.
-  const eye = (x: number, y: number, r: number, lx: number) => {
-    c.fillStyle = '#fff'; c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = 'rgba(0,0,0,0.35)'; c.lineWidth = r * 0.18; c.stroke();
-    c.fillStyle = DARK; c.beginPath(); c.arc(x + lx * r * 0.35, y + r * 0.1, r * 0.52, 0, Math.PI * 2); c.fill();
-    c.fillStyle = '#fff'; c.beginPath(); c.arc(x + lx * r * 0.35 - r * 0.18, y - r * 0.12, r * 0.16, 0, Math.PI * 2); c.fill();
-  };
-  const shadow = (r: number) => { const g = c.createRadialGradient(0, 0, 0, 0, 0, r); g.addColorStop(0, 'rgba(0,0,0,0.5)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.save(); c.scale(1, 0.24); c.fillStyle = g; c.beginPath(); c.arc(0, 0, r, 0, Math.PI * 2); c.fill(); c.restore(); };
-  /** A body colour that is round: light where the lamp falls, dark at the foot and at the edge. */
-  const round = (colour: string, r: number, h: number, flash: boolean) => {
-    if (flash) return '#fff';
-    const g = c.createRadialGradient(-r * 0.35, -h * 0.72, r * 0.08, 0, -h * 0.45, Math.max(r, h) * 1.15);
-    g.addColorStop(0, '#fff'); g.addColorStop(0.12, colour); g.addColorStop(0.62, colour); g.addColorStop(1, DARK);
-    return g;
-  };
-  const outline = (w: number) => { c.strokeStyle = 'rgba(8,10,16,0.75)'; c.lineWidth = w; c.lineJoin = 'round'; c.stroke(); };
-  /**
-   * The slimes are oddballs gone wild, drawn with the shared cast (ui/cast.ts): the small green one with feelers, the
-   * purple one with one big eye, which opens its mouth before it spits, and the wide orange one with horns and teeth.
-   */
-  const figure = (kind: number, t: number, flash: boolean, wait: number) => {
-    const spit = kind === SPITTER, brute = kind === BRUTE;
-    shadow(brute ? 0.5 : 0.35);
-    oddball(c, 0, 0, brute ? 0.92 : spit ? 0.78 : 0.56, brute ? 2 : spit ? 1 : 4, flash ? '#ffffff' : brute ? ORANGE : spit ? PURPLE : GREEN, { t, ly: 0.15, walk: spit ? undefined : t * 1.6, mood: flash ? 'sad' : spit ? (wait < 0.4 ? 'oh' : 'flat') : brute ? 'teeth' : 'grin' });
-  };
-  /** A soft light around something that shines by itself. */
-  const halo = (y: number, r: number, colour: string, strength: number) => {
-    const g = c.createRadialGradient(0, y, 0, 0, y, r); g.addColorStop(0, colour); g.addColorStop(1, 'rgba(0,0,0,0)');
-    const a = c.globalAlpha; c.globalAlpha = strength; c.globalCompositeOperation = 'lighter'; c.fillStyle = g; c.beginPath(); c.arc(0, y, r, 0, Math.PI * 2); c.fill(); c.globalCompositeOperation = 'source-over'; c.globalAlpha = a;
-  };
-  const thing = (kind: string, t: number, col: CellarsColours) => {
-    const up = -0.32 + Math.sin(t * 3) * 0.03;
-    if (kind === 'exit') {
-      // The way down: a stone arch with steps that lead into a light of the skin's own colour.
-      halo(-0.42, 0.75, col.accent, 0.5 + Math.sin(t * 2) * 0.08);
-      c.beginPath(); c.moveTo(-0.4, 0); c.lineTo(-0.4, -0.5); c.arc(0, -0.5, 0.4, Math.PI, 0); c.lineTo(0.4, 0); c.closePath(); c.fillStyle = '#39414f'; c.fill(); outline(0.03);
-      c.beginPath(); c.moveTo(-0.29, 0); c.lineTo(-0.29, -0.5); c.arc(0, -0.5, 0.29, Math.PI, 0); c.lineTo(0.29, 0); c.closePath();
-      const g = c.createLinearGradient(0, -0.8, 0, 0); g.addColorStop(0, DARK); g.addColorStop(1, col.accent); c.fillStyle = DARK; c.fill(); c.globalAlpha *= 0.75; c.fillStyle = g; c.fill(); c.globalAlpha /= 0.75;
-      c.strokeStyle = 'rgba(8,10,16,0.6)'; c.lineWidth = 0.03; c.beginPath(); for (let n = 0; n < 4; n++) { const y = -0.06 - n * 0.1; c.moveTo(-0.29, y); c.lineTo(0.29, y); } c.stroke();
-      c.strokeStyle = 'rgba(255,255,255,0.16)'; c.lineWidth = 0.02; c.beginPath(); c.arc(0, -0.5, 0.345, Math.PI * 1.1, Math.PI * 1.9); c.stroke();
-      return;
-    }
-    if (kind === 'spit') {
-      halo(-0.42, 0.26, PURPLE, 0.7);
-      c.fillStyle = round(PURPLE, 0.1, 0.84, false); c.beginPath(); c.arc(0, -0.42, 0.095, 0, Math.PI * 2); c.fill(); outline(0.015);
-      return;
-    }
-    shadow(0.18);
-    if (kind === 'key') {
-      halo(up, 0.34, GOLD, 0.55);
-      const path = () => { c.beginPath(); c.arc(-0.11, up, 0.075, 0, Math.PI * 2); c.moveTo(-0.035, up); c.lineTo(0.2, up); c.moveTo(0.1, up); c.lineTo(0.1, up + 0.08); c.moveTo(0.18, up); c.lineTo(0.18, up + 0.08); };
-      c.lineCap = 'round'; c.strokeStyle = '#5a3d06'; c.lineWidth = 0.085; path(); c.stroke(); c.strokeStyle = GOLD; c.lineWidth = 0.05; path(); c.stroke();
-      c.strokeStyle = '#fff1b8'; c.lineWidth = 0.014; c.beginPath(); c.arc(-0.11, up, 0.075, Math.PI * 1.1, Math.PI * 1.6); c.stroke();
-    } else if (kind === 'heart') {
-      const y = up + 0.02, beat = 1 + Math.max(0, Math.sin(t * 6)) * 0.06;
-      halo(up, 0.36, RED, 0.5);
-      c.save(); c.translate(0, y); c.scale(beat, beat);
-      c.beginPath(); c.moveTo(0, 0.15); c.bezierCurveTo(-0.28, -0.03, -0.11, -0.24, 0, -0.08); c.bezierCurveTo(0.11, -0.24, 0.28, -0.03, 0, 0.15);
-      const g = c.createRadialGradient(-0.06, -0.08, 0.01, 0, 0, 0.24); g.addColorStop(0, '#ffb3a6'); g.addColorStop(0.35, RED); g.addColorStop(1, '#7a2118'); c.fillStyle = g; c.fill(); outline(0.02);
-      c.restore();
-    } else {
-      // A cut stone with four faces.
-      halo(up, 0.32, col.accent, 0.55);
-      c.beginPath(); c.moveTo(0, up - 0.15); c.lineTo(0.115, up - 0.02); c.lineTo(0, up + 0.15); c.lineTo(-0.115, up - 0.02); c.closePath(); c.fillStyle = col.accent; c.fill();
-      c.fillStyle = 'rgba(255,255,255,0.45)'; c.beginPath(); c.moveTo(0, up - 0.15); c.lineTo(-0.115, up - 0.02); c.lineTo(0, up - 0.02); c.closePath(); c.fill();
-      c.fillStyle = 'rgba(255,255,255,0.18)'; c.beginPath(); c.moveTo(0, up - 0.15); c.lineTo(0.115, up - 0.02); c.lineTo(0, up - 0.02); c.closePath(); c.fill();
-      c.fillStyle = 'rgba(0,0,0,0.28)'; c.beginPath(); c.moveTo(0.115, up - 0.02); c.lineTo(0, up + 0.15); c.lineTo(0, up - 0.02); c.closePath(); c.fill();
-      c.beginPath(); c.moveTo(0, up - 0.15); c.lineTo(0.115, up - 0.02); c.lineTo(0, up + 0.15); c.lineTo(-0.115, up - 0.02); c.closePath(); outline(0.018);
-    }
-  };
-
-  interface Seen { x: number; d: number; half: number; kind: number | string; flash: boolean; wait: number; dying: number; n: number; light: number }
+  interface Seen { x: number; d: number; z: number; tall: number; f: Frame; light: number; glow: boolean; white: boolean }
   const draw = (g: Game, now: number, col: CellarsColours) => {
-    const W = cv.width, H = cv.height, mid = H / 2, t = now / 1000, P = painted();
-    // The small picture: half the canvas, and never more points than a phone counts through in time.
-    const sw = Math.max(40, Math.min(520, Math.ceil(W / 2))), sh = Math.max(2, Math.ceil(H / W * sw / 2) * 2), half = sh / 2;
-    const cols = sw, cw = W / cols, tall = W / 2 / PLANE;
-    if (depth.length !== cols) depth = new Float32Array(cols);
-    const shut = g.cells.reduce((n, v) => n + (v === DOOR ? 1 : 0), 0);
-    if (of !== g.cells || seen.length !== g.cells.length) { of = g.cells; doors = shut; learn(g, true); } else if (doors !== shut) { doors = shut; learn(g, false); }
-    c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    const W = cv.width, H = cv.height, P = painted(), F = figures(), t = now / 1000;
+    const sw = Math.max(80, Math.min(360, Math.ceil(W / 2))), sh = Math.max(2, Math.round(H / W * sw / 2) * 2), half = sh / 2, focal = sw / 2 / PLANE;
+    if (small.width !== sw || small.height !== sh) { small = sheet(sw, sh); sc = small.getContext('2d')!; image = sc.createImageData(sw, sh); dots = new Uint32Array(image.data.buffer); depth = new Float32Array(sw * sh); }
+    if (of !== g.kind) { of = g.kind; seen = new Uint8Array(g.kind.length); }
+    const gw = g.w, gh = g.h, fl = g.fl, ce = g.ce, light = g.light;
     const dx = Math.cos(g.a), dy = Math.sin(g.a), px = -dy * PLANE, py = dx * PLANE;
-    // A spark lights the cellar up for a moment.
-    const lamp = LAMP * (1 + (g.flash > 0 ? g.flash / 0.12 * 0.9 : 0));
+    // The eyes bob a little with every step.
+    const eye = g.view + EYE + Math.sin(g.walked * 5.2) * 0.022;
+    const extra = g.flash > 0 ? 3 : 0, drift = (t * 9) | 0;
+    const sky = P.sky, turn = ((g.a / (Math.PI * 2)) % 1 + 1) % 1;
+    const lvl = (base: number, d: number) => { const v = (base + 2 + extra - d * FALL) | 0; return v < 0 ? 0 : v > LV - 1 ? LV - 1 : v; };
 
-    // Floor and ceiling. Every row of the small picture lies at one distance; along it the floor is walked in equal steps.
-    if (small.width !== sw || small.height !== sh) { small = sheet(sw, sh); sc = small.getContext('2d')!; image = sc.createImageData(sw, sh); dots = new Uint32Array(image.data.buffer); }
-    // The sides of the picture are darker, as in the light of a lamp: counted into the light, column by column and row by row.
-    if (dim.length !== sw) { dim = new Float32Array(sw); for (let x = 0; x < sw; x++) { const k = 2 * (x + 0.5) / sw - 1; dim[x] = 1 - 0.42 * k * k * k * k - 0.1 * k * k; } }
-    const night = 0xff000000 | (NIGHT[2] << 16) | (NIGHT[1] << 8) | NIGHT[0], fl = P.floor, rf = P.roof, gw = g.w, gh = g.h, across = gw + 1;
-    for (let y = 0; y < half; y++) {
-      const far = sw / 2 / PLANE / 2 / (y + 0.5), rowF = (half + y) * sw, rowC = (half - 1 - y) * sw;
-      if (far > 18) { dots.fill(night, rowC, rowC + sw); dots.fill(night, rowF, rowF + sw); continue; }
-      const rim = 1 - 0.3 * ((y + 0.5) / half) ** 3, mine = lamp / (1 + far * far * FADE), stepX = far * 2 * px / sw, stepY = far * 2 * py / sw;
-      let fx = g.x + far * (dx - px) + stepX / 2, fy = g.y + far * (dy - py) + stepY / 2;
-      for (let x = 0; x < sw; x++, fx += stepX, fy += stepY) {
-        const cx = Math.floor(fx), cy = Math.floor(fy), ux = fx - cx, uy = fy - cy;
-        let b = mine;
-        if (cx >= 0 && cy >= 0 && cx < gw && cy < gh) { const i = cy * across + cx, top = corner[i] + (corner[i + 1] - corner[i]) * ux, low = corner[i + across] + (corner[i + across + 1] - corner[i + across]) * ux; b += top + (low - top) * uy; }
-        b *= dim[x] * rim;
-        const k = b >= 1 ? 256 : (b * 256) | 0, k2 = (k * 205) >> 8, at = ((uy * FS) | 0) * FS + ((ux * FS) | 0);
-        dots[rowF + x] = 0xff000000 | ((NIGHT[2] + (((fl.blue[at] - NIGHT[2]) * k) >> 8)) << 16) | ((NIGHT[1] + (((fl.green[at] - NIGHT[1]) * k) >> 8)) << 8) | (NIGHT[0] + (((fl.red[at] - NIGHT[0]) * k) >> 8));
-        dots[rowC + x] = 0xff000000 | ((NIGHT[2] + (((rf.blue[at] - NIGHT[2]) * k2) >> 8)) << 16) | ((NIGHT[1] + (((rf.green[at] - NIGHT[1]) * k2) >> 8)) << 8) | (NIGHT[0] + (((rf.red[at] - NIGHT[0]) * k2) >> 8));
+    for (let x = 0; x < sw; x++) {
+      const cam = 2 * (x + 0.5) / sw - 1, rx = dx + px * cam, ry = dy + py * cam;
+      let cx = Math.floor(g.x), cy = Math.floor(g.y);
+      const ddx = rx === 0 ? 1e30 : Math.abs(1 / rx), ddy = ry === 0 ? 1e30 : Math.abs(1 / ry), sx = rx < 0 ? -1 : 1, sy = ry < 0 ? -1 : 1;
+      let tx = rx < 0 ? (g.x - cx) * ddx : (cx + 1 - g.x) * ddx, ty = ry < 0 ? (g.y - cy) * ddy : (cy + 1 - g.y) * ddy;
+      let top = 0, bot = sh, cur = cy * gw + cx;
+      const skyX = ((turn + Math.atan2(cam * PLANE, 1) / (Math.PI * 2) + 1) % 1 * SKY_W * 2 | 0) % SKY_W;
+      for (let n = 0; n < 200 && top < bot; n++) {
+        let side: number, d: number;
+        if (tx < ty) { d = tx; tx += ddx; cx += sx; side = 0; } else { d = ty; ty += ddy; cy += sy; side = 1; }
+        if (d < 0.01) d = 0.01;
+        seen[cur] = 1;
+        const fc = fl[cur], cc = ce[cur], base = light[cur];
+        // The floor of the cell the look is in.
+        if (fc < eye) {
+          const from = Math.max(top, Math.ceil(half + (eye - fc) * focal / d - 0.5));
+          if (from < bot) {
+            const tex = g.ft[cur], k = (eye - fc) * focal, slide = tex === F_TOXIC ? drift : 0;
+            for (let y = from, o = from * sw + x; y < bot; y++, o += sw) {
+              const far = k / (y + 0.5 - half), pic = litFlat(P, tex, tex === F_TOXIC ? Math.max(9, lvl(base, far)) : lvl(base, far));
+              dots[o] = pic[(((((g.y + ry * far) * TS) | 0) + slide) & 63) << 6 | ((((g.x + rx * far) * TS) | 0) & 63)]; depth[o] = far;
+            }
+            bot = from;
+          }
+        }
+        // And its ceiling, or the sky over it.
+        if (cc > eye) {
+          const to = Math.min(bot, Math.ceil(half - (cc - eye) * focal / d - 0.5));
+          if (to > top) {
+            const tex = g.ct[cur], k = (cc - eye) * focal;
+            if (tex === F_SKY) for (let y = top, o = top * sw + x; y < to; y++, o += sw) { dots[o] = sky[Math.min(SKY_H - 1, (y * SKY_H / half) | 0) * SKY_W + skyX]; depth[o] = 1e9; }
+            else for (let y = top, o = top * sw + x; y < to; y++, o += sw) {
+              const far = k / (half - y - 0.5), pic = litFlat(P, tex, lvl(base - 1, far));
+              dots[o] = pic[((((g.y + ry * far) * TS) | 0) & 63) << 6 | ((((g.x + rx * far) * TS) | 0) & 63)]; depth[o] = far;
+            }
+            top = to;
+          }
+        }
+        if (top >= bot) break;
+        // What the next cell shows of itself: all of it when it is a wall, else its step up and what hangs down from its ceiling.
+        const out = cx < 0 || cy < 0 || cx >= gw || cy >= gh, next = out ? -1 : cy * gw + cx;
+        const fn = out ? 0 : fl[next], cn = out ? 0 : ce[next], shut = cn - fn < 0.01;
+        const at = side === 0 ? g.y + d * ry : g.x + d * rx, part = at - Math.floor(at), u = Math.min(TS - 1, ((side === 0 ? rx < 0 : ry > 0) ? 1 - part : part) * TS | 0);
+        const wallLevel = lvl(base - side, d), each = d / focal * TS;
+        const wall = (y0: number, y1: number, tex: number, peg: number) => {
+          const a = Math.max(top, y0), b = Math.min(bot, y1);
+          if (b <= a) return;
+          const strip = litWall(P, tex, wallLevel);
+          let v = (peg - eye) * TS + (a + 0.5 - half) * each + 64000;
+          for (let y = a, o = a * sw + x; y < b; y++, o += sw, v += each) { dots[o] = strip[((v & 63) << 6) | u]; depth[o] = d; }
+        };
+        const row = (h: number) => Math.ceil(half - (h - eye) * focal / d - 0.5);
+        if (shut) {
+          if (!out) seen[next] = 1;
+          // A door's picture rides with the door; every other wall's picture stays where the wall is.
+          if (!out && g.kind[next] === DOOR) { const hi = g.movers[g.moverAt[next]].hi; wall(row(hi), bot, g.wt[next], g.movers[g.moverAt[next]].secret ? 1 : fn + 1); wall(top, row(hi), g.wt[cur], 1); } else wall(top, bot, out ? 3 : g.wt[next], 1);
+          break;
+        }
+        if (fn > fc) { const y0 = row(fn); wall(y0, row(fc), g.kind[next] === LIFT ? 2 : g.wt[next], fn); if (y0 < bot) bot = y0; }
+        if (cn < cc) {
+          const y1 = row(cn);
+          if (!(g.ct[cur] === F_SKY && g.ct[next] === F_SKY)) { if (g.kind[next] === DOOR) { const m = g.movers[g.moverAt[next]], y = row(m.hi); wall(row(cc), y, g.wt[cur], 1); wall(y, y1, g.wt[next], cn + 1); } else wall(row(cc), y1, g.wt[cur], 1); if (y1 > top) top = y1; }
+        }
+        cur = next;
       }
     }
 
-    // The walls, column by column: a strip of the wall's picture, as light as the place it stands in.
-    const flick = Math.floor(t * 7) % 2, tallS = sw / 2 / PLANE;
-    for (let i = 0; i < cols; i++) {
-      const cam = 2 * (i + 0.5) / cols - 1, rx = dx + px * cam, ry = dy + py * cam;
-      cast(g, g.x, g.y, rx, ry, look);
-      const d = Math.max(0.05, look.dist); depth[i] = d;
-      if (look.cell < 0) continue;
-      seen[look.cell] = 1;
-      let picture = g.cells[look.cell] === DOOR ? P_DOOR : wear[look.cell];
-      let b = lamp / (1 + d * d * FADE) + lightAt(g, g.x + rx * (d - 0.02), g.y + ry * (d - 0.02));
-      if (look.side) b *= 0.8;
-      if (picture === P_TORCH) { picture += flick; if (b < 0.85) b = 0.85; }
-      b *= dim[i];
-      // Seen from the other side a wall's picture runs the other way, so that its lock and its torch stay where they are.
-      const u = (look.side === 0 ? rx < 0 : ry > 0) ? 1 - look.u : look.u;
-      const strip = shaded(picture, b >= 1 ? STEPS - 1 : Math.max(0, (b * STEPS) | 0)), tx = Math.min(TS - 1, (u * TS) | 0);
-      const high = tallS / d, top = half - high / 2, y0 = Math.max(0, Math.ceil(top - 0.5)), y1 = Math.min(sh, Math.ceil(top + high - 0.5)), each = TS / high;
-      let ty = (y0 + 0.5 - top) * each;
-      for (let y = y0, o = y0 * sw + i; y < y1; y++, o += sw, ty += each) dots[o] = strip[((ty & 127) << 7) + tx];
-    }
-    sc.putImageData(image, 0, 0);
-    c.imageSmoothingEnabled = true; c.imageSmoothingQuality = 'low';
-    c.drawImage(small, 0, 0, sw, sh, 0, 0, W, H);
-
-    // What stands and lies in the cellars: from far to near, and only where no wall is in front.
+    // What stands, lies and flies in the level: from far to near, and only where nothing is in front.
     const list: Seen[] = [];
-    const put = (x: number, y: number, half2: number, kind: number | string, flash = false, wait = 9, dying = 0, n = 0) => {
+    const put = (x: number, y: number, z: number, tall: number, f: Frame, base: number, glow = false, white = false) => {
       const rx = x - g.x, ry = y - g.y, ahead = rx * dx + ry * dy;
-      if (ahead < 0.12) return;
-      list.push({ x: (rx * -dy + ry * dx) / PLANE / ahead, d: ahead, half: half2, kind, flash, wait, dying, n, light: lamp / (1 + ahead * ahead * FADE) + lightAt(g, x, y) });
+      if (ahead < 0.15) return;
+      list.push({ x: (rx * -dy + ry * dx) / PLANE / ahead, d: ahead, z, tall, f, light: base, glow, white });
     };
-    put(g.exit.x, g.exit.y, 0.8, 'exit');
-    for (const i of g.items) if (!i.taken) put(i.x, i.y, 0.4, i.kind);
-    g.monsters.forEach((m, n) => { if (!m.dead) put(m.x, m.y, KINDS[m.kind].r + 0.25, m.kind, m.hurt > 0, m.wait, m.dying, n); });
-    for (const s of g.spits) put(s.x, s.y, 0.28, 'spit');
+    const lightAt = (x: number, y: number) => { const cx = Math.floor(x), cy = Math.floor(y); return cx < 0 || cy < 0 || cx >= gw || cy >= gh ? 8 : light[cy * gw + cx]; };
+    const floorOf = (x: number, y: number) => { const cx = Math.floor(x), cy = Math.floor(y); return cx < 0 || cy < 0 || cx >= gw || cy >= gh ? 0 : fl[cy * gw + cx]; };
+    for (const d of g.decor) {
+      const f = F.decor[d.kind], i = Math.floor(d.y) * gw + Math.floor(d.x);
+      put(d.x, d.y, d.kind === 'hang' ? ce[i] - f.tall : fl[i], f.tall, f, light[i], d.kind === 'lamp');
+    }
+    for (const i of g.items) if (!i.taken) { const f = F.items[i.kind]; put(i.x, i.y, floorOf(i.x, i.y), f.tall, f, lightAt(i.x, i.y) + 2); }
+    for (const m of g.monsters) {
+      const set = F.monsters[m.kind], k = KINDS[m.kind];
+      let f: Frame;
+      if (m.kind === BARREL) { if (m.state >= DYING) continue; f = set.walk[0]; }
+      else if (m.state === DEAD) f = set.dead;
+      else if (m.state === DYING) f = m.t > 0.28 ? set.die[0] : set.die[1];
+      else if (m.state === PAIN) f = set.pain;
+      else if (m.state === ATTACK) f = m.t < k.wind * 0.6 ? set.attack : set.aim;
+      else f = set.walk[m.state === ASLEEP ? 0 : Math.floor(m.walked * (m.kind === HOUND ? 2.2 : 3.2)) % 2];
+      put(m.x, m.y, m.z, f.tall, f, lightAt(m.x, m.y), m.state === ATTACK && m.t < k.wind * 0.6 && k.far, m.hurt > 0 && m.state < DYING);
+    }
+    for (const s of g.shots) { const f = F.shots[s.kind][Math.floor(t * 12) % 2]; put(s.x, s.y, s.z - f.tall / 2, f.tall, f, 15, true); }
+    for (const p of g.puffs) { const set = F.puffs[p.kind], f = set[Math.min(set.length - 1, Math.floor((1 - p.t / (p.kind === 2 ? 0.45 : 0.3)) * set.length))]; put(p.x, p.y, p.z - f.tall / 2, f.tall, f, p.kind === 2 ? 15 : lightAt(p.x, p.y), p.kind === 2); }
     list.sort((a, b) => b.d - a.d);
     for (const s of list) {
-      const unit = tall / s.d, sx = W / 2 * (1 + s.x), x0 = Math.max(0, Math.floor((sx - s.half * unit) / cw)), x1 = Math.min(cols - 1, Math.floor((sx + s.half * unit) / cw));
-      if (x1 < x0) continue;
-      c.save(); c.beginPath();
-      let open = -1, any = false;
-      for (let i = x0; i <= x1 + 1; i++) {
-        const free = i <= x1 && depth[i] > s.d;
-        if (free && open < 0) open = i;
-        if (!free && open >= 0) { c.rect(Math.floor(open * cw), 0, Math.floor(i * cw) - Math.floor(open * cw), H); open = -1; any = true; }
+      const unit = focal / s.d, f = s.f, wide = s.tall * f.w / f.h * unit, high = s.tall * unit;
+      const left = sw / 2 * (1 + s.x) - wide / 2, up = half - (s.z + s.tall - eye) * unit;
+      const x0 = Math.max(0, Math.ceil(left - 0.5)), x1 = Math.min(sw, Math.ceil(left + wide - 0.5)), y0 = Math.max(0, Math.ceil(up - 0.5)), y1 = Math.min(sh, Math.ceil(up + high - 0.5));
+      if (x1 <= x0 || y1 <= y0) continue;
+      const k = s.glow ? 256 : Math.round(256 * ((lvl(s.light, s.d) + 1) / LV) ** 0.85), near = s.d - 0.02, pix = f.pix;
+      for (let y = y0; y < y1; y++) {
+        const fy = Math.min(f.h - 1, ((y + 0.5 - up) / high * f.h) | 0) * f.w;
+        for (let x = x0, o = y * sw + x0; x < x1; x++, o++) {
+          if (depth[o] < near) continue;
+          const p = pix[fy + Math.min(f.w - 1, ((x + 0.5 - left) / wide * f.w) | 0)];
+          if (!p) continue;
+          dots[o] = s.white ? 0xffe8e8ff : 0xff000000 | ((((p >>> 16) & 255) * k >> 8) << 16) | ((((p >>> 8) & 255) * k >> 8) << 8) | ((p & 255) * k >> 8);
+        }
       }
-      if (!any) { c.restore(); continue; }
-      c.clip();
-      c.translate(sx, mid + unit / 2); c.scale(unit, unit);
-      // What shines by itself is seen from afar; a slime only as far as light falls on it.
-      c.globalAlpha = typeof s.kind === 'string' ? Math.min(1, 0.55 + s.light) : Math.min(1, 0.22 + s.light * 1.25);
-      if (typeof s.kind === 'string') thing(s.kind, t, col);
-      else if (s.dying > 0) {
-        // Popped: it swells, fades, and leaves a ring of drops.
-        const gone = 1 - s.dying / 0.4;
-        c.globalAlpha *= 1 - gone; c.save(); c.scale(1 + gone * 0.5, 1 + gone * 0.5); figure(s.kind, t + s.n, true, 9); c.restore();
-        c.fillStyle = '#fff'; for (let b = 0; b < 8; b++) { const a = b * 0.79 + s.n; c.beginPath(); c.arc(Math.cos(a) * gone * 0.55, -0.35 + Math.sin(a) * gone * 0.45, 0.045 * (1 - gone * 0.5), 0, Math.PI * 2); c.fill(); }
-      } else figure(s.kind, t + s.n * 1.7, s.flash, s.wait);
-      c.restore();
     }
-    c.globalAlpha = 1;
+    sc.putImageData(image, 0, 0);
 
-    // Your own hand: the wand with its glowing tip, the spark, and the mark in the middle.
-    const sway = Math.sin(g.walked * 5) * H * 0.012, dip = Math.abs(Math.cos(g.walked * 5)) * H * 0.012, kick = g.flash > 0 ? H * 0.02 : 0;
-    const tipX = W * 0.6 + sway, tipY = H * 0.74 + dip + kick, footX = W * 0.7 + sway, footY = H * 1.06;
-    c.lineCap = 'round';
-    c.strokeStyle = '#0c0e13'; c.lineWidth = H * 0.066; c.beginPath(); c.moveTo(footX, footY); c.lineTo(tipX, tipY); c.stroke();
-    const wood = c.createLinearGradient(tipX - H * 0.03, tipY, tipX + H * 0.03, tipY + H * 0.01); wood.addColorStop(0, '#b27a3f'); wood.addColorStop(0.5, '#8a5a2b'); wood.addColorStop(1, '#4f3115');
-    c.strokeStyle = wood; c.lineWidth = H * 0.048; c.beginPath(); c.moveTo(footX, footY); c.lineTo(tipX, tipY); c.stroke();
-    // A brass ring under the tip.
-    const along = (k: number) => [tipX + (footX - tipX) * k, tipY + (footY - tipY) * k];
-    c.lineCap = 'butt'; c.strokeStyle = GOLD; c.lineWidth = H * 0.052; c.beginPath(); c.moveTo(...(along(0.1) as [number, number])); c.lineTo(...(along(0.16) as [number, number])); c.stroke(); c.lineCap = 'round';
-    const f = g.flash > 0 ? g.flash / 0.12 : 0, pulse = 0.85 + Math.sin(t * 4) * 0.15;
-    c.globalCompositeOperation = 'lighter';
-    const shine = c.createRadialGradient(tipX, tipY, 0, tipX, tipY, H * (0.13 + f * 0.14)); shine.addColorStop(0, `rgba(255,214,120,${0.55 * pulse + f * 0.4})`); shine.addColorStop(1, 'rgba(255,170,60,0)');
-    c.fillStyle = shine; c.beginPath(); c.arc(tipX, tipY, H * (0.13 + f * 0.14), 0, Math.PI * 2); c.fill();
-    c.globalCompositeOperation = 'source-over';
-    const stone = c.createRadialGradient(tipX - H * 0.01, tipY - H * 0.012, 0, tipX, tipY, H * 0.034); stone.addColorStop(0, '#fff7d6'); stone.addColorStop(0.5, '#ffcf5a'); stone.addColorStop(1, '#b9740d');
-    c.fillStyle = stone; c.beginPath(); c.arc(tipX, tipY, H * 0.032, 0, Math.PI * 2); c.fill();
-    if (f > 0) {
-      // The spark: a jagged line to the middle, bright inside and glowing outside.
-      const bolt = () => { c.beginPath(); c.moveTo(tipX, tipY); for (let n = 1; n <= 5; n++) { const k = n / 5, j = n < 5 ? Math.sin(now / 9 + n * 2.3) * H * 0.022 : 0; c.lineTo(tipX + (W / 2 - tipX) * k + j, tipY + (mid - tipY) * k - j); } };
-      c.globalCompositeOperation = 'lighter'; c.lineJoin = 'round';
-      c.globalAlpha = f * 0.45; c.strokeStyle = '#ffb347'; c.lineWidth = H * 0.035; bolt(); c.stroke();
-      c.globalAlpha = f; c.strokeStyle = '#fff6d0'; c.lineWidth = H * 0.01; bolt(); c.stroke();
-      const burst = c.createRadialGradient(W / 2, mid, 0, W / 2, mid, H * 0.07); burst.addColorStop(0, 'rgba(255,246,208,1)'); burst.addColorStop(1, 'rgba(255,170,60,0)');
-      c.fillStyle = burst; c.beginPath(); c.arc(W / 2, mid, H * 0.07, 0, Math.PI * 2); c.fill();
-      c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
-    }
-    c.strokeStyle = 'rgba(0,0,0,0.55)'; c.lineWidth = Math.max(2, H * 0.009); c.beginPath(); c.arc(W / 2, mid, H * 0.012, 0, Math.PI * 2); c.stroke();
-    c.strokeStyle = '#fff'; c.globalAlpha = 0.85; c.lineWidth = Math.max(1, H * 0.0045); c.beginPath(); c.arc(W / 2, mid, H * 0.012, 0, Math.PI * 2); c.stroke(); c.globalAlpha = 1;
+    // Your own hands with the weapon, drawn into the small picture so that it is of one piece with the rest.
+    const set = F.weapons[g.weapon], w = WEAPONS[g.weapon], since = w.every - g.cool, firing = g.flash > 0 || (g.weapon === BAR && since < 0.2 && g.cool > 0);
+    const gun = firing ? set.fire : set.hold, scale = sh / 200 * 1.25;
+    const sway = Math.sin(g.walked * 2.6) * sh * 0.022, dip = Math.abs(Math.cos(g.walked * 2.6)) * sh * 0.022 + (g.want !== g.weapon ? sh * 0.2 : 0) + (g.cool > 0 && !firing && g.weapon !== BAR ? Math.max(0, 1 - since / 0.25) * sh * 0.03 : 0);
+    sc.imageSmoothingEnabled = false;
+    sc.drawImage(gun, Math.round(sw / 2 - gun.width * scale / 2 + sway), Math.round(sh - gun.height * scale + dip + sh * 0.02), Math.round(gun.width * scale), Math.round(gun.height * scale));
+    c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over';
+    c.imageSmoothingEnabled = false;
+    c.drawImage(small, 0, 0, sw, sh, 0, 0, W, H);
 
-    // Health along the bottom, the key when you have it, and a small map of the walls seen so far.
-    const u = H / 100, bx = u * 3, by = H - u * 6.5, bw = W * 0.26;
-    c.fillStyle = 'rgba(0,0,0,0.55)'; c.beginPath(); c.roundRect(bx - u * 0.5, by - u * 0.5, bw + u, u * 4, u * 2); c.fill();
-    if (g.health > 0) {
-      const fill = c.createLinearGradient(0, by, 0, by + u * 3), tint = g.health > 30 ? ['#8be276', GREEN, '#2f7a25'] : ['#ff9a8a', RED, '#8a2a1d'];
-      fill.addColorStop(0, tint[0]); fill.addColorStop(0.5, tint[1]); fill.addColorStop(1, tint[2]);
-      c.fillStyle = fill; c.beginPath(); c.roundRect(bx, by, Math.max(u * 3, bw * g.health / HEALTH), u * 3, u * 1.5); c.fill();
-    }
-    if (g.key) { c.save(); c.translate(bx + bw + u * 7, by + u * 16.2); c.scale(u * 28, u * 28); c.lineCap = 'round'; const path = () => { c.beginPath(); c.arc(-0.11, -0.52, 0.075, 0, Math.PI * 2); c.moveTo(-0.035, -0.52); c.lineTo(0.2, -0.52); c.moveTo(0.1, -0.52); c.lineTo(0.1, -0.44); c.moveTo(0.18, -0.52); c.lineTo(0.18, -0.44); }; c.strokeStyle = 'rgba(0,0,0,0.6)'; c.lineWidth = 0.09; path(); c.stroke(); c.strokeStyle = GOLD; c.lineWidth = 0.055; path(); c.stroke(); c.restore(); }
-    const cell = Math.max(2, Math.floor(H * 0.3 / Math.max(g.w, g.h))), mx = W - g.w * cell - u * 2.5, my = u * 2.5;
-    c.fillStyle = 'rgba(0,0,0,0.5)'; c.beginPath(); c.roundRect(mx - 4, my - 4, g.w * cell + 8, g.h * cell + 8, 5); c.fill();
+    // The mark in the middle.
+    const u = H / 100, mid = H / 2;
+    c.fillStyle = 'rgba(255,255,255,0.8)'; c.fillRect(W / 2 - u * 0.25, mid - u * 1.6, u * 0.5, u * 1.1); c.fillRect(W / 2 - u * 0.25, mid + u * 0.5, u * 0.5, u * 1.1); c.fillRect(W / 2 - u * 1.6, mid - u * 0.25, u * 1.1, u * 0.5); c.fillRect(W / 2 + u * 0.5, mid - u * 0.25, u * 1.1, u * 0.5);
+
+    // Along the bottom: health, armour, what is in the weapon, and the keys.
+    const bh = u * 11, by = H - bh, font = (size: number) => `800 ${Math.round(u * size)}px ui-monospace, "SF Mono", Menlo, Consolas, monospace`;
+    c.fillStyle = 'rgba(8,8,10,0.72)'; c.fillRect(0, by, W, bh); c.fillStyle = 'rgba(255,255,255,0.14)'; c.fillRect(0, by, W, Math.max(1, u * 0.25));
+    const cell = (x: number, label: string, value: string, colour: string) => {
+      c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+      c.font = font(2.6); c.fillStyle = 'rgba(255,255,255,0.55)'; c.fillText(label, x, by + u * 3.6);
+      c.font = font(6); c.fillStyle = colour; c.fillText(value, x, by + u * 9.4);
+    };
+    const health = Math.ceil(g.health);
+    cell(u * 3, 'HEALTH', `${health}`, health > 50 ? '#e9e4d8' : health > 25 ? '#e6c02a' : '#ff5a48');
+    cell(W * 0.26, 'ARMOUR', `${g.armour}`, g.armour ? '#8fd08a' : 'rgba(255,255,255,0.35)');
+    cell(W * 0.5, w.name.toUpperCase(), w.ammo < 0 ? '--' : `${g.ammo[w.ammo]}`, w.ammo >= 0 && g.ammo[w.ammo] === 0 ? '#ff5a48' : '#e9e4d8');
+    (['red', 'blue', 'yellow'] as const).forEach((key, n) => {
+      const x = W - u * (16 - n * 4.6), y = by + u * 3.2;
+      c.fillStyle = g.keys[key] ? KEY_COLOURS[key] : 'rgba(255,255,255,0.1)'; c.fillRect(x, y, u * 3.4, u * 5);
+      if (g.keys[key]) { c.fillStyle = 'rgba(0,0,0,0.45)'; c.fillRect(x + u * 1.1, y + u * 1, u * 1.2, u * 1.2); c.fillRect(x + u * 1.45, y + u * 2.2, u * 0.5, u * 1.8); }
+    });
+    // The weapons you own, as small numbers over the bar.
+    c.font = font(2.6); c.textAlign = 'center';
+    for (let n = 0; n < WEAPONS.length; n++) if (g.has & (1 << n)) { c.fillStyle = n === g.want ? col.accent : 'rgba(255,255,255,0.5)'; c.fillText(`${n + 1}`, W * 0.5 + u * (n * 3.4 + 28), by + u * 3.6); }
+
+    // A small map of what has been seen so far.
+    const mc = Math.max(2, Math.floor(H * 0.26 / Math.max(g.w, g.h))), mx = W - g.w * mc - u * 2, my = u * 2;
+    c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(mx - 3, my - 3, g.w * mc + 6, g.h * mc + 6);
     for (let i = 0; i < seen.length; i++) {
-      if (!seen[i] || !g.cells[i]) continue;
-      c.fillStyle = g.cells[i] === DOOR ? GOLD : 'rgba(255,255,255,0.62)';
-      c.fillRect(mx + (i % g.w) * cell, my + Math.floor(i / g.w) * cell, cell, cell);
+      if (!seen[i]) continue;
+      const k = g.kind[i], m = g.movers[g.moverAt[i]];
+      if (k === WALL && ce[i] - fl[i] < 0.01) c.fillStyle = 'rgba(255,255,255,0.55)';
+      else if (k === DOOR) c.fillStyle = m?.key ? KEY_COLOURS[m.key] : m?.secret && m.pos === 0 ? 'rgba(255,255,255,0.55)' : '#b98a4a';
+      else if (k === SWITCH) c.fillStyle = g.switched ? '#6fd06a' : '#ff8a3a';
+      else if (k === EXIT) c.fillStyle = col.accent;
+      else if (k === LIFT) c.fillStyle = 'rgba(120,170,255,0.5)';
+      else c.fillStyle = 'rgba(255,255,255,0.1)';
+      c.fillRect(mx + (i % g.w) * mc, my + Math.floor(i / g.w) * mc, mc, mc);
     }
-    c.fillStyle = col.accent; c.beginPath(); c.arc(mx + g.x * cell, my + g.y * cell, cell * 0.8, 0, Math.PI * 2); c.fill();
-    c.strokeStyle = col.accent; c.lineWidth = Math.max(1, cell * 0.5); c.beginPath(); c.moveTo(mx + g.x * cell, my + g.y * cell); c.lineTo(mx + (g.x + dx * 1.6) * cell, my + (g.y + dy * 1.6) * cell); c.stroke();
-    // Being hurt shows as a red edge for a moment.
-    if (g.hit > 0) { const red = c.createRadialGradient(W / 2, mid, H * 0.3, W / 2, mid, Math.hypot(W, H) * 0.55); red.addColorStop(0, 'rgba(217,90,72,0)'); red.addColorStop(1, `rgba(217,90,72,${Math.min(0.75, g.hit * 2.2)})`); c.fillStyle = red; c.fillRect(0, 0, W, H); }
+    c.fillStyle = col.accent; c.beginPath(); c.arc(mx + g.x * mc, my + g.y * mc, mc * 0.8, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = col.accent; c.lineWidth = Math.max(1, mc * 0.5); c.beginPath(); c.moveTo(mx + g.x * mc, my + g.y * mc); c.lineTo(mx + (g.x + dx * 1.8) * mc, my + (g.y + dy * 1.8) * mc); c.stroke();
+    // What is still alive, and what has been found.
+    c.font = font(2.8); c.textAlign = 'left'; c.textBaseline = 'top'; c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(u * 2, u * 2, u * 30, u * 4.6);
+    c.fillStyle = 'rgba(255,255,255,0.85)'; c.fillText(`KILLS ${g.kills}/${g.foes}  SECRETS ${g.secrets}/${g.hidden}`, u * 3, u * 3);
+    // Being hurt shows as a red edge for a moment; a green one in the pool.
+    if (g.hit > 0) { const red = c.createRadialGradient(W / 2, mid, H * 0.25, W / 2, mid, Math.hypot(W, H) * 0.55); red.addColorStop(0, 'rgba(190,20,10,0)'); red.addColorStop(1, `rgba(190,20,10,${Math.min(0.8, g.hit * 2.4)})`); c.fillStyle = red; c.fillRect(0, 0, W, H); }
+    if (g.health <= 0) { c.fillStyle = 'rgba(120,0,0,0.45)'; c.fillRect(0, 0, W, H); }
   };
   return { draw };
 }

@@ -1,4 +1,4 @@
-# Running your own CapeTown server
+# Running your own GateCape server
 
 The backend is a handful of Docker services (`docker-compose.yml`): the API, its monitor, PostgreSQL, Redis and a
 LiveKit server for calls. A web server in front terminates HTTPS and proxies to them; they listen on `127.0.0.1` only.
@@ -23,7 +23,7 @@ Steps:
 4. Open TCP 7881 and 5349 and UDP 3478 and 50000 to 60000 for calls.
 5. Build the PWA: the tools are listed in `docs/DEVELOPMENT.md`; then `pnpm install`, `pnpm build:mls` and
    `VITE_API_URL=https://api.<domain> pnpm --filter @capetown/web build`. Publish `apps/web/dist`.
-   Delete `.well-known/webauthn` from it: that file names CapeTown's own second address. Keep it only if you have a
+   Delete `.well-known/webauthn` from it: that file names GateCape's own second address. Keep it only if you have a
    second address too, and put yours in.
 
 ## In a local network

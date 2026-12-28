@@ -1,0 +1,12 @@
+Naming a dish on a photo, for the Food tool
+
+dishes.tflite: "aiy/vision/classifier/food_V1", version 1, by Google: a MobileNet V1 image classifier for 2023
+dishes, published on TensorFlow Hub (now Kaggle Models, google/aiy, TFLite, vision-classifier-food-v1).
+Licence: Apache License, Version 2.0, as stated on the model's page.
+Unchanged copy of the file in https://www.kaggle.com/api/v1/models/google/aiy/tfLite/vision-classifier-food-v1/1/download
+sha256 03dd6d9129501f97be00775d9e17b5d9ad13be730149352adb8f4ca953b7a650
+
+tools/food/dishes.txt is the list of dish names packed inside that file (probability-labels-en.txt).
+
+GateCape runs it on the person's own device (with the MediaPipe runtime in public/mediapipe/wasm) to suggest what
+a photo of a meal shows. The photo is not sent anywhere and is not kept.

@@ -1,0 +1,38 @@
+# Copyright 2026 Quantag IT Solutions GmbH
+# SPDX-License-Identifier: Apache-2.0
+
+[package]
+name = "capetown-vpn"
+version = "0.1.0"
+edition = "2021"
+license = "Apache-2.0"
+publish = false
+description = "OpenVPN client and a small TCP/IP stack for the browser: the SSH client of GateCape reaches servers behind a VPN"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+# Pinned as in crates/tls-wasm: a new version is a decision. TLS 1.2 and 1.3 only.
+rustls = { version = "=0.23.49", default-features = false, features = ["ring", "std", "tls12"] }
+webpki = { package = "rustls-webpki", version = "0.103", default-features = false, features = ["std", "ring"] }
+rustls-pki-types = { version = "1", features = ["web"] }
+ring = { version = "0.17", features = ["wasm32_unknown_unknown_js"] }
+# The control channel's wrapping (tls-crypt) is AES-256-CTR, which ring does not offer on its own.
+aes = "0.8"
+ctr = "0.9"
+# Servers older than OpenVPN 2.6 derive the data keys with the PRF of TLS 1.0 (MD5 and SHA-1). Used for nothing else.
+md-5 = "0.10"
+sha1 = "0.10"
+hmac = "0.12"
+# The TCP/IP stack inside the tunnel.
+smoltcp = { version = "0.12", default-features = false, features = ["std", "medium-ip", "proto-ipv4", "socket-tcp"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.130"
+js-sys = "=0.3.107"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1

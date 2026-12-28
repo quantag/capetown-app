@@ -1,0 +1,81 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Contacts, the address book in Apps, Tools (ui/ContactBook.tsx). Loaded with its window. */
+.ctover { z-index: 45; } .ctask { z-index: 50; }
+.modal.ctbox { --ct: #8a5a2b; max-width: 560px; height: min(880px, 92vh); max-height: none; overflow: hidden; }
+.ctbox > header { gap: 4px; justify-content: flex-start; } .ctbox > header .grow { flex: 1; min-width: 0; padding-left: 4px; }
+.ctbox > .body { flex: 1; min-height: 0; gap: 12px; }
+.ctbox p { margin: 0; line-height: 1.45; }
+.ctbox a { color: var(--accent-2); text-decoration: none; overflow-wrap: anywhere; }
+.ctbox .grow { flex: 1; min-width: 0; }
+.ctbox .round.cton { color: #e0a01c; } .ctbox .round.cton svg { fill: currentColor; }
+.ctmenuat { position: relative; display: inline-flex; }
+.menu.ctmenu { top: 46px; left: auto; right: 0; width: 240px; z-index: 46; }
+.ctmenu button:disabled { opacity: .45; }
+.ctsearch { flex: none; } .ctbox .ctsearch input { background: transparent; border: 0; }
+.ctchips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: none; padding-bottom: 2px; } .ctchips::-webkit-scrollbar { display: none; }
+.ctchips.still { flex-wrap: wrap; overflow: visible; }
+.ctchips > * { flex: none; padding: 6px 12px; border-radius: 16px; background: var(--card); color: var(--text); font-size: 14px; line-height: 1.2; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctchips > .on { background: var(--ct); color: #fff; }
+.ctnote { padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, var(--ct) 14%, var(--panel)); }
+.ctsoon { display: flex; gap: 10px; align-items: flex-start; padding: 8px 12px; border-radius: 12px; background: var(--card); }
+.ctsoon .grow { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; } .ctsoon .link { text-align: left; padding: 2px 0; }
+.ctsoonmark { color: var(--ct); display: inline-flex; padding-top: 2px; }
+.ctlist { display: flex; flex-direction: column; }
+.ctletter { font-size: 12px; font-weight: 600; color: var(--muted); padding: 8px 10px 2px; }
+.ctrow { width: 100%; display: flex; align-items: center; gap: 12px; padding: 7px 8px; background: none; color: var(--text); text-align: left; border-radius: 12px; }
+.ctrow:hover { background: var(--hover); }
+.ctrow .grow { display: flex; flex-direction: column; }
+.ctrow .rowtitle, .ctline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ctrow .rowtitle { display: block; } .ctfav { color: #e0a01c; margin-left: 6px; display: inline-flex; vertical-align: -1px; } .ctfav svg { fill: currentColor; }
+.ctin { flex: none; font-size: 12px; color: var(--accent-2); } span.ctin { padding: 3px 8px; border-radius: 10px; background: color-mix(in srgb, var(--accent-2) 12%, transparent); }
+.ctempty { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 32px 12px; }
+.ctfoot { margin-top: auto !important; padding-top: 8px; }
+
+.cthead { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 6px 0 2px; }
+.cthead h2 { margin: 8px 0 0; font-size: 22px; font-weight: 600; overflow-wrap: anywhere; }
+.ctacts { display: flex; gap: 8px; justify-content: center; flex-wrap: wrap; }
+.ctacts > button, .ctacts > a.ctact { flex: 1 1 0; min-width: 72px; max-width: 120px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 6px; border-radius: 14px; background: var(--card); color: var(--accent-2); font-size: 13px; }
+.ctfield { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 12px; background: var(--card); }
+.ctfield .grow { display: flex; flex-direction: column; gap: 1px; overflow-wrap: anywhere; }
+.ctfield a { display: inline-flex; align-items: center; gap: 4px; }
+.ctfield .ctchips { padding-top: 4px; } .ctfield .ctchips > * { background: var(--panel); }
+.ctnotetext { white-space: pre-wrap; }
+.ctdel { align-self: center; margin-top: 8px; color: var(--danger) !important; }
+.ctask .modal { max-height: 100%; overflow-y: auto; } .ctask p { margin: 0; }
+.modal.confirm.ctshare { max-width: 380px; }
+.ctcode { width: min(280px, 100%); aspect-ratio: 1; align-self: center; margin: 0 auto; border-radius: 12px; background: #fff; image-rendering: pixelated; }
+.ctsendnote { padding: 10px 16px 0; margin: 0; } .ctsendact { padding: 10px 12px 12px; display: flex; } .ctsendact button { flex: 1; }
+
+.ctform { display: flex; flex-direction: column; gap: 12px; }
+.ctform label:not(.check):not(.link), .ctplan label { display: flex; flex-direction: column; gap: 5px; font-size: 14px; color: var(--muted); }
+.ctform input, .ctform select, .ctform textarea, .ctplan input { font-size: max(16px, 1em); }
+.ctform select { font-family: inherit; padding: 9px 8px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); }
+.ctform textarea { resize: vertical; }
+.ctform fieldset { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: 8px; align-items: stretch; }
+.ctform legend { padding: 0; font-size: 14px; font-weight: 600; margin-bottom: 6px; }
+.ctform .link { align-self: flex-start; cursor: pointer; padding: 4px 0; color: var(--accent-2); font-size: 15px; }
+.cttwo { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; } .cttwo > * { min-width: 0; }
+.ctphoto { display: flex; align-items: center; gap: 14px; }
+.ctrowedit { display: flex; align-items: center; gap: 6px; min-width: 0; } .ctrowedit input.grow { flex: 1 1 130px; }
+.ctrowedit select { flex: 0 0 auto; width: 104px; } .ctrowedit input { min-width: 0; } .ctrowedit input[name$="-own"], .ctrowedit input[name="ct-extras-label"] { flex: 0 1 96px; width: 96px; }
+.ctadr { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: var(--card); }
+.ctday { display: flex; gap: 6px; flex: 1; min-width: 0; } .ctday input { width: 64px; flex: 0 0 64px; } .ctday select { flex: 1 1 auto; width: auto; min-width: 0; }
+.ctdaylabel { flex: 0 0 104px; font-size: 14px; color: var(--muted); }
+.cttwin { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--ct) 14%, var(--panel)); }
+.ctsave { display: flex; gap: 8px; position: sticky; bottom: -16px; padding: 10px 0 16px; margin-bottom: -16px; background: var(--panel); } .ctsave button { flex: 1; }
+.ctplan { display: flex; flex-direction: column; gap: 12px; } .ctplan ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.ctseg { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 5px; } .ctseg button { flex: 1 1 auto; padding: 8px 10px; border-radius: 10px; background: var(--card); color: var(--text); font-size: 14px; } .ctseg button.on { background: var(--ct); color: #fff; }
+.ctpick { align-self: stretch; text-align: center; padding: 11px; border-radius: 12px; background: var(--card); color: var(--text); cursor: pointer; }
+.ctbox .qrcamera { width: 100%; max-height: 46vh; border-radius: 12px; background: #000; object-fit: cover; }
+.ctdouble { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 12px; background: var(--card); } .ctdouble .grow { display: flex; flex-direction: column; overflow-wrap: anywhere; }
+
+@media (max-width: 760px) {
+  .backdrop.ctover { padding: 0; }
+  .modal.ctbox { max-width: none; height: 100%; border-radius: 0; border: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  .ctrowedit select { width: 92px; } .ctdaylabel { flex-basis: 92px; }
+}
+.modal.confirm.ctfile { max-width: 380px; text-align: left; } .ctfile > p:first-child { overflow-wrap: anywhere; }
+.ctfilelist { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 3px; overflow-wrap: anywhere; }
+.ctgrows { display: flex; flex-direction: column; gap: 6px; } .ctgrows > p { margin: 0; }
+.ctgrow { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; overflow-wrap: anywhere; } .ctgrow input { margin-top: 3px; flex: none; } .ctgrow ul { margin: 2px 0 0; padding-left: 18px; }

@@ -4,7 +4,7 @@
 import { secureGet, secureSet } from '../storage';
 
 /**
- * Blocks: CapeTown's own falling-pieces game for one player. Pieces made of one to five cells fall into a field;
+ * Blocks: GateCape's own falling-pieces game for one player. Pieces made of one to five cells fall into a field;
  * the player moves and turns them, and every row that fills up vanishes. The game ends when a new piece has no
  * room. The field, the set of pieces, the numbers and the scoring here are our own. Everything runs and stays on
  * this device: the running game and the best score are kept in the encrypted local store, nothing is sent.

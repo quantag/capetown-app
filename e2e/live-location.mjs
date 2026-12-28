@@ -35,7 +35,7 @@ try {
   const card = (p) => p.evaluate(() => { const c = [...document.querySelectorAll('.card2.place[data-live]')].pop(); return c ? { live: c.dataset.live, text: c.textContent } : null; });
   await A.click('button[title="Attach"]'); await A.click('.composer button:has-text("Location")');
   await A.waitForSelector('button[name=live-0]');
-  check('the choice says it works only while the app is open', /only while CapeTown stays open/.test(await A.textContent('.modal.confirm')));
+  check('the choice says it works only while the app is open', /only while GateCape stays open/.test(await A.textContent('.modal.confirm')));
   await A.click('button[name=live-0]');
   await A.waitForSelector('.card2.place[data-live=on]'); await B.waitForSelector('.card2.place[data-live=on]');
   check('the other side sees the first position', (await card(B)).text.includes('10.50000, 20.25000'));

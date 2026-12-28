@@ -4,7 +4,7 @@
 import { engine } from './engine';
 
 /**
- * The official CapeTown account, the one Help offers to write to.
+ * The official GateCape account, the one Help offers to write to.
  *
  * The app shows the official mark only for the account whose id AND identity key are written here, in the
  * build. The server's word is not enough: it hands out both the profile and the key, so a wrong database row or

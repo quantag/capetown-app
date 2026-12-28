@@ -8,10 +8,11 @@ import { encryptAndUpload } from '../lib/attachments';
 import { ApiError } from '../lib/api';
 import { uuid } from '../lib/bytes';
 import { engine, type FileRef } from '../lib/engine';
+import { BIG_DAYS, fmtBytes, fmtDay } from '../lib/bigFile';
+import { bigSetup, isBig, sendBig } from '../lib/bigJobs';
 import { I, Icon } from './icons';
 import { PhotoEffects } from './PhotoEffects';
 
-const fmtSize = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
 /** The picture or video itself; a file, or a picture this browser can't show, as a card with its name. */
 function Shown({ file, url }: { file: File; url?: string }) {
@@ -27,7 +28,7 @@ function Shown({ file, url }: { file: File; url?: string }) {
       </>
     );
   }
-  return <div className="sfcard"><span className="fileicon"><Icon d={I.file} size={30} /></span><b className="name">{file.name}</b><span className="muted small">{fmtSize(file.size)}</span></div>;
+  return <div className="sfcard"><span className="fileicon"><Icon d={I.file} size={30} /></span><b className="name">{file.name}</b><span className="muted small">{fmtBytes(file.size)}</span></div>;
 }
 
 /**
@@ -80,14 +81,16 @@ export function SendFiles({ convId, files: picked, once: onceInit, onSent, onClo
   };
   useEffect(() => { if (!working.current) forget((f) => files.includes(f)); }, [picked, edited]);
   useEffect(() => { closed.current = false; return () => { closed.current = true; if (!working.current) forget(() => false); }; }, []);
+  const share = bigSetup(), large = files.filter(isBig), most = share?.max ?? Infinity;
+  const stopped = large.some((f) => f.size > most) ? `Files can be up to ${fmtBytes(most)}.` : large.length && once ? 'A file this large cannot be view-once. Switch that off to send it.' : null;
   const send = async () => {
-    if (busy || !files.length) return;
+    if (busy || !files.length || stopped) return;
     setError(null);
     working.current = true;
     try {
       for (let i = 0; i < files.length; i++) {
         const f = files[i];
-        if (uploaded.current.has(f)) continue;
+        if (uploaded.current.has(f) || isBig(f)) continue;
         setBusy({ n: i, p: 0 });
         // A view-once file is deleted from the server when opened, or after 14 days if it never is.
         const ref = await encryptAndUpload(f, (p) => setBusy({ n: i, p }), once ? Math.min(14 * 24 * 3600, engine.uploadTtl(convId) ?? Infinity) : engine.uploadTtl(convId), !once && !!engine.conversations.get(convId)?.saved, (id) => engine.dropUploads([id]));
@@ -96,9 +99,9 @@ export function SendFiles({ convId, files: picked, once: onceInit, onSent, onClo
         uploaded.current.set(f, { ref, id: uuid() });
       }
       setBusy({ n: files.length - 1, p: 1 });
-      if (!albums.current || albums.current.key.length !== files.length || albums.current.key.some((f, i) => f !== files[i])) albums.current = { key: files, ids: albumsFor(files) };
+      if (!albums.current || albums.current.key.length !== files.length || albums.current.key.some((f, i) => f !== files[i])) albums.current = { key: files, ids: albumsFor(files.map((f) => ({ type: isBig(f) ? '' : f.type }))) };
       for (let i = 0; i < files.length; i++) {
-        if (gone.current.has(files[i])) continue;
+        if (gone.current.has(files[i]) || isBig(files[i])) continue;
         const album = once ? undefined : albums.current.ids[i], { ref, id } = uploaded.current.get(files[i])!;
         const again = tried.current.has(files[i]);
         tried.current.add(files[i]);
@@ -111,6 +114,8 @@ export function SendFiles({ convId, files: picked, once: onceInit, onSent, onClo
         }
         gone.current.add(files[i]);
       }
+      // The large ones go on by themselves in the chat, so that this window need not stay open for them.
+      files.forEach((f, i) => { if (isBig(f)) sendBig(convId, f, i === 0 ? caption.trim() || undefined : undefined); });
       onSent?.();
       onClose();
     } catch (e: any) {
@@ -157,7 +162,9 @@ export function SendFiles({ convId, files: picked, once: onceInit, onSent, onClo
           <button className="sfadd" name="addfiles" aria-label="Add more" title="Add more" disabled={!!busy} onClick={() => more.current?.click()}><Icon d={I.plus} size={24} /></button>
         </div>
         {error && <p className="error" role="alert">{error}</p>}
-        {once && !busy && <p className="muted small sfnote">{files.length > 1 ? 'Each can be opened one time, then it is erased.' : 'Can be opened one time, then it is erased.'}</p>}
+        {stopped ? <p className="error" role="alert">{stopped}</p>
+          : large.length > 0 && <p className="muted small sfnote" data-big>{files.length > 1 ? 'Large files go' : 'This file is large, so it goes'} through Share-IT ({new URL(share!.url).host}), encrypted on this device first. {large.length > 1 ? 'They' : 'It'} can be downloaded until {fmtDay(Date.now() + Math.min(BIG_DAYS * 86_400, engine.uploadTtl(convId) ?? Infinity) * 1000)}, or until you delete it for everyone on this device.</p>}
+        {once && !busy && !stopped && <p className="muted small sfnote">{files.length > 1 ? 'Each can be opened one time, then it is erased.' : 'Can be opened one time, then it is erased.'}</p>}
         {busy && <p className="muted small sfnote" role="status">Sending{files.length > 1 ? ` ${busy.n + 1} of ${files.length}` : ''} · {done}%</p>}
         <div className="sfbar">
           <div className="sffield">
@@ -168,7 +175,7 @@ export function SendFiles({ convId, files: picked, once: onceInit, onSent, onClo
               <Icon d={I.once} size={24} />
             </label>
           </div>
-          <button className="sfsend" name="sendfiles" title="Send" onClick={send} disabled={!!busy}>{busy ? <span className="spinner tiny" /> : <Icon d={I.send} size={22} />}<span className="srtext">Send</span></button>
+          <button className="sfsend" name="sendfiles" title="Send" onClick={send} disabled={!!busy || !!stopped}>{busy ? <span className="spinner tiny" /> : <Icon d={I.send} size={22} />}<span className="srtext">Send</span></button>
         </div>
         <input ref={more} type="file" className="sfpick" hidden multiple accept={media ? 'image/*,video/*' : undefined} onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) onAdd(fs); }} />
       </div>

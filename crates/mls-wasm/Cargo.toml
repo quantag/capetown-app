@@ -7,7 +7,7 @@ version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
 publish = false
-description = "OpenMLS wasm-bindgen wrapper for the CapeTown messenger, with exportable state"
+description = "OpenMLS wasm-bindgen wrapper for the GateCape messenger, with exportable state"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

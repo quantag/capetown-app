@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * The cartoon cast the games share, so that they are one world: the oddballs (little round folk of CapeTown) and the
+ * The cartoon cast the games share, so that they are one world: the oddballs (little round folk of GateCape) and the
  * way everything is drawn. The style: flat, friendly colours, a dark line around every thing, a small shine, round
  * eyes that look at what is going on, and a mouth that says how it feels.
  *

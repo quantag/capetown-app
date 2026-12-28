@@ -39,7 +39,8 @@ export function later<P extends Closable>(game: GameId, load: () => Promise<Comp
       let live = true;
       // Most downloads are over before anybody could read a notice, so it comes only after a moment.
       const slow = setTimeout(() => { if (live) setState('loading'); }, tries ? 0 : 300);
-      load().then(
+      // The games' own styles come with the first game (ui/games.css), not with the app.
+      Promise.all([load(), import('./games.css')]).then(([g]) => g).then(
         (g) => { ready = g; if (live) setGame(() => g); },
         async () => { const old = await outdated(); if (live) setState(old ? 'outdated' : 'failed'); },
       ).finally(() => clearTimeout(slow));
@@ -59,13 +60,13 @@ function Waiting({ game, state, tries, onRetry, onClose }: { game: GameId; state
   return (
     <div className="backdrop top" onClick={onClose}>
       <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" className={`modal gamemodal gamedialog g-${game}`} data-gameload={state} onClick={(e) => e.stopPropagation()}>
-        <GameHead game={game} title={state === 'loading' ? 'Loading the game' : state === 'outdated' ? 'CapeTown was updated' : 'The game did not load'} fame={false} onClose={onClose} />
+        <GameHead game={game} title={state === 'loading' ? 'Loading the game' : state === 'outdated' ? 'GateCape was updated' : 'The game did not load'} fame={false} onClose={onClose} />
         <div className="body">
-          <p role="status">{state === 'loading' ? 'One moment. A game is downloaded the first time you open it.' : state === 'outdated' ? 'Reload CapeTown to get the new version of the game.' : 'A game is downloaded the first time you open it, and that needs a connection. Check it and try again.'}</p>
+          <p role="status">{state === 'loading' ? 'One moment. A game is downloaded the first time you open it.' : state === 'outdated' ? 'Reload GateCape to get the new version of the game.' : 'A game is downloaded the first time you open it, and that needs a connection. Check it and try again.'}</p>
           {state !== 'loading' && (
             <div className="gameacts">
               {state === 'failed' && <button name="game-retry" onClick={onRetry}>Try again</button>}
-              {reload && <button name="game-reload" className={state === 'failed' ? 'secondary' : undefined} onClick={() => location.reload()}>Reload CapeTown</button>}
+              {reload && <button name="game-reload" className={state === 'failed' ? 'secondary' : undefined} onClick={() => location.reload()}>Reload GateCape</button>}
             </div>
           )}
         </div>

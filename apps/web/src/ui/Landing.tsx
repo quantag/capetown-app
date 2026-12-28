@@ -42,7 +42,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
       <div ref={top} />
       <header className="lhead">
         <div className="lwrap">
-          <span className="lbrand"><img src="/icon.svg" width={32} height={32} alt="" />CapeTown</span>
+          <span className="lbrand"><img src="/icon.svg" width={32} height={32} alt="" />GateCape</span>
           <nav className={back ? 'lmember' : undefined}>
             <button className="link" onClick={() => go(features.current)}>Features</button>
             <button className="link lwide" onClick={() => go(security.current)}>Security</button>
@@ -56,7 +56,7 @@ export function Landing({ back }: { back?: () => void } = {}) {
       </header>
 
       <section className="lhero">
-        {!back && invitedGame() && <div className="lwrap"><p className="linvite game" data-invited={invitedGame()!}><b>You are invited to {LIVE_INVITES[invitedGame()!]?.a ?? `a game of ${INVITE_GAMES[invitedGame()!]}`}.</b> Sign in, and CapeTown shows who invites you and opens {LIVE_INVITES[invitedGame()!]?.the ?? 'the board'}. It is free and takes less than a minute.</p></div>}
+        {!back && invitedGame() && <div className="lwrap"><p className="linvite game" data-invited={invitedGame()!}><b>You are invited to {LIVE_INVITES[invitedGame()!]?.a ?? `a game of ${INVITE_GAMES[invitedGame()!]}`}.</b> Sign in, and GateCape shows who invites you and opens {LIVE_INVITES[invitedGame()!]?.the ?? 'the board'}. It is free and takes less than a minute.</p></div>}
         <div className={`lwrap lherogrid${!back && invitedGame() ? ' invited' : ''}`}>
           <div className="lpitch">
             <p className="leyebrow">{MOTTO}</p>
@@ -64,12 +64,11 @@ export function Landing({ back }: { back?: () => void } = {}) {
             <p className="llead">{LEAD}</p>
             <ul className="lchips">
               <li><Icon d={I.lock} size={16} />Encrypted by default</li>
-              <li><Icon d={I.user} size={16} />No phone number</li>
               <li><Icon d={I.devices} size={16} />Works on every device</li>
               {open && <li><Icon d={I.file} size={16} />Open source, {LICENSE}</li>}
             </ul>
             <p className="linsthero"><InstallButton className="lbtn ghost" label={installHere()} onHelp={() => showHelp(true)} /></p>
-            {!back && hasInvite() && !invitedGame() && <p className="linvite">You have an invitation. Continue, and CapeTown opens the profile of the person who invited you.</p>}
+            {!back && hasInvite() && !invitedGame() && <p className="linvite">You have an invitation. Continue, and GateCape opens the profile of the person who invited you.</p>}
           </div>
           {back ? (
             <div className="card login">
@@ -178,10 +177,9 @@ export function Landing({ back }: { back?: () => void } = {}) {
 
       <footer className="lfoot">
         <div className="lwrap">
-          <span>CapeTown v{VERSION}</span>
+          <span>GateCape v{VERSION}</span>
           <span>{COPYRIGHT}</span>
           <span>End-to-end encrypted with MLS</span>
-          <span className="lnote">CapeTown is an independent project. It is not affiliated with Telegram, WhatsApp or Snapchat; those names belong to their owners.</span>
           <button className="link" onClick={() => showHelp(true)}>Help: install the app</button>
           {open && <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code</a>}
         </div>
@@ -207,11 +205,11 @@ function InstallGuide({ help }: { help: () => void }) {
       <h2>{INSTALL_TITLE}</h2>
       <p className="lsub">{INSTALL_INTRO}</p>
       {isInstalled() || done ? (
-        <p className="linstok">{done ? 'Installed. Look for the CapeTown icon on this device.' : 'You are using the installed app on this device.'}</p>
+        <p className="linstok">{done ? 'Installed. Look for the GateCape icon on this device.' : 'You are using the installed app on this device.'}</p>
       ) : !wantInstall() ? (
         <p className="linstok">{INSTALLED_HERE}</p>
       ) : canInstall() && (
-        <button className="lbtn linstnow" onClick={() => install().then(setDone).catch(() => {})}>Install CapeTown now</button>
+        <button className="lbtn linstnow" onClick={() => install().then(setDone).catch(() => {})}>Install GateCape now</button>
       )}
       <div className="seg ltabs" role="tablist">
         {PLATFORMS.map((t) => (

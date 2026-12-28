@@ -4,7 +4,7 @@
 import { secureGet, secureSet } from '../storage';
 
 /**
- * Pit: CapeTown's own falling-pieces game in three dimensions, for one player. The player looks straight down into
+ * Pit: GateCape's own falling-pieces game in three dimensions, for one player. The player looks straight down into
  * a pit; pieces made of one to four cubes sink away from the eye towards the floor. They can be moved in four
  * directions and turned around all three axes, and every layer that fills up from wall to wall vanishes. The game
  * ends when a new piece has no room at the top. The pit, the set of pieces, the numbers and the scoring are our own.

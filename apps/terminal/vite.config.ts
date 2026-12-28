@@ -11,14 +11,14 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 const { version } = JSON.parse(readFileSync(here('package.json'), 'utf8')) as { version: string };
 
 /** What the engine imports from its own folder and gets from ours. The rest is the web app's code, unchanged. */
-const REPLACED = ['storage', 'apiUrl', 'messageSound'];
+const REPLACED: Record<string, string> = { './storage': 'storage', './apiUrl': 'apiUrl', './messageSound': 'messageSound', './vault/store': 'vault', './calendar/store': 'calendar', './tasks/store': 'tasks', './tools/sync': 'tools' };
 const LIB = here('../web/src/lib/');
 const replaced = (): Plugin => ({
   name: 'capetown-terminal-parts',
   enforce: 'pre',
   async resolveId(source, importer) {
-    const name = /^\.\/([A-Za-z]+)$/.exec(source)?.[1];
-    if (name && REPLACED.includes(name) && importer?.startsWith(LIB)) return here(`src/replace/${name}.ts`);
+    const name = REPLACED[source];
+    if (name && importer?.startsWith(LIB)) return here(`src/replace/${name}.ts`);
     return null;
   },
 });

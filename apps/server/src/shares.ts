@@ -67,7 +67,7 @@ export function shareRoutes(app: FastifyInstance) {
       `SELECT s.user_id, s.for_user, s.sealed, s.files FROM gallery_shares s JOIN users u ON u.id=s.user_id WHERE s.id=$1 AND NOT COALESCE(u.suspended_until > now(), false)`, [id])).rows[0];
     if (!r) return reply.code(404).send({ error: 'This link does not work any more.' });
     if (r.for_user) {
-      if (!bearerOf(req)) return reply.code(403).send({ error: 'This link is for one person. Sign in to CapeTown to open it.', code: 'for_someone' });
+      if (!bearerOf(req)) return reply.code(403).send({ error: 'This link is for one person. Sign in to GateCape to open it.', code: 'for_someone' });
       await requireDevice(req, reply);
       if (reply.sent) return reply;
       const me = req.session!.userId;

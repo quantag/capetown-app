@@ -4,7 +4,7 @@
 import { secureGet, secureSet } from '../storage';
 
 /**
- * Mines: CapeTown's own mine-clearing game for one player. Some cells of a field hide a mine. Opening a cell
+ * Mines: GateCape's own mine-clearing game for one player. Some cells of a field hide a mine. Opening a cell
  * shows how many of its up to eight neighbours hide one; opening a mine ends the game. The field is cleared when
  * every cell without a mine is open. Everything here runs and stays on this device: the running game and the best
  * times are kept in the encrypted local store, nothing is sent anywhere.

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Installing CapeTown as an app. Chrome, Edge and other Chromium browsers tell the page when they are ready to
+ * Installing GateCape as an app. Chrome, Edge and other Chromium browsers tell the page when they are ready to
  * install it; we keep that offer, and a press on Install takes it at once. Safari and Firefox let nobody but the
  * person start it, from the browser's own button, so there we point at that button.
  */
@@ -49,7 +49,7 @@ export function watchInstall() {
   nav.getInstalledRelatedApps?.().then((apps) => { if (apps.length > 0 && !offer) { setHere(true); emit(); } }).catch(() => {});
 }
 
-// "CapeTown is installed from this browser": remembered so a browser tab stops offering the install.
+// "GateCape is installed from this browser": remembered so a browser tab stops offering the install.
 const HERE = 'capetown.installed';
 let here = (() => { try { return localStorage.getItem(HERE) === '1'; } catch { return false; } })();
 function setHere(on: boolean) {

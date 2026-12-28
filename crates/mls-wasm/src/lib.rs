@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-//! CapeTown MLS bindings.
+//! GateCape MLS bindings.
 //!
 //! One `MlsClient` per device. It owns the OpenMLS provider (crypto + storage)
 //! and the device signature key. All group state lives in the provider's

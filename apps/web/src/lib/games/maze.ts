@@ -4,7 +4,7 @@
 import { secureGet, secureSet } from '../storage';
 
 /**
- * Maze: CapeTown's own maze chase game for one player. You run through a maze and pick up every dot, while
+ * Maze: GateCape's own maze chase game for one player. You run through a maze and pick up every dot, while
  * chasers come after you. A star freezes the chasers for a few seconds; touch a frozen one and it goes back to
  * where it started. The rules, the mazes and the numbers here are our own. Everything runs and stays on this
  * device: the running game and the best score are kept in the encrypted local store, nothing is sent anywhere.

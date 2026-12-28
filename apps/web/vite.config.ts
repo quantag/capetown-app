@@ -3,13 +3,20 @@
 
 import { execSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import * as site from './src/lib/site';
 import * as guides from './src/lib/guides';
 import * as gs from './src/lib/gamesSite';
+import { gameGroups, toolGroups } from './src/lib/appGroups';
+import * as ts from './src/lib/toolsSite';
+import * as cs from './src/lib/citySite';
+import { translateFiles } from './vite.translate';
+import { depthFiles } from './vite.depth';
+import { foodFiles } from './vite.food';
+import { convertFiles } from './vite.convert';
 
 // Build id shown in Settings and compared at runtime to detect a newer deployed version.
 function buildId(): string {
@@ -47,7 +54,7 @@ export const VERSION = RELEASES[0].version;
  * data, and the text itself inside #root. Search engines and link previews read them without running the app;
  * the app replaces the text with the real page when it starts. The words come from src/lib/site.ts, the same
  * file the page uses, so the two cannot drift apart, and the open source wording follows SOURCE_URL here too.
- * (The window title of a signed-in app, "CapeTown v1.x", is set by the app itself: see ui/App.tsx.)
+ * (The window title of a signed-in app, "GateCape v1.x", is set by the app itself: see ui/App.tsx.)
  */
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const seoHtml = (): Plugin => ({
@@ -56,7 +63,7 @@ const seoHtml = (): Plugin => ({
     const ld = {
       '@context': 'https://schema.org',
       '@type': 'SoftwareApplication',
-      name: 'CapeTown',
+      name: 'GateCape',
       url: `${site.INFO_URL}/`,
       description: site.SEO_DESCRIPTION,
       applicationCategory: 'CommunicationApplication',
@@ -71,7 +78,7 @@ const seoHtml = (): Plugin => ({
       `<meta name="description" content="${esc(site.SEO_DESCRIPTION)}" />`,
       `<meta name="keywords" content="${esc(site.SEO_KEYWORDS.join(', '))}" />`,
       `<link rel="canonical" href="${site.INFO_URL}/" />`,
-      `<meta property="og:site_name" content="CapeTown" />`,
+      `<meta property="og:site_name" content="GateCape" />`,
       `<meta property="og:title" content="${esc(site.SEO_TITLE)}" />`,
       `<meta property="og:description" content="${esc(site.SEO_DESCRIPTION)}" />`,
       `<meta property="og:type" content="website" />`,
@@ -91,12 +98,12 @@ const seoHtml = (): Plugin => ({
     const rich = (t: string) => esc(t.replace(/\{site\}/g, new URL(site.APP_URL).host)).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
     const howto = guides.PLATFORMS.map(({ id }) => {
       const g = guides.GUIDES[id];
-      const ways = g.ways.map((w) => `<div class="lfeat lway"><h3>Install CapeTown on ${esc(g.title)} with ${esc(w.browser)}</h3><ol>${w.steps.map((s) => `<li>${rich(s)}</li>`).join('')}</ol></div>`).join('');
+      const ways = g.ways.map((w) => `<div class="lfeat lway"><h3>Install GateCape on ${esc(g.title)} with ${esc(w.browser)}</h3><ol>${w.steps.map((s) => `<li>${rich(s)}</li>`).join('')}</ol></div>`).join('');
       return `${ways}<ul class="linstnotes">${g.notes.map((n) => `<li>${rich(n)}</li>`).join('')}</ul>`;
     }).join('');
     const body = [
       `<div class="landing seo">`,
-      `<header class="lhead"><div class="lwrap"><span class="lbrand"><img src="/icon.svg" width="32" height="32" alt="" />CapeTown</span></div></header>`,
+      `<header class="lhead"><div class="lwrap"><span class="lbrand"><img src="/icon.svg" width="32" height="32" alt="" />GateCape</span></div></header>`,
       `<section class="lhero"><div class="lwrap"><div class="lpitch"><p class="leyebrow">${esc(site.MOTTO)}</p><h1>${esc(site.HEADLINE)}</h1><p class="llead">${esc(site.LEAD)}</p></div></div></section>`,
       `<section class="lsec"><div class="lwrap"><h2>${esc(site.FEATURES_TITLE)}</h2><p class="lsub">${esc(site.FEATURES_SUB)}</p><div class="lgrid">${list(site.FEATURES, 'lfeat')}</div></div></section>`,
       `<section class="lsec lalt linst"><div class="lwrap"><h2>${esc(guides.INSTALL_TITLE)}</h2><p class="lsub">${esc(guides.INSTALL_INTRO)}</p><div class="lways">${howto}</div></div></section>`,
@@ -108,78 +115,138 @@ const seoHtml = (): Plugin => ({
       `<footer class="lfoot"><div class="lwrap"><span>${esc(site.COPYRIGHT)}</span></div></footer>`,
       `</div>`,
     ].join('');
-    return html.replace('<title>CapeTown</title>', `<title>${esc(site.SEO_TITLE)}</title>`).replace('<!--seo-head-->', head).replace('<!--seo-body-->', body);
+    return html.replace('<title>GateCape</title>', `<title>${esc(site.SEO_TITLE)}</title>`).replace('<!--seo-head-->', head).replace('<!--seo-body-->', body);
   },
 });
 
 /**
- * The public games pages: /games/ and one address per game, /games/<id>/, playable with no account (the program is
- * src/games/main.tsx, the words are src/lib/gamesSite.ts). The build writes a real index.html for each address, with
+ * The public pages of the Apps tab: games/ and one address per game, games/<id>/, playable with no account, and the
+ * same for the tools (the program is src/games/main.tsx, the words are src/lib/gamesSite.ts and toolsSite.ts). The
+ * information site also has /apps/ with both (ON_INFO in src/lib/site.ts). The build writes a real index.html for each address, with
  * its own title, description, structured data and the words of the page, so the web server needs no rule for them
  * and a search engine reads each game's page without running anything. sitemap.xml is written from the same list.
  */
+interface PublicPage { title: string; description: string; keywords: string[]; url: string; image: string; small: boolean; ld: unknown; main: string; more: [title: string, text: string] }
+const free = { isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } };
+/** Puts one page's words into the built file: the tags for search engines and link previews, and the text itself. */
+const fill = (html: string, p: PublicPage): string => {
+  const head = [
+    `<title>${esc(p.title)}</title>`,
+    `<meta name="description" content="${esc(p.description)}" />`,
+    `<meta name="keywords" content="${esc(p.keywords.join(', '))}" />`,
+    `<link rel="canonical" href="${p.url}" />`,
+    `<meta property="og:site_name" content="GateCape" />`,
+    `<meta property="og:title" content="${esc(p.title)}" />`,
+    `<meta property="og:description" content="${esc(p.description)}" />`,
+    `<meta property="og:type" content="website" />`,
+    `<meta property="og:url" content="${p.url}" />`,
+    `<meta property="og:image" content="${p.image}" />`,
+    `<meta name="twitter:card" content="${p.small ? 'summary' : 'summary_large_image'}" />`,
+    `<meta name="twitter:image" content="${p.image}" />`,
+    `<meta name="twitter:title" content="${esc(p.title)}" />`,
+    `<meta name="twitter:description" content="${esc(p.description)}" />`,
+    `<script type="application/ld+json">${JSON.stringify(p.ld).replace(/</g, '\\u003c')}</script>`,
+  ].join('\n    ');
+  const body = [
+    `<div class="landing gsite gseo">`,
+    `<header class="lhead"><div class="lwrap"><a class="lbrand" href="/"><img src="/icon.svg" width="32" height="32" alt="" />GateCape</a><nav>${site.ON_INFO ? `<a href="${ts.APPS_PATH}">Apps</a>` : `<a href="${gs.GAMES_PATH}">Games</a><a href="${ts.TOOLS_PATH}">Tools</a><a href="${gs.FAME_PATH}">Hall of fame</a>`}<a href="/">Messenger</a></nav></div></header>`,
+    p.main,
+    `<section class="lsec lalt lcta"><div class="lwrap"><h2>${esc(p.more[0])}</h2><p class="lsub">${esc(p.more[1])}</p><a class="gbtn" href="/">${esc(gs.GAMES_MORE_BUTTON)}</a></div></section>`,
+    `<footer class="lfoot"><div class="lwrap"><span>${esc(site.COPYRIGHT)}</span></div></footer>`,
+    `</div>`,
+  ].join('');
+  return html.replace('<!--games-head-->', () => head).replace('<!--games-body-->', () => body);
+};
+const heroHtml = (eyebrow: string, h1: string, lead: string) => `<section class="lhero ghero"><div class="lwrap"><p class="leyebrow">GateCape ${eyebrow}</p><h1>${esc(h1)}</h1><p class="llead">${esc(lead)}</p></div></section>`;
+/** 'apps': the page with the two folders. 'tools': the list of tools. 'tools/<id>': one tool. */
+const toolPage = (address: string): PublicPage => {
+  const t = ts.siteTool(address.slice(6)), og = `${site.INFO_URL}/og.png`;
+  if (address === 'apps') return {
+    title: ts.APPS_SEO_TITLE, description: ts.APPS_SEO_DESCRIPTION, keywords: [...gs.GAMES_KEYWORDS.slice(0, 4), ...ts.TOOLS_KEYWORDS], url: ts.appsUrl(), image: og, small: false,
+    ld: { '@context': 'https://schema.org', '@type': 'CollectionPage', name: ts.APPS_HEAD, url: ts.appsUrl(), description: ts.APPS_SEO_DESCRIPTION, hasPart: [{ '@type': 'WebPage', name: 'Games', url: gs.gameUrl() }, { '@type': 'WebPage', name: 'Tools', url: ts.toolUrl() }] },
+    main: `${heroHtml('Apps', ts.APPS_HEAD, ts.APPS_LEAD)}<section class="lsec gsec"><div class="lwrap"><h2><a href="${gs.GAMES_PATH}">Games</a></h2><p>${esc(ts.APPS_GAMES_TEXT)}</p>${toolGroups(ts.SITE_TOOLS.map((x) => x.id)).map((grp) => `<h2><a href="${ts.TOOLS_PATH}#${grp.id}">${esc(grp.name)}</a></h2><p>${esc(grp.ids.map((id) => ts.SITE_TOOLS.find((x) => x.id === id)!.name).join(', '))}.</p>`).join('')}</div></section>`,
+    more: [gs.GAMES_MORE_TITLE, gs.GAMES_MORE_TEXT],
+  };
+  const more: [string, string] = [ts.TOOLS_MORE_TITLE, ts.TOOLS_MORE_TEXT];
+  if (!t) return {
+    title: ts.TOOLS_SEO_TITLE, description: ts.TOOLS_SEO_DESCRIPTION, keywords: ts.TOOLS_KEYWORDS, url: ts.toolUrl(), image: og, small: false,
+    ld: { '@context': 'https://schema.org', '@type': 'ItemList', name: ts.TOOLS_HEAD, url: ts.toolUrl(), numberOfItems: ts.TOOL_PAGES.length, itemListElement: ts.TOOL_PAGES.map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x.name, url: ts.toolUrl(x.id) })) },
+    main: `${heroHtml('Tools', ts.TOOLS_HEAD, ts.TOOLS_LEAD)}${toolGroups(ts.SITE_TOOLS.map((x) => x.id)).map((grp) => `<section class="lsec lgames gsec"><div class="lwrap"><h2>${esc(grp.name)}</h2><div class="lgamegrid">${grp.ids.map((id) => ts.SITE_TOOLS.find((x) => x.id === id)!).map((x) => `<a class="lgame gplay" href="${x.href ?? ts.toolPath(x.id)}">${x.href ? '' : `<img src="${ts.toolShot(x.id)}" alt="Screenshot of ${esc(x.name)}" width="812" height="812" loading="lazy" />`}<span class="gplayrow"><h3>${esc(x.name)}</h3></span><p>${esc(x.lead)}</p></a>`).join('')}</div></div></section>`).join('')}`,
+    more,
+  };
+  return {
+    title: ts.toolSeoTitle(t), description: ts.toolSeoDescription(t), keywords: [t.name, `${t.name} online`, `${t.name} free`, ...(t.account ? [t.kind] : [`${t.name} no account`, ...ts.TOOLS_KEYWORDS])], url: ts.toolUrl(t.id), image: `${site.INFO_URL}${ts.toolShot(t.id)}`, small: true,
+    ld: { '@context': 'https://schema.org', '@type': 'WebApplication', name: t.name, url: ts.toolUrl(t.id), description: t.lead, image: `${site.INFO_URL}${ts.toolShot(t.id)}`, operatingSystem: 'Web browser (Android, iOS, Windows, macOS, Linux)', applicationCategory: t.id === 'synth' ? 'MultimediaApplication' : 'BusinessApplication', ...free, publisher: { '@type': 'Organization', name: 'GateCape', url: `${site.INFO_URL}/` } },
+    main: `<section class="lhero ghero"><div class="lwrap gseoone"><p class="leyebrow">GateCape Tools</p><h1>${esc(t.name)}</h1><p class="llead">${esc(t.lead)}</p><img src="${ts.toolShot(t.id)}" alt="Screenshot of ${esc(t.name)}" width="812" height="812" />${t.account ? `<p>${esc(ts.TOOLS_TRY)} ${esc(t.tries ?? '')}</p><p><a class="gbtn" href="${site.inApp(`tools/${t.id}/`)}">Open in GateCape</a></p><ul>${t.account.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}<h2>How ${esc(t.name)} works</h2><p>${esc(t.how)}</p>${t.account || t.asks ? '' : `<p>${esc(ts.TOOLS_PRIVATE)}</p>`}<p><a href="${ts.TOOLS_PATH}">All tools</a></p></div></section>`,
+    more,
+  };
+};
+/** 'city': the city of apps. Its words, and every door as a plain link, for search engines and for browsers without 3D. */
+const cityPage = (): PublicPage => ({
+  title: cs.CITY_SEO_TITLE, description: cs.CITY_LEAD, keywords: cs.CITY_KEYWORDS, url: cs.cityUrl(), image: `${site.INFO_URL}/og.png`, small: false,
+  ld: { '@context': 'https://schema.org', '@type': 'WebApplication', name: cs.CITY_NAME, url: cs.cityUrl(), description: cs.CITY_LEAD, operatingSystem: 'Web browser (Android, iOS, Windows, macOS, Linux)', applicationCategory: 'EntertainmentApplication', ...free, publisher: { '@type': 'Organization', name: 'GateCape', url: `${site.INFO_URL}/` } },
+  main: `${heroHtml('Village', cs.CITY_NAME, cs.CITY_LEAD)}<section class="lsec gsec"><div class="lwrap"><p>${esc(cs.CITY_HOW)}</p>${cs.cityLists().map((f) => `<h2>${esc(f.name)}</h2><p class="gcitydoors">${f.apps.map((a) => `<a href="${a.path}">${esc(a.name)}</a>`).join(' ')}</p>`).join('')}</div></section>`,
+  more: [gs.GAMES_MORE_TITLE, gs.GAMES_MORE_TEXT],
+});
 const gameHtml = (html: string, address: string | null): string => {
+  if (address === 'city') return fill(html, cityPage());
+  if (address === 'apps' || address === 'tools' || address?.startsWith('tools/')) return fill(html, toolPage(address));
   // 'fame' and 'fame/<id>' are the halls of fame: all of them, or one game's table.
   const fame = address === 'fame' || !!address?.startsWith('fame/'), id = fame ? address!.slice(5) || null : address;
   const g = gs.siteGame(id);
   const title = fame ? (g ? gs.fameSeoTitle(g) : gs.FAME_SEO_TITLE) : g ? gs.gameSeoTitle(g) : gs.GAMES_SEO_TITLE;
   const description = fame ? (g ? gs.fameSeoDescription(g) : gs.FAME_SEO_DESCRIPTION) : g ? gs.gameSeoDescription(g) : gs.GAMES_SEO_DESCRIPTION;
   const url = fame ? gs.fameUrl(g?.id) : gs.gameUrl(g?.id), image = g ? `${site.INFO_URL}${gs.gameShot(g.id)}` : `${site.INFO_URL}/og.png`;
-  const free = { isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } };
   const ld = fame
-    ? { '@context': 'https://schema.org', '@type': 'WebPage', name: g ? `${g.name}: hall of fame` : gs.FAME_HEAD, url, description, isPartOf: { '@type': 'WebSite', name: 'CapeTown', url: `${site.INFO_URL}/` } }
+    ? { '@context': 'https://schema.org', '@type': 'WebPage', name: g ? `${g.name}: hall of fame` : gs.FAME_HEAD, url, description, isPartOf: { '@type': 'WebSite', name: 'GateCape', url: `${site.INFO_URL}/` } }
     : g
-    ? { '@context': 'https://schema.org', '@type': 'VideoGame', name: g.name, url, description: g.lead, image, genre: g.kind, gamePlatform: 'Web browser', operatingSystem: 'Web browser (Android, iOS, Windows, macOS, Linux)', applicationCategory: 'Game', playMode: g.two ? 'MultiPlayer' : 'SinglePlayer', ...free, publisher: { '@type': 'Organization', name: 'CapeTown', url: `${site.INFO_URL}/` } }
+    ? { '@context': 'https://schema.org', '@type': 'VideoGame', name: g.name, url, description: g.lead, image, genre: g.kind, gamePlatform: 'Web browser', operatingSystem: 'Web browser (Android, iOS, Windows, macOS, Linux)', applicationCategory: 'Game', playMode: g.two ? 'MultiPlayer' : 'SinglePlayer', ...free, publisher: { '@type': 'Organization', name: 'GateCape', url: `${site.INFO_URL}/` } }
     : { '@context': 'https://schema.org', '@type': 'ItemList', name: gs.GAMES_HEAD, url, numberOfItems: gs.SITE_GAMES.length, itemListElement: gs.SITE_GAMES.map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x.name, url: gs.gameUrl(x.id) })) };
-  const head = [
-    `<title>${esc(title)}</title>`,
-    `<meta name="description" content="${esc(description)}" />`,
-    `<meta name="keywords" content="${esc((g ? [g.name, `${g.name} online`, `${g.name} free`, `${g.name} no account`, g.kind, ...gs.GAMES_KEYWORDS.slice(0, 4)] : gs.GAMES_KEYWORDS).join(', '))}" />`,
-    `<link rel="canonical" href="${url}" />`,
-    `<meta property="og:site_name" content="CapeTown" />`,
-    `<meta property="og:title" content="${esc(title)}" />`,
-    `<meta property="og:description" content="${esc(description)}" />`,
-    `<meta property="og:type" content="website" />`,
-    `<meta property="og:url" content="${url}" />`,
-    `<meta property="og:image" content="${image}" />`,
-    `<meta name="twitter:card" content="${g ? 'summary' : 'summary_large_image'}" />`,
-    `<meta name="twitter:image" content="${image}" />`,
-    `<meta name="twitter:title" content="${esc(title)}" />`,
-    `<meta name="twitter:description" content="${esc(description)}" />`,
-    `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>`,
-  ].join('\n    ');
   const card = (x: gs.SiteGame) => `<a class="lgame gplay g-${x.id}" href="${gs.gamePath(x.id)}"><img src="${gs.gameShot(x.id)}" alt="Screenshot of ${esc(x.name)}" width="812" height="812" loading="lazy" /><span class="gplayrow"><h3>${esc(x.name)}</h3><span class="gplaybtn">Play</span></span><p>${esc(x.lead)}</p></a>`;
-  const grid = (title: string, two: boolean) => `<section class="lsec lgames gsec"><div class="lwrap"><h2>${esc(title)}</h2><div class="lgamegrid">${gs.SITE_GAMES.filter((x) => !!x.two === two).map(card).join('')}</div></div></section>`;
+  const grids = gameGroups(gs.SITE_GAMES.map((x) => x.id)).map((grp) => `<section class="lsec lgames gsec"><div class="lwrap"><h2>${esc(grp.name)}</h2><div class="lgamegrid">${grp.ids.map((id) => gs.SITE_GAMES.find((x) => x.id === id)!).map(card).join('')}</div></div></section>`).join('');
   const halls = `<ul>${gs.FAME_SITE_GAMES.map((x) => `<li><a href="${gs.famePath(x.id)}">${esc(x.name)}: hall of fame</a></li>`).join('')}</ul>`;
   const main = fame
-    ? `<section class="lhero ghero"><div class="lwrap gseoone"><p class="leyebrow">CapeTown Games</p><h1>${esc(g ? `${g.name}: hall of fame` : gs.FAME_HEAD)}</h1><p class="llead">${esc(g ? gs.fameSeoDescription(g) : gs.FAME_LEAD)}</p><p>${esc(gs.FAME_HOW)}</p>${g ? `<p><a href="${gs.gamePath(g.id)}">Play ${esc(g.name)}</a></p><p><a href="${gs.FAME_PATH}">All halls of fame</a></p>` : halls}<p><a href="${gs.GAMES_PATH}">All games</a></p></div></section>`
+    ? `<section class="lhero ghero"><div class="lwrap gseoone"><p class="leyebrow">GateCape Games</p><h1>${esc(g ? `${g.name}: hall of fame` : gs.FAME_HEAD)}</h1><p class="llead">${esc(g ? gs.fameSeoDescription(g) : gs.FAME_LEAD)}</p><p>${esc(gs.FAME_HOW)}</p>${g ? `<p><a href="${gs.gamePath(g.id)}">Play ${esc(g.name)}</a></p><p><a href="${gs.FAME_PATH}">All halls of fame</a></p>` : halls}<p><a href="${gs.GAMES_PATH}">All games</a></p></div></section>`
     : g
-    ? `<section class="lhero ghero"><div class="lwrap gseoone"><p class="leyebrow">CapeTown Games</p><h1>${esc(g.name)}</h1><p class="llead">${esc(g.lead)}</p><img src="${gs.gameShot(g.id)}" alt="Screenshot of ${esc(g.name)}" width="812" height="812" /><h2>How to play ${esc(g.name)}</h2><p>${esc(g.how)}</p><p>${esc(gs.GAMES_PRIVATE)}</p><p><a href="${gs.GAMES_PATH}">All games</a></p></div></section>`
-    : `<section class="lhero ghero"><div class="lwrap"><p class="leyebrow">CapeTown Games</p><h1>${esc(gs.GAMES_HEAD)}</h1><p class="llead">${esc(gs.GAMES_LEAD)}</p></div></section>${grid(gs.GAMES_ONE_TITLE, false)}${grid(gs.GAMES_TWO_TITLE, true)}`;
-  const body = [
-    `<div class="landing gsite gseo">`,
-    `<header class="lhead"><div class="lwrap"><a class="lbrand" href="/"><img src="/icon.svg" width="32" height="32" alt="" />CapeTown</a><nav><a href="${gs.GAMES_PATH}">Games</a><a href="${gs.FAME_PATH}">Hall of fame</a><a href="/">Messenger</a></nav></div></header>`,
-    main,
-    `<section class="lsec lalt lcta"><div class="lwrap"><h2>${esc(gs.GAMES_MORE_TITLE)}</h2><p class="lsub">${esc(gs.GAMES_MORE_TEXT)}</p><a class="gbtn" href="/">${esc(gs.GAMES_MORE_BUTTON)}</a></div></section>`,
-    `<footer class="lfoot"><div class="lwrap"><span>${esc(site.COPYRIGHT)}</span></div></footer>`,
-    `</div>`,
-  ].join('');
-  return html.replace('<!--games-head-->', head).replace('<!--games-body-->', body);
+    ? `<section class="lhero ghero"><div class="lwrap gseoone"><p class="leyebrow">GateCape Games</p><h1>${esc(g.name)}</h1><p class="llead">${esc(g.lead)}</p><img src="${gs.gameShot(g.id)}" alt="Screenshot of ${esc(g.name)}" width="812" height="812" /><h2>How to play ${esc(g.name)}</h2><p>${esc(g.how)}</p><p>${esc(gs.GAMES_PRIVATE)}</p><p><a href="${gs.GAMES_PATH}">All games</a></p></div></section>`
+    : `${heroHtml('Games', gs.GAMES_HEAD, gs.GAMES_LEAD)}${grids}`;
+  const keywords = g ? [g.name, `${g.name} online`, `${g.name} free`, `${g.name} no account`, g.kind, ...gs.GAMES_KEYWORDS.slice(0, 4)] : gs.GAMES_KEYWORDS;
+  return fill(html, { title, description, keywords, url, image, small: !!g, ld, main, more: [gs.GAMES_MORE_TITLE, gs.GAMES_MORE_TEXT] });
 };
-const GAME_ADDRESS = /^\/games(?:\/(fame(?:\/[a-z]+)?|[a-z]+))?\/?(?:[?#].*)?$/;
+/** Every public page by the name gameHtml knows it by (null: the list of games), and where its file goes below a folder. */
+const PUBLIC_PAGES: [address: string | null, folder: string][] = [
+  [null, 'games'], ...gs.SITE_GAMES.map((g): [string, string] => [g.id, `games/${g.id}`]),
+  ['fame', 'games/fame'], ...gs.FAME_SITE_GAMES.map((g): [string, string] => [`fame/${g.id}`, `games/fame/${g.id}`]),
+  ['tools', 'tools'], ...ts.TOOL_PAGES.map((t): [string, string] => [`tools/${t.id}`, `tools/${t.id}`]),
+  ['city', 'city'],
+];
+/** Addresses of before that still answer, with the page of where the thing is now (the page changes its address itself, src/games/main.tsx). Not for search engines. */
+const PAST_PAGES: [address: string, folder: string][] = [['tools/synth', 'games/synth']];
+/** Their addresses on the information site, for search engines. */
+export const publicUrls = (): string[] => [ts.appsUrl(), ...PUBLIC_PAGES.map(([, folder]) => `${site.INFO_URL}/${folder}/`)];
+/** While developing: which page an address is, or undefined for one that is not a public page. */
+const publicPage = (url: string): string | null | undefined => {
+  const path = url.replace(/[?#].*$/, '');
+  const [folder, a, b] = path.slice(1).split('/');
+  if (folder === 'city') return 'city';
+  if (folder === 'tools') return a && ts.siteTool(a) ? `tools/${a}` : 'tools';
+  if (folder === 'games' && a === 'synth') return 'tools/synth';
+  if (folder === 'games' && a !== 'index.html') return a === 'fame' && b ? `fame/${b}` : a || null;
+  return folder === 'apps' && site.ON_INFO ? 'apps' : undefined;
+};
 export const gamesPages = (): Plugin => ({
   name: 'capetown-games-pages',
   // The list of addresses for search engines, written where both the build and the test server find it.
   config() {
-    const urls = [`${site.INFO_URL}/`, gs.gameUrl(), ...gs.SITE_GAMES.map((g) => gs.gameUrl(g.id)), gs.fameUrl(), ...gs.FAME_SITE_GAMES.map((g) => gs.fameUrl(g.id))];
+    const urls = [`${site.INFO_URL}/`, ...publicUrls()];
     const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${u}</loc><changefreq>weekly</changefreq></url>`).join('\n')}\n</urlset>\n`;
     const file = new URL('./public/sitemap.xml', import.meta.url);
     if (readFileSync(file, 'utf8') !== xml) writeFileSync(file, xml);
   },
-  // While developing and in the browser tests one file answers every games address.
+  // While developing and in the browser tests one file answers every public address.
   configureServer(server) {
     server.middlewares.use((req, _res, next) => {
-      if (req.url && GAME_ADDRESS.test(req.url)) { (req as { originalUrl?: string }).originalUrl ??= req.url; req.url = '/games/index.html'; }
+      if (req.url && publicPage(req.url) !== undefined) { (req as { originalUrl?: string }).originalUrl ??= req.url; req.url = '/games/index.html'; }
       next();
     });
   },
@@ -187,23 +254,22 @@ export const gamesPages = (): Plugin => ({
     order: 'pre',
     handler(html, ctx) {
       if (!ctx.server || !html.includes('<!--games-head-->')) return html;
-      return gameHtml(html, GAME_ADDRESS.exec(ctx.originalUrl ?? '')?.[1] ?? null);
+      return gameHtml(html, publicPage(ctx.originalUrl ?? '') ?? null);
     },
   },
   // The build: the one built page becomes a file per address.
   writeBundle(options) {
     const dir = options.dir!, built = readFileSync(`${dir}/games/index.html`, 'utf8');
     if (!built.includes('<!--games-head-->') || !built.includes('<!--games-body-->')) throw new Error('games/index.html lost its markers; the games pages cannot be written.');
-    for (const g of gs.SITE_GAMES) {
-      mkdirSync(`${dir}/games/${g.id}`, { recursive: true });
-      writeFileSync(`${dir}/games/${g.id}/index.html`, gameHtml(built, g.id));
+    const put = (folder: string, address: string | null) => { mkdirSync(`${dir}/${folder}`, { recursive: true }); writeFileSync(`${dir}/${folder}/index.html`, gameHtml(built, address)); };
+    for (const [address, folder] of PUBLIC_PAGES) {
+      put(folder, address);
+      // The information site had them below /apps/ for a while. Those files stay for the links that are out there: the
+      // same page, which names its new address to search engines and changes to it when it starts (src/games/main.tsx).
+      if (site.ON_INFO) put(`apps/${folder}`, address);
     }
-    for (const g of gs.FAME_SITE_GAMES) {
-      mkdirSync(`${dir}/games/fame/${g.id}`, { recursive: true });
-      writeFileSync(`${dir}/games/fame/${g.id}/index.html`, gameHtml(built, `fame/${g.id}`));
-    }
-    writeFileSync(`${dir}/games/fame/index.html`, gameHtml(built, 'fame'));
-    writeFileSync(`${dir}/games/index.html`, gameHtml(built, null));
+    for (const [address, folder] of PAST_PAGES) { put(folder, address); if (site.ON_INFO) put(`apps/${folder}`, address); }
+    if (site.ON_INFO) put('apps', 'apps');
   },
 });
 
@@ -235,6 +301,50 @@ const mediapipeFiles = (): Plugin => ({
   },
 });
 
+/**
+ * PDF.js (the PDFs tool) fetches a few files of its own while it reads a PDF: character tables and standard fonts for
+ * files that do not carry theirs, colour profiles, and the readers for two kinds of scanned pictures (WebAssembly, with
+ * a plain-script twin for the public pages, which may not run WebAssembly). They are served from /pdfjs/ of our own
+ * site, straight out of the pinned npm package, and from nowhere else. The readers are programs: each is compared with
+ * the value written down when it was checked, as the MediaPipe files are, and a changed package stops the build.
+ */
+const PDFJS_SHA256: Record<string, string> = {
+  'wasm/openjpeg.wasm': '7ea4b2b04613370ad4e9c1162da750cc88b4b176eac0d0c164b3caff23fc0a46',
+  'wasm/jbig2.wasm': '466f45c2a61a698152fb5400c27e56ff2ceb73dcb71fde3fc366a502308eaab0',
+  'wasm/qcms_bg.wasm': '663d86126d5f5fcb1c61490f94353e2a8375660b8c5498ab3ebab5a34b08800e',
+  'wasm/openjpeg_nowasm_fallback.js': '2855f1590e7fd7abbbf204cd13a5c09d30c92fe2c9313fb72b64aa763fe8b4f3',
+  'wasm/jbig2_nowasm_fallback.js': '70150223396487e1ccfef7eac61fc780074ad7fcc9e843b702a8a3bc23107494',
+};
+export const pdfFiles = (): Plugin => {
+  const from = fileURLToPath(new URL('./node_modules/pdfjs-dist/', import.meta.url));
+  const list = (): [string, string][] => {
+    const out: [string, string][] = [];
+    for (const d of ['cmaps', 'standard_fonts', 'iccs']) for (const f of readdirSync(`${from}${d}`)) out.push([`${d}/${f}`, `${from}${d}/${f}`]);
+    for (const name of Object.keys(PDFJS_SHA256)) {
+      const got = createHash('sha256').update(readFileSync(`${from}${name}`)).digest('hex');
+      if (got !== PDFJS_SHA256[name]) throw new Error(`pdfjs-dist/${name} is not the checked file (sha256 ${got}); the build stops here.`);
+      out.push([name, `${from}${name}`]);
+    }
+    for (const f of readdirSync(`${from}wasm`)) if (/^LICENSE/.test(f)) out.push([`wasm/${f}`, `${from}wasm/${f}`]);
+    out.push(['LICENSE', `${from}LICENSE`]);
+    return out;
+  };
+  const TYPES: Record<string, string> = { '.wasm': 'application/wasm', '.js': 'text/javascript' };
+  return {
+    name: 'capetown-pdfjs',
+    generateBundle() { for (const [name, file] of list()) this.emitFile({ type: 'asset', fileName: `pdfjs/${name}`, source: readFileSync(file) }); },
+    // While developing, the same files under the same address.
+    configureServer(server) {
+      const files = new Map(list());
+      server.middlewares.use('/pdfjs', (q, r, next) => {
+        const file = files.get(decodeURIComponent((q.url ?? '').split('?')[0].replace(/^\//, '')));
+        if (!file) return next();
+        r.setHeader('content-type', TYPES[file.slice(file.lastIndexOf('.'))] ?? 'application/octet-stream'); r.end(readFileSync(file));
+      });
+    },
+  };
+};
+
 /** Writes /version.json next to index.html so running apps can see that a newer build is out. */
 const versionFile = (): Plugin => ({
   name: 'capetown-version',
@@ -244,9 +354,12 @@ const versionFile = (): Plugin => ({
 });
 
 export default defineConfig({
-  plugins: [react(), versionFile(), seoHtml(), gamesPages(), mediapipeFiles()],
-  define: { __BUILD__: JSON.stringify(BUILD), __VERSION__: JSON.stringify(VERSION), __RELEASES__: JSON.stringify(RELEASES) },
+  plugins: [react(), versionFile(), seoHtml(), gamesPages(), mediapipeFiles(), translateFiles(), depthFiles(), convertFiles(), foodFiles(), pdfFiles()],
+  define: { __ON_INFO__: JSON.stringify(site.ON_INFO), __BUILD__: JSON.stringify(BUILD), __VERSION__: JSON.stringify(VERSION), __RELEASES__: JSON.stringify(RELEASES) },
   worker: { format: 'es' },
+  // A library that only a worker loads is not seen when the dev server looks through the code at its start; found later, it
+  // makes the page load anew in the middle of work (and of a test). PhotoEdit's depth worker loads this one.
+  optimizeDeps: { include: ['onnxruntime-web/wasm'] },
   build: { target: 'es2022', sourcemap: true, rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), games: fileURLToPath(new URL('./games/index.html', import.meta.url)), shared: fileURLToPath(new URL('./shared/index.html', import.meta.url)), windowsSignIn: fileURLToPath(new URL('./windows-signin/index.html', import.meta.url)) } } },
   server: { port: 5173 },
   test: { environment: 'node' },

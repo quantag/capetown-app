@@ -52,7 +52,7 @@ try {
   for (const p of [B, C]) { await p.waitForSelector(`.convlist li:has-text("${GR}")`, { timeout: 20000 }); await open(p, GR); }
 
   // From the game to the chat, and the card.
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]'); await A.waitForSelector('.apps');
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]').then(() => A.click('button[name=sub-all]')); await A.waitForSelector('.apps');
   await A.click('.apps button[name=app-ahoy]'); await A.waitForSelector('.ahoy canvas[data-sea]'); await A.click('.ahoy button[name=ah-battle]'); await A.waitForSelector('[data-racestart=ahoy]');
   await A.click(`[data-racestart] .picklist li:has-text("${GR}")`);
   check('the starter waits in the harbour and may start', (await net(A, 'lobby')) && !!(await A.waitForSelector('.ahoy button[name=ah-start]', { timeout: 10000 }).catch(() => null)));
@@ -126,7 +126,7 @@ try {
   await B.click('.ahoy .ghead button[aria-label="Close"]');
 
   // An invitation link for somebody with no account: it leads them into the harbour of a battle with the inviter.
-  if (!(await A.$('.apps'))) { await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]'); await A.waitForSelector('.apps'); }
+  if (!(await A.$('.apps'))) { await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]').then(() => A.click('button[name=sub-all]')); await A.waitForSelector('.apps'); }
   await A.click('.apps button[name=app-ahoy]'); await A.click('.ahoy button[name=ah-battle]'); await A.click('[data-racestart=ahoy] button[name=raceinvite]');
   await A.waitForSelector('[data-gameinvitelink=ahoy]'); await A.waitForSelector('.invitelink span');
   const link = await A.textContent('.invitelink span');

@@ -24,10 +24,10 @@ export function AppLock() {
 
   const note = (
     <p className="groupnote">
-      App Lock asks for a passcode when CapeTown is opened on this device, and again after a while without use. Calls still ring while it is locked, and notifications name nobody.
+      App Lock asks for a passcode when GateCape is opened on this device, and again after a while without use. Calls still ring while it is locked, and notifications name nobody.
       It keeps out someone who picks up your unlocked phone or computer. It is a lock on the app, not extra encryption: it does not stop someone who can copy this browser's data and knows how to read it.
       The lock belongs to this account on this device; your other accounts and devices have their own.
-      If you forget the passcode: with a passkey on your account you can remove it and keep everything. Without a passkey the only way back in is to erase CapeTown on this device and sign in again, so consider adding a passkey first.
+      If you forget the passcode: with a passkey on your account you can remove it and keep everything. Without a passkey the only way back in is to erase GateCape on this device and sign in again, so consider adding a passkey first.
     </p>
   );
 
@@ -57,7 +57,7 @@ export function AppLock() {
         <label>Lock<select name="idle" value={cfg.idle} onChange={(e) => setIdle(Number(e.target.value))}>{IDLE_CHOICES.map((m) => <option key={m} value={m}>{idleLabel(m)}</option>)}</select></label>
         {bio && (cfg.cred
           ? <div className="row between"><span>Fingerprint or face unlock is on</span><button className="link danger" onClick={() => run(removeBiometric)}>Remove</button></div>
-          : <button className="secondary" name="addbio" disabled={busy} onClick={() => run(() => addBiometric(engine.me?.name ?? 'CapeTown'))}>Unlock with Fingerprint or Face</button>)}
+          : <button className="secondary" name="addbio" disabled={busy} onClick={() => run(() => addBiometric(engine.me?.name ?? 'GateCape'))}>Unlock with Fingerprint or Face</button>)}
       </div>
       <div className="group pad applock">
         <label>Current passcode<input name="curpass" type="password" autoComplete="off" value={cur} onChange={(e) => setCur(e.target.value)} /></label>

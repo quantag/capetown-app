@@ -4,15 +4,18 @@
 import { buildApp } from './app.js';
 import { config } from './config.js';
 import { keepDeviceSessions } from './auth.js';
+import { accountsWithoutWay } from './signins.js';
 import { dbAccount, migrate, pool } from './db.js';
 import { sendDueWakeups } from './push.js';
 import { OPEN_EVIDENCE_DAYS, tidyReports } from './mod.js';
-import { schedule } from './jobs.js';
+import { schedule, type Turns } from './jobs.js';
+import { leaveNodes, nodeId, startNode } from './node.js';
+import { startShared } from './shared.js';
 import { KEEP_DAYS } from './screentime.js';
+import { KEEP_DAYS as USE_DAYS } from './admin.js';
+import { LINES_DAYS } from './ssh.js';
 import { startHub } from './hub.js';
-import { readMeta, removeAttachment } from './api.js';
-import { readdir, stat, unlink } from 'node:fs/promises';
-import { join } from 'node:path';
+import { expire, startFiles, sweep } from './files.js';
 
 // Last line of defence: an error that nothing caught is logged and the server keeps serving everyone else.
 // Every such line is a bug to fix (search the log for ALERT); it must never be a way to switch the service off.
@@ -29,8 +32,25 @@ process.on('uncaughtException', lastResort('uncaughtException'));
 await migrate();
 await keepDeviceSessions();
 await startHub();
+startShared();
 app = await buildApp();
 await app.listen({ port: config.port, host: config.host });
+startNode();
+startFiles(app.log);
+
+// Stopped in order (a new version, a node taken out): no new requests, the open ones finish, the sockets close and
+// the apps connect to another node; this node leaves the list of nodes at once.
+let leaving = false;
+for (const sig of ['SIGTERM', 'SIGINT'] as const) process.on(sig, () => {
+  if (leaving) return;
+  leaving = true;
+  setTimeout(() => process.exit(0), 8_000).unref();
+  Promise.allSettled([leaveNodes(), app!.close()]).then(() => process.exit(0));
+});
+
+// Every account should have a way to sign in (signins.ts says how one can end up without).
+const lost = await accountsWithoutWay();
+if (lost) app.log.warn({ accounts: lost }, 'accounts that no way to sign in leads to: look at them by hand');
 
 // The API should not hold database rights beyond its own tables. A new install starts on the administrative
 // account for a moment (it creates the tables), and deploy/server-setup.sh then moves it to the limited one. With
@@ -51,12 +71,25 @@ setInterval(() => { sendDueWakeups().catch((e) => app.log.warn({ err: String(e?.
 // line and shows as "cleanup: late" on /health. Every job returns how many items are still past their deadline.
 const HOUR = 3_600_000;
 const count = async (sql: string, args: unknown[] = []) => Number((await pool.query(sql, args)).rows[0].n);
+// One run per interval among all nodes (jobs.ts). A run counts as taken for nine tenths of the interval, so the
+// timers of the nodes, which do not tick together, cannot both skip one.
+const turns: Turns = {
+  take: async (name, everyMs) => ((await pool.query(
+    `INSERT INTO job_runs (name, taken_by) VALUES ($1, $2)
+     ON CONFLICT (name) DO UPDATE SET taken_at = now(), taken_by = $2 WHERE job_runs.taken_at < now() - make_interval(secs => $3)
+     RETURNING name`, [name, nodeId, everyMs * 0.9 / 1000])).rowCount ?? 0) > 0,
+  done: async (name, overdue) => { await pool.query('UPDATE job_runs SET ok_at = now(), overdue = $2 WHERE name = $1', [name, overdue]); },
+  last: async (name) => {
+    const r = (await pool.query('SELECT ok_at, overdue FROM job_runs WHERE name = $1', [name])).rows[0];
+    return r ? { okAt: r.ok_at ? new Date(r.ok_at).getTime() : null, overdue: r.overdue } : null;
+  },
+};
 
 schedule('reports', HOUR, async () => {
   await tidyReports();
   return count(`SELECT count(*)::int AS n FROM reports WHERE (reporter IS NOT NULL AND closed_at < now() - interval '30 days')
                    OR (closed_at IS NULL AND (evidence IS NOT NULL OR note IS NOT NULL) AND created_at < now() - make_interval(days => $1))`, [OPEN_EVIDENCE_DAYS]);
-}, app.log);
+}, app.log, { turns });
 
 // Undelivered ciphertext is dropped after 30 days.
 schedule('queues', HOUR, async () => {
@@ -64,31 +97,56 @@ schedule('queues', HOUR, async () => {
   await pool.query(`DELETE FROM conversation_commits WHERE created_at < now() - interval '30 days'`);
   return (await count(`SELECT count(*)::int AS n FROM inbox WHERE created_at < now() - interval '30 days'`))
     + (await count(`SELECT count(*)::int AS n FROM conversation_commits WHERE created_at < now() - interval '30 days'`));
-}, app.log);
+}, app.log, { turns });
 
 schedule('sessions', HOUR, async () => {
   await pool.query(`DELETE FROM sessions WHERE expires_at < now()`);
   return count(`SELECT count(*)::int AS n FROM sessions WHERE expires_at < now()`);
-}, app.log);
+}, app.log, { turns });
+
+schedule('mail-lines', HOUR, async () => {
+  await pool.query(`DELETE FROM mail_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+  return count(`SELECT count(*)::int AS n FROM mail_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+}, app.log, { turns });
+schedule('tester-lines', HOUR, async () => {
+  await pool.query(`DELETE FROM tester_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+  return count(`SELECT count(*)::int AS n FROM tester_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+}, app.log, { turns });
+schedule('db-lines', HOUR, async () => {
+  await pool.query(`DELETE FROM db_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+  return count(`SELECT count(*)::int AS n FROM db_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+}, app.log, { turns });
+schedule('calendar-lines', HOUR, async () => {
+  await pool.query(`DELETE FROM calendar_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+  return count(`SELECT count(*)::int AS n FROM calendar_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+}, app.log, { turns });
+schedule('vpn-lines', HOUR, async () => {
+  await pool.query(`DELETE FROM vpn_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+  return count(`SELECT count(*)::int AS n FROM vpn_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+}, app.log, { turns });
+schedule('probe-lines', HOUR, async () => {
+  await pool.query(`DELETE FROM probe_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+  return count(`SELECT count(*)::int AS n FROM probe_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+}, app.log, { turns });
+schedule('ssh-lines', HOUR, async () => {
+  await pool.query(`DELETE FROM ssh_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+  return count(`SELECT count(*)::int AS n FROM ssh_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+}, app.log, { turns });
 
 schedule('screentime', HOUR, async () => {
   await pool.query(`DELETE FROM screen_time WHERE day < current_date - $1::int`, [KEEP_DAYS]);
   return count(`SELECT count(*)::int AS n FROM screen_time WHERE day < current_date - $1::int`, [KEEP_DAYS]);
-}, app.log);
+}, app.log, { turns });
+schedule('app-use', HOUR, async () => {
+  await pool.query(`DELETE FROM app_use WHERE day < current_date - $1::int`, [USE_DAYS]);
+  return count(`SELECT count(*)::int AS n FROM app_use WHERE day < current_date - $1::int`, [USE_DAYS]);
+}, app.log, { turns });
 
 // Encrypted files: gone 30 days after upload, or as soon as their own time has passed (stories). Files kept for
-// Saved Messages have no deadline: they stay until their owner deletes them or the account.
+// Saved Messages have no deadline: they stay until their owner deletes them or the account. Every node does this
+// for the folder it has itself, so this job is not shared out like the others.
 schedule('attachments', HOUR, async () => {
-  let overdue = 0;
-  for (const f of await readdir(config.attachmentsDir)) {
-    const p = join(config.attachmentsDir, f);
-    const st = await stat(p).catch(() => null);
-    if (!st) continue;
-    const id = f.endsWith('.meta') ? f.slice(0, -5) : f;
-    const meta = await readMeta(id);
-    if (meta?.keep) continue;
-    if (Date.now() - st.mtimeMs > 30 * 24 * 3600 * 1000) { await unlink(p).catch(() => { overdue++; }); continue; }
-    if (f.endsWith('.meta') && meta?.exp && meta.exp < Date.now()) await removeAttachment(id).catch(() => { overdue++; });
-  }
-  return overdue;
+  // Marking what is past its time is done once among the nodes; removing the bytes is each server's own work.
+  const overdue = (await turns.take('attachments-expire', HOUR).catch(() => true)) ? await expire() : 0;
+  return overdue + (await sweep());
 }, app.log);

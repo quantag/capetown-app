@@ -38,27 +38,7 @@ export async function verifyGoogleIdToken(idToken: string) {
   const ticket = await google.verifyIdToken({ idToken, audience });
   const p = ticket.getPayload();
   if (!p?.sub || !p.email || !p.email_verified) throw new Error('unverified Google account');
-  return { sub: p.sub, email: p.email, name: p.name?.trim() || 'CapeTown user', picture: p.picture ?? '' };
-}
-
-export async function upsertUser(sub: string, email: string, name: string, picture: string): Promise<string> {
-  const { rows } = await pool.query(
-    `INSERT INTO users (google_sub, email, name, picture) VALUES ($1,$2,$3,$4)
-     ON CONFLICT (google_sub) DO UPDATE SET email=EXCLUDED.email, name=EXCLUDED.name, picture=EXCLUDED.picture
-       WHERE NOT users.official
-     RETURNING id, (xmax = 0) AS created`,
-    [sub, email, name, picture],
-  );
-  // No sign-in by Google or by the development login can land on the official account.
-  if (!rows[0]) throw new Error('this account cannot sign in this way');
-  if (rows[0].created) {
-    // A new account for a sign-in that deleted itself while suspended: the rest of that suspension applies.
-    await pool.query(`DELETE FROM suspended_signins WHERE until <= now()`);
-    await pool.query(
-      `UPDATE users u SET suspended_until=x.until, suspended_reason=x.reason FROM suspended_signins x
-        WHERE u.id=$1 AND x.sub_hash = sha256(convert_to('capetown-suspended:' || $2::text, 'UTF8'))`, [rows[0].id, sub]);
-  }
-  return rows[0].id;
+  return { sub: p.sub, email: p.email, name: p.name?.trim() || 'GateCape user', picture: p.picture ?? '' };
 }
 
 /** `fresh` false: the session has not proved a strong factor (used for the official account's one-time code). */
@@ -83,6 +63,19 @@ export async function keepDeviceSessions(): Promise<number> {
   return r.rowCount ?? 0;
 }
 
+/**
+ * A device that is told "no such session" erases everything it holds, and messages exist only on devices. A server
+ * whose database is empty (a new machine before its copy of the database has arrived) cannot say that of anybody:
+ * whoever comes with a token had an account in the database that is missing. So it answers "not now" (503, or a
+ * closed socket), and the devices keep what they have and try again.
+ */
+let hasAccounts = false;
+async function mayJudgeSessions(): Promise<void> {
+  if (hasAccounts) return;
+  hasAccounts = (await pool.query('SELECT 1 FROM users LIMIT 1')).rowCount! > 0;
+  if (!hasAccounts) throw Object.assign(new Error('the database has no accounts'), { statusCode: 503, code: 'EMPTY_DATABASE' });
+}
+
 export async function sessionFromToken(token: string | undefined): Promise<Session | null> {
   if (!token) return null;
   const h = sha256(token);
@@ -97,7 +90,8 @@ export async function sessionFromToken(token: string | undefined): Promise<Sessi
     [h],
   );
   const r = rows[0];
-  if (!r || r.revoked_at) return null;
+  if (!r) { await mayJudgeSessions(); return null; }
+  if (r.revoked_at) return null;
   if (r.linked && r.link_late) {
     // Not approved in time: the sign-in from a code ends, and the device it registered goes with it.
     await pool.query('DELETE FROM sessions WHERE token_hash=$1', [h]);

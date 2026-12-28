@@ -1,0 +1,64 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Documents (ui/Paper.tsx): the list, the window with its buttons, and the page. The page is white paper with dark
+   ink in every skin: what is seen is what a file and a printer get. lib/paper/files.ts says the same for print. */
+.modal.ppshelf { max-width: 480px; }
+.ppnew { display: flex; gap: 8px; flex-wrap: wrap; } .ppnew button { flex: 1 1 auto; min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.pprow { display: flex; align-items: center; gap: 4px; } .pprow .rowbtn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px; background: none; color: var(--text); text-align: left; border-radius: 12px; }
+.pprow .rowbtn:hover { background: var(--hover); } .pprow .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; } .pprow .rowtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ppmark { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; color: #fff; background: #2f62b8; }
+
+.modal.paper { --pp: #2f62b8; position: relative; max-width: 1040px; height: 100%; max-height: none; overflow: hidden; }
+.paper > header { padding: 6px 8px; gap: 4px; } .paper > header .grow { flex: 1; min-width: 0; }
+.paper .ppname { flex: 1; min-width: 0; background: none; color: var(--text); text-align: left; padding: 8px 6px; font-size: 17px; } .ppname b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ppsave { flex: none; width: auto; margin: 0 4px; padding: 8px 16px; border-radius: 999px; font-weight: 650; }
+.pptools { display: flex; align-items: center; gap: 2px; padding: 4px 8px; overflow-x: auto; scrollbar-width: none; flex: none; border-bottom: 1px solid var(--border); } .pptools::-webkit-scrollbar { display: none; }
+.pptools i { flex: none; width: 1px; height: 22px; margin: 0 4px; background: var(--border); }
+.pptool { position: relative; flex: none; min-width: 38px; height: 38px; padding: 0 8px; display: inline-flex; align-items: center; justify-content: center; gap: 2px; background: none; color: var(--text); font-weight: 600; font-size: 14.5px; white-space: nowrap; }
+.pptool:hover:not(:disabled) { background: var(--hover); } .pptool.on { background: color-mix(in srgb, var(--pp) 34%, transparent); } .pptool:disabled { opacity: .3; }
+.pptool.ppwide { min-width: 104px; justify-content: space-between; padding: 0 6px 0 10px; }
+.pptool.ppink u { position: absolute; left: 9px; right: 9px; bottom: 5px; height: 4px; border-radius: 2px; box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 25%, transparent); } .pptool.ppink svg { margin-bottom: 5px; }
+
+.ppscroll { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 20px 16px 60px; background: color-mix(in srgb, var(--text) 9%, var(--bg)); cursor: text; }
+.pphost { width: 794px; max-width: 100%; margin: 0 auto; }
+.pppage { box-sizing: border-box; min-height: 900px; padding: 72px 76px; background: #fff; color: #111; border-radius: 2px; box-shadow: 0 1px 3px rgba(0, 0, 0, .25), 0 8px 26px rgba(0, 0, 0, .18); font: 11pt/1.5 Arial, Helvetica, sans-serif; outline: none; cursor: text; white-space: pre-wrap; white-space: break-spaces; overflow-wrap: break-word; word-break: normal; tab-size: 8; -webkit-font-smoothing: auto; caret-color: #111; color-scheme: light; font-variant-ligatures: none; text-align: left; }
+.pppage ::selection { background: rgba(47, 98, 184, .3); color: inherit; }
+.pppage p { margin: 0 0 8pt; min-height: 1.5em; } .pppage h1, .pppage h2, .pppage h3 { margin: 14pt 0 6pt; line-height: 1.25; font-weight: 700; color: #111; } .pppage > :first-child { margin-top: 0; }
+.pppage h1 { font-size: 20pt; } .pppage h2 { font-size: 16pt; } .pppage h3 { font-size: 13pt; }
+.pppage ul, .pppage ol { margin: 0 0 8pt; padding-left: 2em; } .pppage li p { margin-bottom: 3pt; } .pppage li > ul, .pppage li > ol { margin-bottom: 0; }
+.pppage ol ol { list-style-type: lower-alpha; } .pppage ol ol ol { list-style-type: lower-roman; }
+.pppage a { color: #0563c1; text-decoration: underline; cursor: text; }
+.pppage img { max-width: 100%; height: auto; vertical-align: bottom; } .pppage img.ProseMirror-selectednode { outline: 3px solid var(--pp); outline-offset: 1px; }
+.ppserif { font-family: 'Times New Roman', Times, 'Liberation Serif', serif; } .ppmono { font-family: 'Courier New', Courier, 'Liberation Mono', monospace; }
+.ppbreak { position: relative; height: 0; margin: 18pt -76px; border-top: 2px dashed #9aa3ad; cursor: default; } .ppbreak::after { content: 'New page'; position: absolute; left: 50%; top: -10px; transform: translateX(-50%); padding: 0 10px; background: #fff; color: #6b7280; font: 600 11px/18px system-ui, sans-serif; white-space: nowrap; }
+.ppbreak.ProseMirror-selectednode { border-top-color: var(--pp); } .ppbreak.ProseMirror-selectednode::after { color: var(--pp); }
+.pppage .tableWrapper { overflow-x: auto; margin: 0 0 8pt; }
+.pppage table { border-collapse: collapse; table-layout: fixed; width: 100%; overflow: hidden; } .pppage td, .pppage th { position: relative; box-sizing: border-box; min-width: 30px; border: 1px solid #333; padding: 3pt 5pt; vertical-align: top; text-align: left; font-weight: 400; }
+.pppage th { background: #f2f2f2; font-weight: 700; } .pppage td p, .pppage th p { margin: 0; }
+.pppage .selectedCell::after { content: ''; position: absolute; inset: 0; z-index: 2; background: rgba(47, 98, 184, .22); pointer-events: none; }
+.pppage .column-resize-handle { position: absolute; right: -2px; top: 0; bottom: -2px; width: 4px; z-index: 3; background: var(--pp); pointer-events: none; } .pppage.resize-cursor { cursor: col-resize; }
+.ProseMirror-hideselection *::selection { background: transparent; } .ProseMirror-hideselection { caret-color: transparent; }
+.ProseMirror-gapcursor { display: none; pointer-events: none; position: absolute; } .ProseMirror-gapcursor::after { content: ''; display: block; position: absolute; top: -2px; width: 20px; border-top: 1.5px solid #111; animation: ppblink 1.1s steps(2, start) infinite; }
+@keyframes ppblink { to { visibility: hidden; } } .ProseMirror-focused .ProseMirror-gapcursor { display: block; }
+
+.ppfoot { display: flex; gap: 16px; flex: none; align-items: center; min-height: 32px; padding: 5px 14px max(5px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); } .ppfoot .error { margin: 0; } .ppfoot .ppsaid { flex: 1; min-width: 0; } .ppfoot .link { flex: none; padding: 2px 8px; }
+.backdrop.clear.ppmenuback { z-index: 45; } .menu.ppmenu { position: fixed; width: 260px; overflow-y: auto; } .menu.ppmenu button { padding: 9px 12px; } .menu.ppmenu button:disabled { opacity: .4; } .menu.ppmenu .menusep { border-top: 1px solid var(--border); margin: 4px 8px; }
+.ppb-h1 { font-size: 20px; font-weight: 700; } .ppb-h2 { font-size: 17px; font-weight: 700; } .ppb-h3 { font-size: 15px; font-weight: 700; }
+.ppsizes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; } .menu.ppmenu .ppsizes button { justify-content: center; padding: 9px 0; font-variant-numeric: tabular-nums; } .menu.ppmenu .ppsizes button.on { background: color-mix(in srgb, var(--pp) 34%, transparent); }
+.ppinks { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; padding: 6px; } .menu.ppmenu .ppdot { height: 38px; padding: 0; border-radius: 10px; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .18); }
+.menu.ppmenu .ppdot.none { background: linear-gradient(to top right, transparent 46%, var(--danger) 46% 54%, transparent 54%), #fff; }
+.pphint { padding: 6px 8px 2px; } .ppgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; padding: 6px; }
+.menu.ppmenu .ppgrid button { aspect-ratio: 1; padding: 0; border-radius: 6px; background: color-mix(in srgb, var(--text) 10%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent); }
+.menu.ppmenu .ppgrid button:hover, .ppgrid:has(button:hover) button { background: color-mix(in srgb, var(--pp) 55%, transparent); } .ppgrid button:hover ~ button { background: color-mix(in srgb, var(--text) 10%, transparent) !important; }
+.modal.confirm.pplink { text-align: left; max-width: 380px; display: flex; flex-direction: column; } .pplink p { margin: 0; } .pplink .gbtn { display: block; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ppabout { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, .5); } .ppabout > div { max-width: 520px; max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 18px; background: var(--card); border: 1px solid var(--border); }
+.ppabout p { margin: 0; font-size: 15px; line-height: 1.45; }
+.ppsendkind { padding: 8px 16px 0; } .ppsendacts { display: flex; flex-direction: column; gap: 8px; padding: 10px 16px max(14px, env(safe-area-inset-bottom)); }
+/* On a phone the window is the whole screen and ends above the keyboard (main.tsx keeps --app-top and --app-height); the page fills the width. */
+@media (max-width: 760px) {
+  .backdrop.ppback { padding: 0; top: var(--app-top, 0px); bottom: auto; height: var(--app-height, 100%); } .modal.paper { border: 0; border-radius: 0; padding-top: env(safe-area-inset-top); }
+  .ppscroll { padding: 0; background: #fff; } .pppage { min-height: 100%; padding: 18px 16px 80px; box-shadow: none; border-radius: 0; } .pphost { min-height: 100%; display: flex; } .pphost > .pppage { flex: 1; min-width: 0; } .ppbreak { margin: 14pt -16px; }
+  .pptool { min-width: 40px; height: 42px; }
+  /* Columns somebody pulled to a width on a computer would not fit: here a table is as wide as the page, its columns alike. */
+  .pppage table { width: 100% !important; min-width: 0 !important; } .pppage col { width: auto !important; }
+}

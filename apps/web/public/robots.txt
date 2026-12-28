@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://capetown-app.site/sitemap.xml
+Sitemap: https://gatecape.com/sitemap.xml

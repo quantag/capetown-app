@@ -1,6 +1,3 @@
-// Copyright 2026 Quantag IT Solutions GmbH
-// SPDX-License-Identifier: Apache-2.0
-
 /* @ts-self-types="./capetown_mls.d.ts" */
 
 export class MlsClient {

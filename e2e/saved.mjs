@@ -49,7 +49,11 @@ try {
   await A2.waitForSelector('.sidebar', { timeout: 20000 });
   check('a new device shows Saved Messages at once', (await A2.$('.convlist li:has-text("Saved Messages")')) !== null);
   await A2.waitForSelector('.convlist li:has-text("Saved Messages"):has(.time)', { timeout: 40000 });
-  check('still one row once the notes arrived', (await A2.$$('.convlist li:has-text("Saved Messages")')).length === 1);
+  // (For a moment the chat can be there before the device has heard that it is Saved Messages; the list settles by itself.)
+  const rows = () => A2.$$eval('.convlist li', (l) => l.filter((e) => e.textContent.includes('Saved Messages')).length);
+  await A2.waitForFunction(() => [...document.querySelectorAll('.convlist li')].filter((e) => e.textContent.includes('Saved Messages')).length === 1, null, { timeout: 10000 }).catch(() => {});
+  await A2.waitForTimeout(1500);
+  check('still one row once the notes arrived', (await rows()) === 1, String(await rows()));
   await A2.click('.convlist li:has-text("Saved Messages")');
   await A2.waitForSelector('.bubble:has-text("buy tickets tomorrow")', { timeout: 20000 });
   check('second device has the notes', true);

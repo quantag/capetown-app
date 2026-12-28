@@ -22,7 +22,7 @@ import { sha256 } from './crypto.js';
  * - User verification (biometrics or PIN) is required, and the origin and RP ID are checked on every response.
  * - Challenges are single use and expire after 5 minutes.
  */
-const RP_NAME = 'CapeTown';
+const RP_NAME = 'GateCape';
 const FRESH_MINUTES = 5;
 const MAX_PASSKEYS = 10;
 const RECOVERY_CODES = 8;
@@ -164,7 +164,7 @@ export function passkeyRoutes(app: FastifyInstance, userInfo: (id: string) => Pr
     if (have.length >= MAX_PASSKEYS) return reply.code(400).send({ error: `You can have up to ${MAX_PASSKEYS} passkeys.` });
     const options = await generateRegistrationOptions({
       rpName: RP_NAME, rpID: rpID(),
-      userID: new TextEncoder().encode(u), userName: user.email, userDisplayName: user.name,
+      userID: new TextEncoder().encode(u), userName: user.email || user.name, userDisplayName: user.name,
       attestationType: 'none',
       excludeCredentials: have.map((p) => ({ id: p.id, transports: p.transports })),
       authenticatorSelection: { residentKey: 'required', userVerification: 'required' },

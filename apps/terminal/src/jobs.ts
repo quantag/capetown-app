@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// The commands for scripts. Each runs in this process, or in the CapeTown that is open in another terminal.
+// The commands for scripts. Each runs in this process, or in the GateCape that is open in another terminal.
 import { chats, closedBecause, engine, findChat, sendFile, sendTextNow, TEXT_MAX, titleOf, Unreachable, usernameOf, type Message } from './client';
 import { plain, oneLine, describe } from './describe';
 import { dateTime } from '../../web/src/lib/time';

@@ -6,11 +6,14 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type pg from 'pg';
 import { requireDevice, requireUser } from './auth.js';
+import { BUSINESS_UP_SQL } from './business.js';
 import { kickUntilGone, type KickLog } from './calls.js';
 import { pool, tx } from './db.js';
 import { MAY_OPEN, dropMediaFiles } from './gallery.js';
 import { notify } from './hub.js';
+import { shows } from './profiles.js';
 import { hasPasskeys } from './passkeys.js';
+import { SUSPENDED_WAY_SQL } from './signins.js';
 
 /**
  * Roles, reports and suspension.
@@ -29,10 +32,12 @@ import { hasPasskeys } from './passkeys.js';
 export const REASONS = ['spam', 'harassment', 'impersonation', 'illegal', 'sexual', 'other'] as const;
 const Reason = z.enum(REASONS);
 const UUID = z.string().uuid();
+/** A listing of the Market, by its id (market.ts). */
+const LISTING = z.string().regex(/^[a-z2-9]{10}$/);
 const USERNAME = /^[A-Za-z][A-Za-z0-9_]{2,31}$/;
 const PASSKEY_MINUTES = 5;
 const REPORTS_PER_DAY = 10;
-export const NAME_SQL = (t: string) => `CASE WHEN ${t}.name = ${t}.email OR ${t}.name LIKE '%@%' THEN 'CapeTown user' ELSE ${t}.name END`;
+export const NAME_SQL = (t: string) => `CASE WHEN ${t}.name = ${t}.email OR ${t}.name LIKE '%@%' THEN 'GateCape user' ELSE ${t}.name END`;
 
 export type Role = 'user' | 'moderator' | 'admin';
 
@@ -105,8 +110,49 @@ export async function modRoutes(app: FastifyInstance) {
       channel: UUID.optional(),
       // The report is about one photo or video in the Public part of a gallery: `target` is then its owner.
       media: UUID.optional(),
+      // The report is about one listing in the Market: `target` is then whose it is.
+      listing: LISTING.optional(),
+      // The report is about a business account: `target` is then its owner.
+      business: UUID.optional(),
     }).parse(req.body);
     const me = req.session!.userId;
+    if (body.business) {
+      // Any business that is up can be reported by anyone signed in who does not work in it.
+      const owner: string | undefined = (await pool.query(
+        `SELECT m.user_id FROM businesses b JOIN business_members m ON m.business_id=b.id AND m.role='owner'
+          WHERE b.id=$1 AND NOT b.removed AND NOT EXISTS (SELECT 1 FROM business_members x WHERE x.business_id=b.id AND x.user_id=$2 AND x.state='member')`, [body.business, me])).rows[0]?.user_id;
+      if (!owner || owner === me) return reply.code(404).send({ error: 'not found' });
+      const sent = (await pool.query(
+        `SELECT count(*)::int AS n, count(*) FILTER (WHERE business=$2 AND listing IS NULL)::int AS same FROM reports WHERE reporter=$1 AND created_at > now() - interval '1 day'`,
+        [me, body.business],
+      )).rows[0];
+      if (sent.same > 0) return { ok: true };
+      if (sent.n >= REPORTS_PER_DAY) return reply.code(429).send({ error: 'You have sent many reports today. Please try again tomorrow.' });
+      await pool.query('INSERT INTO reports (target, reporter, reason, note, business) VALUES ($1,$2,$3,$4,$5)', [owner, me, body.reason, body.note || null, body.business]);
+      return { ok: true };
+    }
+    if (body.listing) {
+      // Any listing that everybody can open can be reported by anyone signed in.
+      // One of a business (its shop) is the business's: the report goes against the business, that is its owner,
+      // with the business and the listing named, and nobody who works in it reports it. Who typed the listing is
+      // for the moderator to see, not the one the report is about.
+      const l = (await pool.query(
+        `SELECT l.business, CASE WHEN l.business IS NULL THEN l.user_id ELSE (SELECT m.user_id FROM business_members m WHERE m.business_id=l.business AND m.role='owner') END AS owner,
+                l.business IS NOT NULL AND EXISTS (SELECT 1 FROM business_members x WHERE x.business_id=l.business AND x.user_id=$2 AND x.state='member') AS inside
+           FROM market_listings l JOIN users u ON u.id=l.user_id LEFT JOIN businesses b ON b.id=l.business
+          WHERE l.id=$1 AND l.removed IS NULL AND l.state IN ('open','sold')
+            AND CASE WHEN l.business IS NOT NULL THEN ${BUSINESS_UP_SQL('b')} ELSE NOT COALESCE(u.suspended_until > now(), false) END`, [body.listing, me])).rows[0];
+      const owner: string | undefined = l?.owner;
+      if (!owner || owner === me || l.inside) return reply.code(404).send({ error: 'not found' });
+      const sent = (await pool.query(
+        `SELECT count(*)::int AS n, count(*) FILTER (WHERE listing=$2)::int AS same FROM reports WHERE reporter=$1 AND created_at > now() - interval '1 day'`,
+        [me, body.listing],
+      )).rows[0];
+      if (sent.same > 0) return { ok: true };
+      if (sent.n >= REPORTS_PER_DAY) return reply.code(429).send({ error: 'You have sent many reports today. Please try again tomorrow.' });
+      await pool.query('INSERT INTO reports (target, reporter, reason, note, listing, business) VALUES ($1,$2,$3,$4,$5,$6)', [owner, me, body.reason, body.note || null, body.listing, l.business ?? null]);
+      return { ok: true };
+    }
     if (body.media) {
       const owner: string | undefined = (await pool.query(`SELECT m.user_id FROM public_media m JOIN users u ON u.id=m.user_id WHERE m.id=$1 AND m.removed IS NULL AND ${MAY_OPEN}`, [body.media, me])).rows[0]?.user_id;
       if (!owner || owner === me) return reply.code(404).send({ error: 'not found' });
@@ -181,9 +227,11 @@ export async function modRoutes(app: FastifyInstance) {
     const me = req.session!.userId;
     // Not the ones about me, not the ones I sent, and reports about staff go to the admin only.
     const { rows } = await pool.query(
-      `SELECT r.id, r.target, r.reason, r.note, r.evidence, r.created_at, r.channel, r.media, pm.caption AS media_caption, pm.file AS media_file, pm.thumb AS media_thumb, pm.dur AS media_dur, cv.pub_title, cv.pub_about, cv.pub_icon, cv.public AS channel_public, u.username, ${NAME_SQL('u')} AS name, u.public, u.unlisted, u.public_avatar, u.created_at AS joined, u.offers, u.needs, u.open_to_work,
+      `SELECT r.id, r.target, r.reason, r.note, r.evidence, r.created_at, r.channel, r.media, r.listing, r.business, bz.username AS b_username, bz.name AS b_name, bz.category AS b_category, bz.page AS b_page, bz.removed AS b_removed, ml.title AS l_title, ml.body AS l_body, ml.price AS l_price, ml.currency AS l_currency, ml.place AS l_place, ml.kind AS l_kind, ml.photos AS l_photos, ml.state AS l_state, CASE WHEN ml.business IS NOT NULL THEN ml.user_id END AS l_typed, (SELECT ${NAME_SQL('tu')} FROM users tu WHERE tu.id=ml.user_id AND ml.business IS NOT NULL) AS l_typed_name, pm.caption AS media_caption, pm.file AS media_file, pm.thumb AS media_thumb, pm.dur AS media_dur, cv.pub_title, cv.pub_about, cv.pub_icon, cv.public AS channel_public, u.username, ${NAME_SQL('u')} AS name, u.public, u.unlisted, u.public_avatar, u.created_at AS joined, u.offers, u.needs, u.open_to_work, u.page, u.cover_at,
               u.suspended_until > now() AS suspended
          FROM reports r JOIN users u ON u.id=r.target LEFT JOIN conversations cv ON cv.id=r.channel LEFT JOIN public_media pm ON pm.id=r.media AND pm.user_id=r.target AND pm.removed IS NULL
+         LEFT JOIN market_listings ml ON ml.id=r.listing AND (ml.user_id=r.target OR (ml.business IS NOT NULL AND ml.business=r.business)) AND ml.removed IS NULL
+         LEFT JOIN businesses bz ON bz.id=r.business
         WHERE r.closed_at IS NULL AND r.target <> $1
           AND NOT EXISTS (SELECT 1 FROM reports x WHERE x.target=r.target AND x.closed_at IS NULL AND x.reporter=$1)
           AND ($2 OR u.role='user')
@@ -196,12 +244,23 @@ export async function modRoutes(app: FastifyInstance) {
       if (!t) byTarget.set(r.target, (t = {
         target: { id: r.target, name: r.name, username: r.public ? r.username : null, public: r.public, unlisted: r.unlisted, picture: r.public ? r.public_avatar ?? '' : '', joined: r.joined, suspended: !!r.suspended,
           // What the profile shows publicly, since a report can be about that.
-          offers: r.public ? r.offers : [], needs: r.public ? r.needs : [], openToWork: r.public && r.open_to_work },
+          offers: r.public && shows(r.page, 'offers') ? r.offers : [], needs: r.public && shows(r.page, 'needs') ? r.needs : [], openToWork: r.public && r.open_to_work && shows(r.page, 'offers'),
+          // Their page at /profiles/<username>, as anybody sees it with no account: only the parts that are shown.
+          ...(r.public && !r.unlisted && r.username ? { page: {
+            about: shows(r.page, 'about') ? r.page?.about ?? '' : '', status: shows(r.page, 'status') ? r.page?.status ?? '' : '',
+            links: shows(r.page, 'links') ? r.page?.links ?? {} : {}, games: shows(r.page, 'games') ? r.page?.games ?? [] : [],
+            ...(r.cover_at ? { cover: Number(r.cover_at) } : {}) } } : {}) },
         reports: [],
       }));
       t.reports.push({ id: r.id, reason: r.reason, note: r.note ?? '', evidence: r.evidence ?? [], at: r.created_at,
         // About one public photo or video; without `file` its owner has deleted it, or it was taken down already.
         ...(r.media ? { media: { id: r.media, ...(r.media_file ? { file: r.media_file, thumb: r.media_thumb, caption: r.media_caption ?? '', dur: r.media_dur ?? undefined } : {}) } } : {}),
+        // About one listing in the Market; without `title` its owner has deleted it, or it was taken down already.
+        ...(r.listing ? { listing: { id: r.listing, ...(r.l_title ? { title: r.l_title, body: r.l_body, price: r.l_price === null ? null : Number(r.l_price), currency: r.l_currency, place: r.l_place, kind: r.l_kind, photos: r.l_photos, state: r.l_state,
+          // Of a business: who of it typed the listing. For the moderator only; the report is about the business.
+          ...(r.l_typed ? { typedBy: { id: r.l_typed, name: r.l_typed_name ?? '' } } : {}) } : {}) } } : {}),
+        // About a business this person owns: what its page shows; without `username` it has been deleted since.
+        ...(r.business ? { business: { id: r.business, ...(r.b_username ? { username: r.b_username, name: r.b_name, category: r.b_category, about: typeof r.b_page?.about === 'string' ? r.b_page.about : '', removed: !!r.b_removed } : {}) } } : {}),
         // About a public channel of this person: what its listing shows to everyone, and whether it is still listed.
         ...(r.channel ? { channel: { id: r.channel, title: r.pub_title ?? '', about: r.pub_about ?? '', icon: r.pub_icon ?? null, listed: !!r.channel_public } } : {}) });
     }
@@ -213,9 +272,11 @@ export async function modRoutes(app: FastifyInstance) {
       target: UUID,
       // 'close-channel': take the reported public channel out of the catalogue for good (it goes on as a private one).
       // 'remove-media': take one reported public photo or video down.
-      action: z.enum(['dismiss', 'unlist', 'suspend', 'close-channel', 'remove-media']),
+      // 'remove-listing': take one reported listing of the Market down.
+      action: z.enum(['dismiss', 'unlist', 'suspend', 'close-channel', 'remove-media', 'remove-listing']),
       channel: UUID.optional(),
       media: UUID.optional(),
+      listing: LISTING.optional(),
       // The reports the moderator had on screen: only those are closed. One that came in since stays open.
       reports: z.array(UUID).min(1).max(500),
       days: z.union([z.literal(1), z.literal(7), z.literal(30), z.null()]).optional(),
@@ -225,6 +286,7 @@ export async function modRoutes(app: FastifyInstance) {
     if (body.action === 'suspend' && (body.days === undefined || !body.reason)) return reply.code(400).send({ error: 'choose how long and why' });
     if (body.action === 'close-channel' && !body.channel) return reply.code(400).send({ error: 'which channel?' });
     if (body.action === 'remove-media' && (!body.media || !body.reason)) return reply.code(400).send({ error: 'choose which one and why' });
+    if (body.action === 'remove-listing' && (!body.listing || !body.reason)) return reply.code(400).send({ error: 'choose which one and why' });
     let files: ({ id?: string } | null)[] = [];
     const res = await tx(async (c) => {
       const t = (await c.query('SELECT role, official FROM users WHERE id=$1 FOR UPDATE', [body.target])).rows[0];
@@ -241,28 +303,48 @@ export async function modRoutes(app: FastifyInstance) {
         files = [about.rows[0].file, about.rows[0].thumb];
         await c.query('UPDATE public_media SET removed=$2, file=NULL, thumb=NULL, caption=NULL WHERE id=$1', [body.media, body.reason]);
       }
-      const only = body.action === 'close-channel' ? body.channel : body.action === 'remove-media' ? body.media : undefined;
+      // A listing is taken down only on a report about that very listing, and only if it is this person's. Its photos
+      // go; its words stay for the owner, with the reason.
+      if (body.action === 'remove-listing') {
+        const about = await c.query('SELECT 1 FROM reports r JOIN market_listings l ON l.id=r.listing AND (l.user_id=r.target OR (l.business IS NOT NULL AND l.business=r.business)) WHERE r.target=$1 AND r.listing=$2 AND r.closed_at IS NULL AND r.id = ANY($3) AND l.removed IS NULL FOR UPDATE OF l', [body.target, body.listing, body.reports]);
+        if (!about.rowCount) return 'no';
+        await c.query('DELETE FROM market_photos WHERE listing=$1', [body.listing]);
+        await c.query('UPDATE market_listings SET removed=$2, photos=0 WHERE id=$1', [body.listing, body.reason]);
+      }
+      const only = body.action === 'close-channel' ? body.channel : body.action === 'remove-media' ? body.media : body.action === 'remove-listing' ? body.listing : undefined;
       // Closing erases what the reporter disclosed and their note.
-      const closed = await c.query(`UPDATE reports SET closed_at=now(), outcome=$2, evidence=NULL, note=NULL WHERE target=$1 AND closed_at IS NULL AND id = ANY($3)${only ? ` AND ${body.action === 'close-channel' ? 'channel' : 'media'}=$4` : ''}`,
+      const closed = await c.query(`UPDATE reports SET closed_at=now(), outcome=$2, evidence=NULL, note=NULL WHERE target=$1 AND closed_at IS NULL AND id = ANY($3)${only ? ` AND ${body.action === 'close-channel' ? 'channel' : body.action === 'remove-listing' ? 'listing' : 'media'}=$4` : ''}`,
         only ? [body.target, body.action, body.reports, only] : [body.target, body.action, body.reports]);
       if (!closed.rowCount) return 'no';
       if (body.action === 'close-channel') {
         await c.query(`UPDATE conversations SET public=false, pub_removed=true, pub_title=NULL, pub_about=NULL, pub_icon=NULL, pub_since=NULL WHERE id=$1`, [body.channel]);
         await c.query('DELETE FROM channel_joins WHERE conversation_id=$1', [body.channel]);
       }
-      if (body.action === 'unlist') await c.query(`UPDATE users SET unlisted=true, public_avatar=NULL, offers='{}', needs='{}', open_to_work=false WHERE id=$1`, [body.target]);
+      if (body.action === 'unlist') await c.query(`UPDATE users SET unlisted=true, public_avatar=NULL, offers='{}', needs='{}', open_to_work=false, page='{}', cover=NULL, cover_at=NULL WHERE id=$1`, [body.target]);
       // Lifting a suspension for good also has to reach a sign-in that deleted its account: see /mod/lift.
       if (body.action === 'suspend') {
         await c.query(`UPDATE users SET suspended_until = CASE WHEN $2::int IS NULL THEN 'infinity'::timestamptz ELSE now() + make_interval(days => $2::int) END, suspended_reason=$3, appeal=NULL WHERE id=$1`,
           [body.target, body.days ?? null, body.reason]);
       }
-      await logAction(c, me, body.action, body.target, body.action === 'suspend' ? `${days(body.days ?? null)}, ${body.reason}; ${closed.rowCount} report(s)` : body.action === 'remove-media' ? `${body.reason}; ${closed.rowCount} report(s)` : `${closed.rowCount} report(s)`);
+      await logAction(c, me, body.action, body.target, body.action === 'suspend' ? `${days(body.days ?? null)}, ${body.reason}; ${closed.rowCount} report(s)` : body.action === 'remove-media' || body.action === 'remove-listing' ? `${body.reason}; ${closed.rowCount} report(s)` : `${closed.rowCount} report(s)`);
       return 'ok';
     });
     if (res !== 'ok') return reply.code(404).send({ error: 'not found' });
     if (files.length) await dropMediaFiles(body.target, files);
     if (body.action === 'suspend') await cutLive(body.target, app.log);
     return { ok: true };
+  });
+
+  // A photo of a reported listing, for the moderators: also when its owner has taken the listing back meanwhile, but
+  // only while a report about it is open.
+  app.get('/mod/market/:id/photo/:n', { preHandler: [requireDevice, staff('moderator')] }, async (req, reply) => {
+    const p = z.object({ id: LISTING, n: z.coerce.number().int().min(0).max(5) }).parse(req.params);
+    const r = (await pool.query(
+      `SELECT p.jpeg FROM market_photos p JOIN market_listings l ON l.id=p.listing
+        WHERE p.listing=$1 AND p.n=$2 AND l.user_id <> $3 AND EXISTS (SELECT 1 FROM reports r WHERE r.listing=l.id AND (r.target=l.user_id OR (l.business IS NOT NULL AND r.business=l.business)) AND r.closed_at IS NULL)`, [p.id, p.n, req.session!.userId])).rows[0];
+    reply.header('x-content-type-options', 'nosniff').header('cache-control', 'no-store');
+    if (!r) return reply.code(404).send({ error: 'not found' });
+    return reply.header('content-type', 'image/jpeg').header('content-security-policy', "default-src 'none'; sandbox").send(r.jpeg);
   });
 
   // ---------- admin ----------
@@ -279,7 +361,7 @@ export async function modRoutes(app: FastifyInstance) {
       const r = await c.query(`UPDATE users SET suspended_until=NULL, suspended_reason=NULL, appeal=NULL${relist ? ', unlisted=false' : ''} WHERE id=$1 AND (suspended_until IS NOT NULL OR $2)`, [target, !!relist]);
       if (!r.rowCount) return false;
       // Also for the sign-in itself, or deleting the account and coming back would bring the suspension back.
-      await c.query(`DELETE FROM suspended_signins x USING users u WHERE u.id=$1 AND x.sub_hash = sha256(convert_to('capetown-suspended:' || u.google_sub, 'UTF8'))`, [target]);
+      await c.query(`DELETE FROM suspended_signins x USING sign_ins s WHERE s.user_id=$1 AND x.sub_hash = ${SUSPENDED_WAY_SQL('s')}`, [target]);
       await logAction(c, req.session!.userId, relist ? 'lift-and-relist' : 'lift', target);
       return true;
     });
@@ -297,7 +379,7 @@ export async function modRoutes(app: FastifyInstance) {
     const name = username.replace(/^@/, '');
     if (!USERNAME.test(name)) return reply.code(400).send({ error: 'enter a @username' });
     const u = (await pool.query(`SELECT id, role FROM users WHERE lower(username)=lower($1) AND public AND identity_key IS NOT NULL`, [name])).rows[0];
-    if (!u) return reply.code(404).send({ error: 'no public CapeTown profile with that username' });
+    if (!u) return reply.code(404).send({ error: 'no public GateCape profile with that username' });
     if (u.role !== 'user') return reply.code(400).send({ error: 'already on the team' });
     await tx(async (c) => {
       await c.query('INSERT INTO mod_invites (user_id, invited_by) VALUES ($1,$2) ON CONFLICT (user_id) DO NOTHING', [u.id, req.session!.userId]);

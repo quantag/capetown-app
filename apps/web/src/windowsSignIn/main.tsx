@@ -61,12 +61,12 @@ function SignIn() {
     }).catch((e) => setError(e.message));
   }, [cfg, ticket]);
 
-  if (done) return <><h1>You are signed in</h1><p className="muted">Go back to the CapeTown window. You can close this page.</p></>;
-  if (!asked) return <><h1>Start in the app</h1><p className="muted">Open CapeTown for Windows and press "Continue with Google" there. This page then opens by itself.</p></>;
-  if (sent) return <><h1>Almost there</h1><p className="muted">Passing the sign-in to the CapeTown window. If nothing happens, press "Continue with Google" in that window again.</p><Warning /></>;
+  if (done) return <><h1>You are signed in</h1><p className="muted">Go back to the GateCape window. You can close this page.</p></>;
+  if (!asked) return <><h1>Start in the app</h1><p className="muted">Open GateCape for Windows and press "Continue with Google" there. This page then opens by itself.</p></>;
+  if (sent) return <><h1>Almost there</h1><p className="muted">Passing the sign-in to the GateCape window. If nothing happens, press "Continue with Google" in that window again.</p><Warning /></>;
   return (
     <>
-      <h1>{ticket ? 'One more step' : 'Sign in to CapeTown for Windows'}</h1>
+      <h1>{ticket ? 'One more step' : 'Sign in to GateCape for Windows'}</h1>
       {ticket ? (
         <>
           <p className="muted">This account is protected by a passkey. Confirm with Windows Hello, your phone or your security key.</p>
@@ -88,7 +88,7 @@ function SignIn() {
         </>
       ) : (
         <>
-          <p className="muted">The CapeTown window on this computer asked for this and goes on by itself when you are done. If you did not start it there, close this page.</p>
+          <p className="muted">The GateCape window on this computer asked for this and goes on by itself when you are done. If you did not start it there, close this page.</p>
           <Warning />
           {cfg?.googleClientId && <div ref={btn} className="gbtn" />}
           {cfg?.passkeys && passkeysSupported() && <button className="secondary passkeybtn" disabled={busy} onClick={() => run(() => passkeyAssertion())}>Use a passkey</button>}

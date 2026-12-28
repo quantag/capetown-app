@@ -1,0 +1,127 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
+// The city of apps on the information site, built and served here as the web server does it: the Enter button on
+// the home page, the town in 3D with a door for every game and tool, walking to a door, opening what is behind it
+// over the city and coming back. Also what the page is without scripts, and that nothing of the city is downloaded
+// before Enter is pressed. A browser driven by a test draws 3D by hand, so the city paints only now and then here.
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { buildInfo } from './fixtures/info-build.mjs';
+const { chromium, devices } = createRequire(import.meta.url)('playwright');
+const SHOTS = '/mnt/project-files/capetown/city/';
+const root = fileURLToPath(new URL('..', import.meta.url));
+let failed = false;
+const check = (what, ok, more = '') => { console.log(`${ok ? 'ok  ' : 'FAIL'} ${what}${ok ? '' : ` ${more}`}`); if (!ok) failed = true; };
+try { mkdirSync(SHOTS, { recursive: true }); } catch { /* no design folder on this machine */ }
+
+const dir = process.env.CITY_BUILT ?? mkdtempSync(join(tmpdir(), 'city-'));
+if (!process.env.CITY_BUILT) buildInfo(dir);
+const conf = readFileSync(join(root, 'deploy/apache/capetown-info.conf'), 'utf8');
+const header = (name) => new RegExp(`Header always set ${name} "(.*)"`).exec(conf)[1];
+const headers = { 'content-security-policy': header('Content-Security-Policy'), 'permissions-policy': header('Permissions-Policy') };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.woff2': 'font/woff2', '.xml': 'text/xml', '.json': 'application/json' };
+const server = createServer((q, r) => {
+  const path = decodeURIComponent(new URL(q.url, 'http://x').pathname);
+  let file = join(dir, path);
+  if (existsSync(file) && statSync(file).isDirectory()) { if (!path.endsWith('/')) { r.writeHead(301, { location: `${path}/` }); return r.end(); } file = join(file, 'index.html'); }
+  if (!existsSync(file)) { r.writeHead(404, { 'content-type': 'text/html' }); return r.end('not found'); }
+  r.writeHead(200, { ...headers, 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }); r.end(readFileSync(file));
+});
+await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
+const SITE = `http://127.0.0.1:${server.address().port}`;
+
+const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const errors = [];
+const at = (p) => new URL(p.url()).pathname;
+const shot = (p, name) => p.screenshot({ path: `${SHOTS}${name}.png` }).catch(() => {});
+try {
+  // ---------- without scripts ----------
+  const plain = await (await b.newContext({ javaScriptEnabled: false })).newPage();
+  await plain.goto(`${SITE}/`);
+  check('the home page has the button Enter, which leads to the city', (await plain.textContent('.enter a')) === 'Enter' && (await plain.getAttribute('.enter a', 'href')) === '/city/');
+  const r = await plain.goto(`${SITE}/city/`);
+  const links = await plain.$$eval('.gcitydoors a', (l) => l.map((x) => x.getAttribute('href')));
+  check('the city is a page of its own, with every door as a plain link', r.status() === 200 && /^GateCape Village/.test(await plain.title()) && (await plain.getAttribute('link[rel=canonical]', 'href')) === 'https://gatecape.com/city/' && links.includes('/games/chess/') && links.includes('/tools/sheet/') && links.length > 40, `${await plain.title()} ${links.length}`);
+  check('the list for search engines names the city', readFileSync(join(dir, 'sitemap.xml'), 'utf8').includes('https://gatecape.com/city/'));
+  check('it does not sell itself with "no sign-up"', !/sign.?up|no account|registration/i.test(await plain.textContent('body')));
+
+  // ---------- the city ----------
+  for (const [name, options] of [['desktop', { viewport: { width: 1280, height: 800 } }], ['phone', devices['iPhone 14']]]) {
+    const p = await (await b.newContext(options)).newPage(), asked = [];
+    p.setDefaultTimeout(60000); p.on('pageerror', (e) => errors.push(e.message)); p.on('request', (q) => asked.push(new URL(q.url()).pathname));
+    // A picture missing in the lists of games and tools under the city is those lists' matter, not the city's.
+    p.on('console', (m) => { if (/Content Security Policy/.test(m.text())) errors.push(m.text()); }); p.on('response', (q) => { if (q.status() >= 400 && !/\/shots\//.test(q.url())) errors.push(`${q.status()} ${q.url()}`); });
+    await p.goto(`${SITE}/`); await p.waitForLoadState('networkidle');
+    check(`${name}: the home page downloads no program at all, so nothing of the city`, !asked.some((u) => /\.js$/.test(u) && u !== '/info.js'), asked.filter((u) => /\.js$/.test(u)).join(' '));
+    await shot(p, `${name}-home`);
+    asked.length = 0; await p.goto(`${SITE}/games/`); await p.waitForSelector('a[data-game=chess]'); await p.waitForLoadState('networkidle');
+    check(`${name}: the games page does not download the city either`, !asked.some((u) => /three|City/i.test(u)), asked.filter((u) => /three|City/i.test(u)).join(' '));
+    await p.goto(`${SITE}/`); await p.click('.enter a');
+    await p.waitForSelector('.city[data-city=ready]');
+    check(`${name}: Enter opens the city, and now its program is here`, at(p) === '/city/' && asked.some((u) => /three/.test(u)) && (await p.title()).startsWith('GateCape Village'));
+    await p.waitForTimeout(1200); await shot(p, `${name}-arrive`);
+    check(`${name}: one arrives on the square, at no door`, (await p.getAttribute('.city', 'data-near')) === '' && !(await p.$('.cyopen')));
+    check(`${name}: the stick for the thumb is there on a phone only`, (await p.isVisible('.cystick')) === (name === 'phone'));
+
+    // Places lists every door; choosing one walks there.
+    await p.click('button[name=cityplaces]');
+    const places = await p.$$eval('[data-places] [data-walk]', (l) => l.map((x) => x.dataset.walk));
+    check(`${name}: Places lists the gate and every game and tool`, places[0] === 'messenger' && ['chess', 'mines', 'ahoy', 'sheet', 'weather', 'shareit'].every((id) => places.includes(id)) && places.length > 40, String(places.length));
+    await shot(p, `${name}-places`);
+    await p.click('[data-walk=mines]'); await p.waitForSelector('.city[data-near=mines]');
+    check(`${name}: one walks to the door of Mines and gets its button`, (await p.textContent('.cyopen b')) === 'Mines' && (await p.getAttribute('.cyopen', 'href')) === '/games/mines/');
+    await p.waitForTimeout(1500); await shot(p, `${name}-door`);
+
+    // The door opens the game over the city, and closing it leads back to the city.
+    if (name === 'desktop') await p.keyboard.press('Enter'); else await p.click('.cyopen');
+    await p.waitForSelector('.backdrop.top');
+    check(`${name}: the door opens Mines at its own address, over the city, which waits`, at(p) === '/games/mines/' && (await p.$eval('.city', (c) => c.inert)) && (await p.title()).startsWith('Mines'));
+    await p.waitForTimeout(600); await shot(p, `${name}-game`);
+    await p.goBack(); await p.waitForFunction(() => !document.querySelector('.backdrop.top'));
+    check(`${name}: back leads to the city, still at that door`, at(p) === '/city/' && (await p.getAttribute('.city', 'data-near')) === 'mines' && !(await p.$eval('.city', (c) => c.inert)));
+
+    // Walking by hand leaves the door.
+    if (name === 'desktop') { await p.keyboard.down('KeyS'); await p.waitForSelector('.city[data-near=""]'); await p.keyboard.up('KeyS'); } else {
+      const s = await p.locator('.cystick').boundingBox();
+      await p.locator('.cystick').dispatchEvent('pointerdown', { pointerId: 7, clientX: s.x + s.width / 2, clientY: s.y + s.height / 2, bubbles: true });
+      await p.locator('.cystick').dispatchEvent('pointermove', { pointerId: 7, clientX: s.x + s.width / 2, clientY: s.y + s.height - 4, bubbles: true });
+      await p.waitForSelector('.city[data-near=""]'); await p.locator('.cystick').dispatchEvent('pointerup', { pointerId: 7, bubbles: true });
+    }
+    check(`${name}: walking away, the button is gone`, !(await p.$('.cyopen')));
+
+    // A tool, and the gate.
+    await p.click('button[name=cityplaces]'); await p.click('[data-walk=sheet]'); await p.waitForSelector('.city[data-near=sheet]');
+    await p.click('.cyopen'); await p.waitForSelector('button[name=sheet-new]');
+    check(`${name}: a tool opens the same way`, at(p) === '/tools/sheet/');
+    await p.goBack(); await p.waitForSelector('.city[data-near=sheet]:not([inert])');
+    await p.click('button[name=cityplaces]'); await p.click('[data-walk=shareit]'); await p.waitForSelector('.city[data-near=shareit]');
+    check(`${name}: a site of its own is a link that opens beside the city`, (await p.getAttribute('.cyopen', 'target')) === '_blank' && /^https:\/\/share-it\.site/.test(await p.getAttribute('.cyopen', 'href')) && (await p.textContent('.cyopen')).startsWith('Visit'));
+    await p.click('button[name=cityplaces]'); await p.click('[data-walk=messenger]'); await p.waitForSelector('.city[data-near=messenger]');
+    await p.waitForTimeout(1200); await shot(p, `${name}-gate`);
+    await Promise.all([p.waitForURL(`${SITE}/messenger/`), p.click('.cyopen')]);
+    check(`${name}: the gate leads to the messenger's page`, at(p) === '/messenger/');
+    await p.goto(`${SITE}/city/`); await p.waitForSelector('.city[data-city=ready]'); await p.click('.cyleave'); await p.waitForURL(`${SITE}/`);
+    check(`${name}: the cross leaves the city for the home page`, at(p) === '/');
+    await p.context().close();
+  }
+
+  // ---------- a browser with no 3D ----------
+  const none = await (await b.newContext()).newPage();
+  await none.addInitScript(() => { HTMLCanvasElement.prototype.getContext = ((was) => function (kind, ...more) { return /webgl/.test(kind) ? null : was.call(this, kind, ...more); })(HTMLCanvasElement.prototype.getContext); });
+  await none.goto(`${SITE}/city/`); await none.waitForSelector('.city[data-city=failed]');
+  check('where 3D cannot be drawn, every door is a plain link', (await none.locator('.cyplain a').count()) > 40 && (await none.getAttribute('.cyplain a >> nth=0', 'href')) === '/games/chess/');
+  await none.click('.cyplain a >> nth=0'); await none.waitForSelector('.gamemodal, .backdrop');
+  check('and such a link opens the game', at(none) === '/games/chess/');
+  check('no errors in the pages', errors.length === 0, errors.slice(0, 4).join(' | '));
+} catch (e) {
+  check('the test ran to its end', false, `${e.message}\n${errors.join('\n')}`);
+} finally {
+  await b.close(); server.close();
+  if (!process.env.CITY_BUILT) rmSync(dir, { recursive: true, force: true });
+}
+process.exit(failed ? 1 : 0);

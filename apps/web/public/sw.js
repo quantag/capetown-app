@@ -1,10 +1,16 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// CapeTown service worker: content-free push wake-ups and app shell caching.
-const SHELL = 'capetown-shell-v6';
+// GateCape service worker: content-free push wake-ups and app shell caching.
+const SHELL = 'capetown-shell-v7';
 const BADGE = 'capetown-badge';
 const SHARE = 'capetown-share';
+// The language packs of the translator (src/lib/translate/engine.ts): large, and the same in every version of the app.
+const PACKS = 'capetown-translate';
+// The depth model of PhotoEdit (src/lib/photoedit/depth.ts): the same.
+const DEPTH = 'capetown-depth';
+// The model that names a dish on a photo in Food (src/lib/food/photo.ts): 21 MB, fetched once.
+const FOOD = 'capetown-food';
 
 self.addEventListener('install', (e) => {
   // The page itself must be there; a missing picture must never keep the service worker (and so notifications) from installing.
@@ -15,7 +21,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== SHELL && k !== BADGE && k !== SHARE).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== SHELL && k !== BADGE && k !== SHARE && k !== PACKS && k !== DEPTH && k !== FOOD).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
   );
 });
 
@@ -39,7 +45,7 @@ self.addEventListener('fetch', (e) => {
   );
 });
 
-// "Share to CapeTown" from another app (the installed app is in the system share menu on Android, Windows and
+// "Share to GateCape" from another app (the installed app is in the system share menu on Android, Windows and
 // ChromeOS). What was shared is taken here, on the device: it is not sent anywhere and is not put in the address.
 // It waits in a local cache only until the app picks it up, which empties the cache.
 async function takeShare(request) {
@@ -80,10 +86,30 @@ function alertNotice(data) {
   const sentence = (list) => { const t = list.join('; '); return t.charAt(0).toUpperCase() + t.slice(1) + '.'; };
   // What the check from outside reports does not replace what the monitor on the server reported, and the other way round.
   const options = { tag: data.out ? 'capetown-server-outside' : 'capetown-server', renotify: true, requireInteraction: true, icon: '/icon-192.png', badge: '/appicon/badge-96.png' };
-  if (data.test) return ['CapeTown server', { ...options, tag: 'capetown-server-test', body: 'Test alert. Server alerts arrive on this device.' }];
+  if (data.test) return ['GateCape server', { ...options, tag: 'capetown-server-test', body: 'Test alert. Server alerts arrive on this device.' }];
   const down = texts(data.d, 0), up = texts(data.u, 1);
-  if (!down.length) return ['CapeTown server: working again', { ...options, body: up.length ? `${sentence(up)} Nothing else is reported.` : 'Everything is reported as working.' }];
-  return ['CapeTown server: problem', { ...options, body: `${sentence(down)}${up.length ? ` Fixed: ${up.join('; ')}.` : ''}` }];
+  if (!down.length) return ['GateCape server: working again', { ...options, body: up.length ? `${sentence(up)} Nothing else is reported.` : 'Everything is reported as working.' }];
+  return ['GateCape server: problem', { ...options, body: `${sentence(down)}${up.length ? ` Fixed: ${up.join('; ')}.` : ''}` }];
+}
+
+// An alert of the Monitor (Apps, Tools; apps/server/src/watch.ts): a site or server that the person has our server
+// watch stopped answering, answers again, or its certificate ends soon. The push brings the name of the site, which is
+// shown only if it looks like one; every other word comes from here.
+function siteNotice(data) {
+  const h = typeof data.h === 'string' && /^[a-z0-9_.:[\]-]{1,260}$/i.test(data.h) ? data.h : null, name = h ?? 'One of your sites or servers';
+  const n = Number.isInteger(data.n) && data.n >= 0 && data.n < 100 ? data.n : null;
+  const body = data.s === 'up' ? `${name} answers again.`
+    : data.s === 'cert' ? `The certificate of ${h ?? 'one of your sites'} ends ${n === null ? 'soon' : n === 0 ? 'today' : `in ${n} ${n === 1 ? 'day' : 'days'}`}.`
+    : `${name} does not answer.`;
+  return ['GateCape Monitor', { body, tag: `capetown-site-${h ?? ''}`, renotify: true, requireInteraction: data.s !== 'up', icon: '/icon-192.png', badge: '/appicon/badge-96.png' }];
+}
+
+// A server that reports by itself (apps/server/src/beat.ts) stopped doing so, or does again. The push brings the
+// label the person gave it, shown only if it is plain: letters, digits, spaces and . - _.
+function beatNotice(data) {
+  const l = typeof data.l === 'string' && /^[\p{L}\p{N} ._-]{1,40}$/u.test(data.l) && data.l.trim() ? data.l.trim() : null, name = l ?? 'One of your servers';
+  const body = data.s === 'up' ? `${name} reports again.` : `${name} stopped reporting. It may be down, or cut off from the internet.`;
+  return ['GateCape Monitor', { body, tag: `capetown-beat-${l ?? ''}`, renotify: true, requireInteraction: data.s !== 'up', icon: '/icon-192.png', badge: '/appicon/badge-96.png' }];
 }
 
 self.addEventListener('push', (e) => {
@@ -97,6 +123,9 @@ self.addEventListener('push', (e) => {
       const kind = typeof data.t === 'string' ? data.t : 'activity';
       // A server alert is shown always, also while the app is open, and stays until it is dismissed.
       if (kind === 'alert') return self.registration.showNotification(...alertNotice(data));
+      // Asked for by the person, one site at a time: shown always, as a server alert is.
+      if (kind === 'site') return self.registration.showNotification(...siteNotice(data));
+      if (kind === 'beat') return self.registration.showNotification(...beatNotice(data));
       if (kind !== 'reminder' && !clients.length && self.navigator.setAppBadge) {
         try {
           const cache = await caches.open(BADGE);
@@ -106,14 +135,14 @@ self.addEventListener('push', (e) => {
         } catch {}
       }
       // Asked for in Settings: shown even while the app is open, so the person sees and hears what a notification is like.
-      if (kind === 'test') return self.registration.showNotification('CapeTown', { body: 'Test notification. Notifications work on this device.', tag: 'capetown-test', renotify: true, icon: '/icon-192.png', badge: '/appicon/badge-96.png' });
+      if (kind === 'test') return self.registration.showNotification('GateCape', { body: 'Test notification. Notifications work on this device.', tag: 'capetown-test', renotify: true, icon: '/icon-192.png', badge: '/appicon/badge-96.png' });
       if (!IOS && clients.some((c) => c.focused)) return;
       // A reminder the device asked for itself (a scheduled call or message). The server knows only the moment,
       // so the text names nothing.
-      if (kind === 'reminder') return self.registration.showNotification('CapeTown', { body: 'Something you scheduled is due. Open CapeTown.', tag: 'capetown-reminder', renotify: true, icon: '/icon-192.png', badge: '/appicon/badge-96.png' });
+      if (kind === 'reminder') return self.registration.showNotification('GateCape', { body: 'Something you scheduled is due. Open GateCape.', tag: 'capetown-reminder', renotify: true, icon: '/icon-192.png', badge: '/appicon/badge-96.png' });
       // One notice, replaced by the next. "renotify" makes each one sound and pop up again: without it a second
       // message while the first notice was still in the list arrived silently.
-      return self.registration.showNotification('CapeTown', { body: 'New activity', tag: 'capetown', renotify: true, icon: '/icon-192.png', badge: '/appicon/badge-96.png' });
+      return self.registration.showNotification('GateCape', { body: 'New activity', tag: 'capetown', renotify: true, icon: '/icon-192.png', badge: '/appicon/badge-96.png' });
     }),
   );
 });

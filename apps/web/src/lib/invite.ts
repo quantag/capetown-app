@@ -1,6 +1,8 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { linkOrigin } from './place';
+
 /**
  * Invite links: https://<site>/?i=<my user id>. The id is a random code (never the email or the @username), so a
  * private profile can share a link without becoming searchable. Our server sends no invitations and never learns
@@ -35,9 +37,9 @@ export const LIVE_INVITES: Partial<Record<InviteGame, { a: string; the: string; 
 };
 const isGame = (g: string | null): g is InviteGame => !!g && Object.prototype.hasOwnProperty.call(INVITE_GAMES, g);
 
-export const inviteLink = (userId: string, game?: InviteGame, code?: string) => `${location.origin}/?i=${userId}${game ? `&g=${game}` : ''}${game && code ? `#k=${code}` : ''}`;
-export const gameInviteText = (name: string, game: InviteGame) => (game === 'buggies' ? `${name} invites you to a toy car race (Rally) on CapeTown. Open the link, sign in, and you are at the starting line.` : game === 'ahoy' ? `${name} invites you to a battle at sea (Pirates) on CapeTown. Open the link, sign in, and you are in the harbour.` : game === 'bomber' ? `${name} invites you to a game of Bomber on CapeTown. Open the link, sign in, and you are in the maze.` : game === 'volley' ? `${name} invites you to a match of beach volleyball on CapeTown. Open the link, sign in, and you are on the beach.` : `${name} invites you to a game of ${INVITE_GAMES[game]} on CapeTown. Open the link, sign in, and the board opens.`);
-export const inviteText = (name: string) => `${name} invites you to CapeTown, an end-to-end encrypted messenger for chats and calls.`;
+export const inviteLink = (userId: string, game?: InviteGame, code?: string) => `${linkOrigin()}/?i=${userId}${game ? `&g=${game}` : ''}${game && code ? `#k=${code}` : ''}`;
+export const gameInviteText = (name: string, game: InviteGame) => (game === 'buggies' ? `${name} invites you to a toy car race (Rally) on GateCape. Open the link, sign in, and you are at the starting line.` : game === 'ahoy' ? `${name} invites you to a battle at sea (Pirates) on GateCape. Open the link, sign in, and you are in the harbour.` : game === 'bomber' ? `${name} invites you to a game of Bomber on GateCape. Open the link, sign in, and you are in the maze.` : game === 'volley' ? `${name} invites you to a match of beach volleyball on GateCape. Open the link, sign in, and you are on the beach.` : `${name} invites you to a game of ${INVITE_GAMES[game]} on GateCape. Open the link, sign in, and the board opens.`);
+export const inviteText = (name: string) => `${name} invites you to GateCape, an end-to-end encrypted messenger for chats and calls.`;
 
 /** Called at start-up: remembers an invite from the address bar (it must survive sign-in) and cleans the URL. */
 export function captureInvite() {

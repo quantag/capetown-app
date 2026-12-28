@@ -1,10 +1,10 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { beforeCall, callsRunning, joinCall, leaveCall, type CallState } from './call';
+import type { CallState } from './call';
+import { beforeCall, callsRunning, joinCall, leaveCall } from './callLoad';
 import { engine } from './engine';
 import { MAX_PACKET, packRoom, sayText, unpackRoom, type RoomMsg } from './games/race';
-import { joinRace } from './raceLink';
 
 /**
  * The room of one game between people: a chat and a voice call for everybody who is in that game right now, and
@@ -143,6 +143,8 @@ export class GameRoom {
  */
 export async function openRoom(convId: string, id: string): Promise<GameRoom> {
   let room: GameRoom | null = null;
+  // The line needs the call library, which is not in the first download.
+  const { joinRace } = await import('./raceLink');
   const link = await joinRace(convId, `room-${id}`, {
     packet: (from, kind, data) => { if (kind !== 1) return; const m = unpackRoom(data); if (m) room?.handle(from, m); },
     change: () => room?.peopleChanged(),

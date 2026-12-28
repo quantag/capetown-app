@@ -68,7 +68,7 @@ export function ServicesForm({ onError }: { onError: (m: string) => void }) {
         <ListEditor name="needs" label="I need" hint="For example: a photographer" items={s.needs} onChange={(needs) => setS({ ...s, needs })} />
         <button name="saveservices" disabled={!dirty || busy} onClick={() => { setBusy(true); saveServices(s).then((x) => { setS(x); setSaved(x); }).catch((e) => onError(e.message)).finally(() => setBusy(false)); }}>{busy ? 'Saving…' : dirty ? 'Save' : 'Saved'}</button>
       </div>
-      <p className="groupnote"><b className="publictag">Public.</b> Unlike your chats, this is not encrypted: everyone on CapeTown can see it in Browse People and on your profile, and the server can read it. It is erased when you make your profile private, remove your @username or delete your account.</p>
+      <p className="groupnote"><b className="publictag">Public.</b> Unlike your chats, this is not encrypted: {engine.config.publicProfiles ? 'everyone can see it on your profile, also without an account, and in Browse People,' : 'everyone on GateCape can see it in Browse People and on your profile,'} and the server can read it. It is erased when you make your profile private, remove your @username or delete your account.</p>
     </>
   );
 }

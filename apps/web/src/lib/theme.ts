@@ -18,11 +18,12 @@ export const getTheme = (): Theme => (localStorage.getItem(KEY) === 'light' ? 'l
 /** For the small picture in Settings: ground, their bubble, my bubble, accent, roundness. */
 type Prev = readonly [string, string, string, string, number];
 interface SkinDef { id: string; name: string; hint: string; dark: Prev; light: Prev; load?: () => Promise<unknown> }
+// The names TG, WA and ICQ are the person's own choice; the ids stay, they are stored on people's devices.
 export const SKINS = [
   { id: 'classic', name: 'Classic', hint: 'Blue-grey, plain', dark: ['#0e1621', '#182533', '#2b5278', '#2f9e8f', 14], light: ['#e4e9ef', '#ffffff', '#d7ecff', '#2f9e8f', 14] },
-  { id: 'breeze', name: 'Breeze', hint: 'Seaside drawings, bubbles with tails', dark: ['#142838', '#243443', '#4470c0', '#54a9f0', 12], light: ['#bfe6da', '#ffffff', '#dcf6e4', '#2f8fe0', 12], load: () => import('../skins/breeze.css') },
-  { id: 'meadow', name: 'Meadow', hint: 'Green on warm paper', dark: ['#0b1418', '#1e2a31', '#0a5a49', '#1fb48d', 6], light: ['#f1eadd', '#ffffff', '#d8f7cf', '#0b8f6f', 6], load: () => import('../skins/meadow.css') },
-  { id: 'y2k', name: 'Y2K', hint: 'A desktop window of 2000', dark: ['#41454e', '#202227', '#202227', '#2a55b0', 0], light: ['#d6d3cb', '#ffffff', '#ffffff', '#1f4fb8', 0], load: () => import('../skins/y2k.css') },
+  { id: 'breeze', name: 'TG', hint: 'Seaside drawings, bubbles with tails', dark: ['#142838', '#243443', '#4470c0', '#54a9f0', 12], light: ['#bfe6da', '#ffffff', '#dcf6e4', '#2f8fe0', 12], load: () => import('../skins/breeze.css') },
+  { id: 'meadow', name: 'WA', hint: 'Green on warm paper', dark: ['#0b1418', '#1e2a31', '#0a5a49', '#1fb48d', 6], light: ['#f1eadd', '#ffffff', '#d8f7cf', '#0b8f6f', 6], load: () => import('../skins/meadow.css') },
+  { id: 'y2k', name: 'ICQ', hint: 'A desktop window of 2000', dark: ['#41454e', '#202227', '#202227', '#2a55b0', 0], light: ['#d6d3cb', '#ffffff', '#ffffff', '#1f4fb8', 0], load: () => import('../skins/y2k.css') },
   { id: 'retro', name: 'Retro', hint: 'Green screen, or printer paper', dark: ['#030a05', '#0a2112', '#1c6b38', '#4dff88', 0], light: ['#fbf8ec', '#dfeeda', '#26261f', '#14633c', 0], load: () => import('../skins/retro.css') },
   { id: 'modern', name: 'Modern', hint: 'Aurora and floating panels', dark: ['linear-gradient(140deg, #2d2168, #0c0b14 55%, #0d3a45)', '#232134', 'linear-gradient(120deg, #6a4cf0, #d1499f)', '#9d8cff', 16], light: ['linear-gradient(140deg, #cfc4ff, #ffe3ef 55%, #c8f0f3)', '#ffffff', 'linear-gradient(120deg, #6a4cf0, #d1499f)', '#6a4cf0', 16], load: () => import('../skins/modern.css') },
 ] as const satisfies readonly SkinDef[];
@@ -34,7 +35,7 @@ export function setSkin(k: Skin) {
   applyTheme();
   emit();
 }
-/** Somebody new starts with Breeze. Whoever already used the app on this device keeps the look they had. */
+/** Somebody new starts with TG (id breeze). Whoever already used the app on this device keeps the look they had. */
 export function newcomerSkin() { if (!localStorage.getItem(SKIN_KEY)) setSkin('breeze'); }
 
 /** The skin that is on the page now: a chosen one arrives a moment later, when its style has been downloaded. */
@@ -120,6 +121,8 @@ export function bgFor(convId?: string): { bg: Bg; photo?: string; own: boolean }
   if (own) return { bg: own, photo: photos.get(convId!), own: true };
   return { bg: store.all, photo: photos.get('all'), own: false };
 }
+/** 'all' and every chat that has a background of its own. */
+export const backgroundScopes = (): string[] => ['all', ...Object.keys(store.chats)];
 /** `scope` is 'all' or a chat id. `photo` is a data URL (already made small). null removes a chat's own background. */
 export async function setBackground(scope: string, bg: Bg | null, photo?: string) {
   await loadBackgrounds();

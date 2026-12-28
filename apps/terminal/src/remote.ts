@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// `capetown send` while CapeTown is open in another terminal: only one process may use the account, so the open one
+// `capetown send` while GateCape is open in another terminal: only one process may use the account, so the open one
 // does it. They talk over a socket in the account's own folder, which no other user of the computer can enter.
 import { chmodSync, rmSync } from 'node:fs';
 import { createConnection, createServer, type Server } from 'node:net';
@@ -33,14 +33,14 @@ export function listen(dir: string, run: (job: unknown) => Promise<string>, code
   return server;
 }
 
-/** Null when no CapeTown is open. */
+/** Null when no GateCape is open. */
 export function hand(dir: string, job: unknown): Promise<Answer | null> {
   return new Promise((done) => {
     const s = createConnection(place(dir)), parts: Buffer[] = [];
     let there = false;
     s.on('connect', () => { there = true; s.write(`${JSON.stringify(job)}\n`); });
     s.on('data', (b: Buffer) => parts.push(b));
-    s.on('error', () => done(there ? { ok: false, error: 'The open CapeTown closed. It is not certain that this was done.', code: 1 } : null));
-    s.on('close', () => { try { done(JSON.parse(Buffer.concat(parts).toString('utf8'))); } catch { done(there ? { ok: false, error: 'The open CapeTown closed. It is not certain that this was done.', code: 1 } : null); } });
+    s.on('error', () => done(there ? { ok: false, error: 'The open GateCape closed. It is not certain that this was done.', code: 1 } : null));
+    s.on('close', () => { try { done(JSON.parse(Buffer.concat(parts).toString('utf8'))); } catch { done(there ? { ok: false, error: 'The open GateCape closed. It is not certain that this was done.', code: 1 } : null); } });
   });
 }

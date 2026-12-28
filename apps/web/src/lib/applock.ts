@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { kvGet, kvSet } from './storage';
+import { forgetPlain, kvGet, kvSet } from './storage';
 
 /**
  * App Lock: a passcode (and, if set up, the device's fingerprint or face check) in front of the app on this
@@ -68,6 +68,7 @@ export async function setIdle(idle: number): Promise<void> {
 export function lockNow() {
   if (!config || locked) return;
   locked = true;
+  forgetPlain();
   emit();
 }
 
@@ -118,7 +119,7 @@ export async function addBiometric(accountName: string): Promise<void> {
   const c = (await navigator.credentials.create({
     publicKey: {
       challenge: crypto.getRandomValues(new Uint8Array(32)),
-      rp: { name: 'CapeTown App Lock', id: location.hostname },
+      rp: { name: 'GateCape App Lock', id: location.hostname },
       user: { id: crypto.getRandomValues(new Uint8Array(16)), name: `App Lock (${accountName})`, displayName: `App Lock (${accountName})` },
       pubKeyCredParams: [{ type: 'public-key', alg: -7 }, { type: 'public-key', alg: -257 }],
       authenticatorSelection: { authenticatorAttachment: 'platform', userVerification: 'required', residentKey: 'discouraged' },

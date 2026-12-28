@@ -1,0 +1,39 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+.modal.admin { max-width: 680px; height: min(880px, 92vh); max-height: none; overflow: hidden; }
+.admin header { gap: 4px; }
+.admin header b { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.admin .body { flex: 1; min-height: 0; gap: 12px; overflow-y: auto; }
+.admin p { margin: 0; line-height: 1.45; }
+.admin h3 { margin: 6px 0 0; font-size: 15px; font-weight: 600; }
+.admin .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.admin .backend { display: flex; flex-direction: column; }
+.adtabs button { padding: 8px 6px; font-size: 14px; white-space: nowrap; }
+.adspans { display: flex; gap: 6px; flex-wrap: wrap; }
+.adspans button { background: var(--card); color: var(--text); border-radius: 16px; padding: 6px 14px; font-size: 14px; font-weight: 400; box-shadow: none; }
+.adspans button.on { background: var(--active); color: #fff; }
+.adsums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.adsum { display: flex; flex-direction: column; gap: 2px; padding: 12px 14px; border-radius: 14px; background: color-mix(in srgb, var(--text) 6%, var(--panel)); min-width: 0; }
+.adsum b { font-size: 24px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.adbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.adbar input { flex: 1 1 180px; min-width: 0; }
+.adbar .seg { flex: 1 1 260px; }
+.adbar .seg button { padding: 7px 6px; font-size: 14px; white-space: nowrap; }
+.adlist { display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; background: color-mix(in srgb, var(--text) 6%, var(--panel)); flex: none; }
+.adrow { display: flex; align-items: center; gap: 12px; padding: 11px 14px; background: none; color: var(--text); text-align: left; border-radius: 0; box-shadow: none; font-weight: 400; min-width: 0; }
+.adrow + .adrow { border-top: 1px solid var(--border); }
+button.adrow:hover { background: var(--tint); }
+.adname { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; min-width: 0; overflow-wrap: anywhere; }
+.adname b { font-weight: 500; }
+.adtag { font-size: 12px; padding: 1px 8px; border-radius: 10px; background: var(--hover); color: var(--muted); white-space: nowrap; }
+.adtag.bad { background: color-mix(in srgb, var(--danger) 18%, transparent); color: var(--danger); }
+.adside { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; text-align: right; font-variant-numeric: tabular-nums; max-width: 45%; }
+.adside b { font-size: 17px; font-weight: 600; }
+.adbarline { height: 6px; border-radius: 3px; background: var(--hover); overflow: hidden; }
+.adbarline i { display: block; height: 100%; border-radius: 3px; background: #0f6e8c; }
+.adnone { padding: 14px; }
+.adfoot { margin-top: auto; padding-top: 4px; }
+@media (max-width: 480px) {
+  .adsums { grid-template-columns: repeat(2, 1fr); }
+  .adsum b { font-size: 21px; }
+}

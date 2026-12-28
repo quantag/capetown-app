@@ -4,7 +4,7 @@
 import { secureGet, secureSet } from '../storage';
 
 /**
- * Bricks: CapeTown's own ball-and-bar game for one player. A ball flies around a field, a bar at the bottom keeps
+ * Bricks: GateCape's own ball-and-bar game for one player. A ball flies around a field, a bar at the bottom keeps
  * it in play, and every brick the ball hits breaks. A level is done when no breakable brick is left. The rules,
  * the levels and the numbers here are our own. Everything runs and stays on this device: the running game and
  * the best score are kept in the encrypted local store, nothing is sent anywhere.

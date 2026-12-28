@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { INFO_URL, NEW_APP_URL, SITE_URL } from './site';
+import { INFO_URL, NEW_APP_URL, PAST_APP_URL, PAST_INFO_URL, SITE_URL } from './site';
 
 /**
  * Where in the site this window is: the home page or the messenger.
@@ -12,31 +12,65 @@ import { INFO_URL, NEW_APP_URL, SITE_URL } from './site';
  * Some windows are always the messenger, whatever their address says: the installed app (its start address is the
  * site's root and must stay so, or the browser would take it for another app), the iOS and Windows programs,
  * the hidden frames of other accounts, the sign-in of the official account, something shared from another app,
- * and an invite link opened on a device that already has an account. At getcapetown.app every window is the messenger.
+ * and an invite link opened on a device that already has an account, and an address of a game or a tool
+ * (/apps/..., see appLink) or of a profile (/profiles/..., lib/profileLink.ts). At gatecape.app every window is the messenger.
  */
 export const APP_PATH = '/app';
 
-/** At getcapetown.app everything is the messenger; its home page is the information site, getcapetown.com. */
-export const appSite = () => location.origin === NEW_APP_URL;
+/** At gatecape.app, and at getcapetown.app before it, everything is the messenger; its home page is the information site. */
+export const appSite = () => location.origin === NEW_APP_URL || pastApp();
+/** The messenger's address until the move to gatecape.app. Chats belong to an address, so people's may still be there. */
+export const pastApp = () => location.origin === PAST_APP_URL;
+/**
+ * False: a browser with an account at getcapetown.app keeps its messenger, with a notice over the chats; one that has
+ * none is sent to gatecape.app. Set to true only when everybody has seen their old messages at the new address.
+ */
+export const PAST_APP_CLOSED = false;
 
-/** The old address, capetown-app.site. */
+/** The first address, capetown-app.site. */
 export const oldSite = () => location.origin === SITE_URL || location.origin === SITE_URL.replace('://', '://www.');
 /**
- * False: the old home page says that CapeTown has moved (ui/Moved.tsx), and a browser that has an account there keeps
- * its messenger, with the same notice over the chats. Who opens /app, an invitation or the games there with nothing of
- * their own in the browser is sent on.
- * True: every browser is sent there. Only when the people who use CapeTown have their chats at the new address!
+ * False: whoever has nothing of their own in the browser is sent on, from the home page to the information site. A browser
+ * that has an account there keeps its messenger, with a notice over the chats, and its home page says that GateCape has
+ * moved (ui/Moved.tsx) and leads to those chats.
+ * True (since 2026-12-26, the person's word): every browser is sent there. Nothing stored at the old address is touched:
+ * /app#stay opens it, and so do the installed app and our programs, with the notice over the chats.
  */
-export const OLD_SITE_CLOSED = false;
+export const OLD_SITE_CLOSED = true;
 /** The address as it was opened: an invitation is read and removed from it before the page knows whether to leave. */
 const arrived = typeof location === 'undefined' ? { path: '', search: '', hash: '' } : { path: location.pathname, search: location.search, hash: location.hash };
-/** /app#stay keeps this tab at the old address: for a passkey that the browser cannot use at the new one, and to look something up. */
+/** This address is closed for browsers that have an account in it as well. */
+export const closedHere = () => (OLD_SITE_CLOSED && oldSite()) || (PAST_APP_CLOSED && pastApp());
+/** /app#stay keeps this tab at an old address: for a passkey that the browser cannot use at the new one, and to look something up. */
 const staying = (() => {
   try {
     if (location.hash === '#stay') sessionStorage.setItem('capetown.stay', '1');
     return sessionStorage.getItem('capetown.stay') === '1';
   } catch { return false; }
 })();
+
+/** An address that names something in the Apps tab: /apps/, /apps/games/, /apps/games/mines/, /apps/tools/sheet/. */
+const APPS = /^\/apps(?:\/(games|tools)(?:\/([a-z]+)(?:\/.*)?)?)?\/?$/;
+/** The Market's own address: /market/ is its list, /market/<id> one listing. It opens the tool like /apps/tools/market/. */
+const MARKET = /^\/market(?:\/([a-z2-9]{10}))?\/?$/;
+/** The city of apps (ui/City.tsx): /city/, and /apps/city/ as a public page that led here names it. */
+const CITY = /^\/(?:apps\/)?city\/?$/;
+export interface AppLink { folder: 'games' | 'tools' | null; id?: string; /** Open the city of apps. */ city?: true; /** What to open inside it: a listing of the Market. */ item?: string }
+/** The Market's address in this window: the listing's id, '' for the list, null for any other address. */
+export function marketLink(): string | null { const m = MARKET.exec(location.pathname); return m ? m[1] ?? '' : null; }
+/** An address of a profile, which the messenger opens too (lib/profileLink.ts). */
+const inProfiles = (path: string) => /^\/profiles(\/|$)/.test(path);
+const appLinkOf = (path: string): AppLink | null => { if (CITY.test(path)) return { folder: null, city: true }; const k = MARKET.exec(path); if (k) return { folder: 'tools', id: 'market', ...(k[1] ? { item: k[1] } : {}) }; const m = APPS.exec(path); return m ? { folder: (m[1] as 'games' | 'tools' | undefined) ?? null, id: m[2] } : null; };
+/**
+ * The game or tool this window was opened for. The address keeps it through the sign-in and its reloads, until the
+ * messenger is there and takes it; then the address is the messenger's own again, so a reload does not open it twice.
+ */
+export const appLink = (): AppLink | null => appLinkOf(location.pathname);
+export function takeAppLink(): AppLink | null {
+  const link = appLink();
+  if (link) history.replaceState(null, '', (appSite() ? '/' : APP_PATH) + location.search + location.hash);
+  return link;
+}
 
 type Win = Window & { capetownApp?: unknown; chrome?: { webview?: unknown } };
 
@@ -49,26 +83,44 @@ const framed = () => { try { return window.top !== window; } catch { return true
 const known = () => { try { return (localStorage.getItem('capetown.accounts') || '[]') !== '[]'; } catch { return false; } };
 
 /**
- * Leaves the old address: the home page for getcapetown.com, the messenger for getcapetown.app. Call it only when this
- * browser has no account here (or OLD_SITE_CLOSED). Never in the installed app and our programs: they know the old
+ * Leaves an old address: the home page for the information site, the messenger for gatecape.app. Call it only when this
+ * browser has no account here (or closedHere()). Never in the installed app and our programs: they know their own
  * address only, and their chats are in it. Done by the page and not by the web server, which cannot tell them apart.
+ *
+ * From capetown-app.site the messenger leads to getcapetown.app as long as that is open: a browser that used to come
+ * this way has its chats there. One that has none is sent on from there.
  */
 export function leaveOldSite(): boolean {
-  if (!oldSite() || staying || wrapped() || framed() || arrived.hash === '#service') return false;
-  const messenger = arrived.path.startsWith(APP_PATH) || new URLSearchParams(arrived.search).has('i');
-  if (!messenger && !OLD_SITE_CLOSED) return false; // the home page there tells people first
-  location.replace(messenger ? `${NEW_APP_URL}/${arrived.search}${arrived.hash}` : `${INFO_URL}/`);
+  if ((!oldSite() && !pastApp()) || staying || wrapped() || framed() || arrived.hash === '#service') return false;
+  const messenger = pastApp() || arrived.path.startsWith(APP_PATH) || inProfiles(arrived.path) || new URLSearchParams(arrived.search).has('i');
+  const next = pastApp() || PAST_APP_CLOSED ? NEW_APP_URL : PAST_APP_URL;
+  location.replace(messenger ? `${next}${appLinkOf(arrived.path) || inProfiles(arrived.path) ? arrived.path : '/'}${arrived.search}${arrived.hash}` : `${INFO_URL}/`);
   return true;
 }
 
-/** The public games pages at the old address, on to the same page of getcapetown.com. Saved games stay with their browser and address. */
+/**
+ * The public games and tools at gatecape.app, which is only the messenger: the same thing in the person's own
+ * account. The halls of fame for everybody are on the information site.
+ */
+export function leaveForApps(): boolean {
+  if (!appSite()) return false;
+  location.replace((/^\/games\/fame(\/|$)/.test(arrived.path) ? INFO_URL : '/apps') + arrived.path + arrived.search + arrived.hash);
+  return true;
+}
+
+/** The information site at its past address, getcapetown.com. */
+export const pastInfo = () => location.origin === PAST_INFO_URL || location.origin === PAST_INFO_URL.replace('://', '://www.');
+/**
+ * The open games and tools at a past address, on to the same page of gatecape.com. Saved games and tables stay with
+ * their browser and address: at getcapetown.com whoever has some keeps the page, with a line that says so.
+ */
 export async function leaveOldGames(): Promise<boolean> {
-  if (!oldSite() || staying || wrapped() || framed()) return false;
+  if ((!oldSite() && !pastInfo()) || staying || wrapped() || framed()) return false;
   // A browser that cannot list its databases may have saved games: it stays.
   let saved = true;
   try { saved = (await indexedDB.databases()).some((d) => d.name === 'capetown-games'); } catch { /* as above */ }
-  if (saved && !OLD_SITE_CLOSED) return false;
-  location.replace(INFO_URL + arrived.path + arrived.search + arrived.hash);
+  if (saved && !(oldSite() && OLD_SITE_CLOSED)) return false;
+  location.replace(INFO_URL + arrived.path.replace(/^\/apps(?=\/(games|tools)(\/|$))/, '') + arrived.search + arrived.hash);
   return true;
 }
 
@@ -77,7 +129,7 @@ function read(): boolean {
   if ((history.state as { home?: boolean } | null)?.home === true) return true;
   if (location.hash === '#about') return true; // the old address of the home page for a signed-in person
   if (wrapped() || framed()) return false;
-  if (location.pathname === APP_PATH || location.pathname.startsWith(`${APP_PATH}/`)) return false;
+  if (location.pathname === APP_PATH || location.pathname.startsWith(`${APP_PATH}/`) || appLink() || inProfiles(location.pathname)) return false;
   const q = new URLSearchParams(location.search);
   if (/^#(bg=|service$)/.test(location.hash) || q.has('share') || (q.has('i') && known())) return false;
   return true;
@@ -92,7 +144,7 @@ export function initPlace() {
   home = read();
   if (home && location.hash === '#about') history.replaceState({ home: true }, '', (wrapped() ? location.pathname : '/') + location.search);
   // A messenger window in a browser tab shows the messenger's address, so a reload stays in the messenger.
-  else if (!home && !wrapped() && !framed() && !appSite() && !location.pathname.startsWith(APP_PATH)) history.replaceState(null, '', APP_PATH + location.search + location.hash);
+  else if (!home && !wrapped() && !framed() && !appSite() && !location.pathname.startsWith(APP_PATH) && !appLink() && !inProfiles(location.pathname)) history.replaceState(null, '', APP_PATH + location.search + location.hash);
   window.addEventListener('popstate', () => { home = read(); emit(); });
   window.addEventListener('hashchange', () => { if (location.hash === '#about') goHome(); });
 }
@@ -102,8 +154,15 @@ export function onPlace(l: () => void): () => void { listeners.add(l); return ()
 
 /** At the old address, where the home page is only a notice. An invitation is on its way to the new address. */
 export const movedPage = () => home && oldSite() && !new URLSearchParams(arrived.search).has('i');
-/** The notice over the chats: not in our Windows and iPhone programs, which know the old address only. */
-export const movedBar = () => oldSite() && !(window as Win).capetownApp && !(window as Win).chrome?.webview;
+/** The address that links for other people carry: the messenger's own, also when they are made at an old one. */
+export const linkOrigin = () => (appSite() || oldSite() ? NEW_APP_URL : location.origin);
+
+/**
+ * An old address in a browser: Settings has a row there with the way to the new one. Not in our Windows and iPhone
+ * programs. Nothing stands over the chats (the person's wish), so before an old address is closed, whoever still
+ * uses it must be told in another way.
+ */
+export const movedHere = () => (oldSite() || pastApp()) && !(window as Win).capetownApp && !(window as Win).chrome?.webview;
 
 /** From the messenger to the home page. The messenger keeps running underneath. */
 export function goHome() {

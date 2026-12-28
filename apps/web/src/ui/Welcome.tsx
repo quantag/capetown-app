@@ -35,7 +35,7 @@ export function Welcome() {
     <div className="center welcome">
       <div className="card">
         <Avatar name={me.name} src={engine.avatarOf(me.id)} size={80} />
-        <h2>Welcome to CapeTown, {me.name.split(' ')[0]}</h2>
+        <h2>Welcome to GateCape, {me.name.split(' ')[0]}</h2>
         <p className="muted small">Choose how people can find you. You can change this any time in Settings → Privacy and Security.</p>
         <div className="choice">
           <button className={kind === 'private' ? 'on' : ''} onClick={() => setKind('private')}>
@@ -44,7 +44,7 @@ export function Welcome() {
           </button>
           <button className={kind === 'public' ? 'on' : ''} onClick={() => setKind('public')}>
             <Icon d={I.search} /><b>Public</b>
-            <span>Listed in Browse with your name and @username, never your email. Anyone can message you.</span>
+            <span>Listed in Browse with your name and @username, never your email.{engine.config.publicProfiles ? ' It has its own link that opens for anyone, also without an account.' : ''} Anyone can message you.</span>
           </button>
         </div>
         <label className="field wide">

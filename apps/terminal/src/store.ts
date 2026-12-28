@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { spawnSync } from 'node:child_process';
 import { createCipheriv, createDecipheriv, randomBytes, scryptSync } from 'node:crypto';
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync, openSync, writeSync, fsyncSync, closeSync } from 'node:fs';
 import { homedir } from 'node:os';
@@ -21,7 +22,7 @@ import { deserialize, serialize } from 'node:v8';
 export const dataDir = (): string =>
   resolve(process.env.CAPETOWN_DIR || join(process.env.XDG_DATA_HOME || join(homedir(), '.local', 'share'), 'capetown'));
 
-export class StoreBusy extends Error { constructor() { super('CapeTown is already running with this account.'); } }
+export class StoreBusy extends Error { constructor() { super('GateCape is already running with this account.'); } }
 export class NeedsPassphrase extends Error { constructor() { super('This account is locked with a passphrase.'); } }
 
 interface KeyFile { v: 1; raw?: string; salt?: string; iv?: string; ct?: string }
@@ -58,13 +59,17 @@ export class Store {
   }
 
   static open(dir = dataDir(), passphrase?: string): Store {
-    mkdirSync(dir, { recursive: true, mode: 0o700 });
+    const fresh = !!mkdirSync(dir, { recursive: true, mode: 0o700 }), mac = process.platform === 'darwin';
+    // A copy that comes back from Time Machine would go on from an old MLS state, and use message keys twice.
+    if (fresh && mac) spawnSync('/usr/bin/tmutil', ['addexclusion', dir], { stdio: 'ignore', timeout: 5000 });
     const st = lstatSync(dir);
     if (!st.isDirectory()) throw new Error(`${dir} is not a folder.`);
     if (process.getuid && st.uid !== process.getuid()) throw new Error(`${dir} belongs to another user.`);
     if (st.mode & 0o077) chmodSync(dir, 0o700);
     const db = new DatabaseSync(join(dir, 'store.db'), { timeout: 0 });
     try {
+      // On a Mac a plain fsync leaves the data in the drive's own cache, which a power cut empties.
+      if (mac) db.exec('PRAGMA fullfsync=ON; PRAGMA checkpoint_fullfsync=ON;');
       // Exclusive before anything else is read. FULL: what was used up for a sent message must not come back after a power cut.
       db.exec('PRAGMA locking_mode=EXCLUSIVE; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA secure_delete=ON; BEGIN IMMEDIATE; COMMIT;');
     } catch (e) {
@@ -91,7 +96,7 @@ export class Store {
     }
     if (lstatSync(file).mode & 0o077) chmodSync(file, 0o600);
     const k = JSON.parse(readFileSync(file, 'utf8')) as KeyFile;
-    if (k.v !== 1) throw new Error('The store was made by a newer CapeTown. Update this one.');
+    if (k.v !== 1) throw new Error('The store was made by a newer GateCape. Update this one.');
     if (k.raw) return Buffer.from(k.raw, 'base64');
     if (passphrase === undefined) throw new NeedsPassphrase();
     try { return unseal(scryptSync(passphrase, Buffer.from(k.salt!, 'base64'), 32, SCRYPT), Buffer.from(k.ct!, 'base64'), 'capetown-key'); }
@@ -129,6 +134,7 @@ export class Store {
     const r = this.db.prepare('SELECT id, box FROM messages WHERE id=?').get(id) as { id: string; box: Uint8Array } | undefined;
     return r && this.read<T>(r);
   }
+  messageIds(): string[] { return (this.db.prepare('SELECT id FROM messages').all() as { id: string }[]).map((r) => r.id); }
   deleteMessage(id: string) { this.db.prepare('DELETE FROM messages WHERE id=?').run(id); }
   listMessages<T>(conv: string): T[] {
     const out: T[] = [];

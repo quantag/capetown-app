@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Chess rules, written for CapeTown: legal moves with check, castling, en passant and promotion; mate, stalemate
+ * Chess rules, written for GateCape: legal moves with check, castling, en passant and promotion; mate, stalemate
  * and the plain draws (bare kings and one minor piece, fifty moves, the same position three times). Both devices
  * of a game run this on every move, so a move the rules do not allow is never shown.
  *

@@ -76,6 +76,9 @@ try {
   await D.click(`.modal li[data-channel="${id}"] button[name=joinchannel]`);
   await D.waitForFunction((t) => document.querySelector('.chathead .title')?.textContent.includes(t), NAME, { timeout: 30000 });
   check('the newcomer is in, without an invitation', (await chan(D))?.n === 3);
+  // Joining was the newcomer's own press, so whoever made the channel is given their name, private profile or not.
+  const dMe = await D.evaluate(() => ({ id: globalThis.capetown.me.id, name: globalThis.capetown.me.name }));
+  check('whoever made the channel sees the name of somebody who joined by themselves', await A.evaluate(async (d) => { const e = globalThis.capetown; await e.directory([d.id]); const c = e.contacts.get(d.id); return !!c && !c.closed && c.name === d.name; }, dMe));
   check('the newcomer gets the posts made since the channel is public', (await sees(D, 'First public post')) && (await sees(D, 'Second public post')));
   check('but nothing from the private time', !(await D.$('.msg .bubble:has-text("private time")')));
   check('the newcomer cannot post', !!(await D.$('.composer.channelbar')) && /public/.test(await D.textContent('.composer.channelbar')));
@@ -129,7 +132,7 @@ try {
   // Subscribers stay hidden from each other
   await E.click('.chathead .title'); await E.waitForSelector('.modal .channelnote');
   const info = await E.textContent('.modal');
-  check('a subscriber of a public channel is told plainly that it is not private', /Anyone on CapeTown can find this channel/.test(info));
+  check('a subscriber of a public channel is told plainly that it is not private', /Anyone on GateCape can find this channel/.test(info));
   check('and does not see the other subscribers', !info.includes(`dan${s}`));
   await E.screenshot({ path: `${SHOTS}/public-channel-info.png` }).catch(() => {});
 

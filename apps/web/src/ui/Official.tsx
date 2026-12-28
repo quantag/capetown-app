@@ -10,7 +10,7 @@ import { I, Icon } from './icons';
 /** The mark next to the official account's name. Shown only when id and identity key match the build. */
 export function OfficialMark({ userId, label }: { userId: string | null | undefined; label?: boolean }) {
   if (!isOfficial(userId)) return null;
-  return <span className={label ? 'official label' : 'official'} title="Official CapeTown account"><Icon d={I.tick} size={label ? 14 : 12} />{label && 'Official CapeTown account'}</span>;
+  return <span className={label ? 'official label' : 'official'} title="Official GateCape account"><Icon d={I.tick} size={label ? 14 : 12} />{label && 'Official GateCape account'}</span>;
 }
 
 /**
@@ -49,7 +49,7 @@ export function PasskeyFirst() {
         ) : (
           <>
             <h1>Protect this account</h1>
-            <p className="muted">This is the official CapeTown account. The one-time code has been used up. Add a passkey now: it is the only way to open the account again.</p>
+            <p className="muted">This is the official GateCape account. The one-time code has been used up. Add a passkey now: it is the only way to open the account again.</p>
             {passkeysSupported()
               ? <button disabled={busy} onClick={add}>Add a passkey</button>
               : <p className="error">This browser has no passkeys. Use a current browser.</p>}

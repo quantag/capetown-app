@@ -1,12 +1,14 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
+import { Suspense, lazy, useEffect, useState, useSyncExternalStore } from 'react';
 import { engine } from '../lib/engine';
 import { Login } from './Login';
 import { Landing } from './Landing';
+import { ProfilePage } from './ProfilePage';
+import { openedProfile } from '../lib/profileLink';
 import { MovedPage } from './Moved';
-import { atHome, leaveOldSite, movedPage, OLD_SITE_CLOSED, onPlace, openApp, wrapped } from '../lib/place';
+import { atHome, leaveOldSite, closedHere, marketLink, movedPage, onPlace, openApp, wrapped } from '../lib/place';
 import { SEO_TITLE } from '../lib/site';
 import { VERSION } from '../lib/update';
 import { DeviceSetup } from './DeviceSetup';
@@ -18,6 +20,9 @@ import { PasskeyFirst, PasskeyOffer } from './Official';
 import { JoinedAccount } from './LinkDevice';
 import { isLocked, loadLock, onLock } from '../lib/applock';
 import { accounts, activeSlot, addAccount, otherAccounts, rememberActive, switchTo } from '../lib/accounts';
+
+/** The Market for somebody who is not signed in, at its own address. Like every tool, it is fetched when it is opened. */
+const MarketPage = lazy(() => import('./MarketPage'));
 
 export function useEngine() {
   return useSyncExternalStore(
@@ -61,15 +66,17 @@ export function App() {
   // unread count in front of it is kept), the home page's own title for a visitor.
   useEffect(() => {
     if (!ready) return;
-    if (movedPage()) document.title = 'CapeTown has moved';
+    if (movedPage()) document.title = 'GateCape has moved';
     else if (!signedIn) document.title = SEO_TITLE;
-    else if (!/CapeTown v/.test(document.title)) document.title = `CapeTown v${VERSION}`;
+    else if (!/GateCape v/.test(document.title)) document.title = `GateCape v${VERSION}`;
   }, [ready, signedIn, home]);
 
+  /** On the public page of a profile, somebody with no account pressed Sign in. */
+  const [signIn, setSignIn] = useState(false);
   const [locked, setLocked] = useState(isLocked());
   useEffect(() => onLock(() => setLocked(isLocked())), []);
   useEffect(() => {
-    if (OLD_SITE_CLOSED && leaveOldSite()) return;
+    if (closedHere() && leaveOldSite()) return;
     // The lock is read first, so a locked app never shows a chat, not even for a moment.
     loadLock()
       .catch(() => {})
@@ -87,7 +94,7 @@ export function App() {
 
   // It needs nothing from the server, so it stands there at once.
   if (movedPage()) return <MovedPage back={accounts().length || engine.session ? () => openApp(true) : undefined} />;
-  if (error) return <div className="center"><div className="card"><h2>Can't reach CapeTown</h2><p className="muted">{error}</p><button onClick={() => location.reload()}>Retry</button></div></div>;
+  if (error) return <div className="center"><div className="card"><h2>Can't reach GateCape</h2><p className="muted">{error}</p><button onClick={() => location.reload()}>Retry</button></div></div>;
   if (!ready) return <div className="center"><div className="spinner" /></div>;
   const s = engine.session;
   if (s && service && location.hash === '#service') return noRoom
@@ -95,6 +102,11 @@ export function App() {
     : <div className="center"><div className="spinner" /></div>;
   // A visitor who has no account here yet gets the home page, with the same sign-in on it. The installed app,
   // the passkey step and adding another account keep the plain sign-in screen.
+  const profile = openedProfile();
+  if (!s && profile && !signIn && !service && !engine.passkeyTicket && engine.config.publicProfiles) return <ProfilePage username={profile} onSignIn={() => setSignIn(true)} />;
+  // The Market's list and listings are open to everybody: at /market/... a visitor gets them, with the way in.
+  const market = marketLink();
+  if (!s && market !== null && !signIn && !service && !engine.passkeyTicket && engine.config.market) return <Suspense fallback={<div className="center"><div className="spinner" /></div>}><MarketPage start={market || undefined} onSignIn={() => setSignIn(true)} /></Suspense>;
   if (!s) return service || engine.passkeyTicket || otherAccounts().length > 0 || wrapped() || !home ? <Login /> : <Landing />;
   // Not in the chats yet (a step of setting up is open): the home page stands alone, and its button leads to that step.
   if (home && (engine.suspended || !s.deviceId || !s.approved || s.user.needsPasskey || s.passkeyOffer || s.joinedByQr || engine.welcomePending)) return <Landing back={() => openApp()} />;

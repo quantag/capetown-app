@@ -2,25 +2,25 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * How to install CapeTown, per platform. Plain data, so the same steps are shown in Help, on the home page, and
+ * How to install GateCape, per platform. Plain data, so the same steps are shown in Help, on the home page, and
  * are written into index.html by the build for search engines (see vite.config.ts). In a text, **words** are
  * shown bold and {site} is the address people type. Keep the words "sign in" out of these texts: the home page
  * carries them, and tests press the button of that name.
  */
 import type { Platform } from './install';
 
-export const INSTALL_TITLE = 'Install CapeTown on your phone or computer';
-export const INSTALL_INTRO = 'CapeTown runs in the browser, so there is nothing to download from a store. You can still put it on your Home Screen or desktop: it then opens in its own window, with its own icon, and can notify you about messages and calls.';
+export const INSTALL_TITLE = 'Install GateCape on your phone or computer';
+export const INSTALL_INTRO = 'GateCape runs in the browser, so there is nothing to download from a store. You can still put it on your Home Screen or desktop: it then opens in its own window, with its own icon, and can notify you about messages and calls.';
 export const INSTALL_ALWAYS = 'The installed app updates itself. There is nothing to download again.';
 
 /** The Install button, wherever it stands: on the home page, in the messenger's menu and above the chat list. */
 export const INSTALL_BUTTON = 'Install app';
 export const INSTALL_HERE = { computer: 'Install on this computer', handheld: 'Install on this device' };
-export const INSTALL_DIALOG = 'Install CapeTown';
+export const INSTALL_DIALOG = 'Install GateCape';
 export const INSTALL_NOW = 'Install now';
-export const INSTALL_DONE = 'Installed. Look for the CapeTown icon on this device.';
+export const INSTALL_DONE = 'Installed. Look for the GateCape icon on this device.';
 /** In a browser tab, when the app was installed from this browser. */
-export const INSTALLED_HERE = 'CapeTown is already installed on this device. The steps below are for your other devices.';
+export const INSTALLED_HERE = 'GateCape is already installed on this device. The steps below are for your other devices.';
 export const INSTALL_OTHER = 'Steps for other devices';
 
 /**
@@ -31,7 +31,7 @@ export const WINDOWS_WAYS = {
   browser: {
     title: 'Way 1 · From your browser',
     tag: 'Recommended',
-    text: 'Chrome, Edge or Firefox turns CapeTown into an app: its own window, an icon in the Start menu and on the taskbar. Nothing is downloaded, and it keeps the account, chats and keys you already have in that browser.',
+    text: 'Chrome, Edge or Firefox turns GateCape into an app: its own window, an icon in the Start menu and on the taskbar. Nothing is downloaded, and it keeps the account, chats and keys you already have in that browser.',
   },
   program: {
     title: 'Way 2 · Windows program',
@@ -79,7 +79,7 @@ const chromeDesktop: Way = {
   steps: [
     `Open **{site}** in Chrome.`,
     `Click the **Install** icon at the right end of the address bar. If it is not there, open the **⋮** menu at the top right and choose **Cast, save, and share**, then **Install page as app…**`,
-    `Click **Install**. CapeTown opens in its own window.`,
+    `Click **Install**. GateCape opens in its own window.`,
   ],
 };
 const edgeDesktop: Way = {
@@ -87,7 +87,7 @@ const edgeDesktop: Way = {
   steps: [
     `Open **{site}** in Edge.`,
     `Open the **…** menu at the top right and choose **More tools**, then **Apps**, then **Install this site as an app**. Edge may also offer the install itself in the address bar.`,
-    `Click **Install**. CapeTown opens in its own window.`,
+    `Click **Install**. GateCape opens in its own window.`,
   ],
 };
 
@@ -96,7 +96,7 @@ const firefoxWindows: Way = {
   steps: [
     `Open **{site}** in Firefox on Windows. This needs version 143 or newer, or 150 if Firefox came from the Microsoft Store.`,
     `Click the icon with the arrow pointing down, at the right end of the address bar next to the star.`,
-    `CapeTown opens in its own window. When Windows asks to pin it to the taskbar, click **Yes**.`,
+    `GateCape opens in its own window. When Windows asks to pin it to the taskbar, click **Yes**.`,
   ],
 };
 
@@ -109,15 +109,15 @@ export const GUIDES: Record<Platform, Guide> = {
         `Open **{site}** in Safari.`,
         `Tap **Share**, the square with an arrow pointing up. On iOS 26 it can be inside the **•••** button next to the address.`,
         `Scroll down the list and tap **Add to Home Screen**. If you see the switch **Open as Web App**, leave it on.`,
-        `Tap **Add**. The CapeTown icon appears on your Home Screen.`,
-        `Open CapeTown from that icon and log in there. The installed app keeps its own data, apart from Safari, so it asks you once more.`,
+        `Tap **Add**. The GateCape icon appears on your Home Screen.`,
+        `Open GateCape from that icon and log in there. The installed app keeps its own data, apart from Safari, so it asks you once more.`,
       ],
     }],
     notes: [
-      `**Notifications work only in the installed app.** Open CapeTown from the Home Screen icon, go to Settings, then Notifications and Sounds, and tap Enable notifications. If you use several accounts, turn them on in each account.`,
+      `**Notifications work only in the installed app.** Open GateCape from the Home Screen icon, go to Settings, then Notifications and Sounds, and tap Enable notifications. If you use several accounts, turn them on in each account.`,
       `Chrome, Edge and Firefox on iPhone can do the same: their Share menu also has Add to Home Screen. In Chrome the Share square is inside the address bar, usually on its left. This needs iOS 16.4 or newer.`,
     ],
-    remove: `Touch and hold the CapeTown icon, then tap **Remove App**. This also deletes the keys and chats stored in the app on this device.`,
+    remove: `Touch and hold the GateCape icon, then tap **Remove App**. This also deletes the keys and chats stored in the app on this device.`,
   },
   android: {
     title: 'Android',
@@ -127,25 +127,25 @@ export const GUIDES: Record<Platform, Guide> = {
         `Open **{site}** in Chrome.`,
         `Tap the **⋮** menu next to the address bar.`,
         `Tap **Add to Home screen**. Depending on the Chrome version the item is called **Install app** or **Install and create shortcut**.`,
-        `Tap **Install**. CapeTown appears on your home screen and in the list of apps.`,
+        `Tap **Install**. GateCape appears on your home screen and in the list of apps.`,
       ],
     }],
     notes: [
       `Samsung Internet, Edge and Firefox have a similar item in their menu.`,
-      `Once installed, CapeTown shows up in the phone's Share menu, so you can send photos, files and links to a chat from other apps.`,
+      `Once installed, GateCape shows up in the phone's Share menu, so you can send photos, files and links to a chat from other apps.`,
       `To get notifications, open Settings, then Notifications and Sounds, and tap Enable notifications.`,
     ],
-    remove: `Touch and hold the CapeTown icon and choose **Uninstall**, or open the phone's Settings, then Apps, then CapeTown, then Uninstall.`,
+    remove: `Touch and hold the GateCape icon and choose **Uninstall**, or open the phone's Settings, then Apps, then GateCape, then Uninstall.`,
   },
   windows: {
     title: 'Windows',
     ways: [chromeDesktop, edgeDesktop, firefoxWindows],
     notes: [
-      `After installing you find CapeTown in the Start menu. Right-click its icon on the taskbar and choose **Pin to taskbar** to keep it there.`,
+      `After installing you find GateCape in the Start menu. Right-click its icon on the taskbar and choose **Pin to taskbar** to keep it there.`,
       `The steps for Chrome and Edge work on Linux and on a Chromebook too.`,
-      `In a browser that cannot install apps, CapeTown works the same way in a tab.`,
+      `In a browser that cannot install apps, GateCape works the same way in a tab.`,
     ],
-    remove: `In the CapeTown window open the **⋮** menu (in Edge **…**) and choose **Uninstall CapeTown**. You can also remove it in Windows Settings, under Apps. In Firefox click the same icon in the address bar of the CapeTown window.`,
+    remove: `In the GateCape window open the **⋮** menu (in Edge **…**) and choose **Uninstall GateCape**. You can also remove it in Windows Settings, under Apps. In Firefox click the same icon in the address bar of the GateCape window.`,
   },
   mac: {
     title: 'Mac',
@@ -155,16 +155,16 @@ export const GUIDES: Record<Platform, Guide> = {
         steps: [
           `Open **{site}** in Safari. This needs macOS Sonoma 14 or newer.`,
           `In the menu bar choose **File**, then **Add to Dock**. The **Share** button in the toolbar has the same item.`,
-          `Click **Add**. CapeTown appears in the Dock.`,
-          `Open CapeTown from the Dock. If it asks you to log in, do it there once.`,
+          `Click **Add**. GateCape appears in the Dock.`,
+          `Open GateCape from the Dock. If it asks you to log in, do it there once.`,
         ],
       },
       chromeDesktop,
       edgeDesktop,
     ],
     notes: [
-      `To get notifications and the unread number on the icon, allow notifications when CapeTown asks inside the installed app. You can change this later in System Settings, under Notifications.`,
+      `To get notifications and the unread number on the icon, allow notifications when GateCape asks inside the installed app. You can change this later in System Settings, under Notifications.`,
     ],
-    remove: `Installed from Safari: delete CapeTown from the Applications folder inside your home folder. Installed from Chrome or Edge: in the CapeTown window open the **⋮** menu and choose **Uninstall CapeTown**.`,
+    remove: `Installed from Safari: delete GateCape from the Applications folder inside your home folder. Installed from Chrome or Edge: in the GateCape window open the **⋮** menu and choose **Uninstall GateCape**.`,
   },
 };

@@ -3,7 +3,8 @@
 
 import { cameraOn } from './maskCamera';
 import { claimAudio } from './audioSession';
-import { BaseKeyProvider, Room, RoomEvent, Track, isE2EESupported, type Participant } from 'livekit-client';
+import { BaseKeyProvider, Room, RoomEvent, Track, type Participant } from 'livekit-client';
+import { beforeCall, callsRunning, callsSupported, countCall, refreshPeople } from './callLoad';
 import E2EEWorker from 'livekit-client/e2ee-worker?worker';
 import { engine } from './engine';
 import { getPrefs, type MediaKind } from './mediaPrefs';
@@ -96,39 +97,37 @@ export function devicesOf(state: Pick<CallState, 'room' | 'handover'>, p: Partic
   return [state.room.localParticipant, ...shownRemotes(state)].filter((x) => userOf(x) === userOf(p)).length;
 }
 
-export function callsSupported(): boolean {
-  return isE2EESupported();
-}
+// These need no call library and live in lib/callLoad.ts, which is in the first download.
+export { beforeCall, callsRunning, callsSupported, refreshPeople };
 
 /**
- * A game's voice (lib/gameRoom.ts) is a call beside the ordinary ones: it gives way when an ordinary call is
- * joined, and it does not start while one is running.
+ * What a room beside the ordinary calls may ask for (VR chat, lib/vr/session.ts): `mix` plays the others through
+ * that audio context, so each voice can be given a place; `steady` keeps videos coming that are not shown in a
+ * video element on the page (they are drawn in 3D); `mayListen` stays in the room when there is no microphone.
  */
-export const beforeCall = new Set<() => void>();
-let running = 0;
-export const callsRunning = (): number => running;
-
-export async function joinCall(convId: string, callId: string, video: boolean, onChange: () => void, opts: { listenOnly?: boolean; side?: boolean } = {}): Promise<CallState> {
+export interface JoinOpts { listenOnly?: boolean; side?: boolean; mix?: AudioContext; steady?: boolean; mayListen?: boolean }
+export async function joinCall(convId: string, callId: string, video: boolean, onChange: () => void, opts: JoinOpts = {}): Promise<CallState> {
   if (opts.side) return join(convId, callId, video, onChange, opts);
   // An ordinary call counts from its first moment, while it is still connecting, so that a game's voice cannot
   // slip in beside it; the count is taken back when the call ends or never came to be.
   for (const f of [...beforeCall]) f();
-  running++;
+  countCall(1);
   let counted = true;
-  const back = () => { if (counted) { counted = false; running--; } };
+  const back = () => { if (counted) { counted = false; countCall(-1); } };
   try {
     const st = await join(convId, callId, video, onChange, opts);
     if (st.room.state === 'disconnected') back(); else st.room.once(RoomEvent.Disconnected, back);
     return st;
   } catch (e) { back(); throw e; }
 }
-async function join(convId: string, callId: string, video: boolean, onChange: () => void, opts: { listenOnly?: boolean; side?: boolean }): Promise<CallState> {
-  if (!isE2EESupported()) throw new Error('This browser cannot join end-to-end encrypted calls. Please update it.');
+async function join(convId: string, callId: string, video: boolean, onChange: () => void, opts: JoinOpts): Promise<CallState> {
+  if (!callsSupported()) throw new Error('This browser cannot join end-to-end encrypted calls. Please update it.');
   const keyProvider = new MlsKeyProvider();
   const group = engine.callGroup(convId, callId);
   const prefs = getPrefs();
   const room = new Room({
-    adaptiveStream: true,
+    adaptiveStream: !opts.steady,
+    ...(opts.mix ? { webAudioMix: { audioContext: opts.mix } } : {}),
     dynacast: true,
     audioCaptureDefaults: prefs.audioinput ? { deviceId: prefs.audioinput } : undefined,
     videoCaptureDefaults: prefs.videoinput ? { deviceId: prefs.videoinput } : undefined,
@@ -177,13 +176,15 @@ async function join(convId: string, callId: string, video: boolean, onChange: ()
   for (const ev of [RoomEvent.ParticipantConnected, RoomEvent.ParticipantDisconnected, RoomEvent.TrackSubscribed, RoomEvent.TrackUnsubscribed, RoomEvent.LocalTrackPublished, RoomEvent.TrackMuted, RoomEvent.TrackUnmuted, RoomEvent.ActiveSpeakersChanged, RoomEvent.ParticipantEncryptionStatusChanged, RoomEvent.Disconnected]) {
     room.on(ev as any, onChange);
   }
+  room.on(RoomEvent.ParticipantConnected, (p) => void engine.maybeOpened(userOf(p)).then(onChange));
   room.on(RoomEvent.ParticipantConnected, () => { people(); setTimeout(() => { people(); onChange(); }, HANDOVER_MS + 500); }).on(RoomEvent.ParticipantDisconnected, people);
   const { url, token } = await engine.callToken(group, callId);
   await room.connect(url, token);
+  for (const p of room.remoteParticipants.values()) void engine.maybeOpened(userOf(p)).then(onChange);
   // Taking a call over from another device of mine: listening only, until that device has let go.
   if (!opts.listenOnly) {
     // A game's voice with no microphone is no use: it leaves the room again and says why.
-    try { await room.localParticipant.setMicrophoneEnabled(true); } catch (e) { if (!opts.side) throw e; (state as any).cleanup?.(); await room.disconnect().catch(() => {}); throw e; }
+    try { await room.localParticipant.setMicrophoneEnabled(true); } catch (e) { if (!opts.side) throw e; if (opts.mayListen) { state.error = 'no microphone'; people(); onChange(); return state; } (state as any).cleanup?.(); await room.disconnect().catch(() => {}); throw e; }
     if (video) await cameraOn(room);
   }
   people();
@@ -209,4 +210,3 @@ export async function switchDevice(state: CallState, kind: MediaKind, deviceId: 
 export { Track };
 
 /** After a handover step: the code and the tiles are worked out again. */
-export function refreshPeople(state: CallState) { (state as any).people?.(); }

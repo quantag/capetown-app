@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useState, type MouseEvent } from 'react';
-import { API_URL } from '../lib/apiUrl';
 import { FAME_GAMES, fameSpec, fameText, type FameSpec } from '../lib/fame';
+import { keptTables, publicTables, type PublicTables } from '../lib/famePublic';
 import { FAME_HEAD, FAME_HOW, FAME_LEAD, FAME_PATH, GAMES_MORE_BUTTON, famePath, gamePath, siteGame, type SiteGameId } from '../lib/gamesSite';
 import { G } from './GameKit';
 import { I, Icon } from './icons';
@@ -12,26 +12,17 @@ import { I, Icon } from './icons';
  * The public halls of fame, part of the games pages: /games/fame/ names the champion of every game and
  * /games/fame/<id>/ shows one game's first ten. Read with no account from the server's one public answer
  * (GET /fame/public: per table names and numbers of the people who agreed to be on the web, nothing else).
- * This is the only part of the games pages that asks the server anything, and it sends nothing about the visitor.
+ * It sends nothing about the visitor.
  */
-type Tables = Record<string, { name: string; v: number }[]>;
-let kept: { at: number; tables: Tables } | null = null;
-async function read(): Promise<Tables> {
-  if (kept && Date.now() - kept.at < 30_000) return kept.tables;
-  const r = await fetch(`${API_URL}/fame/public`, { credentials: 'omit', referrerPolicy: 'no-referrer' });
-  if (!r.ok) throw new Error(r.status === 429 ? 'Too many requests. Please wait a moment and open the page again.' : 'The tables cannot be read right now. Please try again in a moment.');
-  const tables = ((await r.json()) as { tables?: Tables }).tables ?? {};
-  kept = { at: Date.now(), tables };
-  return tables;
-}
+type Tables = PublicTables;
 const LEVEL = () => new URLSearchParams(location.search).get('level') ?? '';
 
 export default function FameSite({ game, go }: { game: SiteGameId | null; go: (path: string) => void }) {
-  const [tables, setTables] = useState<Tables | null>(kept?.tables ?? null);
+  const [tables, setTables] = useState<Tables | null>(keptTables);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    read().then((t) => { if (live) setTables(t); }).catch((e) => { if (live) setErr(e instanceof TypeError ? 'The tables cannot be read right now. Please check the connection and try again.' : e.message); });
+    publicTables().then((t) => { if (live) setTables(t); }).catch((e) => { if (live) setErr(e instanceof TypeError ? 'The tables cannot be read right now. Please check the connection and try again.' : e.message); });
     return () => { live = false; };
   }, [game]);
   // A plain click moves inside the page; a click for a new tab or window is left to the browser.
@@ -47,7 +38,7 @@ export default function FameSite({ game, go }: { game: SiteGameId | null; go: (p
       <>
         <section className="lhero ghero fhero">
           <div className="lwrap">
-            <p className="leyebrow">CapeTown Games</p>
+            <p className="leyebrow">GateCape Games</p>
             <h1>{FAME_HEAD}</h1>
             <p className="llead">{FAME_LEAD}</p>
           </div>
@@ -90,7 +81,7 @@ function One({ spec, tables, err, to }: { spec: FameSpec; tables: Tables | null;
         <div className="lwrap">
           <p className="leyebrow"><a href={FAME_PATH} onClick={to(FAME_PATH)}>Halls of fame</a></p>
           <h1>{spec.name}: hall of fame</h1>
-          <p className="llead">{spec.what}{spec.mode === 'wins' ? '' : spec.runs ? ': the first ten games' : ''}, among the players of the CapeTown messenger who chose to be listed.</p>
+          <p className="llead">{spec.what}{spec.mode === 'wins' ? '' : spec.runs ? ': the first ten games' : ''}, among the players of the GateCape messenger who chose to be listed.</p>
         </div>
       </section>
       <section className={`lsec gsec fsec g-${spec.id}`} data-fame-site={spec.id} data-fame-opt={opt}>

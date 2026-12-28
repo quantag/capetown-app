@@ -9,6 +9,9 @@ import { store } from './store';
 declare const __TERMINAL_VERSION__: string;
 export const VERSION = __TERMINAL_VERSION__;
 
+/** The system this runs on, as people know it. */
+export const SYSTEM = process.platform === 'darwin' ? 'macOS' : process.platform === 'freebsd' ? 'FreeBSD' : 'Linux';
+
 export const DEFAULT_SERVER = 'https://api.capetown-app.site';
 let chosen = DEFAULT_SERVER;
 export const server = () => chosen;
@@ -24,6 +27,8 @@ export const hooks = {
   bell: () => {},
   /** The engine wants to begin anew (signed out, or the account was suspended). */
   restart: () => {},
+  /** A message was put into the store, a new one or one that changed. */
+  stored: (_id: string) => {},
 };
 
 const listeners = new Map<string, Set<() => void>>();
@@ -63,7 +68,7 @@ export function install(name: string) {
   put('top', g);
   put('localStorage', keptStorage());
   put('sessionStorage', shortStorage());
-  put('navigator', { userAgent: `CapeTownTerminal/${VERSION} (Linux) name=${encodeURIComponent(name)}`, onLine: true, maxTouchPoints: 0, language: 'en' });
+  put('navigator', { userAgent: `CapeTownTerminal/${VERSION} (${SYSTEM}) name=${encodeURIComponent(name)}`, onLine: true, maxTouchPoints: 0, language: 'en' });
   put('location', { origin: 'https://terminal.invalid', hostname: 'terminal.invalid', host: 'terminal.invalid', href: 'https://terminal.invalid/', protocol: 'https:', pathname: '/', search: '', hash: '', reload: () => hooks.restart(), replace: () => {} });
   put('history', { state: null, replaceState() {}, pushState() {} });
   put('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));

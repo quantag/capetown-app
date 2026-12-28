@@ -2,9 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { OfficialMark } from './Official';
+import { StaffMark } from './StaffMark';
+import { profileLink } from '../lib/profileLink';
 import { squarePhoto } from '../lib/photo';
 import { useEffect, useState } from 'react';
 import { downloadAndDecrypt } from '../lib/attachments';
+import { BigFile } from './ChatView';
 import { listMessages } from '../lib/storage';
 import { engine, type Message } from '../lib/engine';
 import { useEngine } from './App';
@@ -14,6 +17,7 @@ import { Verify } from './ConversationInfo';
 import { I, Icon, Tile } from './icons';
 import { openBackground, openReport } from './profileBus';
 import { Gallery } from './Gallery';
+import { PageOf } from './PageForm';
 import { ServicesOf } from './Services';
 import { TimerSetting } from './Timer';
 import { fmtTime } from './Main';
@@ -46,6 +50,13 @@ export function Profile({ userId, onClose, onOpenChat, onCall }: {
     listMessages<Message>(direct.id).then((ms) => setMedia(ms.filter((m) => m.type === 'file' && m.file).sort((a, b) => b.at - a.at)));
   }, [direct?.id, direct?.lastAt]);
 
+  const [copied, setCopied] = useState('');
+  const copyLink = (username: string) => run(async () => {
+    await navigator.clipboard.writeText(profileLink(username));
+    setCopied('Link copied');
+    // The link of a private profile is of no use to a stranger; better said now than found out later.
+    await engine.lookupUser(`@${username}`).catch((e) => { if (e?.status === 404) setCopied('Link copied. The profile is private: it opens only for people who know them'); });
+  });
   const run = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
@@ -87,8 +98,10 @@ export function Profile({ userId, onClose, onOpenChat, onCall }: {
             )}
             {c?.myPhoto && <div className="muted small" data-ownphoto="1">Photo set by you. Only you see it.</div>}
             {c?.alias && c.name && <div className="muted small">Name on their account: {c.name}</div>}
-            <div className="muted">{c?.username ? `@${c.username}` : ''}</div>
+            <div className="muted">{c?.username && name !== `@${c.username}` ? `@${c.username}` : ''}</div>
+            {c?.closed && <div className="privatemark" data-private>Profile is private</div>}
             <OfficialMark userId={userId} label />
+            <StaffMark userId={userId} />
             {engine.aboutOf(userId) && <div className="about">{engine.aboutOf(userId)}</div>}
             {engine.statusOf(userId) && <div className={`small ${engine.statusOf(userId) === 'online' ? 'online' : 'muted'}`}>{engine.statusOf(userId)}</div>}
             {c?.verified && !c.changedKey && <div className="small verified">Verified safety number</div>}
@@ -102,6 +115,7 @@ export function Profile({ userId, onClose, onOpenChat, onCall }: {
           </div>
           <Gallery userId={userId} />
           <ServicesOf userId={userId} />
+          <PageOf userId={userId} />
           <div className="group">
             {c?.saved ? (
               <button className="rowbtn" onClick={() => run(() => engine.updateContact(userId, { saved: false }))}><Tile d={I.user} color="#8e8e93" /><span className="grow">Remove from Contacts</span></button>
@@ -109,6 +123,7 @@ export function Profile({ userId, onClose, onOpenChat, onCall }: {
               <button className="rowbtn" onClick={() => run(() => engine.updateContact(userId, { saved: true }))}><Tile d={I.plus} color="#30a46c" /><span className="grow">Add to Contacts</span></button>
             )}
             <button className="rowbtn" onClick={() => { setAlias(c?.alias ?? ''); setRenaming(true); }}><Tile d={I.compose} color="#3390ec" /><span className="grow">Rename</span></button>
+            {c?.username && <button className="rowbtn" name="copyprofile" onClick={() => copyLink(c.username!)}><Tile d={I.copy} color="#3390ec" /><span className="grow">{copied || 'Copy Link to Profile'}</span></button>}
             {c && (
               <label className="rowbtn" role="button">
                 <Tile d={I.photo} color="#e8833a" /><span className="grow">{c.myPhoto ? 'Change Photo' : 'Set Photo'}</span>
@@ -136,7 +151,7 @@ export function Profile({ userId, onClose, onOpenChat, onCall }: {
             <>
               <h5 className="grouptitle">Shared files</h5>
               <div className="group">
-                {files.map((m) => (
+                {files.map((m) => (m.file!.big ? <div key={m.id} className="rowbtn bigrow"><BigFile m={m} /></div> :
                   <button key={m.id} className="rowbtn" onClick={() => run(() => saveFile(m))}>
                     <Tile d={m.file!.mime.startsWith('video/') || /\.(mov|mp4|m4v|webm)$/i.test(m.file!.name) ? I.video : I.attach} color="#f0a020" />
                     <span className="grow">{m.file!.name}</span>

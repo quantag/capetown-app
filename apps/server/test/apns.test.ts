@@ -72,10 +72,11 @@ describe('ringing', () => {
     expect(phoneCallId(c, 'one')).toBe(a);
     expect(phoneCallId(c, 'two')).not.toBe(a);
   });
-  it('stops one account from ringing a person without end', () => {
-    for (let i = 0; i < 10; i++) expect(mayRing('d', 'c', 1000 + i)).toBe(true);
-    expect(mayRing('d', 'c', 2000)).toBe(false);
-    expect(mayRing('d', 'other', 2000)).toBe(true);
-    expect(mayRing('d', 'c', 2000 + 3_600_000)).toBe(true);
+  it('stops one account from ringing a person without end', async () => {
+    // Counted in the shared store (memory here), in a window of an hour; other names than any other run's.
+    const d = `d${Date.now()}`;
+    for (let i = 0; i < 10; i++) expect(await mayRing(d, 'c')).toBe(true);
+    expect(await mayRing(d, 'c')).toBe(false);
+    expect(await mayRing(d, 'other')).toBe(true);
   });
 });

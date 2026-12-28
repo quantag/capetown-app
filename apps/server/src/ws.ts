@@ -5,7 +5,10 @@ import type { FastifyInstance } from 'fastify';
 import { sessionFromToken } from './auth.js';
 import { markGone, listen, markSeen } from './hub.js';
 import { pool } from './db.js';
+import { callerAddress } from './caller.js';
 import { config } from './config.js';
+import { countSockets } from './node.js';
+import { giveBack, take } from './shared.js';
 import { beat, goodTz } from './screentime.js';
 
 /**
@@ -23,13 +26,17 @@ const AUTH_FRAME_MAX = 512;       // bytes; a token is far shorter
 const FRAME_MAX = 256;            // bytes, after sign-in (a ping)
 const FRAMES_PER_MINUTE = 120;    // after sign-in; the app pings a few times a minute
 const UNAUTH_PER_ADDRESS = 20;    // open connections of one address that have not signed in yet
-const PER_ADDRESS = 200;          // open connections of one address in all
+const PER_ADDRESS = 200;          // open connections of one address in all, on one node
+/** A connection has ten seconds to sign in; the shared count of those that have not starts again after this long. */
+const UNAUTH_WINDOW_MS = 15_000;
 const unauth = new Map<string, number>(), open = new Map<string, number>();
+let sockets = 0;
+countSockets(() => sockets);
 const bump = (m: Map<string, number>, k: string, d: number) => { const n = (m.get(k) ?? 0) + d; if (n > 0) m.set(k, n); else m.delete(k); };
 
 export async function ws(app: FastifyInstance) {
   app.get('/ws', { websocket: true }, (socket, req) => {
-    const ip = req.ip;
+    const ip = callerAddress(req.ip);
     let unlisten: (() => void) | null = null;
     let deviceId: string | null = null;
     let userId = '';
@@ -37,13 +44,23 @@ export async function ws(app: FastifyInstance) {
     let token = '';
     let checkedAt = 0;
     let counted = true;       // still counted as "not signed in" for its address
+    // The same count over all API nodes (shared.ts), so that more nodes do not mean more such connections for one
+    // address. A connection is in it from its start until it signs in or closes; the count forgets by itself what
+    // a node that stopped could not take back.
+    let everywhere: 'asking' | 'in' | 'out' = 'asking';
+    const leaveCount = () => { if (everywhere === 'in') giveBack(`ws-unauth:${ip}`).catch(() => {}); everywhere = 'out'; };
     let busy = false;         // the sign-in frame is being checked
     let windowStart = Date.now(), frames = 0;
     const shut = (code: number, why: string) => { try { socket.close(code, why); } catch { try { socket.terminate(); } catch { /* gone */ } } };
     const send = (o: object) => { try { if (socket.readyState === 1) socket.send(JSON.stringify(o)); } catch { /* gone */ } };
 
-    bump(open, ip, 1); bump(unauth, ip, 1);
+    bump(open, ip, 1); bump(unauth, ip, 1); sockets++;
     if ((unauth.get(ip) ?? 0) > UNAUTH_PER_ADDRESS || (open.get(ip) ?? 0) > PER_ADDRESS) shut(1013, 'too many connections');
+    else take(`ws-unauth:${ip}`, UNAUTH_PER_ADDRESS, UNAUTH_WINDOW_MS).then((ok) => {
+      if (!ok) { everywhere = 'out'; return shut(1013, 'too many connections'); }
+      // Signed in or closed while this was asked: it is not counted any more.
+      if (everywhere === 'out') giveBack(`ws-unauth:${ip}`).catch(() => {}); else everywhere = 'in';
+    }, () => {});
     const timer = setTimeout(() => shut(4001, 'auth timeout'), 10_000);
 
     // A protocol error on the socket (bad frame, too large) must not become an uncaught 'error' event.
@@ -74,7 +91,7 @@ export async function ws(app: FastifyInstance) {
         userId = s.userId;
         token = tok;
         checkedAt = Date.now();
-        if (counted) { counted = false; bump(unauth, ip, -1); }
+        if (counted) { counted = false; bump(unauth, ip, -1); leaveCount(); }
         markSeen(deviceId);
         await pool.query('UPDATE devices SET last_seen=now() WHERE id=$1', [deviceId]);
         // A revoked device is disconnected at once (the event comes through Redis from any instance).
@@ -114,8 +131,9 @@ export async function ws(app: FastifyInstance) {
     });
     socket.on('close', () => {
       clearTimeout(timer);
-      bump(open, ip, -1);
+      bump(open, ip, -1); sockets--;
       if (counted) { counted = false; bump(unauth, ip, -1); }
+      leaveCount();
       if (deviceId && inUse) { inUse = false; beat(userId, deviceId, false, tz); }
       // "Last seen" is the moment the device went away.
       if (deviceId) pool.query('UPDATE devices SET last_seen=now() WHERE id=$1', [deviceId]).catch(() => {});

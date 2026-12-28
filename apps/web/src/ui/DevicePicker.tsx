@@ -30,7 +30,7 @@ export function DevicePicker({ onChange, askPermission = false }: { onChange?: (
     <div className="devicepicker">
       {needsAccess && (
         <>
-          <p className="muted small">To pick a microphone or camera, CapeTown needs permission to see your devices. Calls use the system defaults until then.</p>
+          <p className="muted small">To pick a microphone or camera, GateCape needs permission to see your devices. Calls use the system defaults until then.</p>
           <button type="button" className="secondary" onClick={() => setAsk(true)}>Choose devices…</button>
         </>
       )}

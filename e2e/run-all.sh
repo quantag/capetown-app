@@ -23,20 +23,35 @@ mkdir -p "$SHOTS" 2>/dev/null || { sudo -n mkdir -p "$SHOTS" && sudo -n chown -R
 export DATABASE_URL=${DATABASE_URL:-postgres://capetown:capetown@localhost:5432/capetown}
 export REDIS_URL=${REDIS_URL:-redis://localhost:6379}
 export LIVEKIT_API_KEY=${LIVEKIT_API_KEY:-devkey} LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET:-secret}
-export DEV_LOGIN=1 NODE_ENV=test PQ_KEY_PACKAGES=1 SCREEN_TIME=1
+export DEV_LOGIN=1 NODE_ENV=test PQ_KEY_PACKAGES=1 SCREEN_TIME=1 APP_USE=1 SSH_RELAY=all SSH_RELAY_PRIVATE=1 MAIL_RELAY=all TESTER_RELAY=all DB_RELAY=all CALENDAR_RELAY=all MICROSOFT_CLIENT_ID=00000000-0000-4000-8000-00000000e2e0 CHECKS=all VPN_RELAY=all
 # The messenger's second address and the information site, as in deploy/docker-compose.yml (new-address.mjs).
-export CORS_ORIGINS=http://localhost:5173,https://capetown-app.site,https://getcapetown.app PASSKEY_ORIGINS=http://localhost:5173,https://capetown-app.site,https://getcapetown.app
-export WEBAUTHN_RP_ID=localhost INFO_ORIGIN=https://getcapetown.com
+export CORS_ORIGINS=http://localhost:5173,https://capetown-app.site,https://gatecape.app,https://getcapetown.app PASSKEY_ORIGINS=http://localhost:5173,https://capetown-app.site,https://gatecape.app,https://getcapetown.app
+export WEBAUTHN_RP_ID=localhost INFO_ORIGIN=https://gatecape.com,https://getcapetown.com
 # The identity reset waits 24 hours in production; reset-delay.mjs needs it short.
 export RESET_DELAY_SECONDS=${RESET_DELAY_SECONDS:-15}
 # One account's hourly budget for filling other devices' queues is 1 GB in production; limits.mjs needs to reach it.
 export RELAY_BYTES_PER_HOUR=${RELAY_BYTES_PER_HOUR:-67108864}
+# A Disk holds 1 GB per account in production; disk.mjs needs to fill one.
+export DISK_BYTES_PER_USER=${DISK_BYTES_PER_USER:-3000000} DISK_FREE_BYTES=${DISK_FREE_BYTES:-0} DISK_FREE_PERCENT=${DISK_FREE_PERCENT:-0}
 # The iPhone app signs in with a Google client of its own; native-app.mjs needs the server to name one.
 export GOOGLE_IOS_CLIENT_ID=${GOOGLE_IOS_CLIENT_ID:-100000000000-e2etestclient0000000000000000000.apps.googleusercontent.com}
 
 # Apple's push service, played by native-calls.mjs on this port; the key is made up for each run.
 export APNS_KEY=${APNS_KEY:-$(openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 2>/dev/null | base64 -w0)}
 export APNS_KEY_ID=${APNS_KEY_ID:-E2ETESTKEY} APNS_TEAM_ID=${APNS_TEAM_ID:-E2ETESTTEA} APNS_HOST=${APNS_HOST:-http://localhost:9443}
+
+# A Share-IT server for files over 100 MB, played by big-file.mjs on this port.
+export BIG_FILES_URL=${BIG_FILES_URL:-http://localhost:9555/api}
+
+# MET Norway's forecasts, played by weather.mjs on this port.
+export WEATHER_URL=${WEATHER_URL:-http://localhost:9556/forecast}
+
+# CelesTrak's orbits of satellites, played by astro.mjs on this port.
+export SKY_URL=${SKY_URL:-http://localhost:9558/gp}
+
+# Microsoft's and ORCID's sign-in, played by outside-signin.mjs on this port.
+export ORCID_CLIENT_ID=${ORCID_CLIENT_ID:-APP-E2ETESTCLIENT000} ORCID_CLIENT_SECRET=${ORCID_CLIENT_SECRET:-e2e-orcid-secret} ORCID_BASE=${ORCID_BASE:-http://localhost:9557}
+export MICROSOFT_CLIENT_SECRET=${MICROSOFT_CLIENT_SECRET:-e2e-microsoft-secret} MICROSOFT_BASE=${MICROSOFT_BASE:-http://localhost:9557/ms}
 
 # Small fixtures the tests upload.
 node -e '
@@ -52,8 +67,34 @@ pids=()
 cleanup() { for p in "${pids[@]}"; do kill "$p" 2>/dev/null; done; }
 trap cleanup EXIT
 
-(cd apps/server && exec node --import tsx src/index.ts) > "$LOGS/api.log" 2>&1 &
-pids+=($!)
+# E2E_NODES=3 runs that many API nodes on one database and Redis, behind e2e/balancer.mjs, which gives every
+# request to the next node in turn: the tests then prove that it does not matter which node a request reaches.
+NODES=${E2E_NODES:-1}
+if [ "$NODES" -gt 1 ]; then
+  # All nodes run in apps/server and so share one attachments folder, as the nodes of one server share a volume
+  # (unless E2E_STORES=1, below).
+  ports=()
+  for i in $(seq 1 "$NODES"); do
+    ports+=($((8080 + i)))
+    # E2E_STORES=1: every node is a server of its own for uploaded files (own folder, own store name) and copies
+    # what it lacks from the others, as nodes on different servers do. Tests that look into the folder itself
+    # (gallery, saved, housekeeping) are for the shared folder.
+    store=()
+    [ "${E2E_STORES:-}" != 1 ] || { rm -rf "/tmp/e2e/store$i"; peers=""; for j in $(seq 1 "$NODES"); do [ "$j" = "$i" ] || peers="$peers,s$j=http://localhost:$((8080 + j))"; done
+      store=(FILE_STORE="s$i" ATTACHMENTS_DIR="/tmp/e2e/store$i" NODE_URL="http://localhost:$((8080 + i))" NODE_PEERS="${peers#,}"); }
+    (cd apps/server && exec env PORT=$((8080 + i)) NODE_ID="node$i" PUBLIC_API_URL=http://localhost:8080 "${store[@]}" node --import tsx src/index.ts) > "$LOGS/api$i.log" 2>&1 &
+    pids+=($!)
+    # The first one makes the tables; the others then find them.
+    [ "$i" -gt 1 ] || for _ in $(seq 1 60); do curl -fsS -m 2 http://localhost:8081/health >/dev/null 2>&1 && break; sleep 1; done
+  done
+  for p in "${ports[@]}"; do for _ in $(seq 1 60); do curl -fsS -m 2 "http://localhost:$p/health" >/dev/null 2>&1 && break; sleep 1; done; done
+  node e2e/balancer.mjs 8080 "${ports[@]}" > "$LOGS/balancer.log" 2>&1 &
+  pids+=($!)
+  echo "$NODES API nodes behind a balancer."
+else
+  (cd apps/server && exec node --import tsx src/index.ts) > "$LOGS/api.log" 2>&1 &
+  pids+=($!)
+fi
 (cd apps/web && VITE_API_URL=http://localhost:8080 exec npx vite --port 5173 --strictPort) > "$LOGS/web.log" 2>&1 &
 pids+=($!)
 
@@ -62,28 +103,63 @@ wait_for http://localhost:8080/health || { echo "FAIL  the API did not start:"; 
 wait_for http://localhost:5173/ || { echo "FAIL  the web app did not start:"; tail -20 "$LOGS/web.log"; exit 1; }
 [ "$(curl -fsS -m 3 http://localhost:7880/ 2>/dev/null)" = OK ] || { echo "FAIL  LiveKit does not answer on :7880 (start: livekit-server --dev)"; exit 1; }
 
-# Which tests run. Named on the command line: those. Otherwise it depends on the version on top of CHANGELOG.md:
-# a big release (x.y or x.y.0) runs everything; a small fix (x.y.z) runs the short list in e2e/quick.txt, which
-# holds the basics (sign-in, messages, a call) and the tests for what the fix touched. E2E_FULL=1 runs everything.
+# Which tests run. Named on the command line: those. Everything runs only for a big release that the person
+# names (their rule since 2026-12-27): E2E_FULL=1, or the file e2e/full-run holding the version on top of the
+# changelog. Otherwise, for every build, the short run, as e2e/quick.txt describes it:
+#   the fixed core,
+#   every test that changed since the build that is on the site,
+#   every test named like a source file that changed since then (ui/games/Bomber.tsx: bomber, bomber-net),
+#   the tests of every rule in quick.txt that a changed path matches, and its hand list.
+# The build on the site names its commit in version.json. If that commit cannot be found here, or the head does
+# not come from it, the run says so and takes the wider set (the first rule) instead of guessing.
 version=$(grep -m1 -oE '^## [0-9]+\.[0-9]+(\.[0-9]+)?' CHANGELOG.md | cut -c4-)
-# A small fix on top of a big release that is not on the site yet (several versions pushed between two builds)
-# still needs the full run for that big release: the short list is taken only when the site already shows the
-# same x.y. If the site cannot be asked, everything runs.
-if [ $# -eq 0 ] && [ "${E2E_FULL:-}" != 1 ] && [[ "$version" =~ ^[0-9]+\.[0-9]+\.[1-9][0-9]*$ ]]; then
-  live=$(curl -fsS -m 10 "${E2E_LIVE_URL:-https://capetown-app.site/version.json}" 2>/dev/null | grep -oE '"version":"[0-9]+\.[0-9]+' | cut -d'"' -f4)
-  if [ "$live" != "${version%.*}" ]; then
-    echo "v$version is a small fix, but the site shows v${live:-unknown}, not v${version%.*}: running everything."
-    E2E_FULL=1
-  fi
-fi
+if [ "$(cat e2e/full-run 2>/dev/null | tr -d '[:space:]')" = "$version" ]; then E2E_FULL=1; fi
+all=()
+for f in e2e/*.mjs; do n=$(basename "$f" .mjs); [ "$n" = ui ] || [ "$n" = balancer ] || all+=("$n"); done
+server_changed=
 if [ $# -gt 0 ]; then tests=("$@");
-elif [ "${E2E_FULL:-}" != 1 ] && [[ "$version" =~ ^[0-9]+\.[0-9]+\.[1-9][0-9]*$ ]] && [ -f e2e/quick.txt ]; then
-  tests=()
-  while read -r n _; do case "$n" in ''|\#*) ;; *) [ -f "e2e/$n.mjs" ] && tests+=("$n") ;; esac; done < e2e/quick.txt
-  echo "Small fix v$version: short test list (${#tests[@]} tests). E2E_FULL=1 runs all."
+elif [ "${E2E_FULL:-}" = 1 ] || [ ! -f e2e/quick.txt ]; then tests=("${all[@]}"); server_changed=1; echo "Full run: ${#tests[@]} tests.";
 else
+  picked=$(mktemp)
+  grep -vE '^[[:space:]]*(#|@|!|$)' e2e/quick.txt | awk '{print $1}' > "$picked"
+  base=${E2E_SINCE:-$(curl -fsS -m 10 "${E2E_LIVE_URL:-https://gatecape.app/version.json}" 2>/dev/null | grep -oE '"build":"[0-9a-f]{7,40}' | cut -d'"' -f4)}
+  if [ -n "$base" ] && ! git cat-file -e "$base^{commit}" 2>/dev/null; then git fetch -q --deepen=400 2>/dev/null || true; fi
+  if [ -n "$base" ] && git merge-base --is-ancestor "$base" HEAD 2>/dev/null; then
+    changed=$(git diff --name-only "$base" HEAD; git diff --name-only HEAD)
+    note="changes since ${base:0:7}"
+  else
+    # Not found: as if the gate itself had changed, which takes the wider set.
+    changed=e2e/run-all.sh
+    note="the build on the site (${base:-unknown}) was not found in this history, so the wider set runs"
+  fi
+  echo "$changed" | sed -nE 's#^e2e/([^/]+)\.mjs$#\1#p' >> "$picked"
+  # Names of the changed source files, in small letters with no signs: "apps/web/src/ui/games/BomberNet.tsx" gives "bombernet".
+  stems=$(echo "$changed" | grep -vE '^(e2e/|docs/|CHANGELOG)' | sed -E 's#.*/##; s#\.[A-Za-z0-9]+$##' | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9\n' | sort -u)
+  for n in "${all[@]}"; do
+    # A test belongs to a file when the file's name begins with the test's first word (four letters or more).
+    w=${n%%-*}; [ ${#w} -ge 4 ] || continue
+    echo "$stems" | grep -q "^$w" && echo "$n" >> "$picked"
+  done
+  while IFS= read -r line; do
+    pattern=$(echo "${line%% : *}" | sed -E 's/^@[[:space:]]*//'); names=${line#* : }
+    echo "$changed" | grep -qE "$pattern" && echo "$names" | tr ' ' '\n' >> "$picked"
+  done < <(grep -E '^@ .* : ' e2e/quick.txt)
+  echo "$changed" | grep -q '^apps/server/' && server_changed=1
   tests=()
-  for f in e2e/*.mjs; do n=$(basename "$f" .mjs); [ "$n" = ui ] || tests+=("$n"); done
+  while read -r n; do [ -f "e2e/$n.mjs" ] && [ "$n" != ui ] && [ "$n" != balancer ] && tests+=("$n"); done < <(awk 'NF && !seen[$0]++' "$picked")
+  rm -f "$picked"
+  echo "Short run: ${#tests[@]} of ${#all[@]} tests ($note). E2E_FULL=1 or e2e/full-run with v$version runs all."
+fi
+# The server's own unit tests take seconds; they run when the server changed and in the full run. Some files in
+# apps/server/test are vitest files, the others are programs that end by themselves (run with tsx).
+server_unit() {
+  cd apps/server || return 1
+  local f plain=()
+  for f in test/*.test.ts; do if grep -q "from 'vitest'" "$f"; then plain+=("$f"); else node --import tsx "$f" || return 1; fi; done
+  [ ${#plain[@]} -eq 0 ] || npx vitest run "${plain[@]}"
+}
+if [ -n "$server_changed" ] && ! (server_unit) > "$LOGS/server-unit.log" 2>&1; then
+  echo "FAIL  the server's unit tests:"; tail -20 "$LOGS/server-unit.log"; exit 1
 fi
 
 # A test passes when it exits 0, prints no FAIL line, dies with no uncaught error, and collected no page errors.
@@ -101,16 +177,52 @@ run_one() {
   return 0
 }
 
+# Tests run side by side, as many as the machine has cores (E2E_JOBS=1: one after another). A test that fails
+# beside others is run once more alone, after the rest, so a machine that was too busy does not fail the run; a
+# test that fails alone too is a real failure. Tests marked "! name" in e2e/quick.txt never run beside others:
+# they come first, one by one, with the same two tries.
+JOBS=${E2E_JOBS:-$(nproc 2>/dev/null || echo 1)}
+: > "$LOGS/times.txt"; : > "$LOGS/passed-alone.txt"
+timed_one() { local s=$SECONDS c; run_one "$1"; c=$?; echo "$((SECONDS - s)) $1" >> "$LOGS/times.txt"; return $c; }
 failed=()
-for t in "${tests[@]}"; do
-  if run_one "$t"; then echo "PASS  $t"; continue; fi
-  # One retry: browser timing on a loaded machine. A test that fails twice is a real failure.
-  cp "$LOGS/$t.log" "$LOGS/$t.first.log"
-  if run_one "$t"; then echo "PASS  $t (second try)"; continue; fi
+alone=("${tests[@]}")
+[ ${#tests[@]} -gt 1 ] || JOBS=1
+echo "$JOBS at a time on $(nproc 2>/dev/null || echo '?') cores."
+if [ "$JOBS" -gt 1 ]; then
+  solo=" $(grep -E '^! ' e2e/quick.txt 2>/dev/null | awk '{print $2}' | tr '\n' ' ')"
+  beside=()
+  for t in "${tests[@]}"; do
+    case "$solo" in *" $t "*) ;; *) beside+=("$t"); continue ;; esac
+    if timed_one "$t"; then echo "PASS  $t"; continue; fi
+    cp "$LOGS/$t.log" "$LOGS/$t.first.log"
+    if timed_one "$t"; then echo "PASS  $t (second try)"; continue; fi
+    echo "FAIL  $t"; tail -15 "$LOGS/$t.log" | sed 's/^/      /'
+    failed+=("$t")
+  done
+  side_one() { if timed_one "$1"; then echo "PASS  $1"; else cp "$LOGS/$1.log" "$LOGS/$1.first.log"; echo "$1" >> "$LOGS/again.txt"; fi; }
+  export -f run_one timed_one side_one; export LOGS
+  : > "$LOGS/again.txt"
+  [ ${#beside[@]} -eq 0 ] || printf '%s\n' "${beside[@]}" | xargs -P "$JOBS" -I{} bash -c 'side_one {}'
+  mapfile -t alone < "$LOGS/again.txt"
+  [ ${#alone[@]} -eq 0 ] || echo "Failed beside others, now alone: ${alone[*]}"
+fi
+for t in "${alone[@]}"; do
+  if timed_one "$t"; then
+    # Said aloud and kept in a list, so that a real race is not hidden for good by the second try.
+    if [ "$JOBS" -gt 1 ]; then echo "PASS  $t (second try, alone; FAILED BESIDE OTHERS, see $t.first.log)"; echo "$t" >> "$LOGS/passed-alone.txt"; else echo "PASS  $t"; fi
+    continue
+  fi
+  if [ "$JOBS" -le 1 ]; then
+    # One retry: browser timing on a loaded machine. A test that fails twice is a real failure.
+    cp "$LOGS/$t.log" "$LOGS/$t.first.log"
+    if timed_one "$t"; then echo "PASS  $t (second try)"; continue; fi
+  fi
   echo "FAIL  $t"; tail -15 "$LOGS/$t.log" | sed 's/^/      /'
   failed+=("$t")
 done
 
 echo
+[ "$NODES" -gt 1 ] && echo "Requests per node: $(curl -s -m 3 http://localhost:8080/balancer)"
 if [ ${#failed[@]} -gt 0 ]; then echo "${#failed[@]} of ${#tests[@]} tests failed: ${failed[*]}"; exit 1; fi
 echo "All ${#tests[@]} tests passed."
+[ ! -s "$LOGS/passed-alone.txt" ] || echo "Passed only alone (look for a race): $(tr '\n' ' ' < "$LOGS/passed-alone.txt")"

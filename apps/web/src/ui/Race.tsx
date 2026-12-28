@@ -99,7 +99,7 @@ export function RacePicker({ track, title, photo, onPick, onOutside, onClose }: 
             ))}
           </ul>
           {!chats.length && <p className="small muted">{g === 'preferans' ? 'No group of three or more yet. Make a group with your friends first, then come back.' : 'No chat with a person or a group yet. Start a chat first, then come back.'}</p>}
-          {onOutside && <button className="secondary" name="raceinvite" onClick={onOutside}>Invite someone who is not on CapeTown yet</button>}
+          {onOutside && <button className="secondary" name="raceinvite" onClick={onOutside}>Invite someone who is not on GateCape yet</button>}
         </div>
       </div>
     </div>

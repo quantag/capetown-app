@@ -62,7 +62,7 @@ export function SeekPanel({ game, opt = '' }: { game: SeekGame; opt?: string }) 
         </ul>
       )}
       {lost && <p className="small muted">The list could not be read. Trying again.</p>}
-      <p className="small muted" data-seekprivacy>While you look, everyone on CapeTown who opens this game sees your name and that you are here, also people you blocked (they cannot play with you). The game opens in a chat with the person who picks you, or whom you pick: you can write to each other there, but neither becomes the other's contact.</p>
+      <p className="small muted" data-seekprivacy>While you look, everyone on GateCape who opens this game sees your name and that you are here, also people you blocked (they cannot play with you). The game opens in a chat with the person who picks you, or whom you pick: you can write to each other there, but neither becomes the other's contact.</p>
     </section>
   );
 }

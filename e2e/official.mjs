@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// The official CapeTown account (support): made only by the server command, opened with a one-time code, useless
+// The official GateCape account (support): made only by the server command, opened with a one-time code, useless
 // until it has a passkey, reachable by anyone from Help, marked only when id and key are pinned in the build,
 // kept out of groups, and a lost device goes through the waiting identity reset.
 import { createRequire } from 'node:module';
@@ -100,7 +100,7 @@ try {
   await settingsPage(U, 'Help');
   await U.click('.help button:has-text("Contact support")');
   await U.waitForSelector('.profilecard .official.label');
-  check('the profile carries the official mark', /Official CapeTown account/.test(await U.textContent('.profilecard')));
+  check('the profile carries the official mark', /Official GateCape account/.test(await U.textContent('.profilecard')));
   await U.screenshot({ path: '/tmp/e2e/official-profile.png' });
   await U.click('.profilecard button:has-text("Message")');
   await U.waitForSelector('.chathead .title .official');

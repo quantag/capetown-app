@@ -18,7 +18,7 @@ const mk = async (name) => { const p = await (await b.newContext({ viewport: { w
 const pick = async (p, names) => { for (const n of names) { await p.fill('.modal input[name=who]', `${n}${s}@x.com`); await p.click('.modal button:has-text("Add")'); await p.waitForSelector(`.modal .person:has-text("${n}${s}") input:checked`); } };
 const open = async (p, title) => { await p.click(`.convlist li:has-text("${title}")`); await p.waitForFunction((t) => document.querySelector('.chathead .title')?.textContent.includes(t), title); };
 const shot = (p, name) => p.screenshot({ path: `${SHOTS}/${name}.png` }).catch(() => {});
-const apps = async (p) => { if (await p.$('.apps')) return; await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); await p.waitForSelector('.apps'); };
+const apps = async (p) => { if (await p.$('.apps')) return; await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]').then(() => p.click('button[name=sub-all]')); await p.waitForSelector('.apps'); };
 const raw = (p, title, wire) => p.evaluate(async ([t, wire]) => { const e = globalThis.capetown; const c = [...e.conversations.values()].find((x) => x.title === t); await e.sendWire(c.id, wire); }, [title, wire]);
 const board = (p) => p.evaluate(() => { const n = Number(document.querySelector('.doubles').dataset.doubles), c = Array(n * n).fill(0); for (const t of document.querySelectorAll('.dbltile[data-v]')) c[Number(t.dataset.p)] = Number(t.dataset.v); return c.join(); });
 const score = (p) => p.evaluate(() => Number(document.querySelector('.doubles [data-score]').textContent));
@@ -342,11 +342,11 @@ try {
   await A.click('.apps button[name=app-cellars]'); await A.waitForSelector('.cellars canvas');
   await A.click('.cellars button[name=cl-duel]'); await A.click(`[data-duelstart=cellars] .picklist li:has-text("${GR}")`);
   await A.waitForSelector('.cellars[data-duel=play] canvas');
-  check('Dungeon: a challenge has no New game and no best score', !(await A.$('.cellars [data-best]')) && !(await A.$('.cellars button[name=cl-new]')));
+  check('Boom: a challenge has no New game and no best score', !(await A.$('.cellars [data-best]')) && !(await A.$('.cellars button[name=cl-new]')));
   await A.evaluate(() => { window.__cellars.current.score = 125; });
   await A.click('.cellars button[name=duel-finish]'); await A.click('.cellars button[name=duel-finish-yes]'); await A.waitForSelector('.cellars[data-duel=done]');
   await A.click('.cellars button[name=duel-close]');
-  check('Dungeon: the score at the finish lands on the card', (await scores(C, 1, '.card2.duel[data-duel=cellars]')) && (await rank(C, '.card2.duel[data-duel=cellars]')) === `1 ann${s} 125`);
+  check('Boom: the score at the finish lands on the card', (await scores(C, 1, '.card2.duel[data-duel=cellars]')) && (await rank(C, '.card2.duel[data-duel=cellars]')) === `1 ann${s} 125`);
 
   // Crates: the same level for both; every crate home beats giving up.
   await A.click('.apps button[name=app-crates]'); await A.waitForSelector('.crates canvas');
@@ -428,7 +428,7 @@ try {
   check(`Solitaire: all cards home ranks above giving up (${rSol})`, new RegExp(`^1 bea${s} \\d+:\\d\\d \\| 2 ann${s} not finished, 0 cards$`).test(rSol || ''));
 
   // With one person: the chat picker lists a 1:1 chat too.
-  if (await A.isVisible('button[name=folderback]')) await A.click('button[name=folderback]'); await A.click('button[aria-label="Back to chats"]');
+  while (await A.isVisible('button[name=folderback]')) await A.click('button[name=folderback]'); await A.click('button[aria-label="Back to chats"]');
   await A.click('button[title="New chat"]');
   {
     await A.fill('.modal input[name=who]', `cal${s}@x.com`); await A.click('.modal button:has-text("Start")');

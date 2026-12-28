@@ -48,7 +48,7 @@ export function ShareLinks({ photo, onClose }: { photo: GalleryPhoto; onClose: (
           ) : (
             <div className="sharekinds">
               <button name="share-all" disabled={busy} onClick={() => make()}><Icon d={I.globe} /><span><b>Link for everyone</b><small>Opens without an account</small></span></button>
-              <button name="share-one" disabled={busy} onClick={() => { setNote(''); setPick(true); }}><Icon d={I.user} /><span><b>Link for one person</b><small>Opens only in their CapeTown account</small></span></button>
+              <button name="share-one" disabled={busy} onClick={() => { setNote(''); setPick(true); }}><Icon d={I.user} /><span><b>Link for one person</b><small>Opens only in their GateCape account</small></span></button>
             </div>
           )}
           {busy && <p className="muted small">One moment…</p>}

@@ -16,6 +16,7 @@ export function describe(m: Message): string {
   const once = clean(m.onceKind ?? 'message');
   if (m.once) return m.mine ? `[View-once ${once}]` : m.opened ? `[View-once ${once}, opened]` : `[View-once ${once}: open it on your phone or in the browser]`;
   if (m.sched) return `[${m.sched.cancelled ? 'Cancelled' : 'Scheduled'} ${m.sched.video ? 'video' : 'voice'} call, ${dateTime(m.sched.when)}${m.sched.topic ? `: ${clean(m.sched.topic)}` : ''}]`;
+  if (m.todo) return `[Task${m.todo.done ? ', done' : ''}: ${clean(m.todo.title)}${m.todo.due ? `, due ${clean(m.todo.due)}` : ''}]`;
   if (m.sticker) return `[Sticker: ${clean(m.sticker)}]`;
   if (m.game) return `[${gameName(m.game.kind)}: play it in the app]`;
   if (m.duel) return `[${duelName(m.duel.game)} challenge: play it in the app]`;

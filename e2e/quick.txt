@@ -1,6 +1,8 @@
-# Tests for a small fix (version x.y.z), one name per line; see run-all.sh. A big release (x.y) runs everything.
-# The basics, always (sign-in, messages, a call), and everything about keys, devices, passkeys and moderation,
-# which a small fix can break quietly (audit):
+# Which tests the short run takes; see run-all.sh. The full run (E2E_FULL=1) is started by hand for a big release.
+#
+# The fixed core, one name per line, in every run: sign-in, messages, a call, and what can quietly lose data or
+# show something to the wrong person (keys, devices, sign-out, passkeys, privacy, the Vault, moderation).
+# Changing this part needs the audit's word.
 landing
 new-address
 old-site
@@ -11,56 +13,87 @@ unread-away
 chat
 call
 compose
+keyboard-bar
 approve-any
 qr-link
 session-end
+accounts
+scrollpos
 passkeys
+sign-ins
+outside-signin
 official
 moderation
 contact-photo
+key-change
+block
+applock
+privacy
+profile-link
+vault
 ws-hostile
 wake
 api-hostile
 limits
 
-# For the fix being released (replace these with the tests for what the next fix touches):
-scroll
-scrollpos
-duel
-sched
-incoming
-call-types
-call-devices
-call-fit
-add-to-call
-applock
-twin-chats
-rejoin
-reset-delay
-key-change
-history-choice
-once-history
-accounts
-filecache
-row-delete
-archive
-folders
-later
-block
-games
-seek
-app-folders
-photo-preview
-album
-pit
-cellars
-volley
-volley-net
-preferans-net
-native-calls # calls, notices and sharing in the iPhone app
-builder
-builder-touch
-trains
-music
-preferans
-pizza
+# Rules, "@ <pattern of changed paths> : <tests>": when a path that changed since the build on the site matches
+# the pattern (grep -E), these tests run too. Besides these rules every changed test runs, and every test whose
+# first word begins the name of a changed source file (ui/games/Bomber.tsx: bomber, bomber-net).
+# The first rule is the wider set (audit); it is also taken when the build on the site cannot be found here.
+@ ^(apps/server/|crates/|apps/web/src/lib/(engine|storage)\.ts$|e2e/(run-all\.sh|quick\.txt|ui\.mjs)$) : key-change reset-delay rejoin block applock vault ssh code-server mail tester db calendar-subs settings-transfer docs-transfer history-choice once-history housekeeping delete-account public-channel channel moderation monitor alerts vpn files
+# The tools that keep their secrets in the Vault share its calls.
+@ ^apps/web/src/lib/(vault|ssh|mail|vpn|tools)(/|\.) : vault ssh mail vpn settings-transfer docs-transfer code-server db
+# DB: the PostgreSQL client, its line on the server, TLS and the SSH tunnel.
+@ ^(apps/server/src/pg\.ts|apps/web/src/lib/db/|apps/web/src/ui/Db\.|crates/(tls|ssh)-wasm/) : db settings-transfer ssh mail
+# The code editor: its files on the device, and on servers through the SSH client.
+@ ^apps/web/src/lib/(code|files)/ : code code-server code-disk paper
+# PDFs: reading with PDF.js, writing, the public page's example, a PDF opened from a chat, signatures on all devices.
+@ ^apps/web/src/(lib/pdf/|ui/Pdf) : pdf tools-try settings-transfer
+@ ^apps/web/(src/ui/ChatView\.tsx|vite(\.info)?\.config\.ts|package\.json)$ : pdf
+# PhotoEdit: its work on pixels, its 3D part and the files the build puts beside the site.
+@ ^apps/web/(src/lib/photoedit/|vite\.depth\.ts$|models/) : photoedit tools-try
+# The Disk's files are opened by the code editor too.
+@ ^apps/web/src/lib/disk/ : disk code-disk
+# The Calendar fetches calendars by address through a kind of the Tester's line.
+@ ^(apps/server/src/tester\.ts|apps/web/src/lib/(tester|calendar)/) : tester calendar-subs calendar-file
+# eBook: the readers of the formats and the page that shows a book.
+@ ^apps/web/src/(lib/ebook/|ui/[Ee]book) : ebook
+# Food: its table, its model and the tool that builds the table.
+@ ^(apps/web/src/(lib/food/|ui/[Ff]ood|assets/food)|apps/web/(models/food/|vite\.food)|tools/food/) : food
+# Math: its engine has files of many names.
+@ ^apps/web/src/(lib/math/|ui/Math) : math
+# Business accounts: the server module, the web pages and what the engine does for their chats.
+@ ^(apps/server/src/business\.ts$|apps/web/src/(lib/business|ui/Business)) : business
+# Market: its server module and window, and the shops of businesses in it.
+@ ^(apps/server/src/(market|business)\.ts$|apps/web/src/(lib/market/|ui/Market)) : market market-shop
+# Sign-out, wipe and reload.
+@ ^apps/web/src/(lib/(session|applock|wipe)|ui/(Main|App))\. : scrollpos accounts session-end signout-no-stores
+# The text client stands in for the stores that engine.ts imports.
+@ ^(apps/terminal/|apps/web/src/lib/engine\.ts$) : terminal
+
+# Never beside others, "! name": these come first, one by one. session-end restarts the API; limits counts what
+# the server lets through, and so do the others from profile-link on (every test that starts clears the limits,
+# which is wrong for a test that waits to be refused); official and screentime read lists that are cut once the
+# database holds many accounts.
+! official
+! screentime
+! session-end
+! limits
+! profile-link
+! api-hostile
+! ssh
+! code-server
+! mail
+! seek
+! fame-site
+! record
+# wake counts the pushes of its own devices against the clock and passed only alone, on two machines.
+! wake
+
+# By hand, one name per line: tests for the fix being released that the rules above would miss.
+disk
+signout-no-stores
+# The public pages' tools: what decides that a tool opens there with no account and where it asks for the sign-in.
+@ ^apps/web/src/(lib/(guest|guestHost|host|toolsSite)\.ts|ui/(toolList|GamesSite|AccountAsk|[A-Za-z]+Try)\.tsx)$ : tools-try apps-site
+# The city of apps: the town on gatecape.com, and signed-in people who see each other in it.
+@ (lib/city|ui/city|ui/City|lib/citySite|server/src/city\.ts) : city city-people

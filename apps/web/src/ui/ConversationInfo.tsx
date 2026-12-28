@@ -76,7 +76,7 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
   const setType = async (on: boolean) => {
     if (on === pub) return;
     const ask = on
-      ? 'Make this channel public?\n\nAnyone on CapeTown will be able to find it, join without an invitation and read what is posted from now on. Its name, picture and description will be shown to everyone. Posts made until now stay with those who are here already.\n\nYou can make it private again at any time. People who joined meanwhile stay.'
+      ? 'Make this channel public?\n\nAnyone on GateCape will be able to find it, join without an invitation and read what is posted from now on. Its name, picture and description will be shown to everyone. Posts made until now stay with those who are here already.\n\nYou can make it private again at any time. People who joined meanwhile stay.'
       : 'Make this channel private?\n\nIt leaves the list of public channels and new people join by invitation only. Everyone who is here stays and keeps what they have read.';
     if (!confirm(ask)) return;
     setTypeBusy(true); setTypeError(null);
@@ -106,7 +106,7 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
         <p className="muted small channelnote">
           {pub ? <><PublicMark /> channel</> : 'Private channel'} · {conv.userIds.length} {conv.userIds.length === 1 ? 'subscriber' : 'subscribers'}. Only the owner and admins post.
           {pub
-            ? ' Anyone on CapeTown can find this channel, join it and read what is posted, so do not treat it as private. Posts travel encrypted, but the door is open to everyone.'
+            ? ' Anyone on GateCape can find this channel, join it and read what is posted, so do not treat it as private. Posts travel encrypted, but the door is open to everyone.'
             : ' By invitation only. Posts are end-to-end encrypted.'}
           {!iPost && ' Other subscribers are not shown to you. Reactions are counted without names.'}
           {!iPost && <span className="viewsline">{engine.viewsHow(conv) === 'staff'
@@ -127,7 +127,7 @@ export function ConversationInfo({ conv, onClose }: { conv: Conversation; onClos
         <div className="chantype" data-chantype={pub ? 'public' : 'private'}>
           <b>Who can join</b>
           <label className="checkrow"><input type="radio" name="chantype" value="private" checked={!pub} disabled={typeBusy} onChange={() => setType(false)} /> <span><b>Private</b><span className="muted small"> By invitation only. Nobody else can find the channel or read it.</span></span></label>
-          <label className="checkrow"><input type="radio" name="chantype" value="public" checked={pub} disabled={typeBusy || removed} onChange={() => setType(true)} /> <span><b>Public</b><span className="muted small"> Anyone on CapeTown can find it in Public Channels, join and read it.</span></span></label>
+          <label className="checkrow"><input type="radio" name="chantype" value="public" checked={pub} disabled={typeBusy || removed} onChange={() => setType(true)} /> <span><b>Public</b><span className="muted small"> Anyone on GateCape can find it in Public Channels, join and read it.</span></span></label>
           {!removed && (
             <div className="row">
               <textarea name="chanabout" placeholder="What is this channel about? (shown in Public Channels)" maxLength={CHANNEL_ABOUT_MAX} rows={2} value={about} onChange={(e) => setAbout(e.target.value)} />

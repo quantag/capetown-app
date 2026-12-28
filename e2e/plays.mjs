@@ -133,7 +133,7 @@ try {
       const p = await mk();
       await p.goto(URL); await p.fill('input[type=email]', `pl${Date.now()}@x.com`); await p.click('.devlogin button:has-text("Sign in")');
       await p.waitForSelector('.welcome'); await p.click('.welcome button:has-text("Continue")'); await p.waitForSelector('.sidebar');
-      await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]');
+      await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]').then(() => p.click('button[name=sub-all]'));
       await p.click('.apps button[name=app-sudoku]'); await p.waitForSelector('.gamemodal.sudoku .gtitle'); await p.waitForTimeout(600);
       await p.locator('.gamemodal.sudoku .gfield, .gamemodal.sudoku .garea').first().click(); await p.waitForTimeout(PAST);
       check('signed in: counted the same way, with no sign of the account', p.sent.length === 1 && p.sent[0].body === '{"game":"sudoku"}' && !p.sent[0].auth);

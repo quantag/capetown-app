@@ -13,16 +13,16 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <AssemblyName>CapeTown</AssemblyName>
+    <AssemblyName>GateCape</AssemblyName>
     <RootNamespace>CapeTown.Desktop</RootNamespace>
     <ApplicationIcon>Assets\app.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
     <!-- The version of this Windows program, not of the messenger inside it (that one comes from the site).
          The Store wants four numbers with a zero at the end. -->
-    <Version>1.1.1</Version>
+    <Version>1.2.0</Version>
     <Company>Quantag IT Solutions GmbH</Company>
-    <Product>CapeTown</Product>
+    <Product>GateCape</Product>
     <Copyright>Copyright 2026 Quantag IT Solutions GmbH</Copyright>
     <!-- The package carries its own .NET, so nothing else has to be installed. -->
     <RuntimeIdentifier Condition="'$(RuntimeIdentifier)' == ''">win-x64</RuntimeIdentifier>

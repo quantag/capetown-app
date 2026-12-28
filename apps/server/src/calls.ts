@@ -10,7 +10,7 @@ import { config } from './config.js';
  * to it anyway once the others move to the next MLS epoch; this closes the connection itself.
  */
 let client: RoomServiceClient | null = null;
-function rooms(): RoomServiceClient {
+export function rooms(): RoomServiceClient {
   // The room API speaks HTTP on the same address as the signalling WebSocket.
   client ??= new RoomServiceClient(config.livekit.apiUrl || config.livekit.url.replace(/^ws/, 'http'), config.livekit.apiKey, config.livekit.apiSecret);
   return client;

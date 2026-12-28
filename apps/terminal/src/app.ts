@@ -10,6 +10,7 @@ import { codeOf, run, type Job } from './jobs';
 import { listen } from './remote';
 import { store } from './store';
 import { clean } from './text';
+import { runLines } from './line';
 import { runTui } from './tui';
 
 const out = (t: string) => process.stdout.write(`${t}\n`);
@@ -46,7 +47,7 @@ async function link(name: string, ask: (q: string) => Promise<string>): Promise<
     if (round === 5) throw new Error('Nobody scanned the code. Run "capetown link" again when you are ready.');
     const r = await engine.loginQr((secret) => {
       out(`\n${qr(linkText(secret, name))}\n`);
-      out(round ? 'The code before has run out. This is a new one.' : 'On a phone or computer where you use CapeTown already:\nSettings, Devices, Scan QR code. Then point the camera at this code.\n\nIf the code does not fit or looks torn, make the window larger or the letters smaller.');
+      out(round ? 'The code before has run out. This is a new one.' : 'On a phone or computer where you use GateCape already:\nSettings, Devices, Scan QR code. Then point the camera at this code.\n\nIf the code does not fit or looks torn, make the window larger or the letters smaller.');
     }, new AbortController().signal);
     if (r === 'expired') continue;
   }
@@ -70,7 +71,7 @@ async function confirm(ask: (q: string) => Promise<string>): Promise<boolean> {
   out(`\nThis terminal joined the account of ${clean(u.name)}${u.email ? ` (${clean(u.email)})` : ''}.`);
   if (!/^y(es)?$/i.test((await ask('Is this your account? (y/n) ')).trim())) { await signOut('Signed out again.'); return false; }
   await engine.confirmJoined();
-  out('Getting your chats. Keep CapeTown open on the other device…');
+  out('Getting your chats. Keep GateCape open on the other device…');
   let shown = '';
   for (const end = Date.now() + 90_000; Date.now() < end && !historyIsHere();) {
     if (engine.syncNote && engine.syncNote !== shown) { shown = engine.syncNote; out(clean(shown)); }
@@ -88,7 +89,7 @@ async function newer(version: string): Promise<string> {
   const last = store().get<{ at: number; v: string }>('local', 'terminal.newest');
   let v = last?.v ?? '';
   if (!last || Date.now() - last.at > 86_400_000) {
-    const r = await fetch('https://getcapetown.com/linux/version.json', { signal: AbortSignal.timeout(8000) });
+    const r = await fetch('https://gatecape.com/terminal/version.json', { signal: AbortSignal.timeout(8000) });
     v = String((await r.json()).version ?? '');
     if (!/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(v)) v = '';
     store().set('local', 'terminal.newest', { at: Date.now(), v });
@@ -98,7 +99,7 @@ async function newer(version: string): Promise<string> {
   return '';
 }
 
-export interface Start { mode: 'tui' | 'link' | 'logout' | 'job'; job?: Job; name: string; version: string; ask: (q: string) => Promise<string> }
+export interface Start { mode: 'tui' | 'link' | 'logout' | 'job'; job?: Job; line?: string; name: string; version: string; ask: (q: string) => Promise<string> }
 
 /** Returns the exit code. An error carries its own in `exit`. */
 export const app = (s: Start): Promise<number> => work(s).catch((e) => { throw Object.assign(e instanceof Error ? e : new Error(String(e)), { exit: codeOf(e) }); });
@@ -129,17 +130,17 @@ async function work(s: Start): Promise<number> {
     if (!(engine.session?.approved ? await confirm(s.ask) : await link(s.name, s.ask))) return 1;
     if (s.mode === 'link') return 0;
   }
-  if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error('CapeTown needs a terminal. For scripts see: capetown help');
+  if (!process.stdin.isTTY || !process.stdout.isTTY) throw new Error('GateCape needs a terminal. For scripts see: capetown help');
   seen();
   const socket = listen(dir, async (j) => {
     for (const end = Date.now() + 30_000; engine.status !== 'online' && (j as Job)?.cmd === 'send';) { if (Date.now() > end) throw new Unreachable('Not sent: the server cannot be reached.'); await sleep(100); }
     return run(j as Job);
   }, codeOf);
-  const why = await runTui(() => newer(s.version));
+  const why = await (s.line === undefined ? runTui(() => newer(s.version)) : runLines(s.line, () => newer(s.version)));
   socket.close();
   hooks.restart = () => {};
   if (why === 'signed-out') { out('This computer was removed from your account. The chats and keys on it are deleted.'); return 3; }
-  if (why === 'suspended') { out('This account is suspended. CapeTown on your phone says why and until when.'); return 1; }
-  if (why === 'restart') { out('Your account needs a look in CapeTown on another device. Then start this again.'); return 1; }
+  if (why === 'suspended') { out('This account is suspended. GateCape on your phone says why and until when.'); return 1; }
+  if (why === 'restart') { out('Your account needs a look in GateCape on another device. Then start this again.'); return 1; }
   return 0;
 }

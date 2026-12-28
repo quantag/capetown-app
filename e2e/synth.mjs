@@ -16,7 +16,7 @@ const mk = async (email, opts) => { const p = await (await b.newContext(opts)).n
 const tool = async (p, phone) => {
   if (!(await p.isVisible('button[name=tool-synth]'))) {
     if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
-    await p.click('button[name=folder-tools]');
+    await p.click('button[name=folder-music]');
   }
   await p.click('button[name=tool-synth]'); await p.waitForSelector('.pxkeys');
 };

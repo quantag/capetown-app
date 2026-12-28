@@ -32,7 +32,7 @@ const stand = (p, level, x) => p.evaluate(async ([level, x]) => {
   g.x = x; g.y = y; g.vx = 0; g.vy = 0; g.ground = true; g.sweepers = [];
 }, [level, x]);
 const openGame = async (p, phone) => {
-  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]'); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); }
+  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]').then(() => p.click('button[name=sub-all]')); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]').then(() => p.click('button[name=sub-all]')); }
   await p.click('.apps button[name=app-rooftops]'); await p.waitForSelector('.rooftops canvas');
 };
 // Closing saves the game; the wait lets that write land before a test writes its own.
@@ -149,7 +149,7 @@ try {
   check('a game put away keeps its level, the score it entered the level with, and the lives; nonsense is not taken', rules.keeps && rules.nonsense);
 
   // On a computer: the row in Apps, the first picture, keys.
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]').then(() => A.click('button[name=sub-all]'));
   check('Apps lists Runner', (await A.textContent('.apps button[name=app-rooftops]')).includes('Runner'));
   await A.click('.apps button[name=app-rooftops]'); await A.waitForSelector('.rooftops canvas');
   check('a new game waits at level 1 with three lives', (await state(A)) === 'ready' && (await A.getAttribute('.rooftops', 'data-level')) === '1' && (await A.getAttribute('.rooftops', 'data-lives')) === '3' && (await A.textContent('.rooftops .mzhint')).includes('First roofs'));

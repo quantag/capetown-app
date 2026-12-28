@@ -81,7 +81,7 @@ try {
   // Someone else's message: only "for me".
   await menuOf(A, 'marker after forgery'); await A.click('.msgmenu button:has-text("Delete")');
   check('no "for everyone" on someone else\'s message', (await A.$('.modal.confirm button[name=delall]')) === null);
-  await A.click('.modal.confirm button:has-text("Cancel")');
+  await A.keyboard.press('Escape'); await A.waitForSelector('.modal.confirm', { state: 'detached' });
   // Delete for everyone, with a file: the encrypted file leaves the server too.
   const before = files();
   await A.setInputFiles('.composer input[type=file]', { name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('tide table') });

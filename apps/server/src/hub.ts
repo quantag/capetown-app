@@ -9,7 +9,7 @@ import { config } from './config.js';
  * across server instances when REDIS_URL is set.
  */
 type Listener = (event: HubEvent) => void;
-export type HubEvent = { t: 'inbox' } | { t: 'typing'; conversationId: string; userId: string } | { t: 'devices-changed' } | { t: 'link-used' } | { t: 'revoked' } | { t: 'suspended' } | { t: 'channel-join' } | { t: 'seek-picked'; seat: string; by: string } | { t: 'seek-no'; seat: string };
+export type HubEvent = { t: 'inbox' } | { t: 'typing'; conversationId: string; userId: string } | { t: 'devices-changed' } | { t: 'link-used' } | { t: 'disk' } | { t: 'signins-changed'; what: 'added' | 'removed' } | { t: 'revoked' } | { t: 'suspended' } | { t: 'channel-join' } | { t: 'business' } | { t: 'seek-picked'; seat: string; by: string } | { t: 'seek-no'; seat: string };
 
 const local = new Map<string, Set<Listener>>();
 let pub: Redis | null = null;
@@ -18,7 +18,10 @@ const CHANNEL = 'capetown:hub';
 
 export async function startHub(): Promise<void> {
   if (!config.redisUrl) return;
-  pub = new Redis(config.redisUrl);
+  // A Redis that is down must not hold a request: what is asked of it fails at once (or after a second of
+  // silence), the event is then given to the sockets of this node, and the device counts as not connected, so it
+  // gets a push. The subscription comes back by itself when Redis does.
+  pub = new Redis(config.redisUrl, { enableOfflineQueue: false, maxRetriesPerRequest: 1, commandTimeout: 1000 });
   sub = new Redis(config.redisUrl);
   await sub.subscribe(CHANNEL);
   // A Redis connection that drops reconnects by itself; without a listener its 'error' event is noise at best.
@@ -43,7 +46,7 @@ export function isOnlineLocally(deviceId: string): boolean {
 }
 
 export function notify(deviceId: string, event: HubEvent): void {
-  if (pub) pub.publish(CHANNEL, JSON.stringify({ deviceId, event })).catch(() => {});
+  if (pub) pub.publish(CHANNEL, JSON.stringify({ deviceId, event })).catch(() => deliverLocal(deviceId, event));
   else deliverLocal(deviceId, event);
 }
 
@@ -71,6 +74,6 @@ export function markGone(deviceId: string): void {
 }
 export async function isOnline(deviceId: string): Promise<boolean> {
   if (isOnlineLocally(deviceId)) return true;
-  if (pub) return (await pub.exists(`capetown:seen:${deviceId}`)) === 1;
+  if (pub) return (await pub.exists(`capetown:seen:${deviceId}`).catch(() => 0)) === 1;
   return false;
 }

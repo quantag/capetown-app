@@ -1,0 +1,67 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+/* PDFs (ui/Pdf.tsx): the list, the window with its buttons, the pages and what is laid on them. A page is white paper
+   in every skin, as the file is. */
+.modal.pfshelf { max-width: 480px; } .modal.pfshelf.over { outline: 3px dashed var(--pf, #b3261e); outline-offset: -8px; }
+.pfnew { display: flex; gap: 8px; flex-wrap: wrap; } .pfnew button { flex: 1 1 auto; min-height: 46px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.pfrow { display: flex; align-items: center; gap: 4px; } .pfrow .rowbtn { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 8px; background: none; color: var(--text); text-align: left; border-radius: 12px; }
+.pfrow .rowbtn:hover:not(:disabled) { background: var(--hover); } .pfrow .grow { flex: 1; min-width: 0; display: flex; flex-direction: column; } .pfrow .rowtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pficon { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; flex: none; color: #fff; background: #b3261e; }
+
+.modal.pdfwin { --pf: #b3261e; position: relative; max-width: 1040px; height: 100%; max-height: none; overflow: hidden; }
+.pdfwin > header { padding: 6px 8px; gap: 4px; } .pdfwin > header .grow { flex: 1; min-width: 0; }
+.pdfwin .pfname { flex: 1; min-width: 0; background: none; color: var(--text); text-align: left; padding: 8px 6px; font-size: 17px; } .pfname b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pfsave { flex: none; width: auto; margin: 0 4px; padding: 8px 16px; border-radius: 999px; font-weight: 650; }
+.pftools { display: flex; align-items: center; gap: 2px; min-height: 54px; padding: 3px 8px; overflow-x: auto; scrollbar-width: none; flex: none; border-bottom: 1px solid var(--border); } .pftools::-webkit-scrollbar { display: none; }
+.pftools > i { flex: none; width: 1px; height: 26px; margin: 0 4px; background: var(--border); } .pftools .grow { flex: 1; }
+.pftool { flex: none; min-width: 52px; height: 48px; padding: 2px 6px; display: inline-flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; background: none; color: var(--text); font-size: 11px; font-weight: 600; white-space: nowrap; border-radius: 10px; }
+.pftool:hover:not(:disabled) { background: var(--hover); } .pftool.on { background: color-mix(in srgb, var(--pf) 30%, transparent); } .pftool:disabled { opacity: .3; }
+.pfdrawbar { gap: 10px; } .pfdrawbar .seg { flex: none; } .pfdrawbar .seg button { padding: 7px 10px; } .pfdone { flex: none; width: auto; padding: 8px 14px; border-radius: 999px; }
+.pfdots { display: inline-flex; gap: 6px; flex: none; align-items: center; }
+.pfdot { flex: none; width: 28px; height: 28px; min-width: 0; padding: 0; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 2px var(--card), 0 0 0 1px color-mix(in srgb, var(--text) 30%, transparent); } .pfdot.on { box-shadow: inset 0 0 0 2px var(--card), 0 0 0 2.5px var(--text); }
+
+.pfscroll { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; touch-action: pan-x pan-y; background: color-mix(in srgb, var(--text) 12%, var(--bg)); }
+.pfpages { box-sizing: border-box; width: max-content; min-width: 100%; display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px 24px 90px; }
+.pfpage { position: relative; flex: none; } .pfsheet { position: absolute; left: 50%; top: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25), 0 6px 20px rgba(0, 0, 0, .16); color-scheme: light; }
+.pfsheet > canvas { display: block; width: 100%; height: 100%; } .pfbad { position: absolute; inset: 0; display: grid; place-items: center; color: #6b7280; }
+.pfmark { position: absolute; box-sizing: border-box; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.pfmark > svg, .pfmark > img { display: block; width: 100%; height: 100%; pointer-events: none; } .pfmark text { user-select: none; -webkit-user-select: none; }
+.pfmark::before { content: ''; position: absolute; inset: -6px; border-radius: 4px; } .pfmark:hover::before { box-shadow: 0 0 0 1px rgba(47, 98, 184, .45); }
+.pfmark.on { z-index: 3; cursor: move; } .pfmark.on::before { box-shadow: 0 0 0 1.5px #2f62b8; background: rgba(47, 98, 184, .06); }
+.pfgrip { position: absolute; right: -24px; bottom: -24px; width: 26px; height: 26px; border-radius: 50%; background: #2f62b8; border: 3px solid #fff; box-sizing: border-box; box-shadow: 0 1px 4px rgba(0, 0, 0, .4); cursor: nwse-resize; touch-action: none; }
+/* Easy to catch with a finger, and still clear of the middle of the smallest thing (a tick). */
+.pfgrip::after { content: ''; position: absolute; inset: -6px; }
+.pfbar { position: absolute; left: 50%; top: calc(100% + 16px); transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); box-shadow: 0 4px 16px rgba(0, 0, 0, .28); cursor: default; color-scheme: normal; }
+.pfbar > button:not(.pfdot) { flex: none; width: 34px; height: 34px; min-width: 0; padding: 0; display: grid; place-items: center; border-radius: 50%; background: none; color: var(--text); } .pfbar > button:not(.pfdot):hover { background: var(--hover); }
+.pfbar .pfdot { width: 24px; height: 24px; }
+.pfdraw { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 4; touch-action: none; cursor: crosshair; } .pfscroll.drawing .pfmark { pointer-events: none; }
+
+.pffoot { display: flex; gap: 12px; flex: none; align-items: center; min-height: 40px; padding: 3px 8px max(3px, env(safe-area-inset-bottom)) 14px; border-top: 1px solid var(--border); } .pffoot .grow { flex: 1; min-width: 0; } .pffoot .error { margin: 0; } .pffoot .link { flex: none; padding: 2px 8px; }
+.pfat { flex: 1; min-width: 0; width: auto; padding: 6px 0; background: none; color: var(--text); font: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .pfat:hover { text-decoration: underline; }
+.pfzoom { display: inline-flex; align-items: center; flex: none; } .pfzoom button { width: auto; min-width: 36px; height: 34px; padding: 0 6px; display: grid; place-items: center; background: none; color: var(--text); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; border-radius: 8px; } .pfzoom button:hover:not(:disabled) { background: var(--hover); } .pfzoom button:disabled { opacity: .3; }
+.pfabout { position: absolute; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, .5); } .pfabout > div { max-width: 520px; max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 18px; border-radius: 18px; background: var(--card); border: 1px solid var(--border); }
+.pfabout p { margin: 0; font-size: 15px; line-height: 1.45; }
+
+.backdrop.pfover { z-index: 46; }
+.modal.confirm.pfform { text-align: left; max-width: 400px; display: flex; flex-direction: column; } .pfform p { margin: 0; } .pfform textarea { width: 100%; box-sizing: border-box; min-height: 84px; resize: vertical; font: inherit; }
+.pfsignrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; } .pfsignrow .link { width: auto; flex: none; padding: 6px 10px; } .pfsize { display: inline-flex; align-items: center; gap: 8px; } .pfsize select { width: auto; padding: 6px 8px; }
+.modal.pfsign { max-width: 560px; } .pfsign .body { gap: 12px; }
+.pfpad { display: block; width: 100%; aspect-ratio: 5 / 2; border-radius: 12px; background: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .22); touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+.pfkept { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; } .pfkeptone { position: relative; flex: none; }
+.pfkeptone > button:first-child { width: 132px; height: 62px; padding: 6px; border-radius: 10px; background: #fff; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .22); } .pfkeptone > button:first-child:hover { box-shadow: inset 0 0 0 2px #2f62b8; } .pfkeptone svg { width: 100%; height: 100%; }
+.pfkeptone > .round { position: absolute; right: -4px; top: -4px; width: 24px; height: 24px; min-width: 0; padding: 0; background: var(--card); border: 1px solid var(--border); }
+.pfcheck { display: flex; align-items: center; gap: 10px; font-size: 14.5px; } .pfcheck input { width: 20px; height: 20px; flex: none; margin: 0; }
+.modal.pfpagesbox { max-width: 720px; max-height: 100%; } .modal .body.pfthumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px 8px; align-content: start; }
+.pfthumb { display: flex; flex-direction: column; align-items: center; gap: 4px; } .pfthumbpage { width: 144px; height: 144px; padding: 0; display: grid; place-items: center; background: none; border-radius: 10px; } .pfthumbpage:hover { background: var(--hover); }
+.pfthumbpage .pfsheet { box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); }
+.pfthumbacts { display: flex; gap: 2px; } .pfthumbacts button { width: 34px; height: 34px; min-width: 0; padding: 0; display: grid; place-items: center; background: none; color: var(--text); border-radius: 8px; } .pfthumbacts button:hover:not(:disabled) { background: var(--hover); } .pfthumbacts button:disabled { opacity: .25; }
+.pfpagesacts { display: flex; flex-direction: column; gap: 6px; padding: 10px 16px max(14px, env(safe-area-inset-bottom)); text-align: center; } .pfpageserr { margin: 0; padding: 0 16px; }
+.pfsendacts { display: flex; flex-direction: column; gap: 8px; padding: 10px 16px max(14px, env(safe-area-inset-bottom)); }
+/* On a phone the window is the whole screen (main.tsx keeps --app-top and --app-height), and the pages reach the edges. */
+@media (max-width: 760px) {
+  .backdrop.pfback { padding: 0; top: var(--app-top, 0px); bottom: auto; height: var(--app-height, 100%); } .modal.pdfwin { border: 0; border-radius: 0; padding-top: env(safe-area-inset-top); }
+  .pfpages { padding: 8px 6px 110px; gap: 8px; } .pfgrip { width: 30px; height: 30px; right: -28px; bottom: -28px; }
+  .modal .body.pfthumbs { grid-template-columns: repeat(2, 1fr); }
+  /* Eight buttons side by side on the narrowest phones; Undo and Redo are a short push further. */
+  .pftools { padding: 3px 4px; gap: 0; } .pftool { min-width: 44px; padding: 2px 2px; font-size: 10.5px; } .pftools > i { margin: 0 2px; }
+}

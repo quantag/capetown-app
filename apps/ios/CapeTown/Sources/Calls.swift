@@ -9,7 +9,7 @@ import UIKit
 /// Incoming calls on the phone's own call screen, also with the app closed and the phone locked.
 ///
 /// A push that rings carries one thing: the call's random id. iOS demands that the phone rings at once for every
-/// such push, so it rings as "CapeTown call"; the page is woken, fetches and decrypts the invitation, and gives the
+/// such push, so it rings as "GateCape call"; the page is woken, fetches and decrypts the invitation, and gives the
 /// name a moment later, or says that nothing should ring after all. The sound and the picture of the call itself
 /// stay in the page, with its end-to-end encryption; this class never sees a key.
 ///
@@ -32,7 +32,7 @@ final class Calls: NSObject {
         look.maximumCallGroups = 1
         look.maximumCallsPerCallGroup = 1
         look.supportedHandleTypes = [.generic]
-        // The list of calls in the Phone app goes to iCloud: who calls whom in CapeTown does not belong there.
+        // The list of calls in the Phone app goes to iCloud: who calls whom in GateCape does not belong there.
         look.includesCallsInRecents = false
         provider = CXProvider(configuration: look)
         super.init()
@@ -41,7 +41,7 @@ final class Calls: NSObject {
 
     private func update(name: String?, video: Bool) -> CXCallUpdate {
         let u = CXCallUpdate()
-        let shown = (name?.isEmpty == false ? name! : "CapeTown call")
+        let shown = (name?.isEmpty == false ? name! : "GateCape call")
         u.remoteHandle = CXHandle(type: .generic, value: shown)
         u.localizedCallerName = shown
         u.hasVideo = video

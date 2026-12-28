@@ -25,6 +25,10 @@ const SAYS: Record<Pic, { name: string; text: string }> = {
   slow: { name: 'Not faster than 30', text: 'Press the turtle and drive slowly.' },
   slowend: { name: 'End of 30', text: 'Now you may drive faster again.' },
   right: { name: 'No sign?', text: 'The car from the right goes first.' },
+  round: { name: 'Roundabout', text: 'Cars in the circle go first. Drive around the island.' },
+  rail: { name: 'Level crossing', text: 'Red lamps blink or the bars close: stop. The train goes first.' },
+  closed: { name: 'Closed road', text: 'No cars may drive here. Take another way.' },
+  siren: { name: 'Blue light', text: 'Blue light and siren: let it go first, always.' },
   left: { name: 'Turning left', text: 'Let the cars that come towards you pass first.' },
 };
 /** The picture and the line for each mistake. */
@@ -36,6 +40,10 @@ const OOPS: Record<Mistake, { sign: Pic; text: string }> = {
   red: { sign: 'light', text: 'Red means stop. Wait for green.' },
   amber: { sign: 'light', text: 'Yellow means: it will be red soon. Stop and wait.' },
   entry: { sign: 'noentry', text: 'You may not drive into this road. Take another way.' },
+  closed: { sign: 'closed', text: 'This road is closed for all cars. Take another way.' },
+  round: { sign: 'round', text: 'A car is in the circle. It goes first. Wait until the way is free.' },
+  rail: { sign: 'rail', text: 'A train is coming. Stop at the line and wait until the way is open.' },
+  siren: { sign: 'siren', text: 'The ambulance is in a hurry. Wait and let it go first.' },
   only: { sign: 'only', text: 'Drive only where the white arrow points.' },
   zebra: { sign: 'zebra', text: 'Somebody wants to cross. Stop and let them go first.' },
   speed: { sign: 'slow', text: 'Not faster than 30 here. Press the turtle in time.' },
@@ -112,12 +120,13 @@ function PizzaGame({ onClose }: { onClose: () => void }) {
         const h: Happened = {}; step(g, 0.02, w, h);
         if (h.which && !note.current.text) note.current = { text: 'Which way? Press an arrow', at: now };
         if (h.mistake) { const n = laneTo(g.town, g.me.lane), d = laneDir(g.town, g.me.lane); sfx('nope'); setCard({ kind: 'oops', m: h.mistake, d, ways: g.town.only[n][d] }); break; }
+        if (h.bell) sfx('check');
         if (h.done) { sfx('win'); const s = starsOf(g.mistakes.length), k = kept.current; k.stars[g.trip] = Math.max(k.stars[g.trip], s); k.trip = Math.min(g.trip + 1, TRIPS.length - 1); savePizza(k).catch(() => {}); note.current = { text: '', at: 0 }; setCard({ kind: 'end' }); break; }
         if (h.delivered) { sfx('level'); note.current = { text: 'Thank you! Now to the next house', at: now }; }
       }
       if (note.current.text && now - note.current.at > 2400) note.current = { text: '', at: 0 };
       show();
-      v.draw(c, g, time, { way: wayRef.current, sign: signAhead(g) });
+      v.draw(c, g, time, { way: wayRef.current, sign: signAhead(g), dots: cv.width / Math.max(1, cv.clientWidth) });
     };
     raf = requestAnimationFrame(frame);
     const down = (e: KeyboardEvent) => {
@@ -151,7 +160,7 @@ function PizzaGame({ onClose }: { onClose: () => void }) {
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal pizza" onClick={(e) => e.stopPropagation()} data-pizza={!hud ? '' : card?.kind === 'end' ? 'over' : card ? card.kind : 'play'} data-trip={hud ? hud.trip + 1 : undefined} data-stars={hud?.stars} data-home={hud?.home} data-sign={hud?.sign} data-slow={hud ? String(hud.slow) : undefined}>
-        <GameHead game="pizza" fame={false} title="Pizza Driver" about={<>A game for children about the rules of the road. Bring the pizza from the pizzeria to the house with the pizza over it. Hold an arrow, and the car drives that way; let go, and it stops. At a crossing the car turns where the arrow points. The picture beside the arrows shows the next sign and what it means. The turtle is for roads where only 30 is allowed. All other cars keep the rules too, so watch them. There is no clock: take your time. If you forget a rule, the car stops and the game shows the sign. A trip without a mistake brings three stars. We drive on the right, and the signs are those used in Germany and most of Europe; some countries have others, so go through them together with your child. On a computer hold the arrow keys or W A S D, and press Space for the turtle. The stars stay on this device, and it works with no connection too.</>} onClose={onClose} />
+        <GameHead game="pizza" fame={false} title="Pizza Driver" about={<>A game for children about the rules of the road, with thirty trips: the first ones are small and easy, then the towns grow and there are more cars, a railway, roundabouts, closed roads and an ambulance. Bring the pizza from the pizzeria to the house with the pizza over it. Hold an arrow, and the car drives that way; let go, and it stops. At a crossing the car turns where the arrow points. The picture beside the arrows shows the next sign and what it means; from trip 16 on it comes without words. When a town is larger than the screen, the picture follows the car, and a pizza at the edge points to the house. The turtle is for roads where only 30 is allowed. All other cars keep the rules too, so watch them. There is no clock: take your time. If you forget a rule, the car stops and the game shows the sign. A trip without a mistake brings three stars. Is a trip too easy? The next three are always open. We drive on the right, and the signs are those used in Germany and most of Europe; some countries have others, so go through them together with your child. On a computer hold the arrow keys or W A S D, and press Space for the turtle. The stars stay on this device, and it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {hud && <>
             <div className="pztop gstats">
@@ -162,12 +171,12 @@ function PizzaGame({ onClose }: { onClose: () => void }) {
             </div>
             <div className="garea" ref={area}>
               <div className="gfield">
-                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`A town from above. ${hud.sign ? `Next sign: ${SAYS[hud.sign].name}` : 'No sign ahead'}. ${hud.home} of ${trip.drops} pizzas delivered.`} />
+                <canvas ref={canvas} tabIndex={0} role="img" aria-label={`A town seen from above at a slant. ${hud.sign ? `Next sign: ${SAYS[hud.sign].name}` : 'No sign ahead'}. ${hud.home} of ${trip.drops} pizzas delivered.`} />
                 {hud.note && !card && <div className="gnote" data-pznote>{hud.note}</div>}
                 {card && <div className={`pzover${card.kind === 'oops' ? (carHigh ? ' low' : ' high') : ''}`}><div className="pzcard" data-pzcard={card.kind} role="dialog" aria-label={card.kind === 'intro' ? `Trip ${hud.trip + 1}` : card.kind === 'end' ? 'Delivered' : card.kind === 'trips' ? 'Trips' : 'Oops'}>
                   {card.kind === 'intro' && <><b className="pzname">Trip {hud.trip + 1}</b>
                     {trip.news.length ? <div className="pznews">{trip.news.map((id) => <div key={id}><Sign id={id} size={74} /><span><b>{SAYS[id].name}</b><span>{SAYS[id].text}</span></span></div>)}</div>
-                      : <><div className="pzrow">{[...new Set(trip.has)].filter((id) => id !== 'right').map((id) => <Sign key={id} id={id} size={46} />)}</div><p>You know these signs. Bring {trip.drops} pizzas.</p></>}
+                      : <><div className="pzrow">{[...new Set(trip.has)].map((id) => <Sign key={id} id={id} size={46} />)}</div><p>{trip.words ? 'You know these signs.' : 'From here on the signs come without words.'} Bring {trip.drops} pizzas.</p></>}
                     <button name="pz-go" onClick={go}><Lbl d={G.play}>Drive</Lbl></button></>}
                   {card.kind === 'oops' && <><div className="pzoops"><Sign id={OOPS[card.m].sign} size={104} d={card.m === 'only' ? card.d : undefined} ways={card.m === 'only' ? card.ways : undefined} light={card.m === 'amber' ? 'amber' : undefined} /><span><b>{SAYS[OOPS[card.m].sign].name}</b><span data-oops={card.m}>{OOPS[card.m].text}</span></span></div><button name="pz-ok" onClick={close}>OK</button></>}
                   {card.kind === 'end' && <><Stars n={hud.stars} big /><b className="pzname">{hud.stars === 3 ? 'Perfect! No mistakes' : 'The pizza is there!'}</b>
@@ -178,7 +187,7 @@ function PizzaGame({ onClose }: { onClose: () => void }) {
               </div>
             </div>
             <div className="pzdash">
-              <div className="pzsign" data-pzsign={hud.sign ?? ''} aria-live="polite">{hud.sign ? <><Sign id={hud.sign} size={76} d={hud.sign === 'only' || hud.sign === 'oneway' ? hud.d : undefined} ways={hud.ways} light={hud.light} /><span><b>{SAYS[hud.sign].name}</b><span>{SAYS[hud.sign].text}</span></span></> : <span className="muted">No sign. Drive on.</span>}</div>
+              <div className="pzsign" data-pzsign={hud.sign ?? ''} aria-live="polite">{hud.sign ? <><Sign id={hud.sign} size={76} d={hud.sign === 'only' || hud.sign === 'oneway' ? hud.d : undefined} ways={hud.ways} light={hud.light} />{(trip.words || trip.news.includes(hud.sign)) && <span><b>{SAYS[hud.sign].name}</b><span>{SAYS[hud.sign].text}</span></span>}</> : <span className="muted">No sign. Drive on.</span>}</div>
               <button name="pz-slow" className={`pzgear${hud.slow ? ' on' : ''}${hud.near ? ' near' : ''}`} aria-pressed={hud.slow} aria-label={hud.slow ? 'Slow, 30. Press to drive 50' : 'Fast, 50. Press to drive 30'} onClick={() => { gear(); canvas.current?.focus({ preventScroll: true }); }}><Turtle /><b>{hud.slow ? '30' : '50'}</b></button>
               <div className="pzpad" ref={pad} role="group" aria-label="Arrows: hold to drive" onPointerDown={touch} onPointerMove={touch} onPointerUp={lift} onPointerCancel={lift} onContextMenu={(e) => e.preventDefault()}>
                 {ARROWS.map((a) => <span key={a.name} data-arrow={a.name} className={press === a.d ? 'on' : ''} style={{ gridArea: `${a.at.split(' / ')[1]} / ${a.at.split(' / ')[0]}` }} aria-hidden="true"><svg viewBox="0 0 24 24" style={{ transform: `rotate(${a.d * 90}deg)` }}><path d="M12 4l7.500 8.500H15V20H9v-7.500H4.500z" /></svg></span>)}

@@ -37,7 +37,7 @@ export function ScreenTime() {
         <div className="stsum"><span>Last 30 days</span><b>{duration(sum(30))}</b></div>
         <div className="stsum"><span>Last 90 days</span><b>{duration(sum(90))}</b></div>
       </div>
-      <p className="groupnote">Time with CapeTown open in front of you and in use, on all your devices together. Two devices at once count once.</p>
+      <p className="groupnote">Time with GateCape open in front of you and in use, on all your devices together. Two devices at once count once.</p>
     </div>
   );
 }

@@ -7,9 +7,10 @@ import { randomBytes, randomInt } from 'node:crypto';
 import { pool, tx } from './db.js';
 import { sha256 } from './crypto.js';
 import { notify } from './hub.js';
+import { take } from './shared.js';
 
 /**
- * The service's own account ("CapeTown Support"), which people write to from Help.
+ * The service's own account ("GateCape Support"), which people write to from Help.
  *
  * - It is made only by a command on the server host (official-cli.ts). Nothing over the API can create it,
  *   mark an account official, or make a sign-in code.
@@ -25,20 +26,20 @@ import { notify } from './hub.js';
  */
 export const OFFICIAL_SUB = 'official:capetown';
 export const OFFICIAL_USERNAME = 'capetown';
-export const OFFICIAL_NAME = 'CapeTown Support';
+export const OFFICIAL_NAME = 'GateCape Support';
 const CODE_MINUTES = 15;
 /** Messages one person may send to the official account in an hour. */
 export const OFFICIAL_MESSAGES_PER_HOUR = 300;
 
 // Names that would pass for the service itself. Compared after folding look-alike characters.
-const RESERVED_WORDS = ['capetown', 'support', 'admin', 'administrator', 'help', 'helpdesk', 'official', 'security', 'staff', 'moderator', 'system', 'service'];
+const RESERVED_WORDS = ['capetown', 'gatecape', 'support', 'admin', 'administrator', 'help', 'helpdesk', 'official', 'security', 'staff', 'moderator', 'system', 'service'];
 const fold = (s: string) => s.toLowerCase().replace(/[_\s.\-]/g, '').replace(/0/g, 'o').replace(/[1l|!]/g, 'i').replace(/3/g, 'e').replace(/4/g, 'a').replace(/5/g, 's').replace(/7/g, 't');
 const RESERVED = RESERVED_WORDS.map(fold);
 
-/** True for a @username only the official account may hold: a reserved word, or anything starting with "capetown". */
+/** True for a @username only the official account may hold: a reserved word, or anything starting with "capetown" or "gatecape". */
 export function reservedUsername(name: string): boolean {
   const f = fold(name);
-  return f.startsWith(fold('capetown')) || RESERVED.includes(f);
+  return f.startsWith(fold('capetown')) || f.startsWith(fold('gatecape')) || RESERVED.includes(f);
 }
 
 export async function isOfficial(userId: string): Promise<boolean> {
@@ -68,6 +69,8 @@ export async function ensureOfficial(): Promise<{ userId: string; created: boole
   const others = await pool.query<{ username: string }>('SELECT username FROM users WHERE username IS NOT NULL AND NOT official');
   const conflicts = others.rows.map((r) => r.username).filter(reservedUsername);
   const have = await pool.query('SELECT id FROM users WHERE official');
+  // The service was called CapeTown until December 2026. A name chosen since then is left alone.
+  await pool.query(`UPDATE users SET name=$1 WHERE official AND name='CapeTown Support'`, [OFFICIAL_NAME]);
   if (have.rows[0]) return { userId: have.rows[0].id, created: false, conflicts };
   if (conflicts.some((c) => c.toLowerCase() === OFFICIAL_USERNAME)) throw new Error(`@${OFFICIAL_USERNAME} is held by an ordinary account; free it first`);
   const { rows } = await pool.query(
@@ -102,16 +105,8 @@ export async function notOfficial(req: FastifyRequest, reply: FastifyReply) {
   if (req.session?.official) return reply.code(403).send({ error: 'Not available for this account.' });
 }
 
-// Messages to the official account, per sender, in memory (one API instance), fixed one-hour windows.
-const sent = new Map<string, { n: number; reset: number }>();
-export function officialMessageAllowed(senderUserId: string, now = Date.now()): boolean {
-  let h = sent.get(senderUserId);
-  if (!h || h.reset <= now) {
-    if (sent.size > 50_000) for (const [k, v] of sent) if (v.reset <= now) sent.delete(k);
-    sent.set(senderUserId, (h = { n: 0, reset: now + 3_600_000 }));
-  }
-  return ++h.n <= OFFICIAL_MESSAGES_PER_HOUR;
-}
+// Messages to the official account, per sender, fixed one-hour windows (counted in the shared store).
+export const officialMessageAllowed = (senderUserId: string): Promise<boolean> => take(`official:${senderUserId}`, OFFICIAL_MESSAGES_PER_HOUR, 3_600_000);
 
 const LINK_MINUTES = 5;
 const LINK_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';

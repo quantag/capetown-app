@@ -9,6 +9,9 @@ COPY apps/server/package.json apps/server/
 RUN pnpm install --frozen-lockfile --filter @capetown/server
 COPY apps/server apps/server
 RUN pnpm --filter @capetown/server build && pnpm deploy --filter @capetown/server --prod --legacy /out
+# The version this node shows in the list of nodes: the newest heading of the changelog.
+COPY CHANGELOG.md ./
+RUN sed -n 's/^## \([0-9][0-9.]*\).*/\1/p' CHANGELOG.md | head -1 > /out/VERSION
 
 FROM node:22-slim
 WORKDIR /app

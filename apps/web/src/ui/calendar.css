@@ -1,0 +1,136 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+.calendar, .calover { --cal0: #1a7a72; --cal1: #2a6cbd; --cal2: #3a7a2f; --cal3: #b0560f; --cal4: #b83a3a; --cal5: #7a4fb5; --cal6: #5d6b78; }
+.modal.calendar { max-width: 1120px; height: min(860px, 92vh); max-height: none; overflow: hidden; }
+.calendar header b { flex: 1; }
+.calnew { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; margin-right: 6px; }
+.calbar { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 10px 16px; flex-wrap: wrap; }
+.calnav { display: flex; align-items: center; gap: 2px; min-width: 0; }
+.calnav h2 { margin: 0 0 0 8px; font-size: 19px; font-weight: 600; }
+.calday { background: var(--tint); color: var(--text); padding: 7px 14px; margin-right: 4px; }
+.calday:disabled { opacity: .5; }
+.calbar .seg button { min-width: 74px; font-size: 15px; }
+.calerr { margin: 0; padding: 0 16px 8px; }
+
+.calchip, .calblock { background: var(--cal); color: #fff; font-weight: 500; text-align: left; border-radius: 6px; box-shadow: none; overflow: hidden; }
+.calchip { display: flex; align-items: center; gap: 4px; width: 100%; height: 21px; min-height: 0; padding: 0 6px; font-size: 12.500px; line-height: 21px; flex: none; }
+.calchip svg { flex: none; }
+.calchip time { flex: none; opacity: .85; font-variant-numeric: tabular-nums; }
+.calchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calendar .past { opacity: .62; }
+.calendar .off { background: transparent; color: var(--muted); text-decoration: line-through; box-shadow: inset 0 0 0 1px var(--border); }
+
+.calhead { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font-size: 13px; color: var(--muted); padding-bottom: 6px; }
+.calhead span { padding-left: 10px; }
+.calmonth { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); border-top: 1px solid var(--border); }
+.calcell { min-width: 0; overflow: hidden; display: flex; flex-direction: column; gap: 2px; padding: 3px 4px; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); cursor: pointer; }
+.calcell:nth-child(7n) { border-right: 0; }
+.calcell:hover { background: var(--hover); }
+.calnum { background: none; color: var(--text); box-shadow: none; padding: 0 6px; min-width: 26px; height: 26px; min-height: 0; border-radius: 13px; font-size: 14px; font-weight: 500; align-self: flex-start; flex: none; }
+.calcell.other .calnum { color: var(--muted); }
+.calcell.today .calnum { background: var(--accent-2); color: #fff; }
+.calmore { background: none; box-shadow: none; color: var(--muted); font-size: 12.500px; padding: 0 6px; height: 20px; min-height: 0; text-align: left; flex: none; }
+
+.calrow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 12px; background: var(--bg); color: var(--text); border-radius: 12px; border-left: 4px solid var(--cal); text-align: left; font-weight: 400; box-shadow: none; }
+.calrow + .calrow { margin-top: 6px; }
+.calrow .grow { display: flex; flex-direction: column; min-width: 0; }
+.calrow .grow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.calrow > svg { flex: none; color: var(--muted); }
+.calendar .calrow.off { background: var(--bg); box-shadow: none; }
+.calrow.off .small { display: inline-block; text-decoration: none; }
+.calname { font-weight: 600; }
+.caltime { flex: none; width: 52px; font-variant-numeric: tabular-nums; font-size: 14px; display: flex; flex-direction: column; }
+.caltime small { color: var(--muted); font-size: 13px; }
+.callist { flex: 1; min-height: 0; overflow-y: auto; padding: 0 16px 16px; border-top: 1px solid var(--border); }
+.callist h3, .calunder h3 { margin: 16px 0 8px; font-size: 15px; font-weight: 600; }
+.callist h3.today { color: var(--accent-2); }
+.calempty { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; padding: 48px 16px; }
+
+.calhours { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--border); position: relative; }
+.caltop, .calgrid { display: grid; grid-template-columns: 54px repeat(var(--days), minmax(0, 1fr)); }
+.caltop { position: sticky; top: 0; z-index: 2; background: var(--panel); border-bottom: 1px solid var(--border); min-height: 12px; }
+.caldayhead { min-width: 0; display: flex; flex-direction: column; gap: 2px; padding: 4px 3px; border-left: 1px solid var(--border); cursor: pointer; }
+.caldayhead .calnum b { font-size: 16px; }
+.caldayhead.today .calnum { color: var(--accent-2); }
+.calgrid { position: relative; background: repeating-linear-gradient(to bottom, transparent 0 47px, var(--border) 47px 48px); }
+.calgut { position: relative; background: var(--panel); }
+.calgut span { position: absolute; right: 8px; transform: translateY(-55%); font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.calcol { position: relative; min-width: 0; border-left: 1px solid var(--border); cursor: pointer; }
+.calblock { position: absolute; min-height: 0; padding: 3px 7px; display: flex; flex-direction: column; justify-content: flex-start; align-items: stretch; font-size: 13px; line-height: 17px; box-shadow: 0 0 0 1px var(--panel); }
+.calblock b { font-weight: 600; overflow: hidden; overflow-wrap: anywhere; }
+.calblock b svg { vertical-align: -2px; margin-right: 4px; }
+.calblock time { opacity: .88; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.calblock.low { flex-direction: row; gap: 6px; padding-top: 1px; padding-bottom: 0; }
+.calblock.low b { flex: 0 0 auto; max-width: 100%; }
+.calblock.low time { flex: 1 1 0; min-width: 0; line-height: 18px; }
+.calblock.mid { padding-top: 1px; padding-bottom: 0; line-height: 16px; }
+.calblock.mid b { flex: none; }
+.calblock.low b, .calblock.mid b { white-space: nowrap; text-overflow: ellipsis; }
+.calendar .calblock.off { background: var(--panel); }
+.calnow { position: absolute; left: 0; right: 0; height: 2px; background: var(--danger); pointer-events: none; z-index: 1; }
+.calnow::before { content: ''; position: absolute; left: -4px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--danger); }
+
+.calwhat .rowbtn { min-height: 64px; border-radius: 12px; background: var(--bg); }
+.calwhat .rowbtn::before { display: none; }
+.calwhat .rowbtn:disabled { opacity: .5; }
+.calwhat small { display: block; font-size: 14px; }
+.calpick { min-height: 360px; }
+.modal.calform .schedform { display: flex; flex-direction: column; gap: 12px; }
+.calform textarea { font: inherit; font-size: 16px; padding: 9px 10px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--text); width: 100%; min-width: 0; }
+.calform textarea { resize: vertical; }
+.modal .schedform label.caltick { flex-direction: row; align-items: center; gap: 10px; font-size: 16px; color: var(--text); min-height: 32px; }
+.caltick input.tick { width: 20px; height: 20px; flex: none; margin: 0; padding: 0; accent-color: var(--accent-2); }
+.calcolours { display: flex; gap: 12px; }
+.calcolours button { width: 32px; height: 32px; min-height: 0; padding: 0; border-radius: 50%; background: var(--cal); box-shadow: none; }
+.calcolours button[aria-checked=true] { box-shadow: 0 0 0 3px var(--panel), 0 0 0 5px var(--cal); }
+.calshow .schedcard { max-width: none; min-width: 0; }
+.calshow .body > .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.calfact { display: flex; gap: 12px; align-items: flex-start; line-height: 1.4; overflow-wrap: anywhere; }
+.calfact svg { flex: none; color: var(--muted); margin-top: 1px; }
+.calfact span { min-width: 0; }
+.calnote { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.45; padding: 10px 12px; border-radius: 10px; background: var(--bg); }
+.callink { display: block; text-align: center; padding: 12px; border-radius: 10px; background: var(--accent-2); color: #fff; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.calacts { display: flex; gap: 8px; }
+.calacts button { flex: 1; }
+.calacts.col { flex-direction: column; }
+.calacts .dangertext { color: var(--danger); }
+
+@media (max-width: 760px) {
+  .backdrop:has(> .modal.calendar) { padding: 0; }
+  .modal.calendar { max-width: none; height: 100%; border: 0; border-radius: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .calbar { padding: 8px 12px; }
+  .calnav { width: 100%; }
+  .calnav h2 { font-size: 17px; order: -1; flex: 1; margin: 0; }
+  .calbar .seg { width: 100%; }
+  .calhead span { padding: 0; text-align: center; }
+  .calmonth { flex: none; grid-auto-rows: 48px; border-bottom: 1px solid var(--border); }
+  .calmonth[style] { grid-template-rows: none !important; }
+  .calcell { border: 0; align-items: center; gap: 1px; padding: 4px 0; }
+  .calcell:hover { background: none; }
+  .calcell .calnum { align-self: center; width: 32px; height: 32px; padding: 0; border-radius: 50%; font-size: 16px; }
+  .calcell.today .calnum { background: none; color: var(--accent-2); font-weight: 700; }
+  .calcell.on .calnum { background: var(--accent-2); color: #fff; }
+  .caldots { display: flex; gap: 3px; height: 6px; }
+  .caldots i { width: 6px; height: 6px; border-radius: 50%; background: var(--cal); }
+  .caldots i.off { background: var(--muted); opacity: .5; }
+  .calunder { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 16px; }
+}
+
+/* A calendar file: what it holds, before it is taken. */
+.icslist { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.icslist li { display: flex; flex-direction: column; padding: 8px 10px; border-radius: 10px; background: var(--hover); min-width: 0; }
+.icslist li b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.icssum { margin: 0 0 8px; }
+.calfile .calacts { margin-top: 12px; }
+
+/* Calendars followed by address. */
+.sublist { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.sublist li { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 10px; background: var(--hover); min-width: 0; }
+.sublist li.off b, .sublist li.off .subdot { opacity: .45; }
+.sublist .grow { display: flex; flex-direction: column; min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.sublist button.small { padding: 6px 10px; flex: none; }
+.subdot { width: 12px; height: 12px; border-radius: 50%; background: var(--cal); flex: none; }
+.calsubs .calacts { margin-bottom: 10px; }
+.calmode { margin-bottom: 12px; }
+.calother { border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; margin-bottom: 10px; }
+.calother p { margin: 0 0 8px; overflow-wrap: anywhere; }

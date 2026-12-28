@@ -3,10 +3,11 @@
 
 import { useEffect, useState } from 'react';
 import { FAME_GAMES, FAME_NAME_MAX, WIN_MIN_MOVES, fameAsk, fameFlush, fameJoin, fameLeave, fameRemove, fameSpec, fameState, fameText, fameTop, fameWeb, onFame, type FameGameId, type FameTop } from '../lib/fame';
+import { fameUrl } from '../lib/gamesSite';
 import { G, GameHead, Lbl } from './GameKit';
 
 /**
- * The hall of fame: the best results of one game across everyone in CapeTown who chose to be listed. Opens from
+ * The hall of fame: the best results of one game across everyone in GateCape who chose to be listed. Opens from
  * the cup in the head of every game window and from the Apps tab; the game can be changed inside.
  */
 export default function FameTable({ game: first, opt: firstOpt, onClose }: { game: FameGameId; opt?: string; onClose: () => void }) {
@@ -84,7 +85,7 @@ export default function FameTable({ game: first, opt: firstOpt, onClose }: { gam
           {st.removed && <p className="small muted">A moderator took this account out of the halls of fame.</p>}
           {form && (
             <form className="famejoin" onSubmit={(e) => { e.preventDefault(); if (name.trim().length >= 2 && !busy) join(); }}>
-              {!joined && <p className="small"><b>You are not listed.</b> To enter the halls of fame, choose a name for the tables. That name and your results in the tables are then public: everyone who uses CapeTown sees them, and so does anyone on the web, with no account, on the halls of fame page of the CapeTown site. The server keeps them: unlike your chats they are not encrypted. The server gets each result when you make it, and someone who watches a table can tell from a changing number that you are playing. No result is sent before you join, and you can leave at any time.</p>}
+              {!joined && <p className="small"><b>You are not listed.</b> To enter the halls of fame, choose a name for the tables. That name and your results in the tables are then public: everyone who uses GateCape sees them, and so does anyone on the web, with no account, on the halls of fame page of the GateCape site. The server keeps them: unlike your chats they are not encrypted. The server gets each result when you make it, and someone who watches a table can tell from a changing number that you are playing. No result is sent before you join, and you can leave at any time.</p>}
               <div className="famerow">
                 <input name="fame-name" placeholder="Name in the tables" maxLength={FAME_NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} autoCapitalize="words" autoCorrect="off" spellCheck={false} />
                 <button name="fame-join" disabled={busy || name.trim().length < 2}><Lbl d={G.cup}>{joined ? 'Save' : 'Join'}</Lbl></button>
@@ -102,8 +103,8 @@ export default function FameTable({ game: first, opt: firstOpt, onClose }: { gam
           {joined && !edit && ask !== 'leave' && (
             <p className="small fameweb" data-fame-web={st.web ? 'on' : 'off'}>
               {st.web
-                ? <>Your rows are also on the <a href={`/games/fame/${game}/`} target="_blank" rel="noopener">public web page</a> of the halls, which anyone can open with no account. <button className="link" name="fame-web-off" disabled={busy} onClick={() => run(() => fameWeb(false))}>Hide me there</button></>
-                : <><b>New:</b> the halls now have a <a href={`/games/fame/${game}/`} target="_blank" rel="noopener">public web page</a> that anyone can open with no account. Your name and results are not on it unless you say so. <button name="fame-web-on" disabled={busy} onClick={() => run(() => fameWeb(true))}>Show me on the web</button></>}
+                ? <>Your rows are also on the <a href={fameUrl(game)} target="_blank" rel="noopener">public web page</a> of the halls, which anyone can open with no account. <button className="link" name="fame-web-off" disabled={busy} onClick={() => run(() => fameWeb(false))}>Hide me there</button></>
+                : <><b>New:</b> the halls now have a <a href={fameUrl(game)} target="_blank" rel="noopener">public web page</a> that anyone can open with no account. Your name and results are not on it unless you say so. <button name="fame-web-on" disabled={busy} onClick={() => run(() => fameWeb(true))}>Show me on the web</button></>}
             </p>
           )}
           {ask === 'leave' && (

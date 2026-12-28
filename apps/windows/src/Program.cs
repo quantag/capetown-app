@@ -4,19 +4,23 @@
 namespace CapeTown.Desktop;
 
 /// <summary>
-/// CapeTown for Windows. A small program that shows the CapeTown site in its own window and keeps it running
+/// GateCape for Windows. A small program that shows the GateCape site in its own window and keeps it running
 /// in the notification area by the clock. The messenger itself, with all of its encryption, is the same code
 /// that runs in a browser; this program adds only what a browser tab cannot do: the icon by the clock,
 /// Windows notifications while the window is closed, and starting together with Windows.
 /// </summary>
 internal static class Program
 {
-    /// <summary>The only site this program ever shows, and the only one it gives any permission to.</summary>
-    public const string Origin = "https://capetown-app.site";
+    /// <summary>
+    /// The only site this program ever shows, and the only one it gives any permission to. Until 1.1.1 it was
+    /// https://capetown-app.site. Chats belong to an address: what that version kept stays in the data folder
+    /// untouched, and here the person signs in again and takes the chats over from another device.
+    /// </summary>
+    public const string Origin = "https://gatecape.app";
 
     /// <summary>
-    /// The address the window opens: the messenger. The site's root is its home page for visitors; the
-    /// messenger lives at /app (apps/web/src/lib/place.ts).
+    /// The address the window opens: the messenger. /app is the messenger at every address it ever had
+    /// (apps/web/src/lib/place.ts).
     /// </summary>
     public const string Start = Origin + "/app";
 

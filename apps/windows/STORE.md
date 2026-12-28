@@ -1,4 +1,4 @@
-# Publishing CapeTown for Windows in the Microsoft Store
+# Publishing GateCape for Windows in the Microsoft Store
 
 Checked against Microsoft's pages in December 2026 (Store Policies 7.20). Their rules change; read the
 linked pages again before a submission.
@@ -10,7 +10,7 @@ linked pages again before a submission.
    sign-up has no registration fee; the company is verified with its documents. An individual account
    cannot be turned into a company account later.
    (https://learn.microsoft.com/windows/apps/publish/partner-center/open-a-developer-account)
-2. **Reserve the name** "CapeTown" in Partner Center (Apps and games, New product, MSIX or PWA app).
+2. **Reserve the name** "GateCape" in Partner Center (Apps and games, New product, MSIX or PWA app).
    If the name is taken, pick the closest free one; the name in the Store may differ from the window title.
 3. **Copy three values** from the product's "Product identity" page: Package/Identity/Name,
    Package/Identity/Publisher (starts with `CN=`) and Package/Properties/PublisherDisplayName.
@@ -25,7 +25,7 @@ linked pages again before a submission.
 
 ## What the submission asks for
 
-- **Why the app needs "runFullTrust".** Answer: "CapeTown is a desktop program (.NET, WebView2) with an icon
+- **Why the app needs "runFullTrust".** Answer: "GateCape is a desktop program (.NET, WebView2) with an icon
   in the notification area; it needs no administrator rights and installs no drivers or services."
 - **Privacy policy address** (policy 10.5.1; always required for a desktop program). The site needs a
   privacy policy page first.
@@ -41,7 +41,7 @@ linked pages again before a submission.
   this, with sign-in details in "Notes for certification".
 - **Category**: Social. The games inside do not make it a game.
 - **Listing**: description, at least one screenshot of the Windows app (1366 x 768 or larger), the logo.
-- **Web site of the app** must belong to the publisher (policy 10.1.1): capetown-app.site.
+- **Web site of the app** must belong to the publisher (policy 10.1.1): gatecape.com.
 
 Review takes up to three working days according to Microsoft.
 

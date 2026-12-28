@@ -7,7 +7,7 @@ const api = async <T = unknown>(method: string, path: string, body?: unknown): P
 const failed = (e: unknown): { status?: number; code?: string } => { const x = e as { status?: unknown; body?: { code?: unknown } } | null; return { status: typeof x?.status === 'number' ? x.status : undefined, code: typeof x?.body?.code === 'string' ? x.body.code : undefined }; };
 
 /**
- * Halls of fame: for every game one table of the best results of everyone in CapeTown who chose to be listed.
+ * Halls of fame: for every game one table of the best results of everyone in GateCape who chose to be listed.
  *
  * Unlike everything else about the games, this is not private and not encrypted: a hall is a public list kept
  * by the server. So nothing is sent until the person joins, under a name they pick for the tables. From then on
@@ -53,7 +53,7 @@ export const FAME_GAMES: FameSpec[] = [
   { id: 'solitaire', name: 'Solitaire', mode: 'time', opts: [{ id: '1', name: 'Turn 1' }, { id: '3', name: 'Turn 3' }], what: 'Fastest games solved, a row for every game', runs: true },
   { id: 'python', name: 'Snake', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
   { id: 'rooftops', name: 'Runner', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
-  { id: 'cellars', name: 'Dungeon', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
+  { id: 'cellars', name: 'Boom', mode: 'score', opts: ONE, what: 'Highest scores, a row for every game', runs: true },
   { id: 'crates', name: 'Treasure', mode: 'score', opts: ONE, what: 'Most levels solved' },
   { id: 'salvo', name: 'Artillery', mode: 'score', opts: LEVELS, what: 'Highest scores against the computer, a row for every battle', runs: true },
   { id: 'buggies', name: 'Rally', mode: 'score', opts: [{ id: 'meadow', name: 'Meadow' }, { id: 'orchard', name: 'Orchard' }, { id: 'pond', name: 'Pond' }], what: 'Highest scores of a race: the faster and the further in front, the more. A row for every race', runs: true },
@@ -163,10 +163,10 @@ export const onFameDone = (f: (r: FameRun) => void) => { doneHeard.add(f); retur
 /**
  * A game has ended with this result (points, or seconds of a solved game). Not called for a game that was lost
  * or given up where the table ranks times, and never from a challenge. Nothing is sent here: the game window
- * decides, since someone who is not listed is asked first.
+ * decides, since someone who is not listed is asked first. On the public games pages it offers the way to sign in.
  */
 export function fameDone(game: FameGameId, opt: string | number, v: number): void {
-  if (!state.on || !(v > 0) || !Number.isInteger(v) || !fameSpec(game)?.runs) return;
+  if (!(state.on || state.guest) || !(v > 0) || !Number.isInteger(v) || !fameSpec(game)?.runs) return;
   const run: FameRun = { game, opt: String(opt), v, ref: [...crypto.getRandomValues(new Uint8Array(12))].map((b) => b.toString(16).padStart(2, '0')).join('') };
   for (const f of doneHeard) f(run);
 }

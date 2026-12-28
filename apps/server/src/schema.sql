@@ -1,7 +1,7 @@
 -- Copyright 2026 Quantag IT Solutions GmbH
 -- SPDX-License-Identifier: Apache-2.0
 
--- CapeTown relay schema. The server stores public keys, metadata and ciphertext only.
+-- GateCape relay schema. The server stores public keys, metadata and ciphertext only.
 CREATE TABLE IF NOT EXISTS users (
   id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   google_sub    text UNIQUE NOT NULL,
@@ -177,6 +177,8 @@ CREATE TABLE IF NOT EXISTS auth_challenges (
   user_id    uuid REFERENCES users(id) ON DELETE CASCADE,
   expires_at timestamptz NOT NULL
 );
+-- What a step of signing in with an outside service has to remember until the next one (oidc.ts).
+ALTER TABLE auth_challenges ADD COLUMN IF NOT EXISTS data jsonb;
 -- When this session last proved who it is (sign-in, passkey or recovery code). Sensitive actions need it recent.
 ALTER TABLE sessions ADD COLUMN IF NOT EXISTS fresh_at timestamptz;
 
@@ -244,6 +246,12 @@ CREATE TABLE IF NOT EXISTS suspended_signins (
 ALTER TABLE users ADD COLUMN IF NOT EXISTS offers text[] NOT NULL DEFAULT '{}';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS needs text[] NOT NULL DEFAULT '{}';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS open_to_work boolean NOT NULL DEFAULT false;
+-- The public page of a public profile: its own lines (about, status), links, wanted games, and one "show" switch
+-- per part. Not encrypted, by the owner's choice; erased with the services.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS page jsonb NOT NULL DEFAULT '{}';
+-- The cover of the page (profiles.ts): a small JPEG with every note taken out, and when it was set.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS cover bytea;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS cover_at bigint;
 
 -- The service's own account (see official.ts). Set only by the command on the server host, never over the API.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS official boolean NOT NULL DEFAULT false;
@@ -315,7 +323,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS users_fame_name ON users (lower(fame_name));
 ALTER TABLE users ADD COLUMN IF NOT EXISTS fame_removed boolean NOT NULL DEFAULT false;
 -- Whether this person's rows are also on the public web page of the halls (/games/fame/, read with no account).
 -- False for everyone who joined before that page existed: they were told the tables are for people who use
--- CapeTown, so they are asked first.
+-- GateCape, so they are asked first.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS fame_public boolean NOT NULL DEFAULT false;
 -- One row per person, game and variant (board size, level): the best number. For the games for two it is the
 -- number of games won.
@@ -377,6 +385,135 @@ CREATE TABLE IF NOT EXISTS screen_time (
 );
 CREATE INDEX IF NOT EXISTS screen_time_day ON screen_time (day);
 
+-- App use (admin.ts), only with APP_USE=1: which account opened which game or tool, per day: how many times and when
+-- last. Nothing of what was done inside. Rows go after 90 days.
+CREATE TABLE IF NOT EXISTS app_use (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  app     text NOT NULL,
+  day     date NOT NULL,
+  opens   integer NOT NULL,
+  last_at timestamptz NOT NULL,
+  PRIMARY KEY (user_id, app, day)
+);
+CREATE INDEX IF NOT EXISTS app_use_day ON app_use (day);
+
+-- Lines of the SSH client (ssh.ts), for 14 days: who, when, and a keyed hash of the address. It answers "which account
+-- was that?" when somebody names an address in a complaint, and nothing without one.
+CREATE TABLE IF NOT EXISTS ssh_lines (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  at      timestamptz NOT NULL DEFAULT now(),
+  target  bytea NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ssh_lines_target ON ssh_lines (target, at);
+CREATE INDEX IF NOT EXISTS ssh_lines_at ON ssh_lines (at);
+
+-- Lines of the Mail tool (mail.ts), kept the same way and as long: who, when, and a keyed hash of the mail server's
+-- address and port. Not which mailbox, and nothing of the letters: those are encrypted between the browser and the mail server.
+CREATE TABLE IF NOT EXISTS mail_lines (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  at      timestamptz NOT NULL DEFAULT now(),
+  target  bytea NOT NULL
+);
+CREATE INDEX IF NOT EXISTS mail_lines_target ON mail_lines (target, at);
+CREATE INDEX IF NOT EXISTS mail_lines_at ON mail_lines (at);
+
+-- Lines of the Tester (tester.ts), kept the same way and as long: who, when, and a keyed hash of the service's address
+-- and port. Nothing of a request or an answer: those are encrypted between the browser and the service.
+CREATE TABLE IF NOT EXISTS tester_lines (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  at      timestamptz NOT NULL DEFAULT now(),
+  target  bytea NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tester_lines_target ON tester_lines (target, at);
+CREATE INDEX IF NOT EXISTS tester_lines_at ON tester_lines (at);
+
+-- Lines of DB, the client for PostgreSQL databases (pg.ts), kept the same way and as long: who, when, and a keyed hash
+-- of the database's address and port. Nothing of a sign-in, a statement or a row: those are encrypted between the
+-- browser and the database.
+CREATE TABLE IF NOT EXISTS db_lines (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  at      timestamptz NOT NULL DEFAULT now(),
+  target  bytea NOT NULL
+);
+CREATE INDEX IF NOT EXISTS db_lines_target ON db_lines (target, at);
+CREATE INDEX IF NOT EXISTS db_lines_at ON db_lines (at);
+
+-- Lines of the Calendar to calendars of other services (tester.ts, CALENDAR), kept the same way and as long.
+CREATE TABLE IF NOT EXISTS calendar_lines (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  at      timestamptz NOT NULL DEFAULT now(),
+  target  bytea NOT NULL
+);
+CREATE INDEX IF NOT EXISTS calendar_lines_target ON calendar_lines (target, at);
+CREATE INDEX IF NOT EXISTS calendar_lines_at ON calendar_lines (at);
+
+-- Lines to people's own OpenVPN servers, for the SSH client (vpn.ts), kept the same way and as long: who, when, and a
+-- keyed hash of the VPN server's address and port. Nothing of what passed: that is encrypted between the browser and
+-- the VPN server.
+CREATE TABLE IF NOT EXISTS vpn_lines (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  at      timestamptz NOT NULL DEFAULT now(),
+  target  bytea NOT NULL
+);
+CREATE INDEX IF NOT EXISTS vpn_lines_target ON vpn_lines (target, at);
+CREATE INDEX IF NOT EXISTS vpn_lines_at ON vpn_lines (at);
+
+-- Checks of the Monitor tool (probe.ts), kept the same way and as long: one row for an account's first check of an
+-- address and port in a day, with the keyed hash of that address. Not which site or page, and no result.
+CREATE TABLE IF NOT EXISTS probe_lines (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  at      timestamptz NOT NULL DEFAULT now(),
+  target  bytea NOT NULL
+);
+CREATE INDEX IF NOT EXISTS probe_lines_target ON probe_lines (target, at);
+CREATE INDEX IF NOT EXISTS probe_lines_at ON probe_lines (at);
+
+-- Sites and servers that a person asked this server to watch around the clock (watch.ts), for alerts while their app
+-- is closed. The only place where an address of the Monitor is kept on the server, and only after the person turned
+-- it on for that one. No password and no key. A row ends when they turn it off, with the account, or by itself when
+-- no device of theirs asked for it for 90 days.
+CREATE TABLE IF NOT EXISTS probe_watches (
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id         uuid NOT NULL,
+  kind       text NOT NULL,
+  url        text,
+  host       text NOT NULL,
+  port       int NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  touched_at timestamptz NOT NULL DEFAULT now(),
+  next_at    timestamptz NOT NULL DEFAULT now(),
+  fails      int NOT NULL DEFAULT 0,
+  oks        int NOT NULL DEFAULT 0,
+  down       boolean NOT NULL DEFAULT false,
+  told       boolean NOT NULL DEFAULT false,
+  cert_told  int,
+  since      timestamptz,
+  why        text,
+  status     int,
+  ms         int,
+  cert_until timestamptz,
+  checked_at timestamptz,
+  lined_on   date,
+  PRIMARY KEY (user_id, id)
+);
+CREATE INDEX IF NOT EXISTS probe_watches_next ON probe_watches (next_at);
+-- Servers that report by themselves (beat.ts): a line in their cron calls /beat/<token>. `token` is the hash of the
+-- secret in that address; `name` the label the person gave the server, for the alert. No address of the server.
+CREATE TABLE IF NOT EXISTS probe_beats (
+  user_id    uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  id         uuid NOT NULL,
+  token      text NOT NULL UNIQUE,
+  name       text NOT NULL DEFAULT '',
+  created_at timestamptz NOT NULL DEFAULT now(),
+  touched_at timestamptz NOT NULL DEFAULT now(),
+  last_at    timestamptz,
+  down       boolean NOT NULL DEFAULT false,
+  since      timestamptz,
+  PRIMARY KEY (user_id, id)
+);
+-- An API (kind 'api'): what its answer is to hold, as the person set it (probe.ts, Want). No key and no header.
+ALTER TABLE probe_watches ADD COLUMN IF NOT EXISTS want jsonb;
+
 -- The Public part of a profile's gallery (gallery.ts). `file` and `thumb` hold the keys of the files: public, not
 -- end-to-end encrypted. `removed`: a moderator took it down, for this reason; the files are gone, the owner sees the line.
 CREATE TABLE IF NOT EXISTS public_media (
@@ -406,3 +543,170 @@ CREATE TABLE IF NOT EXISTS gallery_shares (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS gallery_shares_item ON gallery_shares (user_id, item);
+
+-- ---------- ways to sign in ----------
+-- An account is ours; a way to sign in only leads to it. One account can have several ways (today: Google
+-- accounts), one way leads to one account, and ways are never matched by email. No password is kept anywhere:
+-- "subject" is the permanent id the outside service gives for the person, which opens nothing by itself.
+-- users.google_sub stays filled with the way the account was made with (or the oldest one left), so that a server
+-- of an earlier version still finds every account.
+CREATE TABLE IF NOT EXISTS sign_ins (
+  id        uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
+  kind      text NOT NULL,           -- 'google'; 'dev' for the development login
+  subject   text NOT NULL,
+  user_id   uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  email     text NOT NULL DEFAULT '', -- as the service gave it at the last sign-in; shown only to the owner
+  added_at  timestamptz NOT NULL DEFAULT now(),
+  last_used timestamptz,
+  PRIMARY KEY (kind, subject)
+);
+CREATE INDEX IF NOT EXISTS sign_ins_user ON sign_ins (user_id);
+-- Accounts from before this table (and any made by an earlier version of the server since) get their one way.
+-- Only accounts that have none: a way the owner removed later is not brought back.
+INSERT INTO sign_ins (kind, subject, user_id, email, added_at)
+  SELECT CASE WHEN u.google_sub LIKE 'dev:%' THEN 'dev' ELSE 'google' END,
+         CASE WHEN u.google_sub LIKE 'dev:%' THEN substr(u.google_sub, 5) ELSE u.google_sub END, u.id, u.email, u.created_at
+    FROM users u
+   WHERE NOT u.official AND u.google_sub NOT LIKE 'official:%' AND NOT EXISTS (SELECT 1 FROM sign_ins s WHERE s.user_id = u.id)
+  ON CONFLICT (kind, subject) DO NOTHING;
+
+-- Several API nodes on one database (multi-node backend).
+-- Keys that every node must have alike, such as the one that signs attachment links: made once by whichever node
+-- starts first, read by the others. Never an account's key, and nothing that protects what people write.
+CREATE TABLE IF NOT EXISTS node_secrets (
+  name       TEXT PRIMARY KEY,
+  value      BYTEA NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Housekeeping jobs: which node took the current run and how the last one ended, so that a job runs once per
+-- interval and not once on every node (jobs.ts). Names and times only.
+CREATE TABLE IF NOT EXISTS job_runs (
+  name     TEXT PRIMARY KEY,
+  taken_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  taken_by TEXT NOT NULL DEFAULT '',
+  ok_at    TIMESTAMPTZ,
+  overdue  INT NOT NULL DEFAULT 0
+);
+-- What schema.sql looked like when it was last applied (its hash): a node that starts and finds its own version
+-- here does not apply it again (db.ts).
+CREATE TABLE IF NOT EXISTS schema_state (
+  one  BOOLEAN PRIMARY KEY DEFAULT true CHECK (one),
+  hash TEXT NOT NULL,
+  at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- Uploaded files (ciphertext): whose, until when, kept or not, and which stores hold the bytes (files.ts). Before
+-- this table the same was in a small file beside each upload; those files are still written, as a second record.
+-- `owner` is no reference on purpose: the files of a deleted account are removed by the code that deletes it.
+CREATE TABLE IF NOT EXISTS attachments (
+  id         UUID PRIMARY KEY,
+  owner      UUID NOT NULL,
+  exp        TIMESTAMPTZ,
+  keep       BOOLEAN NOT NULL DEFAULT false,
+  size       BIGINT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  stores     TEXT[] NOT NULL DEFAULT '{}',
+  deleted_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS attachments_owner ON attachments (owner);
+CREATE INDEX IF NOT EXISTS attachments_deleted ON attachments (deleted_at) WHERE deleted_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS attachments_kept ON attachments (owner) WHERE keep AND deleted_at IS NULL;
+
+-- The Disk (disk.ts): a small drive per account. Its files are rows of `attachments` with `disk`: they have no time
+-- of their own and their own limit. What the files are called and in which folder they lie is sealed on the
+-- owner's devices (`meta`); the server sees how many things there are, how large the files are and when they changed.
+ALTER TABLE attachments ADD COLUMN IF NOT EXISTS disk BOOLEAN NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS attachments_disk ON attachments (owner) WHERE disk AND deleted_at IS NULL;
+-- One key per account, made on a device. `kid` names it; `wrap` is that key sealed with the recovery code.
+CREATE TABLE IF NOT EXISTS disk_heads (
+  user_id    UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  kid        TEXT NOT NULL,
+  wrap       TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+-- A file or a folder. `file` is null for a folder.
+CREATE TABLE IF NOT EXISTS disk_items (
+  id      UUID PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  file    UUID UNIQUE,
+  size    BIGINT NOT NULL DEFAULT 0,
+  meta    TEXT NOT NULL,
+  v       INT NOT NULL DEFAULT 1,
+  at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS disk_items_user ON disk_items (user_id);
+
+-- ---------- business accounts ----------
+-- A business is a page of its own with its own @username, run by several people: whoever made it is its owner and
+-- invites others, each with a role (business.ts). Nothing of it is encrypted: it is public by its nature.
+-- Its @username shares one space with the people's (checked in business.ts and at /me/username).
+CREATE TABLE IF NOT EXISTS businesses (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  username    text NOT NULL,
+  name        text NOT NULL,
+  category    text NOT NULL DEFAULT '',
+  page        jsonb NOT NULL DEFAULT '{}', -- about, address, hours, tz, phone, email, website
+  logo        text,                        -- a small picture as a data address, like users.public_avatar
+  cover       bytea,
+  cover_at    bigint,
+  created_by  uuid REFERENCES users(id) ON DELETE SET NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  removed     boolean NOT NULL DEFAULT false -- taken down by a moderator: no page, no new chats
+);
+CREATE UNIQUE INDEX IF NOT EXISTS businesses_username ON businesses (lower(username));
+-- Who runs a business. role: 'owner' (one), 'admin' (page, invitations, roles of staff), 'staff'.
+-- state 'invited': asked, has not answered yet, and counts for nothing until they accept.
+CREATE TABLE IF NOT EXISTS business_members (
+  business_id uuid NOT NULL REFERENCES businesses(id) ON DELETE CASCADE,
+  user_id     uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role        text NOT NULL CHECK (role IN ('owner','admin','staff')),
+  state       text NOT NULL CHECK (state IN ('invited','member')),
+  invited_by  uuid,
+  at          timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (business_id, user_id)
+);
+CREATE INDEX IF NOT EXISTS business_members_user ON business_members (user_id);
+CREATE UNIQUE INDEX IF NOT EXISTS business_members_owner ON business_members (business_id) WHERE role = 'owner';
+-- Chats of a business: its company group (business_customer NULL), and one chat with each customer who wrote to
+-- it. In both, the people of the business are kept in step with business_members by their own devices, and the
+-- server lets nobody else be added (the commit route).
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS business uuid REFERENCES businesses(id) ON DELETE SET NULL;
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS business_customer uuid;
+CREATE UNIQUE INDEX IF NOT EXISTS conversations_business_team ON conversations (business) WHERE business IS NOT NULL AND business_customer IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS conversations_business_customer ON conversations (business, business_customer) WHERE business_customer IS NOT NULL;
+-- A report about a business (mod.ts); its target is the owner.
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS business uuid;
+-- The Market (market.ts): things for sale or wanted. Everything in a listing is public by its owner's choice, and
+-- nothing of it is encrypted. `at` and `fresh` are milliseconds: when it was published, and when its owner last said
+-- that it still holds (a listing is in the list for 60 days after that). `price` is in hundredths; NULL: not said.
+CREATE TABLE IF NOT EXISTS market_listings (
+  id        TEXT PRIMARY KEY,
+  user_id   UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  kind      TEXT NOT NULL DEFAULT 'sell',
+  title     TEXT NOT NULL,
+  body      TEXT NOT NULL DEFAULT '',
+  price     BIGINT,
+  currency  TEXT NOT NULL DEFAULT 'EUR',
+  category  TEXT NOT NULL,
+  place     TEXT NOT NULL DEFAULT '',
+  state     TEXT NOT NULL DEFAULT 'open',
+  photos    INT NOT NULL DEFAULT 0,
+  photos_at BIGINT NOT NULL DEFAULT 0,
+  at        BIGINT NOT NULL,
+  fresh     BIGINT NOT NULL,
+  removed   TEXT
+);
+CREATE INDEX IF NOT EXISTS market_listings_user ON market_listings (user_id);
+CREATE INDEX IF NOT EXISTS market_listings_open ON market_listings (at DESC, id DESC) WHERE state='open' AND removed IS NULL;
+CREATE TABLE IF NOT EXISTS market_photos (
+  listing TEXT NOT NULL REFERENCES market_listings(id) ON DELETE CASCADE,
+  n       INT NOT NULL,
+  jpeg    BYTEA NOT NULL,
+  thumb   BYTEA NOT NULL,
+  bytes   INT NOT NULL,
+  PRIMARY KEY (listing, n)
+);
+-- A listing of a business (its shop): shown under the business's name, changed by its people (market.ts).
+ALTER TABLE market_listings ADD COLUMN IF NOT EXISTS business UUID REFERENCES businesses(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS market_listings_business ON market_listings (business, at DESC) WHERE business IS NOT NULL;
+-- The listing a report is about, if it is about one.
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS listing TEXT;

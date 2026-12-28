@@ -2,17 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { openShareHere } from '../lib/shareLink';
+import { openProfileHere } from '../lib/profileLink';
 import { PublicMark } from './Channels';
 import { clock, dateTime } from '../lib/time';
 import { DuelCard } from './Duel';
 import { RaceCard } from './Race';
 import { GameCard } from './GameBoard';
 import { LaterForm, LaterList, SchedCard, ScheduleForm } from './Schedule';
+import { TodoCard } from './TodoCard';
 import { ChatBgLayer } from './ChatBackground';
 import { STICKERS, Sticker, isSticker } from './Stickers';
 import { AnimatedEmoji } from './AnimatedEmoji';
 import { splitEmoji } from '../lib/animEmoji';
-import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Modal } from './Modal';
 import { EmojiPicker } from './EmojiPicker';
@@ -27,13 +29,20 @@ import { APPLE, isOnlyEmoji } from '../lib/emoji';
 import { type CallMode, engine, LIVE_SPANS, timerLabel, type Card, type Conversation, type Message, type Place } from '../lib/engine';
 import { PeoplePicker } from './PeoplePicker';
 import { downloadAndDecrypt, encryptAndUpload } from '../lib/attachments';
-import { callsSupported } from '../lib/call';
+import { fmtBytes, fmtDay } from '../lib/bigFile';
+import { cancelGet, cancelSend, getBig, getJob, retrySend, saveReady, sendJobs, useBigJobs } from '../lib/bigJobs';
+import { callsSupported } from '../lib/callLoad';
 import { useEngine } from './App';
 import { Avatar } from './Avatar';
 import { convAvatar, convTitle, fmtTime } from './Main';
 import { ConversationInfo, Verify } from './ConversationInfo';
 import { I, Icon } from './icons';
-import { openReport, openProfile, openForward, FORWARD_DRAG } from './profileBus';
+import { go, openReport, openProfile, openForward, FORWARD_DRAG } from './profileBus';
+
+// A calendar file in a chat: its window, and the code that reads such files, are fetched when one is opened.
+const CalendarFile = lazy(() => import('./CalendarFile'));
+const ContactFile = lazy(() => import('./ContactFile'));
+const PdfFile = lazy(() => import('./PdfFile'));
 import { type Anchor, anchorOf, applyAnchor, leftAt, setLeftAt } from '../lib/scrollpos';
 import { OfficialMark } from './Official';
 
@@ -58,6 +67,14 @@ function firstUnread(msgs: Message[], n: number): string | null {
 }
 /** The view starts a little above the first unread message, so that the line over it is seen. */
 const NEW_OFF = -48;
+/**
+ * How many rows of a chat are drawn. A chat is redrawn at every change anywhere in the app, and with all its rows that
+ * took longer with every message: some hundred milliseconds at 300, seconds at a few thousand. So only the newest rows
+ * stand in the page, older ones come as one scrolls up to them (ROWS_MORE at a time, ROWS_NEAR px before the top), and
+ * a message that is asked for (a search hit, a pin, the place the chat was left at, the first unread one) brings the
+ * rows from itself on, with ROWS_LEAD rows above it. Back at the newest message the list is short again.
+ */
+const ROWS = 120, ROWS_MORE = 120, ROWS_LEAD = 30, ROWS_NEAR = 1500;
 
 export function ChatView({ looking, conv, onBack, onCall, inCall, jumpTo, onJump, shared, onSharedTaken }: { /** Whether the window is being looked at (lib/looking.ts). */ looking: boolean; shared?: { text: string; files: File[] }; onSharedTaken?: () => void; onJump?: (convId: string, msgId: string) => void; conv: Conversation; onBack: () => void; onCall: (video: boolean, existing?: string, mode?: CallMode) => void; inCall: boolean; jumpTo?: { id: string; n: number } | null }) {
   const [callMenu, setCallMenu] = useState<boolean | null>(null);
@@ -86,7 +103,7 @@ export function ChatView({ looking, conv, onBack, onCall, inCall, jumpTo, onJump
     setPlace('wait');
     navigator.geolocation.getCurrentPosition(
       (p) => setPlace({ lat: p.coords.latitude, lon: p.coords.longitude, acc: p.coords.accuracy }),
-      (e) => { setPlace(null); setError(e.code === e.PERMISSION_DENIED ? 'Location access is turned off for CapeTown in the browser settings.' : 'Could not find your location. Try again.'); },
+      (e) => { setPlace(null); setError(e.code === e.PERMISSION_DENIED ? 'Location access is turned off for GateCape in the browser settings.' : 'Could not find your location. Try again.'); },
       { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 },
     );
   };
@@ -114,11 +131,21 @@ export function ChatView({ looking, conv, onBack, onCall, inCall, jumpTo, onJump
   /** Scrolls to a message and highlights it briefly. */
   const jump = (id: string) => {
     const el = document.querySelector(`.messages [data-mid="${id}"]`);
-    if (!el) return;
+    // An older message whose row is not drawn: draw from it on, and go there once it stands in the page.
+    if (!el) { if (rowOf.current.has(id)) setWanted({ id, n: Date.now() }); return; }
     el.scrollIntoView({ block: 'center' });
     setFlash(id);
     setTimeout(() => setFlash((f) => (f === id ? null : f)), 1600);
   };
+  /** A message that was asked for while its row was not drawn. */
+  const [wanted, setWanted] = useState<{ id: string; n: number } | null>(null);
+  /** The oldest row that is drawn after scrolling up; null: only the newest ones. */
+  const [oldest, setOldest] = useState<string | null>(null);
+  /** In which row each message stands (an album is one row). */
+  const rowOf = useRef(new Map<string, number>());
+  /** The first row that is drawn, when that is more than the newest ones; and which asked-for message was gone to. */
+  const drawnFrom = useRef<string | null>(null);
+  const wentTo = useRef(0);
   // Opened from a search result in the chat list.
   useEffect(() => {
     if (!jumpTo || !msgs.some((m) => m.id === jumpTo.id)) return;
@@ -246,6 +273,8 @@ export function ChatView({ looking, conv, onBack, onCall, inCall, jumpTo, onJump
       if (!msgs.length) return;
       // First show of this chat: the first unread message, else where it was left, else the newest.
       placed.current = true;
+      // The rows that were drawn for that place stay until the view is back at the newest message.
+      if (drawnFrom.current) setOldest(drawnFrom.current);
       let to: Anchor | undefined;
       if (unreadAtOpen.current > 0) {
         const first = firstUnread(msgs, unreadAtOpen.current);
@@ -271,7 +300,12 @@ export function ChatView({ looking, conv, onBack, onCall, inCall, jumpTo, onJump
     pin.current = 'end';
     endRef.current?.scrollIntoView({ block: 'end' });
   }, [msgs.length]);
-  useLayoutEffect(hold, [newFrom]); // the line takes room of its own
+  // The line takes room of its own. The scroll event of the first placing can come before the line is there and pin the
+  // message above it instead, so the view is pinned to the first new message again.
+  useLayoutEffect(() => {
+    if (newFrom && placed.current && pin.current !== 'end') pin.current = { id: newFrom, off: NEW_OFF };
+    hold();
+  }, [newFrom]);
   const toEnd = () => { endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' }); setFresh(0); };
 
   useEffect(() => {
@@ -335,6 +369,36 @@ export function ChatView({ looking, conv, onBack, onCall, inCall, jumpTo, onJump
   };
 
   const byId = new Map(msgs.map((m) => [m.id, m]));
+  const rows = useMemo(() => {
+    const all = chatRows(msgs), at = new Map<string, number>();
+    all.forEach((r, i) => { at.set(r.m.id, i); r.album?.forEach((x) => at.set(x.id, i)); });
+    rowOf.current = at;
+    return all;
+  }, [msgs]);
+  // Which rows are drawn: the newest, and from every message that has to be in the page.
+  let firstRow = Math.max(0, rows.length - ROWS);
+  const reach = (id: string | null | undefined, lead = ROWS_LEAD) => { const i = id ? rowOf.current.get(id) : undefined; if (i !== undefined) firstRow = Math.min(firstRow, Math.max(0, i - lead)); };
+  reach(oldest, 0); reach(wanted?.id); reach(newFrom); reach(flash);
+  // Before the chat is placed for the first time: the first unread message, or where it was left.
+  if (!placed.current) { reach(unreadAtOpen.current > 0 ? firstUnread(msgs, unreadAtOpen.current) : leftAt(conv.id)?.id); }
+  const shown = firstRow ? rows.slice(firstRow) : rows;
+  drawnFrom.current = firstRow < rows.length - ROWS ? shown[0]?.m.id ?? null : null;
+  // Rows that came in above the view move everything down: the view goes back to the message it was held at.
+  const firstShown = shown[0]?.m.id;
+  useLayoutEffect(() => { hold(); }, [firstShown]);
+  // The message that was asked for stands in the page now.
+  useLayoutEffect(() => {
+    if (!wanted || wentTo.current === wanted.n) return;
+    const el = document.querySelector(`.messages [data-mid="${CSS.escape(wanted.id)}"]`);
+    if (!el) return;
+    wentTo.current = wanted.n; // once: rows that come in later must not pull the view back here
+    el.scrollIntoView({ block: 'center' });
+    const at = listRef.current && anchorOf(listRef.current);
+    if (at) pin.current = at;
+    setFlash(wanted.id);
+    const id = wanted.id, t = setTimeout(() => setFlash((f) => (f === id ? null : f)), 1600);
+    return () => clearTimeout(t);
+  }, [wanted?.id, wanted?.n, firstShown]);
   // A message being answered that has since disappeared or been deleted is no longer quoted.
   const replyGone = !!replyTo && msgs.length > 0 && !byId.has(replyTo.id);
   useEffect(() => { if (replyGone) setReplyTo(null); }, [replyGone]);
@@ -441,11 +505,14 @@ export function ChatView({ looking, conv, onBack, onCall, inCall, jumpTo, onJump
           setLeftAt(conv.id, at);
         }
         const a = el.scrollHeight - el.scrollTop - el.clientHeight > 300;
+        // Near the top of what is drawn: the rows before it come in. Back at the end: only the newest stay.
+        if (placed.current && firstRow > 0 && el.scrollTop < ROWS_NEAR) setOldest(rows[Math.max(0, firstRow - ROWS_MORE)].m.id);
+        else if (placed.current && !a && pin.current === 'end' && (oldest || wanted) && !flash) { setOldest(null); setWanted(null); }
         awayRef.current = a;
         if (a !== away) setAway(a);
         if (!a && fresh) setFresh(0);
       }}>
-        {chatRows(msgs).map(({ m, album }) => (
+        {shown.map(({ m, album }) => (
           <Fragment key={m.id}>
           {newFrom && (m.id === newFrom || album?.some((x) => x.id === newFrom)) && <div className="newfrom" role="separator">New messages</div>}
           <MessageBubble m={m} album={album} conv={conv} onJoinSched={(v) => onCall(v, conv.activeCall?.callId)} reply={m.replyTo ? byId.get(m.replyTo) : undefined}
@@ -500,7 +567,7 @@ export function ChatView({ looking, conv, onBack, onCall, inCall, jumpTo, onJump
       ) : conv.left ? (
         <div className="composer muted">You left this conversation.</div>
       ) : engine.isOutside(conv) ? (
-        <div className="composer muted" data-outside>This device is not in this chat yet. CapeTown is adding it: keep the app open on another of your devices, or wait until someone in the chat is online.</div>
+        <div className="composer muted" data-outside>This device is not in this chat yet. GateCape is adding it: keep the app open on another of your devices, or wait until someone in the chat is online.</div>
       ) : conv.isChannel && !engine.canPost(conv) ? (
         <>
         {engine.viewsNoticeDue(conv) && (
@@ -522,6 +589,7 @@ export function ChatView({ looking, conv, onBack, onCall, inCall, jumpTo, onJump
             <button type="button" name="livestopbar" className="link" onClick={() => engine.stopLive(engine.liveIn(conv.id)!).catch(() => {})}>Stop</button>
           </div>
         )}
+        <BigSends convId={conv.id} />
         <form className="composer" onSubmit={send}>
           {editing && (
             <div className="replying">
@@ -617,7 +685,7 @@ export function ChatView({ looking, conv, onBack, onCall, inCall, jumpTo, onJump
                 <button onClick={() => { const p = place; setPlace(null); engine.sendLocation(conv.id, p).catch((e) => setError(e.message)); }}>Send location</button>
                 {!conv.saved && engine.config.quietSend && (
                   <>
-                    <p className="muted small">Or share it live: the position in the chat follows you until the time is up or you press Stop. It works only while CapeTown stays open on this device.</p>
+                    <p className="muted small">Or share it live: the position in the chat follows you until the time is up or you press Stop. It works only while GateCape stays open on this device.</p>
                     <div className="liverow">
                       {LIVE_SPANS.map((ms, i) => <button key={ms} name={`live-${i}`} className="secondary" onClick={() => { const p = place; setPlace(null); engine.sendLiveLocation(conv.id, p, ms).catch((e) => setError(e.message)); }}>{['15 minutes', '1 hour', '8 hours'][i]}</button>)}
                     </div>
@@ -641,20 +709,15 @@ export function ChatView({ looking, conv, onBack, onCall, inCall, jumpTo, onJump
         </div>
       )}
       {deleting && (() => {
-        const many = deleting.length > 1, mine = deleting.every((m) => m.mine);
+        const mine = deleting.every((m) => m.mine);
         const person = otherContact && !conv.saved ? otherContact.name : undefined;
         const remove = (everyone: boolean) => { const ids = deleting.map((m) => m.id); setDeleting(null); setSelection(null); engine.deleteMessagesFor(ids, everyone).catch((e) => setError(e.message)); };
+        // Only the choices, with no title or explanation. A press beside it or Escape closes it.
         return (
           <div className="backdrop" onClick={() => setDeleting(null)}>
-            <div className="modal confirm" onClick={(e) => e.stopPropagation()}>
-              <b>{many ? `Delete ${deleting.length} messages?` : 'Delete this message?'}</b>
-              <button className="secondary" name="delme" onClick={() => remove(false)}>Delete for me</button>
-              {mine && <button className="dangerbtn" name="delall" onClick={() => remove(true)}>{person ? `Delete for me and ${person}` : 'Delete for everyone'}</button>}
-              <button className="link" onClick={() => setDeleting(null)}>Cancel</button>
-              <p className="muted small">{!mine
-                ? `${many ? 'They stay' : 'It stays'} for ${person ?? 'the other people in this chat'}.${person ? ' Only your own messages can be deleted for both of you.' : many ? ' Only your own messages can be deleted for everyone.' : ''}`
-                : person ? `"For me and ${person}" removes ${many ? 'them' : 'it'} from their devices too, once they are online.`
-                  : `"For everyone" removes ${many ? 'them' : 'it'} from all devices in this chat that are online or come back online.`}</p>
+            <div className="modal confirm delmenu" role="dialog" aria-label={deleting.length > 1 ? `Delete ${deleting.length} messages` : 'Delete this message'} onClick={(e) => e.stopPropagation()}>
+              {mine && <button className="delopt" name="delall" onClick={() => remove(true)}>{person ? `Delete for me and ${person}` : 'Delete for everyone'}</button>}
+              <button className="delopt" name="delme" onClick={() => remove(false)}>Delete for me</button>
             </div>
           </div>
         );
@@ -804,8 +867,8 @@ function MessageBubble({ onJoinSched, m: first, album, tickedOnes, onTickOne, co
         {reply && <div className="quote">{engine.nameOf(reply.from)}: {reply.once ? 'View-once message' : reply.text ?? reply.file?.name}</div>}
         {m.once ? <OnceBubble m={m} others={others} onOpen={onOpenOnce} /> : (
           <>
-            {album ? <Album list={album} ticked={tickedOnes} onTick={onTickOne} /> : m.file && (m.voice ? <VoiceNote m={m} /> : m.round ? <RoundNote m={m} /> : <FileView m={m} />)}
-            {m.sched ? <SchedCard m={m} conv={conv} onJoin={(v) => onJoinSched?.(v)} /> : m.game ? <GameCard m={m} /> : m.duel ? <DuelCard m={m} /> : m.race ? <RaceCard m={m} /> : m.loc ? <PlaceCard loc={m.loc} id={m.id} mine={m.mine} /> : m.card ? <ContactCard card={m.card} /> : m.sticker && isSticker(m.sticker) ? <Sticker name={m.sticker} /> : m.text && <div className="text">{big ? splitEmoji(m.text).map((e, i) => <AnimatedEmoji key={i} emoji={e} />) : linkify(m.text)}</div>}
+            {album ? <Album list={album} ticked={tickedOnes} onTick={onTickOne} /> : m.file && (m.voice ? <VoiceNote m={m} /> : m.round ? <RoundNote m={m} /> : m.file.big ? <BigFile m={m} /> : <FileView m={m} />)}
+            {m.sched ? <SchedCard m={m} conv={conv} onJoin={(v) => onJoinSched?.(v)} /> : m.todo ? <TodoCard m={m} conv={conv} /> : m.game ? <GameCard m={m} /> : m.duel ? <DuelCard m={m} /> : m.race ? <RaceCard m={m} /> : m.loc ? <PlaceCard loc={m.loc} id={m.id} mine={m.mine} /> : m.card ? <ContactCard card={m.card} /> : m.sticker && isSticker(m.sticker) ? <Sticker name={m.sticker} /> : m.text && <div className="text">{big ? splitEmoji(m.text).map((e, i) => <AnimatedEmoji key={i} emoji={e} />) : linkify(m.text)}</div>}
           </>
         )}
         <div className="foot">
@@ -833,7 +896,7 @@ function MessageBubble({ onJoinSched, m: first, album, tickedOnes, onTickOne, co
             <div className="menuactions">
               <button onClick={onReply}><Icon d={I.menuReply} size={22} /> Reply</button>
               {copyable(m) && <button name="copy" onClick={() => { navigator.clipboard?.writeText(m.text!).catch(() => {}); onCloseMenu(); }}><Icon d={I.menuCopy} size={22} /> Copy</button>}
-              {m.mine && !m.once && !m.voice && !m.round && !m.loc && !m.card && !m.sched && !m.game && !m.duel && !m.race && <button onClick={onEdit}><Icon d={I.menuEdit} size={22} /> Edit</button>}
+              {m.mine && !m.once && !m.voice && !m.round && !m.loc && !m.card && !m.sched && !m.todo && !m.game && !m.duel && !m.race && <button onClick={onEdit}><Icon d={I.menuEdit} size={22} /> Edit</button>}
               {!m.once && (!m.expires || conv.pins?.some((x) => x.id === m.id)) && !conv.left && engine.canPost(conv) && <button name="pin" onClick={() => { engine.pinMessage(conv.id, m.id, !conv.pins?.some((x) => x.id === m.id)).catch(console.error); onCloseMenu(); }}><Icon d={I.menuPin} size={22} /> {conv.pins?.some((x) => x.id === m.id) ? 'Unpin' : 'Pin'}</button>}
               {engine.canForward(m) && <button name="forward" onClick={() => { onCloseMenu(); openForward((album ?? [m]).map((x) => x.id)); }}><Icon d={I.menuForward} size={22} /> Forward</button>}
               {!m.once && !m.expires && !conv.saved && <button onClick={onSave}><Icon d={I.bookmark} size={22} /> Save</button>}
@@ -904,6 +967,38 @@ function videoCodec(bytes: Uint8Array): 'hevc' | 'h264' | 'other' {
   return 'other';
 }
 
+/** Large files on their way into this chat, over the line for writing. */
+function BigSends({ convId }: { convId: string }) {
+  useBigJobs();
+  return <>{sendJobs(convId).map((j) => (
+    <div key={j.id} className="livebar bigsend" data-bigsend role="status">
+      <Icon d={I.file} size={18} />
+      <span className="grow"><span className="bigname">{j.up.file.name}</span><span className={`small ${j.error ? 'error' : 'muted'}`}>{j.error ?? `Sending ${Math.floor(j.p * 100)}% of ${fmtBytes(j.up.file.size)}. Keep GateCape open.`}</span></span>
+      {j.error && <button type="button" name="bigretry" className="link" onClick={() => retrySend(j)}>Try again</button>}
+      <button type="button" name="bigcancel" className="link" onClick={() => cancelSend(j)}>Cancel</button>
+    </div>
+  ))}</>;
+}
+
+/** A large file that came through Share-IT: downloaded only when asked for. */
+export function BigFile({ m }: { m: Message }) {
+  useBigJobs();
+  const f = m.file!, job = getJob(m), gone = f.big!.until < Date.now();
+  const loading = !!job && !job.error && !job.ready;
+  const press = () => { if (job?.ready) saveReady(m).catch(() => {}); else if (loading) cancelGet(m); else if (!gone) void getBig(m); };
+  return (
+    <div className="file bigfile" data-bigfile>
+      <span className="fileicon"><Icon d={I.attach} size={26} /></span>
+      <div>
+        <div>{f.name}</div>
+        <div className="muted small">{fmtBytes(f.size)}{gone ? ' · no longer available' : ` · until ${fmtDay(f.big!.until)}`}</div>
+        {job?.error && <div className="small error" role="alert">{job.error}</div>}
+        {(!gone || job) && <button type="button" name="bigget" className="link small" onClick={press}>{job?.ready ? 'Save' : loading ? `Cancel · ${Math.floor(job.p * 100)}%` : job?.error ? 'Try again' : 'Download'}</button>}
+      </div>
+    </div>
+  );
+}
+
 function FileView({ m, tile }: { m: Message; tile?: { open: boolean; set: (open: boolean) => void; ready: () => void; step: (d: number) => void; place: string } }) {
   const f = m.file!;
   const [url, setUrl] = useState<string | null>(null);
@@ -914,6 +1009,15 @@ function FileView({ m, tile }: { m: Message; tile?: { open: boolean; set: (open:
   const [err, setErr] = useState<string | null>(null);
   const [videoErr, setVideoErr] = useState<string | null>(null);
   const [codec, setCodec] = useState<string>('');
+  // A calendar file (.ics), such as an invitation from another calendar.
+  const isCalendar = (/\.(ics|ical)$/i.test(f.name) || f.mime.startsWith('text/calendar')) && f.size <= 5_000_000 && !f.big;
+  const [calendar, setCalendar] = useState(false);
+  // A contact file (.vcf), such as a card that somebody shared from their address book.
+  const isContact = (/\.(vcf|vcard)$/i.test(f.name) || /^text\/(x-)?vcard/.test(f.mime)) && f.size <= 5_000_000 && !f.big;
+  const [contact, setContact] = useState(false);
+  // A PDF: it opens in the PDFs tool, to be read, signed and sent back.
+  const isPdfFile = (/\.pdf$/i.test(f.name) || f.mime === 'application/pdf') && f.size <= 60_000_000 && !f.big;
+  const [pdf, setPdf] = useState(false);
   // A picture up to 10 MB loads by itself. A larger one (up to 64 MB) shows its small preview, or a row to press
   // when it was sent without one, and loads in full only when asked: on a phone that is a lot of data and memory.
   const isImage = f.mime.startsWith('image/') && f.size < 64 * 1024 * 1024;
@@ -1007,6 +1111,12 @@ function FileView({ m, tile }: { m: Message; tile?: { open: boolean; set: (open:
           {err ? ` · ${err}` : ''}
         </div>
         {videoErr && <div className="small videoerr">{videoErr} <button className="link small" onClick={(e) => { e.stopPropagation(); save(); }}>Download</button></div>}
+        {isCalendar && <button className="link small" name="ics-open" onClick={(e) => { e.stopPropagation(); setCalendar(true); }}>Add to Calendar</button>}
+        {isContact && <button className="link small" name="vcf-open" onClick={(e) => { e.stopPropagation(); setContact(true); }}>Add to Contacts</button>}
+        {isPdfFile && <button className="link small" name="pdf-open-chat" onClick={(e) => { e.stopPropagation(); setPdf(true); }}>Open in PDFs</button>}
+        {pdf && <Suspense fallback={null}><PdfFile name={f.name} file={() => downloadAndDecrypt(f)} onClose={() => setPdf(false)} /></Suspense>}
+        {contact && <Suspense fallback={null}><ContactFile name={f.name} file={() => downloadAndDecrypt(f)} onClose={() => setContact(false)} onShow={(id) => { setContact(false); go({ to: 'contacts', id }); }} /></Suspense>}
+        {calendar && <Suspense fallback={null}><CalendarFile name={f.name} file={() => downloadAndDecrypt(f)} onClose={() => setCalendar(false)} onShow={(at) => { setCalendar(false); go({ to: 'calendar', at }); }} /></Suspense>}
       </div>
     </div>
   );
@@ -1018,7 +1128,7 @@ function fmtSize(n: number) {
 
 function linkify(t: string) {
   const parts = t.split(/(https?:\/\/[^\s]+)/g);
-  return parts.map((p, i) => (/^https?:\/\//.test(p) ? <a key={i} href={p} target="_blank" rel="noopener noreferrer" onClick={(e) => { if (openShareHere(p)) e.preventDefault(); }}>{p}</a> : p));
+  return parts.map((p, i) => (/^https?:\/\//.test(p) ? <a key={i} href={p} target="_blank" rel="noopener noreferrer" onClick={(e) => { if (openShareHere(p) || openProfileHere(p)) e.preventDefault(); }}>{p}</a> : p));
 }
 
 /** A shared place. No map picture is loaded, so no outside service learns the location until the person opens it. */
@@ -1062,10 +1172,11 @@ function ContactCard({ card }: { card: Card }) {
         <div className="cardbtns">
           <button disabled={busy} onClick={() => run(async () => {
             const direct = [...engine.conversations.values()].find((c) => c.kind === 'direct' && !c.left && !c.into && !c.hidden && c.userIds.includes(card.id));
+            engine.callBy(card.id, card.name);
             const id = direct?.id ?? (await engine.createConversation('direct', [card.id]));
             window.dispatchEvent(new CustomEvent('capetown-open-chat', { detail: id }));
           })}>Message</button>
-          {!saved && <button disabled={busy} className="secondary" onClick={() => run(() => engine.updateContact(card.id, { saved: true }))}>Add to Contacts</button>}
+          {!saved && <button disabled={busy} className="secondary" onClick={() => run(() => { engine.callBy(card.id, card.name); return engine.updateContact(card.id, { saved: true }); })}>Add to Contacts</button>}
         </div>
       )}
       {err && <div className="error small">{err}</div>}

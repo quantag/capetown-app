@@ -1,4 +1,4 @@
-# CapeTown in the App Store: what is needed
+# GateCape in the App Store: what is needed
 
 Checked against Apple's App Review Guidelines as published in December 2026.
 
@@ -34,7 +34,7 @@ Checked against Apple's App Review Guidelines as published in December 2026.
   objectionable material. Report, Block and Contact support exist. Filtering inside end-to-end encrypted
   chats is not possible; public places (Browse, public channels) are where it applies.
 - **2.1, review.** Apple signs in with a test account we give them; the backend must be up.
-- **Encryption.** App Store Connect asks about encryption at upload. CapeTown uses standard, published
+- **Encryption.** App Store Connect asks about encryption at upload. GateCape uses standard, published
   algorithms; the answers and any yearly report are the account owner's to give. Two points to settle first:
   post-quantum mode uses a combination that is still a draft at the standards body, and the French
   declaration is asked for only if the app is offered in France.

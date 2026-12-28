@@ -47,7 +47,7 @@ const movedRight = (before, after, n, dir) => {
 };
 const same = (a, c) => a.length === c.length && a.every((v, i) => v === c[i]);
 const openGame = async (p, phone) => {
-  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]'); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); }
+  if (phone) { await p.click('.tabbar button:has-text("Apps")'); await p.click('button[name=folder-games]').then(() => p.click('button[name=sub-all]')); } else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]').then(() => p.click('button[name=sub-all]')); }
   await p.click('.apps button[name=app-doubles]'); await p.waitForSelector('.doubles .dbltile');
 };
 const reopen = async (p) => { await p.click('.doubles button[aria-label="Close"]'); await p.waitForSelector('.doubles', { state: 'detached' }); await p.click('.apps button[name=app-doubles]'); await p.waitForSelector('.doubles .dbltile'); };
@@ -84,7 +84,7 @@ try {
   check('stored data that is no real board is dropped', rules.bad && rules.badScore === 0);
 
   // On a computer: the row in Apps, arrow keys.
-  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]');
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-games]').then(() => A.click('button[name=sub-all]'));
   check('Apps lists Numbers next to Chess and Checkers', !!(await A.$('.apps button[name=app-doubles]')) && !!(await A.$('.apps button[name=app-chess]')));
   await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile');
   check('a new game: 4 by 4, two tiles, score 0', (await board(A)).length === 16 && (await board(A)).filter(Boolean).length === 2 && (await score(A)) === 0);

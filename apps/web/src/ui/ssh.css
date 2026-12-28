@@ -1,0 +1,27 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Downloaded with the SSH client. Mail uses its forms and imports it too. */
+/* ---------- SSH client (ui/Ssh.tsx); its lists use the rows of the spreadsheet's list ---------- */
+.modal.sxbox { max-width: 480px; } .sxbox > header { gap: 6px; justify-content: flex-start; } .sxbox > header .grow { flex: 1; }
+.sxmark { background: #37506b; } .vpmark { background: #3b5a4a; } .vpfile { display: flex; flex-direction: column; gap: 8px; } .vpbox textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; } .sxline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .shrow > .sxmark { margin: 8px 8px 8px 8px; }
+.sxkey { padding: 6px 0; } .sxprint { font-size: 12px; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.sxform { display: flex; flex-direction: column; gap: 12px; } .sxform > label:not(.check), .sxtwo > label { display: flex; flex-direction: column; gap: 5px; font-size: 14px; color: var(--muted); }
+.sxform p { margin: 0; } .sxform select { font: inherit; font-size: max(16px, 1em); padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); width: 100%; }
+.sxtwo { display: grid; grid-template-columns: 1fr 96px; gap: 10px; } .sxdel { color: var(--danger) !important; } .sxsaid { white-space: pre-line; }
+.sxask { z-index: 50; } .sxover { z-index: 45; } .sxask .modal { max-height: 100%; overflow-y: auto; } .sxask p { margin: 0; } .sxask textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; max-height: none; }
+.modal.sxwin { position: relative; max-width: 1240px; height: 100%; max-height: none; overflow: hidden; background: #10151b; color: #dfe6ec; border-color: #2a3440; }
+.sxwin > header { padding: 6px 8px; gap: 4px; background: #1a222b; border-color: #2a3440; } .sxwin > header .round { color: #dfe6ec; }
+.sxtabs { flex: 1; min-width: 0; display: flex; gap: 4px; overflow-x: auto; scrollbar-width: none; } .sxtabs::-webkit-scrollbar { display: none; }
+.sxtab { flex: 0 0 auto; display: flex; align-items: center; border-radius: 10px; } .sxtab.on { background: #2c3947; } .sxtab button { background: none; color: #9fb0c0; padding: 8px 4px 8px 12px; font-size: 14.5px; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sxtab.on button { color: #fff; } .sxtab .sxx { flex: none; display: grid; place-items: center; width: 30px; height: 34px; padding: 0; }
+.sxterm { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; } .sxterm[hidden] { display: none; }
+.sxscreen { flex: 1 1 0; min-height: 0; min-width: 0; margin: 6px 4px 6px 8px; overflow: hidden; } .sxscreen textarea { border: 0; border-radius: 0; padding: 0; max-height: none; }
+.sxstate { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 10px 12px max(10px, env(safe-area-inset-bottom)); background: #1a222b; } .sxstate > span { flex: 1 1 200px; } .sxstate .error { color: #ff8f89; } .sxstate .secondary { background: #2c3947; color: #fff; }
+.sxkeys { display: none; gap: 5px; padding: 5px 8px max(5px, env(safe-area-inset-bottom)); overflow-x: auto; flex: none; scrollbar-width: none; background: #1a222b; } .sxkeys button { flex: 0 0 auto; min-width: 40px; height: 38px; padding: 0 10px; background: #2c3947; color: #e8eef3; font-weight: 600; font-size: 14px; } .sxkeys button.on { background: #2f9e8f; }
+/* Paste stays in sight while the other keys are pushed along. */
+.sxkeys button.sxpaste { position: sticky; left: 0; z-index: 1; background: #3d8bd4; color: #fff; box-shadow: 0 0 0 5px #1a222b; }
+.sxpasted { margin: 0; padding: 8px 10px; max-height: 30vh; overflow: auto; border-radius: 8px; background: #10151b; color: #dfe6ec; font: 13px/1.4 ui-monospace, Menlo, Consolas, monospace; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (pointer: coarse) { .sxkeys { display: flex; } }
+/* The same box as the app itself: it ends above the phone's keyboard (main.tsx keeps --app-top and --app-height). */
+.kb-open .sxkeys, .kb-open .sxstate { padding-bottom: 5px; } .kb-open .modal.sxwin.sxbar { padding-bottom: 62px; background: #1a222b; }
+@media (max-width: 760px) { .backdrop.sxback { padding: 0; top: var(--app-top, 0px); bottom: auto; height: var(--app-height, 100%); } .modal.sxwin { border: 0; border-radius: 0; padding-top: env(safe-area-inset-top); } }

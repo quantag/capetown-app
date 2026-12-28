@@ -4,7 +4,7 @@
 import { secureGet, secureSet } from '../storage';
 
 /**
- * Crates: CapeTown's own crate-pushing puzzle for one player. A worker walks through a small store room and
+ * Crates: GateCape's own crate-pushing puzzle for one player. A worker walks through a small store room and
  * pushes crates onto the marked spots. A crate can only be pushed, never pulled, and only one at a time, so a
  * crate in a corner stays there: every step can be taken back. A level is done when every crate stands on a spot.
  *

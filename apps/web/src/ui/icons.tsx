@@ -4,7 +4,7 @@
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { iconFor, iconSet, onTheme } from '../lib/theme';
 
-/** CapeTown's own line icons (24×24 grid, drawn with currentColor). */
+/** GateCape's own line icons (24×24 grid, drawn with currentColor). */
 export const I = {
   flipcam: <><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><path d="M9.5 13a2.5 2.5 0 0 1 4.3-1.700M14.5 14a2.5 2.5 0 0 1-4.3 1.700M14 9.800v1.700h-1.700M10 17.200v-1.700h1.700" /></>,
   min: <path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7" />,
@@ -69,6 +69,7 @@ export const I = {
   pit: <><path d="M3.500 3.500h17v17h-17z" /><path d="M9 9h6v6H9z" /><path d="M3.500 3.500 9 9M20.500 3.500 15 9M20.500 20.500 15 15M3.500 20.500 9 15" /></>,
   coconuts: <><path d="M4 13h16l-2 7.500H6z" /><path d="M9 13.500 10 20M15 13.500 14 20" /><circle cx="12" cy="6.500" r="3.800" /><path d="M11 5.500h.01M13.200 5.500h.01M12.100 7.600h.01" /></>,
   homeguard: <><path d="M4 11 12 4l8 7M6 9.500V20h12V9.500" /><path d="M12 4v6M9.500 10.500h5l-.7 4h-3.600z" /></>,
+  synth: <><rect x="3" y="5" width="18" height="14" rx="2.500" /><path d="M3 12h18M8 12v7M12.500 12v7M17 12v7" /><circle cx="7" cy="8.500" r="1" /><circle cx="11" cy="8.500" r="1" /><path d="M15 8.500h3" /></>,
   hanoi: <><path d="M12 3.500v5M3.500 20.500h17" /><rect x="8.500" y="8.500" width="7" height="4" rx="2" /><rect x="6.500" y="12.500" width="11" height="4" rx="2" /><rect x="4.500" y="16.500" width="15" height="4" rx="2" /></>,
   pitSide: <><path d="M20 12c0-2.200-3.600-4-8-4s-8 1.800-8 4 3.600 4 8 4" /><path d="M9.500 13.500 12 16l-2.500 2.500" /></>,
   pitOver: <><path d="M12 4c-2.200 0-4 3.600-4 8s1.800 8 4 8 4-3.600 4-8" /><path d="M13.500 9.500 16 12l2.500-2.500" /></>,
@@ -94,8 +95,9 @@ export const I = {
   ahoy: <><path d="M3 16h18l-2.500 4.500h-13zM11 16V3.500" /><path d="M11 5c4 .5 6.500 3 7 8h-7M11 7c-2.500.5-4.500 2.500-5 6h5" /></>,
   volley: <><circle cx="12" cy="12" r="9" /><path d="M12 12c-1-4 .500-7 4-8.100M12 12c4-1.500 7-.500 8.800 2M12 12c1 4.500-1 7.500-4 8.100M12 12c-3 3-6 3.500-8.500 2.500M7 4.500c-1 4 1 6.500 5 7.500" /></>,
   crates: <><rect x="4" y="4" width="16" height="16" rx="2.500" /><path d="M4 9h16M4 15h16M9 9l6 6M15 9l-6 6" /></>,
-  cellars: <><path d="M3.500 20.500v-10a8.500 8.500 0 0 1 17 0v10M3.500 20.500h17M9 20.500v-7.500a3 3 0 0 1 6 0v7.500" /><circle cx="12" cy="8" r=".900" /></>,
+  cellars: <><circle cx="12" cy="12" r="6.500" /><path d="M12 2.500v5M12 16.500v5M2.500 12h5M16.500 12h5" /><circle cx="12" cy="12" r=".900" /></>,
   clSpark: <path d="M12 3l1.900 6.100L20 11l-6.100 1.900L12 19l-1.900-6.100L4 11l6.100-1.900z" />,
+  clNext: <path d="M4 9h13l-3.500-3.500M20 15H7l3.500 3.500" />,
   fives: <><circle cx="5" cy="19" r="1.700" /><circle cx="8.500" cy="15.500" r="1.700" /><circle cx="12" cy="12" r="1.700" /><circle cx="15.500" cy="8.500" r="1.700" /><circle cx="19" cy="5" r="1.700" /></>,
   apps: <><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /></>,
   wand: <path d="M5 19l10-10M15 9l2-2M13 4v2M12 5h2M19 9v2M18 10h2M19 3v2M18 4h2" />,
@@ -124,6 +126,7 @@ export const I = {
   photo: <><rect x="3" y="5" width="18" height="14" rx="2" /><circle cx="9" cy="10" r="1.6" /><path d="M21 16l-5-5-8 8" /></>,
   file: <path d="M7 3h7l5 5v13H7zM14 3v5h5" />,
   clock: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
+  server: <><rect x="3.5" y="4" width="17" height="7" rx="2" /><rect x="3.5" y="13" width="17" height="7" rx="2" /><path d="M7 7.5h.5M7 16.5h.5M11 7.5h6M11 16.5h6" /></>,
   archive: <path d="M3 5h18v4H3zM5 9v10h14V9M10 13h4" />,
   edit: <path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4" />,
   once: <><circle cx="12" cy="12" r="9" /><path d="M10.3 9.6l2-1.4V16" /></>,

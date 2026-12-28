@@ -9,7 +9,7 @@ import { pool, tx } from './db.js';
 import { logAction, NAME_SQL, staff } from './mod.js';
 
 /**
- * Screen time: how long each account had CapeTown open and in use, one number per day.
+ * Screen time: how long each account had GateCape open and in use, one number per day.
  *
  * - The app says so on its WebSocket ping (`on`: in front of the person and in use; ws.ts). An app that says
  *   nothing (an older one, a hidden window, a background account) is not counted.
@@ -43,11 +43,18 @@ export function beat(userId: string, deviceId: string, on: boolean, tz: number, 
   if (u.devices.size && now > u.at) {
     const key = `${userId} ${localDay(now, tz)}`;
     waiting.set(key, (waiting.get(key) ?? 0) + Math.min(now - u.at, SILENT_MS));
+    writeSoon?.();
   }
   u.at = now;
   if (on) u.devices.set(deviceId, now); else u.devices.delete(deviceId);
   if (!u.devices.size) using.delete(userId);
 }
+
+/**
+ * Set once the routes exist: writes what was counted a moment after it was counted, everybody's in one go. The
+ * numbers are read through any API node, and only the database is the same for all of them.
+ */
+let writeSoon: (() => void) | null = null;
 
 /** Writes what was counted. What could not be written is kept for the next try. */
 export async function flush(): Promise<void> {
@@ -84,7 +91,10 @@ async function logLook(admin: string): Promise<void> {
 
 export function screenTimeRoutes(app: FastifyInstance) {
   if (!config.screenTime) return;
-  setInterval(() => { flush().catch((e) => app.log.warn({ err: String(e?.code ?? e?.name ?? 'error') }, 'could not write screen time; tried again soon')); }, 30_000).unref();
+  const write = () => { flush().catch((e) => app.log.warn({ err: String(e?.code ?? e?.name ?? 'error') }, 'could not write screen time; tried again soon')); };
+  setInterval(write, 30_000).unref();
+  let timer: NodeJS.Timeout | null = null;
+  writeSoon = () => { timer ??= setTimeout(() => { timer = null; write(); }, 200).unref(); };
 
   app.get('/me/screentime', { preHandler: requireDevice }, async (req) => {
     const { tz } = Tz.parse(req.query);

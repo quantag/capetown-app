@@ -4,7 +4,7 @@
 import { secureGet, secureSet } from '../storage';
 
 /**
- * Fives: CapeTown's own bead puzzle for one player. Coloured beads lie on a square board. A move takes one bead to
+ * Fives: GateCape's own bead puzzle for one player. Coloured beads lie on a square board. A move takes one bead to
  * a free cell it can reach through free cells (up, down, left, right). Five or more beads of one colour in a
  * straight line, also slanted, leave the board and give points. A move that clears nothing lets three new beads
  * land; the board shows beforehand where and in which colour. The game ends when the board is full.

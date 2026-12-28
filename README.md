@@ -1,7 +1,8 @@
-# CapeTown
+# GateCape
 
 Browser-only end-to-end encrypted messenger: 1:1 and group chat, 1:1 and group
-voice/video calls, Google sign-in. Domain: `capetown-app.site`.
+voice/video calls, Google sign-in. The messenger: https://gatecape.app. About it, help, open games and tools:
+https://gatecape.com.
 
 Short version of the architecture:
 
@@ -19,18 +20,21 @@ Short version of the architecture:
 
 | Path | What |
 |---|---|
+| `crates/ssh-wasm` | SSH in the browser (russh) for the SSH client in Apps, Tools |
+| `crates/tls-wasm` | TLS in the browser (rustls) for Mail in Apps, Tools |
+| `crates/vpn-wasm` | An OpenVPN client for the browser (own code, rustls, smoltcp) for VPN in Apps, Tools |
 | `crates/mls-wasm` | Rust wasm-bindgen wrapper around OpenMLS with persistent state |
 | `apps/server` | Relay, auth (Google OIDC), KeyPackage service, LiveKit tokens, attachments, Web Push |
 | `apps/web` | PWA client |
 | `apps/windows` | Windows program around the web client: own window, icon by the clock, notifications |
 | `apps/terminal` | Client for the Linux terminal: the web client's engine with a keyboard-only screen, and commands for scripts |
-| `deploy` | Docker Compose, Apache vhosts, LiveKit config for capetown-app.site |
+| `deploy` | Docker Compose, Apache vhosts, LiveKit config |
 
-CapeTown for Windows can be downloaded from the
+GateCape for Windows can be downloaded from the
 [releases](https://github.com/quantag/capetown-app/releases/tag/windows): unpack the zip and start
-`CapeTown.exe`.
+`GateCape.exe`.
 
-CapeTown for the Linux terminal: https://getcapetown.com/linux/.
+GateCape for the terminal on Linux, macOS and FreeBSD: https://gatecape.com/terminal/.
 
 Other platforms: native apps would go next to the web client, as `apps/ios` and `apps/android`. None exists
 today. The MLS layer is OpenMLS in Rust, so it can be built for those platforms too, but `crates/mls-wasm` is
@@ -40,10 +44,14 @@ shared core first.
 
 ## Hosts
 
-- `capetown-app.site` – PWA
+- `gatecape.app` – the messenger (PWA)
+- `gatecape.com` – information site: home page, help, open games and tools
 - `api.capetown-app.site` – REST + WebSocket relay
 - `livekit.capetown-app.site` – SFU
 - `turn.capetown-app.site` – TURN over TLS (LiveKit built-in)
+
+The server parts keep the name of the first address, `capetown-app.site`: passkeys are bound to it. The past addresses
+of the site lead to the new ones.
 
 See `docs/DEVELOPMENT.md` for running locally and `deploy/README.md` for production.
 
@@ -51,7 +59,8 @@ See `docs/DEVELOPMENT.md` for running locally and `deploy/README.md` for product
 
 - Never: message text, files, call media or any key that decrypts them. Chats, files and calls are end-to-end
   encrypted; the server relays ciphertext and deletes undelivered ciphertext after 30 days.
-- Account data it does hold: the Google account id, email and name of each account, its @username and public
+- Account data it does hold: for each way an account signs in the id the sign-in service gives and its email (no
+  password of any kind), the email and name of each account, its @username and public
   profile if the owner made one (public photo, services offered and needed), the list of devices with their public
   keys and last-seen time, which devices are members of which conversation (needed to route ciphertext), passkey
   public keys, hashed recovery codes, sessions, push subscriptions, and a hash that lets contacts see "online".
@@ -59,9 +68,24 @@ See `docs/DEVELOPMENT.md` for running locally and `deploy/README.md` for product
   game's name without saying which account it is; no names and no times are kept.
   The web server's access log has a line for the request, as for any other: address and time, not which game. For a
   game between people the count is sent some minutes after its start, so that it does not point to that chat.
+- The Weather tool: the app asks for the forecast of a town without saying which account it is. The server keeps the
+  forecasts in memory, not who asked. The web server's access log has a line for the request, as for any other: address
+  and time, not which town. MET Norway, where the forecasts come from, sees the town and this server, not the person.
+- The Astro tool: the app asks for the orbits of satellites with a question that carries nothing, no account and no
+  place; the answer is the same for everybody. Where the Sun, the Moon, the planets, the stars and the satellites stand
+  for a town is worked out on the device. CelesTrak, where the orbits come from, sees this server, not the person.
+- The SSH client: for 14 days, which account opened a connection, when, and a keyed hash of the server's address. It answers
+  a complaint that names the address; it is no list of anybody's servers. Not what was typed, seen or signed in with.
+- Mail (Apps, Tools): the same for mail servers, for 14 days: which account opened a connection, when, and a keyed hash of
+  the mail server's address and port. Not which mailbox, no password and no letter: those are encrypted in the browser
+  for the mail server, and this server passes them on without being able to read them.
 - Screen time, only if the operator switched it on (`SCREEN_TIME`, off by default): for each account and day, how long the app was open and in use, kept for 90 days. No times of day, no
   devices, nothing about what was done. Each person sees their own in Settings; an admin sees everyone's, also of
   people who hide when they are online. That an admin looked is kept in the staff log.
+- App use, only if the operator switched it on (`APP_USE`, off by default): for each account, game or tool and day, how many times it was opened and when last, kept for 90 days. Nothing of what was done inside. The administrator reads it by name, in the Admin app.
+- Files over 100 MB do not come here. They go through a Share-IT server (`BIG_FILES_URL`; ours is share-it.site), in parts
+  sealed on the sender's device. That server sees the size, the time and the network addresses of who uploads and who
+  downloads, never the content, the name or the chat. The parts are deleted after 7 days at the latest.
 - The Public part of a profile's gallery, if the owner put something there: those photos, videos and captions are not
   end-to-end encrypted. The files lie encrypted on the disk, but the server holds their keys and gives them to whoever
   may open the profile. The operator can read them, and moderators see the ones that are reported.
@@ -79,6 +103,11 @@ See `docs/DEVELOPMENT.md` for running locally and `deploy/README.md` for product
   read it, but it can tell from the mark that this device opened the channel at that moment. It keeps no list of
   views: the message waits in the recipients' queues like any other ciphertext and is deleted on delivery, or after
   30 days. A subscriber can switch this off in Settings ("Show channel owners what I have viewed").
+- The Disk (Apps, Tools): the files, sealed on the device like every other file, and one row per file or folder
+  whose content (name, folder, the file's key) is sealed with a key that lies in the owner's Vault. The server
+  knows how many rows an account has, the size of each file and when a row changed, and it keeps that key once
+  more, sealed with a recovery code that only the owner has. Disk files have no time limit; they go when the owner
+  deletes them or the account.
 - Staff actions (suspensions, removals from Browse, role changes) are kept in a chained log.
 
 ## Status and known limits
@@ -86,7 +115,13 @@ See `docs/DEVELOPMENT.md` for running locally and `deploy/README.md` for product
 Tested in Chromium with the browser tests in `e2e/` (run by `e2e/run-all.sh`, which the site deploy uses as its
 gate): chats, groups and channels, calls, devices, passkeys, moderation and the rest of what the app does.
 
-- Sign-in is Google Identity Services (the API verifies the ID token). Passkeys are built as a second step: an
+- Sign-in is Google Identity Services (the API verifies the ID token). The account is the server's own: a Google
+  account is one way into it, an account can have several (Settings, Sign-in Methods), one way leads to one account
+  and ways are never matched by email (`apps/server/src/signins.ts`). Microsoft (personal, work and school
+  accounts) and ORCID are further services, each off until the server has its client id and secret
+  (`apps/server/src/oidc.ts`, `server-setup.sh microsoft set`, `orcid set`); no email is taken from them.
+  Microsoft's client secret runs out after two years at most, and with it the sign-in stops for everybody whose only
+  way is Microsoft: `server-setup.sh check` names the date and warns 60 days ahead. Passkeys are built as a second step: an
   account that has one needs it at sign-in and again, recently, for sensitive changes; recovery codes replace a
   lost passkey. Passkeys are optional for ordinary accounts and required for staff roles.
 - A new device is approved from any device that is already approved, with the code the new one shows. The

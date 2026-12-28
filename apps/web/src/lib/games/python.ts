@@ -4,7 +4,7 @@
 import { secureGet, secureSet } from '../storage';
 
 /**
- * Python: CapeTown's own snake game for one player. A python crawls over a field and never stands still; the
+ * Python: GateCape's own snake game for one player. A python crawls over a field and never stands still; the
  * player only turns it. The field has no wall: a python that leaves it on one side comes back in on the
  * opposite side. Every apple makes it one cell longer and a little faster. Now
  * and then a golden berry lies on the field for a short while and is worth more. After every few apples a

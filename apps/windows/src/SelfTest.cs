@@ -7,7 +7,7 @@ using Microsoft.Web.WebView2.Core;
 namespace CapeTown.Desktop;
 
 /// <summary>
-/// "CapeTown.exe --selftest folder": the check the build machine runs on real Windows. It opens the site as
+/// "GateCape.exe --selftest folder": the check the build machine runs on real Windows. It opens the site as
 /// usual, asks the page what works in this window (notifications, passkeys, camera access, the sign-in
 /// button), sends itself a notification, hides to the icon by the clock, and writes what it saw into the
 /// folder as results.json with pictures of the window. It signs in nowhere and changes nothing.
@@ -136,13 +136,13 @@ internal sealed partial class MainForm
             await Task.Delay(3000);
             result["windowHiddenAfterClose"] = !Visible;
             result["visibilityWhenClosed"] = JsonSerializer.Deserialize<string>(await core.ExecuteScriptAsync("document.visibilityState"));
-            await core.ExecuteScriptAsync("new Notification('CapeTown', { body: 'Self test: a notification from the page', tag: 'selftest' }); 0");
+            await core.ExecuteScriptAsync("new Notification('GateCape', { body: 'Self test: a notification from the page', tag: 'selftest' }); 0");
             await core.ExecuteScriptAsync("document.title = '(7) ' + document.title.replace(/^\\(\\d+\\) /, ''); 0");
             await Task.Delay(3000);
             // Many messages must leave one notification, not a row of them, and opening the window none.
             for (var i = 2; i <= 6; i++)
             {
-                await core.ExecuteScriptAsync($"new Notification('CapeTown', {{ body: 'Self test: notification {i}', tag: 'selftest' }}); 0");
+                await core.ExecuteScriptAsync($"new Notification('GateCape', {{ body: 'Self test: notification {i}', tag: 'selftest' }}); 0");
                 await Task.Delay(400);
             }
             await Task.Delay(1500);

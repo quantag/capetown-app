@@ -57,7 +57,7 @@ export function moveSheet(g: Game, h: SheetHead): string {
     '',
     ...rows,
     '',
-    'Played in CapeTown',
+    'Played in GateCape',
     '',
   ].join('\n');
 }

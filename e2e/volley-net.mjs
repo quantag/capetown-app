@@ -54,7 +54,7 @@ try {
   for (const p of [B, C]) { await p.waitForSelector(`.convlist li:has-text("${GR}")`, { timeout: 20000 }); await open(p, GR); }
 
   // From the game to the chat, and the card.
-  const apps = async (p) => { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]'); await p.waitForSelector('.apps'); };
+  const apps = async (p) => { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-games]').then(() => p.click('button[name=sub-all]')); await p.waitForSelector('.apps'); };
   await apps(A); await A.click('.apps button[name=app-volley]'); await A.waitForSelector('.volley canvas'); await A.click('.volley button[name=vb-match]'); await A.waitForSelector('[data-racestart=volley]');
   await A.click(`[data-racestart] .picklist li:has-text("${GR}")`);
   check('the first one waits, and cannot start alone', (await net(A, 'lobby')) && /Waiting for the other one/.test(await A.textContent('.volley [data-lobby]')) && !(await A.$('.volley button[name=vb-start]')));

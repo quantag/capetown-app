@@ -37,9 +37,27 @@ services:
       PASSKEY_ORIGINS: https://${DOMAIN},https://www.${DOMAIN}${EXTRA_ORIGINS-}
       # The information site: may read the public tables of the games and count plays, nothing else.
       INFO_ORIGIN: ${INFO_ORIGIN-}
+      # Files over 100 MB go, encrypted on the sender's device, through this Share-IT server (where its
+      # API answers: <address>/status must work). Empty: they cannot be sent.
+      BIG_FILES_URL: ${BIG_FILES_URL-}
+      # The Weather tool gets its forecasts from MET Norway through the API. They want to know who asks: a web or email
+      # address of whoever runs this server. Empty: the information site, or else the first address above. WEATHER=0
+      # switches it off.
+      WEATHER: ${WEATHER:-1}
+      WEATHER_CONTACT: ${WEATHER_CONTACT:-}
+      # The Astro tool gets the orbits of satellites from CelesTrak through the API, a few times a day, for everybody
+      # together. SKY=0 switches it off.
+      SKY: ${SKY:-1}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID}
       # Google's client of the type "iOS", for the iPhone app. Empty until there is one.
       GOOGLE_IOS_CLIENT_ID: ${GOOGLE_IOS_CLIENT_ID:-}
+      # Signing in with Microsoft (a registration in Microsoft Entra) and with ORCID (orcid.org, Developer Tools).
+      # Empty: that service is not offered. Written by: server-setup.sh microsoft set, server-setup.sh orcid set
+      # Mail signs in to Outlook mailboxes with the same Microsoft client ID (public); it needs no secret.
+      MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+      MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+      ORCID_CLIENT_ID: ${ORCID_CLIENT_ID:-}
+      ORCID_CLIENT_SECRET: ${ORCID_CLIENT_SECRET:-}
       # Apple's push service, for the iPhone app. Written by: server-setup.sh apns
       APNS_KEY: ${APNS_KEY:-}
       APNS_KEY_ID: ${APNS_KEY_ID:-}
@@ -50,18 +68,80 @@ services:
       PQ_KEY_PACKAGES: ${PQ_KEY_PACKAGES:-1}
       # Screen time per account, for the admin. Switch it with: server-setup.sh screentime on|off (see README.md).
       SCREEN_TIME: ${SCREEN_TIME:-0}
+      APP_USE: ${APP_USE:-0}
       PUBLIC_GALLERY: ${PUBLIC_GALLERY:-1}
+      # Public profiles at /profiles/<username> for people with no account; 0 switches them off.
+      PUBLIC_PROFILES: ${PUBLIC_PROFILES:-1}
+      # The line for the SSH client in Apps, Tools: who may use it: all (every account), admin
+      # (admins only) or off. It reaches public addresses only, within limits (apps/server/src/ssh.ts).
+      SSH_RELAY: ${SSH_RELAY:-all}
+      # Addresses of this machine that the names above do not lead to, with commas: only admins may connect there,
+      # except to the SSH port named next.
+      SSH_OWN_ADDRESSES: ${SSH_OWN_ADDRESSES:-}
+      # The port of this machine's own SSH server (SSH_OWN_PORTS=22), which every account may then reach through the
+      # SSH client. Only where that port is open to the whole internet anyway: a line from here passes by a firewall
+      # that keeps it for chosen addresses. Empty: closed for all but admins.
+      SSH_OWN_PORTS: ${SSH_OWN_PORTS:-}
+      # The line for the Mail tool in Apps, Tools: all, admin or off. Only to the ports of mail programs (IMAP, POP3,
+      # sending with a sign-in), never to port 25, and only encrypted (apps/server/src/mail.ts).
+      MAIL_RELAY: ${MAIL_RELAY:-all}
+      # The line for the Tester in Apps, Tools: all, admin or off. Only encrypted (TLS from the browser), only to port 443
+      # and ports from 1024 up at public addresses, with small numbers per account (apps/server/src/tester.ts).
+      TESTER_RELAY: ${TESTER_RELAY:-all}
+      # The line for DB in Apps, Tools, the client for PostgreSQL databases: all, admin or off. Only PostgreSQL and only
+      # encrypted (TLS from the browser), to ports from 1024 up at public addresses, with small numbers per account
+      # (apps/server/src/pg.ts). Databases without TLS go through the SSH client's line, as an SSH tunnel.
+      DB_RELAY: ${DB_RELAY:-all}
+      # The same kind of line for the Calendar's calendars of other services (subscriptions by address): all, admin or
+      # off. Port 443 alone, counts and record of its own (apps/server/src/tester.ts, CALENDAR).
+      CALENDAR_RELAY: ${CALENDAR_RELAY:-all}
+      # The line to people's own OpenVPN servers, so that the SSH client reaches servers inside a VPN: all, admin or off.
+      # Over TCP, to public addresses, never to mail ports. For an account that is no admin: lines at a time, hours a
+      # line may last, and bytes a day (apps/server/src/vpn.ts).
+      VPN_RELAY: ${VPN_RELAY:-all}
+      VPN_LINES: ${VPN_LINES:-2}
+      VPN_HOURS: ${VPN_HOURS:-12}
+      VPN_BYTES_PER_DAY: ${VPN_BYTES_PER_DAY:-1073741824}
+      # The checks of the Monitor tool in Apps, Tools: all, admin or off. One GET to a web site, or a look at the greeting
+      # of an SSH server, at public addresses only and within limits (apps/server/src/probe.ts).
+      CHECKS: ${CHECKS:-all}
+      CHECK_ANCHORS: ${CHECK_ANCHORS:-}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
       PUBLIC_API_URL: https://api.${DOMAIN}
       ATTACHMENTS_DIR: /data/attachments
+      # The Disk in Apps, Tools (apps/server/src/disk.ts): 0 switches it off. Room per account and for all accounts
+      # together, in bytes; the files lie in the attachments volume, so the second number is what that volume can spare.
+      DISK: ${DISK:-1}
+      DISK_BYTES_PER_USER: ${DISK_BYTES_PER_USER:-1073741824}
+      DISK_BYTES_TOTAL: ${DISK_BYTES_TOTAL:-10737418240}
+      # What the volume must keep free whatever the numbers above say: bytes, or percent of the volume, the larger one.
+      DISK_FREE_BYTES: ${DISK_FREE_BYTES:-5368709120}
+      DISK_FREE_PERCENT: ${DISK_FREE_PERCENT:-10}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY}
       VAPID_SUBJECT: mailto:${ADMIN_EMAIL}
       # The check from outside the server fetches the monitor's sealed alerts with this token (see README, Monitoring).
       MONITOR_TOKEN: ${MONITOR_TOKEN:-}
       MONITOR_SEALED: /state/sealed.json
+      # The name of this API node in the list of nodes (the admin's Backend page). Empty: the container's name.
+      NODE_ID: ${NODE_ID:-}
+      # Uploaded files on several servers (apps/server/src/files.ts): every server is a store with a name of its own.
+      # NODE_URL is where the API nodes of the other servers reach this one over the private link between them, and
+      # NODE_PEERS lists the other stores (store=http://address:port, with commas). Empty on a single server: one
+      # store, nothing is copied, and the address for copying does not exist.
+      FILE_STORE: ${FILE_STORE:-main}
+      NODE_URL: ${NODE_URL:-}
+      NODE_PEERS: ${NODE_PEERS:-}
     volumes: [attachments:/data/attachments, "monitor_state:/state:ro"]
+    # "Ready" means this node reaches the database. Docker only shows it (docker compose ps); whatever shares
+    # requests out among several nodes asks the same address, /ready.
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/ready').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
 
   # Watches the services below and the public addresses, and tells the support account's devices by web push
   # when one stops working and when it works again (apps/server/src/monitor.ts). A process of its own, so it
@@ -98,11 +178,24 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
       POSTGRES_DB: capetown
     volumes: [pg_data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U capetown -d capetown"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
 
+  # Trusted like the database: the API nodes keep sign-ins that are under way (QR codes) and every limit here. It
+  # has no published port and must never get one; see "Several API nodes" in README.md before another server
+  # reaches it. The memory cap is far above what is used; if it were ever reached, what ends soonest goes first.
   redis:
     image: redis:7
     restart: unless-stopped
-    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "512mb", "--maxmemory-policy", "volatile-ttl"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
 
   livekit:
     image: livekit/livekit-server:latest

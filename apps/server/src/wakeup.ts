@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { createHash } from 'node:crypto';
+import { take } from './shared.js';
 
 /**
  * Which closed apps a message wakes by push. The server cannot read a message, so the sender's app says what kind
@@ -21,15 +22,7 @@ import { createHash } from 'node:crypto';
  * bothering people. (Who may ring at all: ringable in api.ts.)
  */
 const RINGS = 10, RING_WINDOW_MS = 60 * 60_000;
-const rings = new Map<string, number[]>();
-export function mayRing(from: string, to: string, now = Date.now()): boolean {
-  if (rings.size > 10_000) for (const [k, l] of rings) if (now - l[l.length - 1]! > RING_WINDOW_MS) rings.delete(k);
-  const key = `${from} ${to}`;
-  const list = (rings.get(key) ?? []).filter((t) => now - t < RING_WINDOW_MS);
-  if (list.length >= RINGS) { rings.set(key, list); return false; }
-  list.push(now); rings.set(key, list);
-  return true;
-}
+export const mayRing = (from: string, to: string): Promise<boolean> => take(`ring:${from}:${to}`, RINGS, RING_WINDOW_MS);
 
 /**
  * The id a call has on one phone's call screen. Every device gets another one, or Apple, which passes it on, could

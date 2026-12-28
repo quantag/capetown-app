@@ -3,7 +3,7 @@
 
 // The spreadsheet's formulas and changes, without a browser. Run: npx tsx apps/web/test/sheet.test.ts
 import { Day, Err, dayNumber, shifted } from '../src/lib/sheet/formula';
-import { asText, blank, clear, editable, fill, fromCsv, putClip, putText, read, readNumber, restructure, show, style, sumOver, table, toCsv, typeInto, values, wayOf, type Sheet } from '../src/lib/sheet/sheet';
+import { asText, blank, clear, editable, fill, fromCsv, putClip, putText, read, readNumber, restructure, show, style, sheetFrom, sumOver, table, toCsv, typeInto, values, wayOf, type Sheet } from '../src/lib/sheet/sheet';
 import { cellAt } from '../src/lib/sheet/formula';
 
 let failed = 0;
@@ -113,4 +113,13 @@ is('csv with semicolons', [at(fromCsv('b', 'a;1,5\nb;2,5', en).sheet, 'B2')], [2
 is('a csv too long', fromCsv('b', '1\n'.repeat(2500)).left, 500);
 
 console.log(failed ? `FAIL (${failed})` : 'PASS');
+// A sheet from a link: a good one comes through whole, and nothing of a bad one does.
+{
+  const s = style({ ...make({ A1: 'Milk', B1: '2', C1: '=B1*3' }), w: { 1: 150 } }, { c1: 0, r1: 0, c2: 0, r2: 0 }, { b: 1, a: 'c', bg: 2 });
+  is('a sheet comes through whole', sheetFrom(JSON.parse(JSON.stringify(s))), s);
+  const bad = sheetFrom(JSON.parse('{"id":"x","name":"' + 'n'.repeat(200) + '","at":"soon","rows":1e9,"cols":-4,"evil":1,"cells":{"A1":{"v":"ok","b":"yes","f":"js","d":999,"bg":77,"on":1},"__proto__":{"v":"p"},"constructor":{"v":"c"},"a2":{"v":"low"},"ZZZ9":{"v":"far"},"A3":"text","A4":{"v":5},"A99999":{"v":"deep"}},"w":{"0":1e9,"x":5}}'))!;
+  is('of a bad one only what a sheet can have', [bad.name.length, bad.rows, bad.cols, bad.cells, bad.w, 'evil' in bad], [60, 2000, 1, { A1: { v: 'ok', d: 10, bg: 6 } }, { 0: 480 }, false]);
+  is('no sheet at all', [null, 5, {}, { id: 'x' }, { id: 'x', cells: 'no' }].map(sheetFrom), [null, null, null, null, null]);
+}
+
 process.exit(failed ? 1 : 0);

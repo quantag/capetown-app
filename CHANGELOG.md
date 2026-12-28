@@ -1,7 +1,694 @@
-# CapeTown changelog
+# GateCape changelog
 
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
+
+## 1.234.0 (2026-12-28)
+- Apps: a search button at the top. Type a part of a name and every game and tool with it shows up, from all folders at once; a press opens it, and closing it leads back to the results.
+
+## 1.233.0 (2026-12-28)
+- Boom takes the place of Dungeon in Games: a first-person shooter for one player, for players from 16. Four levels of an abandoned mine, with steps, ledges, windows, lifts, sliding doors, switches, coloured keys, hidden rooms and open sky. Old links to Dungeon lead to it.
+- Boom: five kinds of monsters, five weapons, armour, supplies, gold, and barrels that blow up. Engine, monsters, levels, sounds and music are all our own.
+- Boom: on a computer the mouse turns and shoots and 1 to 5 or the wheel change the weapon; Escape gives the mouse back. On a phone there is a stick, a button to shoot and one to change the weapon, and a drag over the picture looks around.
+- Boom: the best score of Dungeon stays. A Dungeon game that was not finished goes on at the same level.
+
+## 1.232.0 (2026-12-28)
+- gatecape.com presents GateCape as one platform. Under "Gate to Better" stands "One platform to talk, work and play"; Enter, Messenger and Apps stay where they were.
+- gatecape.com, home page: "Everything works together", a map of the apps with six ways from one to the next, such as a starred letter that becomes a task and then stands in the calendar, or a call scheduled in a chat. A press on a way lights it on the map and shows its steps.
+- gatecape.com, home page: every folder of Apps with what is in it, and what all of it shares: one account on every device, one Vault for the passwords, encryption, and open code.
+
+## 1.231.0 (2026-12-28)
+- gatecape.com: a Support page with the ways to reach us: Help, Contact support in the app, Discussions for bugs and ideas, how to tell about a security problem and how to report a person, a business or a listing.
+- gatecape.com: the bottom of every page has a link to Support above the copyright line. Help points to it too.
+
+## 1.230.1 (2026-12-28)
+- The copyright line at the foot of the pages and in Settings names GateCape again: "© GateCape 2027".
+
+## 1.230.0 (2026-12-28)
+- gatecape.com: Help is the whole documentation on one page. It has the install steps for every system, the common questions, the manual of the program for the terminal, and the technical description, named Specifications: the standard, the ciphers and the key sizes of messages, files, calls, devices, the account and the Vault, then what the server knows, the limits, and how to report a problem.
+- gatecape.com: FreeBSD has install steps of its own, apart from Linux. They say what is tested there (the program for the terminal, on FreeBSD 14 and 15) and what is not (a browser).
+- gatecape.com: the pages "How GateCape protects you", Platforms, Windows, macOS, iPhone and iPad, Android and the terminal are parts of Help now. Their addresses lead to the matching part, also for a link to one heading of them. The installer of the terminal program stays where it was.
+- gatecape.com: the menu and the bottom of every page have one word for all of it, Help, in place of Platforms and the lists Platforms and Learn. Help names Google, Microsoft and ORCID as the ways to sign in.
+
+## 1.229.0 (2026-12-28)
+- The city of apps is a village now: GateCape Village. Timber houses with shutters, flower boxes and tiled roofs with smoking chimneys, one house per folder of Apps and a painted wooden door for every app; a cobbled square with the gate, a well, a cart, benches and lanterns; trees and flowers between the houses, and beyond the fence fields, a windmill that turns, a pond with ducks, hills and mountains. It is a bright afternoon there. The addresses are the same: Enter on gatecape.com, and the card at the top of Apps.
+- Village: people look like people. A body with shoulders, a face, hair, hands and shoes, clothes, hats and glasses, and a walk that swings. Somebody with no name looks different on every visit.
+- New in Settings, My Profile: "Edit my 3D person". Build, height, skin, hair, beard, top, bottom, shoes, hat and glasses, with the figure turning beside the choices, and "Surprise me". It is the same on all your devices.
+- Village: with a public profile that is listed in Browse People, others see the person you made, and your profile photo small beside your @username over it (if your page shows the photo). With a private profile nothing of this reaches the server, and others see a figure with no name that is not yours.
+- Needs the server apply (new addresses /me/figure and /looks/<username>).
+
+## 1.228.0 (2026-12-28)
+- gatecape.com: the menu on top has one item, Apps, in place of Games and Tools. It leads to the page with all the folders; the pages of the games and the tools keep their addresses.
+- gatecape.com, home page: two ways in under the mountain, Messenger and Apps, in place of Messenger, Games and Tools. Apps shows a few games and tools to open with one press.
+- gatecape.com, at the foot of the page: the column Apps and the link "Open source messenger" are gone (the pages stay), and the last line reads "© Quantag IT Solutions GmbH 2027". The same line is in Settings.
+
+## 1.227.0 (2026-12-28)
+- New in Apps, Music: Tuner, for the guitar, the ukulele, the bass, the violin, viola, cello, mandolin, banjo and balalaika. Press Start and play one string: a needle shows how far the string is from its note, in cents, and the Tuner says "Too low, tighten the string", "Too high, loosen the string" or "In tune". It finds by itself which string you play; press a string to listen for that one alone.
+- Tuner: tunings to choose from, among them Drop D, half and whole step down, DADGAD, Open G and Open D for the guitar, and high G, low G, D and baritone for the ukulele. "Any note" names whatever sounds, for a voice or another instrument.
+- Tuner: a pressed string plays its note, to tune by ear; the loudspeaker button switches that off. The pitch of A can be set from 415 to 466 Hz.
+- Tuner: what the microphone hears is looked at on your device only. Nothing is recorded, kept or sent. The instrument, tuning and pitch you chose are the same on all your devices.
+- gatecape.com/tools/tuner/ has the Tuner to try: there it plays the notes of the strings; listening through the microphone needs a free account.
+
+## 1.226.0 (2026-12-28)
+- New in Apps: GateCape City. The card at the top of Apps leads into the town of apps that gatecape.com has behind its Enter button: every folder is a building, every app a door, and an app opens in your account. The address gatecape.app/city/ leads there too.
+- City: people who are signed in see each other walk, live. Over a figure stands the @username if the profile is public and listed in Browse People; everybody else is a figure with no name. A click on a name opens the profile.
+- City: the first time, a note says how others see you, with "Walk unseen" beside it; it does not stand in the way. The button at the top switches between seen and unseen at any time, and the choice is the same on all your devices.
+- City: the server gives each visit a new random id that says nothing about the account, never puts two people into one city of whom one blocked the other, and keeps no record of where anybody walked. gatecape.com learns nothing about who is in the city, not even how many.
+- Needs the server apply (new addresses /city/pass, /city/stay, /city/leave).
+
+## 1.225.1 (2026-12-28)
+- gatecape.com: DB has its picture in the list of tools.
+
+## 1.225.0 (2026-12-28)
+- Business accounts: the Shop. A business's page and its card show the newest of what it has in the Market, with photo and price. A press opens the listing; on the public page they are links that need no account. A business with nothing in the Market looks as before.
+- A business whose owner is suspended is not shown: no page, no cover, no shop, none of its listings, and nobody starts a new chat with it. It comes back by itself when the suspension ends or the business has another owner. Its people keep their chats and the company group.
+
+## 1.224.0 (2026-12-28)
+- The copyright line on the site and in Settings names Quantag IT Solutions GmbH.
+
+## 1.223.0 (2026-12-28)
+- Market: shops of businesses. Whoever is in a business chooses "Sell as" in the form and publishes for the business. Such a listing names the business as the seller, with its logo and the Business mark, never the person who typed it. "All its listings" opens the shop: everything the business has in the Market now.
+- Market: "Message the seller" on a business's listing opens the chat with the business, which everybody working in it reads; the listing's address stands in the message field and nothing is sent before Send.
+- Market: in a business everybody publishes and changes its listings, marks them sold and lists them again; only the owner and admins change a price or delete a listing. A business has room for 300 listings, 60 new ones a day.
+- Market: the listings belong to the business. They stay when the person who typed them leaves or deletes their account, go when the business is deleted, and are not shown while a moderator has taken the business down.
+- Market: a report on a business's listing is a report about the business. The moderator sees the listing, the business and who of it typed the listing; nobody working in the business can report its own listings.
+- For other parts of the app: GET /market/business/<id> gives a business's shop to anybody, with no account.
+- Needs one server apply (a new column).
+
+## 1.222.0 (2026-12-28)
+- New on gatecape.com: the button Enter on the home page opens GateCape City, a small town at night in 3D. Every folder of Apps is a building with its name in lights, and every game and tool has a door in its own colour with its sign and name over it. Walk up to a door and open it: the game or tool opens over the city, and closing it brings you back to where you stood. The gate in the middle of the square leads to the messenger.
+- City: walk with W A S D or the arrow keys (Shift runs, Q and E step sideways), drag to look around, turn the wheel to move the camera; on a phone there is a stick under the thumb; a gamepad works too. A click or tap on a door, or on the ground, walks you there by itself, round the corners. Places lists every door, and choosing one walks you to it.
+- City: it is built from the lists of games and tools, so a new app gets its door and a new folder its building by themselves: Games and one building for each folder of tools. Its program is downloaded only when Enter is pressed. A browser that cannot draw 3D shows every door as a plain link, and so does the page without scripts.
+
+## 1.221.0 (2026-12-28)
+- Apps: a new folder, Music. Pocket Synth moved into it out of Games; its tapes stay as they are, and the addresses it had among the games lead to it.
+- gatecape.com: Pocket Synth is at /tools/synth/ again, in the group Music; /games/synth/ leads there.
+
+## 1.220.0 (2026-12-28)
+- Apps: the first screen has a folder for each kind of app beside Games: Productivity, Development, Life, Media, Business, VR and Tools. A link to a tool opens its folder.
+- Games has subfolders: Board and cards, Puzzles, Arcade, Action and strategy, Create and learn. "All games" shows everything as before, and the arrow leads back one step at a time.
+- gatecape.com: the Apps page shows the same folders, and the lists of games and of tools stand in the same groups, with links to each group on top.
+
+## 1.219.0 (2026-12-28)
+- New in Apps, Tools: PDFs, for reading a PDF and writing on it. Open one from the device, drop it into the window, or press "Open in PDFs" under a PDF in a chat. Pages are shown sharp at any size: buttons, Ctrl with the wheel, or two fingers on a phone.
+- PDFs: sign with a finger, a pen or the mouse. The signature is drawn once in a large field, placed on the page, moved and sized there, and kept for the next time; up to five are kept, encrypted, and they are the same on all your devices.
+- PDFs: write text anywhere on a page in any alphabet, put today's date, a tick or a cross into a box, draw by hand right on the page, place a picture (a stamp, a photo of a signature). Four colours, undo and redo.
+- PDFs: pages can be moved, turned and deleted, and pages of another PDF added behind. Save gives a new PDF as a download or sends it to a chat; the file you opened is never changed. A PDF locked with a password is opened after asking for it; the password is not kept.
+- PDFs: everything happens on the device. What you work on is kept encrypted there and listed when the tool opens. Not in this version: selecting or searching text, fields of a form filled as fields (write over them instead), printing from the tool, and copying the PDFs themselves to your other devices. Text you add is saved as a sharp picture, so it cannot be selected in the saved file.
+- gatecape.com: PDFs can be tried on its page with an example or a file of your own; nothing is kept there, and saving asks you to sign in.
+
+## 1.218.0 (2026-12-28)
+- New: business accounts. In Settings, Businesses, make a business with its own name and @username, apart from your personal profile. Its page shows the logo, a cover, the category, a few words, the address, opening hours with "Open now" or when it opens next, phone, email and web site, and carries the mark "Business". It opens for everybody at gatecape.app/profiles/<name>, also without an account.
+- Business accounts: a team with roles. Whoever makes the business is its Owner and invites people of GateCape, each with a role: an Admin changes the page, invites staff and takes staff out; Staff answer customers. The invited person accepts or declines in Settings, Businesses. Only the owner makes admins, hands the business over, or deletes it.
+- Business accounts: the company group. One group in Chats for everybody in the business, for chat, group calls and meetings set for a time. Whoever joins the business is put into it, whoever leaves or is taken out leaves it.
+- Business accounts: one chat per customer. "Message" on a business's page opens a chat that everybody working in the business reads and answers; the customer sees the business's name, the team sees the customer's. It is end-to-end encrypted like every chat. People who join the business later get these chats, people who are taken out leave them.
+- Business accounts: whoever is taken out of a business, or leaves it, gets nothing more of its chats from that very moment: no message, no call. The server stops giving them anything of those chats at once, and the chats end on their devices; they need not wait for a colleague's device to remove them from the encrypted groups.
+- A customer sees, before writing, how many people of the business read the chat.
+- The @usernames of people and businesses share one space: a name can be held by one of them only.
+- The mark "Business" is the business's own word: nobody has checked who runs it, and the page says so.
+- Business accounts: "Report this business" on a business's card. The moderators see its page, the reason and your note, nothing of your chat, and the business is not told who reported. A moderator can take the business down from the report.
+- For admins: a moderator can take a business down (`PUT /mod/businesses/<name>`), which is written to the staff log; `BUSINESSES=0` switches business accounts off. Needs the server's update once (tables businesses and business_members).
+
+## 1.217.0 (2026-12-28)
+- New in Apps, Tools, VR: VR chat. The people of a chat meet in a room in three dimensions, a terrace by the sea, and talk. Every chat has its room: choose the chat, and whoever of it comes in meets you there. Voices come from where people stand.
+- VR chat: with a headset or without, in the same room. In the browser of a VR headset (Meta Quest and others that know WebXR) "Enter VR" takes you inside: your head and hands move your figure, the left stick walks, the right one turns. On a computer or a phone you look around by dragging and walk with the keys or the stick. Where a device can show your surroundings, "In my room" lets the people stand in your own room.
+- VR chat: yourself as a figure in three dimensions. With a Kinect for Xbox One on a Windows computer the others see you in your true shape and height; the small program GateCape Kinect reads the sensor (the download is linked in VR chat). An ordinary camera gives a cut-out of you. Only you are sent, never your room, and you see what is sent.
+- VR chat: voices, where people stand and their figures are encrypted end to end like your calls. Nothing rings and nothing joins by itself; "Tell the chat that I am here" writes one message into the chat.
+- gatecape.com: VR chat can be tried: look around the room alone, also in a headset. Meeting people asks you to sign in.
+- For admins: the Kinect program is reached at an address of the person's own computer, which the site's rules must name (deploy/apache/capetown-site.conf). Needs the server's update once; everything else works without it.
+
+## 1.216.0 (2026-12-28)
+- New in Apps, Tools: Food, a diary of what you eat and drink. Write a meal in one line, as you would say it ("2 eggs, toast with butter, coffee", "0.5 l beer"), in English, German, Russian or Ukrainian; each entry can be changed to another food or amount, and what the table does not have gets your own numbers.
+- Food: the day adds up against your needs: energy, protein, fat, sugar, fibre, salt, water, caffeine and alcohol, with advice in plain words (too much sugar, too little protein). Say your weight, height, age and how much you move, and the needs are your own.
+- Food: after a drink, a rough estimate of the alcohol in your blood over the coming hours, beside the legal limit for driving in your country (68 countries, with the lower limit for new drivers). It is reckoned from averages and measures nothing, and it always says so: do not drive anyway.
+- Food: a photo of a dish is recognised on your device and sent nowhere. The model (21 MB, fetched the first time) knows some 600 dishes and is often wrong, so you pick from what it names and set the amount.
+- Food works on your device: the table of more than 5,000 foods is looked through there, and the diary is the same on all your devices, sent between them encrypted. On gatecape.com it opens on its page to be tried; the diary over the days and photos ask you to sign in.
+
+## 1.215.0 (2026-12-28)
+- New in Apps, Tools: Market, a marketplace for people. Sell what you no longer need, give things away, or say what you are looking for: up to six photos, a name, a price in one of twelve currencies, a category, your town and a description.
+- Market: every listing is public and has an address of its own, such as gatecape.app/market/k7m2p9xq4d. Anybody can open it, and the whole list at gatecape.app/market/, with no account; gatecape.com/tools/market/ shows the same list. The list can be searched and narrowed to a category, for sale or wanted.
+- Market: "Message the seller" opens an ordinary encrypted chat with them, with the listing's address waiting in the message field; nothing is sent before you press Send. Somebody with no account is led through the sign-in and lands on the same listing. GateCape takes no money and is no part of the deal.
+- Market: a listing shows of its owner only what their public profile shows, the name and @username; with a private profile it shows no name. Never the email. Photos are drawn anew on the device and cleaned again by the server, so where and when they were taken does not travel with them.
+- Market: your own listings can be changed, marked as sold, taken back and deleted. A listing stays in the list for 60 days and can be listed again. Up to 50 listings per account, 10 new ones a day.
+- Market: any listing can be reported. Moderators see the reported listing and can take it down; its owner is told why. Listings of a suspended account are not shown.
+- For admins: MARKET=0 switches the Market off; MARKET_MB (500) is the room all its photos together may take in the database. Needs the server's update once (tables market_listings, market_photos).
+
+## 1.214.0 (2026-12-28)
+- New in Apps, Tools: PhotoEdit, a small photo editor. Open a photo from your device, drop or paste one. It is changed on your device and goes to no server; the photo you opened is never touched, Save makes a new file.
+- PhotoEdit, Improve: one press corrects light and a colour cast, takes noise down and sharpens, each with a slider of its own. A photo can be saved twice as large.
+- PhotoEdit, Adjust and Filters: exposure, contrast, highlights, shadows, colour, warmth, tint, dark corners, faded and grain; thirteen ready-made looks with a strength.
+- PhotoEdit, Crop and Draw: crop freely or to a shape (1:1, 4:3, 16:9 and more), turn, mirror, straighten; draw lines and put text on the photo. Every step can be undone, and holding one button shows the photo as it was.
+- PhotoEdit, 3D from a photo: works out how far away every part of the photo is, on your device, and shows a picture you can look around in. Save it as a short video, as a 3D model file (.glb) or the depth as a picture. Needs one download of about 40 MB.
+- PhotoEdit saves JPEG, PNG or WebP in the size you choose, and sends the photo or the 3D video to a chat. A saved photo no longer carries what the camera wrote into it, such as the place.
+- gatecape.com: PhotoEdit can be tried on its page; saving and 3D ask you to sign in.
+
+## 1.213.0 (2026-12-28)
+- New in Apps, Tools: eBook, a reader for your books. It opens EPUB, FB2 (also zipped), Kindle books (MOBI, AZW, AZW3), comics in CBZ and plain text. Books with a copy lock, PDF and DjVu are not opened, and the reader says so in words.
+- eBook: pages like in a book, two side by side on a wide window. Turn them with the arrows, a tap at the edge, a swipe, the wheel or the keys. Or read by scrolling.
+- eBook: contents, search in the whole book, bookmarks, and "Back to where I was" after a link or a note.
+- eBook: the size of the letters, the kind of letters, white, sepia or dark paper, lines and edges. One choice for all your books.
+- eBook: the shelf shows the covers and how far each book is read. The place, the bookmarks and the look are the same on all your devices. The file of a book stays on the device where it was opened: on another device the book stands on the shelf and asks for the same file once.
+- eBook: a book is shown as words and pictures only. Nothing in a book can run, and nothing is fetched from the web; a link to the web is asked about first. Books stay on your devices, encrypted; the server never sees them.
+- On gatecape.com eBook opens on its page with an example book, and your own book is read for the visit; keeping a book or a bookmark asks you to sign in.
+
+## 1.212.0 (2026-12-28)
+- New in Apps, Tools, for the admin only: Admin. One window with four pages. Servers: every node with its load, memory, disk and open connections, the database, Redis, housekeeping and the monitor's picture (the Backend page of Settings, which stays). People: how many accounts there are, how many were here in the last day, 7 and 30 days, how many are new, and every account with when it was last here, since when it exists and how many devices it has; found by name, sorted by last here, most use or newest. Apps: every game and tool that was opened, how often, by how many people and when last, and how often each game was played by everybody. Activity: who opened what and when, the latest first. A press on a person shows their apps, a press on an app its people. Today, 7, 30 or 90 days.
+- The Admin app only shows: nothing in it changes an account or a server. Its card is there only for an admin with a passkey on the account, and the server answers nobody else. No email is shown.
+- For admins: who opens which app is noted only after `sudo bash server-setup.sh appuse on` (off by default, like screen time): per account, app and day, how many times and when last, for 90 days, nothing of what is done inside. Without it the Admin app shows the servers, the people and the games' counters. The first look of an admin on a day is written into the staff log. Needs the server's update once.
+
+## 1.211.0 (2026-12-28)
+- New in Apps, Tools: Math, a small mathematics lab. Type a line and it is worked out, with exact numbers: fractions, roots, pi and e stay as they are, and a decimal number comes when you ask for one.
+- Math: equations are solved by formulas. Polynomials through their factors and the quadratic formula, with complex answers; equations with roots, powers, logarithms, sines and cosines with all their answers; equations with letters for numbers; several equations for several unknowns. Where there is no formula the answers are found by trying numbers, and the answer says so.
+- Math: multiply out, factor, simplify, put values in; derivatives, antiderivatives, areas, limits, series and sums. Matrices with products, determinant, inverse, row steps and eigenvalues.
+- Math: graphs of one or several functions. Drag to move, pinch or turn the wheel to come closer, point at a curve to read a place on it.
+- Math: a name keeps its value for the lines below (a = 3, then a^2), and f(x) = x^2 makes a function of your own. Several worksheets, the same on all your devices.
+- Math works on your device: nothing you type goes to the server. On gatecape.com it opens on its page to be tried; keeping several worksheets asks you to sign in.
+
+## 1.210.0 (2026-12-28)
+- New in Apps, Tools: Convert. Pictures, videos and sound into other formats, on your device: nothing is uploaded. Choose files or drop them in, pick a format for each, press Convert, and save them one by one or all together.
+- Convert, pictures: JPEG, PNG, WebP, BMP, GIF and TIFF, in three qualities and smaller if you like. The place, the device and the time that a camera wrote into a photo are left out of the new file.
+- Convert, videos and sound: MP4, WebM, MOV, MKV, AVI and moving GIF; MP3, M4A, WAV, OGG, Opus and FLAC, also only the sound of a video. This is done by FFmpeg, which is loaded once (35 MB) when the first video is converted. A long video takes a while, and longer on a phone; Stop ends it.
+- Convert, text: Base64, Base64 URL, URL, HTML, hex, \\u escapes, Base32, binary, quoted-printable and ROT13, to encode and to decode, as you type. A file can be encoded, and decoded bytes that are no text can be saved as a file. A token (JWT) is laid open with its times, and MD5 and SHA sums are shown when you ask. No text is kept.
+- Convert names FFmpeg as free software under the GNU General Public License in its window, with the licence and the complete source of the program served from our own site.
+- gatecape.com: Convert opens on its page for pictures and text; videos and sound ask you to sign in.
+
+## 1.209.0 (2026-12-28)
+- New in Apps, Tools: Astro, the sky over your town for looking at it. A map of the whole sky as you see it looking up, now or at any hour of the next day and on other days: the Sun, the Moon with its phase as it really hangs in the sky, the planets, 2,850 stars with the figures and names of the 88 constellations, and the satellites that pass. Come closer with two fingers, the wheel or the buttons, and tap a star, a planet or a satellite to learn what it is, how high it stands and when it rises and sets.
+- Astro: a list of the Sun, the Moon and the planets. When the Sun rises and sets and when the sky is really dark; the Moon's phase, how much of it is lit and its next four quarters; for every planet whether the eye can find it now, where, and when it rises and sets; and what comes: eclipses of the Sun and the Moon that can be seen from your town, solstices and equinoxes.
+- Astro: when the space stations can be seen. The passes of the ISS, Tiangong and the Hubble telescope over your town in the next five days: when one appears, where, how high it climbs and how bright it is. A press shows the pass on the map. About 150 bright satellites are followed.
+- Astro works everything out on your device. The town is found there (the one of your Weather is taken to begin with); only the orbits of the satellites are fetched, from GateCape's server, with a question that carries no account and no place. The town and what the map shows are the same on all your devices.
+- gatecape.com: Astro can be used right on its page, gatecape.com/tools/astro/.
+- For admins: the server fetches the orbits from CelesTrak every three hours at most, for everybody together; `SKY=0` switches it off. Needs the server's update once.
+
+## 1.208.0 (2026-12-28)
+- gatecape.com: DB can be tried on its page. An example database, a made-up shop held in the page, shows the tables, their rows with sorting and a condition, the structure, and answers simple SELECT statements. It connects to nothing and keeps nothing; a database of your own, keeping a statement and changing a cell ask you to sign in.
+
+## 1.207.0 (2026-12-28)
+- gatecape.com: every tool opens right on its page to be tried. Tasks, Calendar, Contacts, Tester, SSH client, VPN, Mail, Monitor and Translator are the real ones: what you make is a draft in that browser. Money, the Disk and the Vault open with an example to look around in.
+- There, keeping things in an account and anything that goes through GateCape's server (connecting to a server or a mailbox, running a check or a request, downloading a language, sending to a chat) ask you to sign in, and lead to the same tool in the messenger.
+
+## 1.206.1 (2026-12-28)
+- Moderators see what a reported person's public page shows to everybody: status, About, links, games and a cover of their own. Parts that are switched off are not shown to them either.
+
+## 1.206.0 (2026-12-28)
+- New in Apps, Tools: DB, a client for PostgreSQL databases. Save your databases, open one and see its schemas, tables and views. A table shows its rows in pages of 200, sorted and filtered as you choose, with its columns, indexes and rules beside them; a cell can be changed, set to NULL, and a row deleted where the table has a key.
+- DB: a window for statements. Run what is written or only the marked part, see each answer as a table with its time, stop a long one, keep statements under a name, and save an answer as a CSV file. Errors point at the place in the statement.
+- DB: the password comes from the Vault. It is kept there as an entry for that database and user and nowhere else; without a Vault it is asked for each time. "Choose from the Vault" takes an entry you already have.
+- DB: through an SSH tunnel. Choose one of the servers of your SSH client, and the database is reached from that server, as with "ssh -L": for databases that listen only inside their own network.
+- DB: the connection is always encrypted, either by the database's own TLS or by the tunnel. A certificate that nobody vouches for is shown once with its fingerprint and kept for that database; if the database later shows another one, the connection stops and nothing is sent.
+- DB: connections and kept statements are the same on all your devices. Nothing runs by itself: what came from another device waits until you press Run.
+- For admins: the line for databases can be limited with DB_RELAY (all, admin, off); `cli db-who` lists who connected where. Needs the server's update once (table db_lines).
+
+## 1.205.0 (2026-12-28)
+- Pocket Synth is in the Games folder now, in the app and on gatecape.com (gatecape.com/games/synth/). Its old address and links with a tune behind them lead there.
+- gatecape.com: the halls of fame are reached from the Games page, no longer from the top menu.
+- gatecape.com lists Contacts and VPN among the tools, and the Disk has its picture.
+
+## 1.204.0 (2026-12-28)
+- Vault: one step to open it, on every device. On a phone or computer whose fingerprint, face or PIN check gives a key (an iPhone, for one), that check alone opens the Vault; the master password is asked the first time on a device, after the Vault was changed on another device, and to change the password. On a computer whose check gives no key, the master password alone opens it, with no phone needed after the first time.
+- A Vault can be made on such a computer too, with the master password alone. The window says plainly that the password is then all that protects the Vault there.
+- A forgotten master password: on a device that opens the Vault with its check, Change the master password has "I forgot it" and sets a new one. A new recovery code comes with it.
+- Windows Hello says "no key" when a passkey is made and gives one all the same on many PCs: the Vault no longer believes the first answer and asks once.
+- The price of one step, as agreed: whoever gets past the device's own check, its code included, opens the Vault there.
+
+## 1.203.0 (2026-12-28)
+- Monitor: longer times between checks. Besides 1, 5 and 15 minutes you can choose 30 minutes, 1 hour and 24 hours.
+
+## 1.202.0 (2026-12-28)
+- Your page can have a cover of your own: in My Profile, under Public page, choose a photo, drag it to pick the part that is shown, zoom if you like. Only that part is sent, drawn anew, so the place and time a photo was taken do not travel with it. Remove it and your page has the cover everybody has.
+
+## 1.201.0 (2026-12-28)
+- Code editor: files on your Disk. "Open from the Disk" leads through the folders of your Disk to a text file; the Vault asks once for the Disk's key, as when you open the Disk itself.
+- A file is changed on the Disk only when you press Save. What you type meanwhile is kept on this device, and the window says "Changed here, not yet on the Disk" until it is saved.
+- "Save to the Disk" in the menu of an open file puts a file of this device onto the Disk, at the top; from then on Save writes it there.
+- If the file was changed or deleted on the Disk from another device since you opened it, Save stops and asks before writing over it.
+- As everything on the Disk, the file is sealed on your device before it leaves it: the server sees neither its text nor its name. The key stays in the Vault and is let go when you close the editor, or after ten minutes without use.
+- Text files up to 4 MB. Save writes the text as a new file and then removes the one before it, so for a moment both count against your room.
+
+## 1.200.0 (2026-12-28)
+- The choices of the app are the same on all your devices, all the time: Night Mode, the skin, the backgrounds of the chats (your own photos too), the sounds of messages and games, the music of the games, moving emoji, the emoji you used last, the languages of the Translator, line wrapping in the Code editor, and the rules of games you have already read. Until now a device got them once, when it was added, and went its own way after that.
+- Games: best results and a game that was left open are the same on all your devices too. Play on the phone, go on at the computer. A record is never lost: of two devices the better result stays (the higher score, the shorter time, the larger count of wins), on both. Of two games left open the newer one stays.
+- The background you chose for calls follows as well (a picture of your own was never kept, and still is not).
+- Money: a bank connected on one device is connected on your others. Only the name of the Vault entry travels; the bank's token stays in the Vault, and what the bank answered stays on the device that asked.
+- A change reaches your other devices within about half a minute while they are open, and at their next start otherwise. It travels end-to-end encrypted between your own devices; the server sees none of it.
+- Stays on each device, because it belongs to the device: App Lock, the chosen camera and microphone, the width of the chat list. Passwords and keys travel only inside the Vault.
+
+## 1.199.1 (2026-12-28)
+- The profile page has a photo as its cover, a sunset in the desert, in place of the drawing.
+
+## 1.199.0 (2026-12-28)
+- Tasks: "Give in a chat". Open a task and give it to a person or a group: it stands in the chat as a card with its due day and note, and everyone in the chat can tick it or take the tick away. Ticked there, it is done in your list too, and you are told that it was finished.
+- Tasks: "Assigned to me" shows the tasks that others gave you in your chats, with who gave them, and opens the chat at the card. Nothing from a message request stands there before you accept it.
+- Tasks: "Starred mail". A letter that you star in Mail becomes a task named after its subject; take the star away and the task goes again, unless it is done. Letters starred in another mail program are not picked up.
+- Tasks: the order of the tasks and the choice of Grid or List are now the same on all your devices.
+- A task card travels inside the chat's end-to-end encryption like any message. An older version of the app shows it as a line of text.
+
+## 1.198.2 (2026-12-27)
+- Vault: when your other device has confirmed and the check of this one can't be set up, the Vault opens at once and says afterwards, in one line, why this device can't protect it by itself yet. Before, it stopped with that message and wanted a second press.
+- A device whose passkey gives no key no longer makes one more passkey at each try.
+
+## 1.198.1 (2026-12-27)
+- Add to Contacts under a contact file in a chat: when the file would add something to a card you already have, such as another number for somebody you know, the window names that card and exactly what would be added, and adds it only if you tick it. Somebody else wrote the file, so nothing reaches a card of yours unseen. New cards are added as before.
+
+## 1.198.0 (2026-12-27)
+- Contacts and the Calendar: the birthdays of your cards, and their other days such as an anniversary, are in the Calendar as all-day lines, every year, with the age when the year is known. A press on one opens the card. They are read from the cards each time, so a changed or deleted card changes the Calendar by itself, on every device of yours.
+- Contacts and Mail: Mail on a card opens Mail with a new letter to that address. As always, Mail connects to nothing before you choose the mailbox to write from.
+- A contact file (.vcf) in a chat has Add to Contacts under it. It shows who is in the file and what taking it would change: new cards, cards of yours that get what the file adds, and those you have already. Nothing is kept before you press the button, nothing of yours is removed or replaced, and nobody in the file is looked up or told. Show in Contacts opens the card afterwards.
+- A card from a file, a table or a QR code is never tied to a person of the messenger and is never taken for your own card, whatever the file says; your own card is never joined with one from outside.
+
+## 1.197.0 (2026-12-28)
+- Calendar: calendars of an account at a calendar server (CalDAV), for reading. Press File, then Calendars by address, then Account (CalDAV): give the server, your name there and the password, and pick which of the account's calendars to follow. It works with services that speak CalDAV, such as your own server, Nextcloud, Fastmail or iCloud; many of them want an app password. Their events appear in your Calendar, read-only: nothing is changed at the server.
+- The name and password are kept in your Vault and nowhere else. They go to the calendar server only, over an encrypted line that GateCape's server cannot read. If your calendars lie at another site than the one you typed, the Calendar shows that site and asks before anything is sent there.
+- Such calendars are fetched when you press Fetch again, because the Vault asks you first. The list of them is the same on all your devices.
+- Not yet: changing or adding events at the server, and accounts that need a sign-in window instead of a password.
+
+## 1.196.1 (2026-12-27)
+- SSH client: every account may now connect to the SSH port of the server that GateCape itself runs on, not only its administrators. Other ports there stay for administrators, and connections to it are few: per account two a minute and thirty a day, and thirty a day for all accounts together. Switched on per server with SSH_OWN_PORTS=22 in its .env (the number of its SSH port) and the server's update; without it nothing changes.
+
+## 1.196.0 (2026-12-27)
+- Calendar: calendars by address. Follow a calendar that somebody publishes as an .ics address (webcal), such as public holidays, a school's or a team's calendar, or your own calendar at another service. Press File, then Calendars by address, and paste the address. Its events appear in your Calendar in a colour of their own. They are read-only and live apart from your own events, so such a calendar can never change or remove one of yours.
+- A calendar with a public address is fetched again by itself while the Calendar is open, and an unchanged one is not sent a second time. The list of calendars you follow is the same on all your devices; each device fetches for itself.
+- A secret address (a private link) is kept in your Vault and nowhere else, and is never followed to another site. Such a calendar is fetched when you press Fetch again, because the Vault asks you first.
+- How it travels: the encrypted connection runs from your device to the calendar's site, and the site's certificate is checked on your device. GateCape's server only passes the bytes on: it sees the name of the site, and nothing of the address or the calendar. Only https.
+- (Server) The Tester's line got a second kind for this, `/calendar-line`, with its own switch `CALENDAR_RELAY` (all, admin, off), its own counts and its own 14-day record (`calendar_lines`, cli `calendar-who`), and port 443 alone. Takes effect with the server's update; until then the Calendar says that calendars cannot be fetched.
+
+## 1.195.0 (2026-12-27)
+- Code editor: files on your own servers. "Open from a server" lists the servers of your SSH client; choose one, walk through its folders or type a path, and open a text file. It signs in with the password or key from your Vault, and only to a server whose key you have checked in the SSH client.
+- A file is changed on the server only when you press Save, and the first Save of each file asks, naming the server and the path. The window always shows where the file is. What you type meanwhile is kept on this device, so a lost connection loses nothing.
+- If somebody else or a program wrote the file since you opened it, Save stops and asks before writing over it.
+- How it writes: your own file with a single name, no access list and your own group is written beside itself and then takes the name, so the file is never half written. Any other file is written in place, keeping its owner, group and rights, after a copy beside it (the name with six random signs and ~ at the end); the copy is removed when the file is whole, and if the connection breaks in between, the message names the copy. A file name~ of your own is never touched. A link is followed to its file and never replaced.
+- A file goes back only to the server it was opened from: if that server's entry in the SSH client leads to another address, port or user by now, Save writes nothing and says so.
+- It reads and writes through SFTP inside the encrypted SSH connection, on your device. No command is run on the server, GateCape's server passes the bytes as for a terminal and cannot read them, and nothing new is kept there. One connection per server, closed after four minutes without use.
+- Text files up to 4 MB. No new files, folders, renaming or deleting on a server yet. A file that is not UTF-8 is saved back as UTF-8.
+
+## 1.194.0 (2026-12-27)
+- New in Apps, Tools: Contacts, an address book. The people of your GateCape contacts are in it by themselves, and each can get a card with everything else you know of them; people with no GateCape get cards too. From a person of the messenger, Message, Call, Video and Profile are one press away.
+- A card holds a photo, the parts of a name, a nickname, company, department and job title, any number of phones, mail addresses and addresses (each Home, Work or a label of your own), links to Instagram, Facebook, X, Telegram, WhatsApp, LinkedIn, TikTok, YouTube, GitHub and others or to any web site, a birthday (with or without the year) and other days, fields of your own making, groups, a note, and a star for favourites. Paste a whole address such as instagram.com/name and its network is found by itself.
+- The list is searched by name, company, number or mail address, filtered by group, and says whose birthday comes in the next week.
+- Import: vCard files (.vcf, versions 2.1, 3.0 and 4.0, with pictures) as phones, Apple, Google and mail programs write them, and tables (.csv) as Google Contacts and Outlook export them. Before anything is kept you see how many are new and how many you have already; a card you have gets what the file adds, and nothing of yours is removed.
+- Export: all contacts, a group or the favourites, as vCard 3.0 or 4.0, or as a table for Google or for Outlook. One card can be saved as a file or sent to a chat.
+- QR codes: every card has one that a phone's camera reads as a contact, and Scan a code reads such a code, from the camera or from a picture, and shows the card before it is saved. My card is your own card to show to others; nothing of it is shared before you do that.
+- Find doubles joins cards that share a number, a mail address or a whole name, keeping everything from both.
+- Cards are other people's details, so they are kept encrypted on your devices and travel only between your own devices, end-to-end encrypted: a device you add gets all of them, and a change or a deletion follows within seconds. GateCape's server can read none of it. Nobody in a card or in an imported file is looked up, invited or told. A file you export is not encrypted, and the app says so.
+- Up to 5000 cards. Not yet: birthdays in the Calendar, writing a letter in Mail from a card (the mail address opens the mail program of the device).
+
+## 1.193.0 (2026-12-27)
+- Calendar: calendar files. The Calendar now opens and saves .ics files, the open format (iCalendar) that Google Calendar, Outlook, Apple's Calendar and Thunderbird all use. Press File in the Calendar to open an invitation or a whole exported calendar. You first see what the file holds and what it would change; nothing is kept before you press Add to Calendar.
+- A file opened a second time makes no doubles: its events are updated, and one that the file calls off is removed. A colour you gave an event stays.
+- Taken from a file: all-day events, repeats (every second week, Tuesday and Thursday, the second Tuesday or the last Friday of a month, a number of times or until a day), days taken out of a series, a single day that was moved or called off, reminders, the place, the note and the link of a video meeting, which becomes a button. A series keeps the clock of its place: a weekly call at 9:00 in New York stays at 9:00 there when the clocks change on different days. The names Windows gives time zones are understood. An event that repeats in a way the Calendar has no words for (every hour, for example) is taken with its first day only, and you are told.
+- Save the whole calendar as one .ics file (your events and the calls still to come), or one event from its window, to open in another calendar.
+- A calendar file in a chat has "Add to Calendar" under its name, and so has an invitation in a letter in Mail.
+- A file from a chat or a letter is somebody else's: it can add events, and change or call off only events that came from a file, never one you made yourself. The window names every event that would change or go. Removing what such a file calls off, and taking its reminders, are ticks that you set.
+- The file is read on your device and goes nowhere. Nothing in it is run or fetched, and people invited in it are not taken.
+
+## 1.192.0 (2026-12-27)
+- New in Apps, Tools: Tasks, for lists of things to do. Write a task in the line on top; the three signs under it give it a due day, a reminder and a repeat. Tick it when it is done: finished tasks are folded away under Completed.
+- My Day is for what you want to do today, and is empty again the next morning. Important shows the tasks with a star, Planned everything with a due day, soonest first. "Tasks" is the list that is always there, and New list makes more of your own.
+- A task opens as a page of its own, with steps, a note, My Day, the reminder, the due day and the repeat: every day, Monday to Friday, every week, month or year. A repeated task, ticked, comes back with its next day.
+- Two views on a computer: List, with the details under each task, and Grid, with columns. Sort by newest, due day, importance or name.
+- A reminder shows the task in a bar on top of the app. The notice outside the app says only "A reminder from your tasks". Tasks with a due day also stand in the Calendar, and a press there opens them in Tasks.
+- Tasks are kept encrypted on your device and are the same on all your devices, sent between them end-to-end encrypted. The server learns only the minute at which to wake a device for a reminder. Tasks is downloaded when it is first opened.
+
+## 1.191.2 (2026-12-27)
+- Tester: an API key that goes into the address gets its percent signs, so a key with &, # or a space arrives whole. Beside that choice the Tester says that a key in an address ends up in the logs of the service.
+- Tester: a service that sends a secret back in another form (as part of a Basic sign-in, or with percent signs) is shown with dots there too.
+
+## 1.191.1 (2026-12-27)
+- Weather: towns that you chose before 1.175 did not reach your other devices, because such a list was never sent. Now it is. If two of your devices each had towns of their own, both get all of them.
+
+## 1.191.0 (2026-12-27)
+- New in Apps, Tools: **Disk**, a small drive of your own. Upload files, sort them into folders, rename, move and delete them, look at pictures, and save a file back to the device. It is the same on all your devices, and a change on one shows on the others at once.
+- Everything is encrypted on your device before it is stored: the files, their names and the folders. GateCape's server keeps them without being able to read them. It knows how many files and folders you have, how large the files are and when they changed.
+- The key of the Disk lies in your Vault, so the Disk needs a Vault, and opening it asks for your master password and the fingerprint or face check of your device. Your other devices get the key with the Vault.
+- A new Disk shows a recovery code once. If you lose all your devices at the same time, this code brings your files back on a new one; without it nobody can open them. You can make a new code at any time, and the old one then stops working.
+- The server also looks at its own disk before it takes a file for a Disk, and takes none when less than 5 GB or a tenth of the disk would stay free (`DISK_FREE_BYTES`, `DISK_FREE_PERCENT`).
+- Each account has 1 GB, for files of up to 100 MB each. Files on the Disk are not deleted after 30 days as files in chats are: they stay until you delete them or your account.
+- Takes effect with the server's update. For whoever runs a server: `DISK=0` switches it off, `DISK_BYTES_PER_USER` and `DISK_BYTES_TOTAL` set the room per account and for all accounts together.
+- Not yet: folders that are not encrypted, links for other people, and access by WebDAV.
+
+## 1.190.1 (2026-12-27)
+- Vault: every Vault has a name. You give it when you make the Vault ("Vault of @you" is offered) and change it in the Vault's settings; a Vault made earlier can get one there too. The locked Vault shows its name and your account, the question from another device names the Vault it wants to open, and the passkey and the backup file carry the name as well. So the Vaults of two accounts are not mixed up.
+- Where the device's check was tried and failed, the Vault now says which step failed: the check showed an error or was cancelled, the keeper of the passkey gives no key for encryption, or no key came with the answer. Before, it said "this device has no check". The check log's link is there on a Mac too.
+
+## 1.190.0 (2026-12-27)
+- Monitor: servers behind a VPN. A Linux server in the Monitor can be reached through one of your VPN profiles: choose "Through the VPN ..." when you add it by its IP address, or take a server from your SSH client that connects through a VPN. "Look inside" goes the same way.
+- Such a server is checked from your device, through the tunnel, not by GateCape's server: the keys of the VPN stay in your Vault. So Check now connects the VPN, and the Vault asks you; by itself the Monitor checks it only while the VPN is connected, and never opens the Vault on its own.
+- For alerts about such a server while the app is closed, turn on "This server reports by itself".
+
+## 1.189.0 (2026-12-27)
+- Tester opens a Postman collection (v2.0 and v2.1): "Open a file" on its first screen. Folders, requests, headers, bodies (raw, form, GraphQL), variables and the sign-ins of the collection come along as a suite.
+- Nothing of such a file is run. Its scripts are not brought in, and the Tester says how many it left out; a check of the status or the time written plainly in one becomes a check of the request.
+- No token, password or key is taken from a file. Each becomes a secret of the suite with no value: you set it once and it is kept in your Vault, for the service that uses it.
+- Variables can be taken from a Postman environment file, under "Variables and settings" of a suite.
+- "Add a request from a cURL line": paste what a browser's developer tools or a manual give you. "Copy as cURL" in a request gives the line back, with secrets left as {{name}}.
+- A request has a sign-in of its own: a Bearer token, a name and password (Basic), or an API key in a header or in the address. A secret may now stand in the query of an address; in the name of the service or its path it still may not.
+- Not yet: forms with parts and files, OAuth 2.0, OpenAPI files, a history of answers, runs with a data file.
+
+## 1.188.0 (2026-12-27)
+- Tester, a new tool in Apps, Tools: tests for your own web services. A suite is a list of requests (GET, POST, PUT, PATCH, DELETE and more, with headers and a body), each with checks on its answer: the status, the time, a header, the text of the body, any field of a JSON answer. Run all sends them one after the other and shows which passed, what failed and what the answer had there.
+- A value of one answer goes into the requests after it: sign in with the first request, take the token, and use it as {{token}} in the next ones. A suite also has variables of its own, such as {{base}} for the address of the service.
+- A request goes encrypted from your device to your service. GateCape's server passes the bytes on and can read neither the request nor the answer, and the certificate of your service is checked on your device; one that is not accepted gets nothing, and there is no "go on anyway".
+- A token or password is a secret of the suite: it is kept in your Vault, never in the suite, read at a run after you open the Vault, and sent only to the service it was kept for. If a service sends it back, it is shown as dots. On a device with no Vault a secret is asked for and forgotten when the window closes.
+- Suites are on all your devices. A suite can be saved as a file and opened from one; the file names the secrets and holds none.
+- For now: only https services that can be reached from the internet. Services behind a VPN and plain http come next. Redirects are not followed, an answer is shown as text and never drawn as a page, and up to 4 MB of it is read.
+- (Server) New line `/tester`, built like the one of Mail: only what begins with a TLS handshake passes, only to port 443 and ports from 1024 up at public addresses, one request a line. For an account that is no administrator: 20 requests a minute, 500 a day, 10 different services a day, 50 MB a day. This server's own addresses only for administrators. `TESTER_RELAY=all|admin|off`; new table `tester_lines` (who, when, a sealed mark of the address, 14 days; `cli tester-who`). Needs a server apply.
+
+## 1.187.0 (2026-12-27)
+- New in Apps, Tools: the Code editor, for code and other text files, on a computer and on a phone. It colours some thirty languages, among them Python, JavaScript and TypeScript, HTML, CSS, JSON, YAML, Shell, SQL, Rust, Go, C and C++, Java, PHP, Markdown, Dockerfile and Nginx; the ending of a file's name chooses, or you choose by hand.
+- Open files from your device, several at once, or start a new one. Each open file is a tab with its own steps back. Find and replace (Ctrl+F), lines indented by themselves, brackets that close themselves, long lines folded or running on, indenting with 2, 4 or 8 spaces or with tabs, taken from the file where it shows one.
+- On a phone, a row above the keyboard has the brackets and signs that are hard to reach, arrows, and indenting.
+- What you type is kept on this device by itself, encrypted; nothing goes to the server. Save gives the file back to your device, with the line ends it came with (Windows files stay Windows files); on an iPhone it opens the share sheet. In Chrome and Edge on a computer a file you opened is written back into the very same file, and "Save into a folder of this computer" chooses another place.
+- It opens text only, up to 4 MB a file; a picture or a program is refused by name. The editor does not run programs.
+- On gatecape.com the editor works with no account: files are drafts in the browser, and Save takes one along into GateCape or makes a file.
+- The editor is downloaded when it is first opened, and each language when a file of its kind is opened.
+- (For the next tools) Opening and saving files of the device now has one place, lib/files/device.ts, which the Documents editor will use as well.
+
+## 1.186.0 (2026-12-27)
+- Monitor: "This server reports by itself", for a server that cannot be reached from the internet, behind a VPN or a firewall. Turn the switch on for a Linux server and you get one line for its cron. The server then calls GateCape every minute, and your devices are told when the calls stop for five minutes, and again when they come back, also while the app is closed.
+- The line holds a secret and is shown once. "New address" makes another one; the old one stops working at once. Nothing is told before the server has reported for the first time.
+- GateCape's server keeps the name of the entry, for the alert, and the time of the last call. It keeps no address of your server and reads nothing that the call brings. Its own outages are not taken for your server's silence. Ten reporting servers for one account. Takes effect with the server's update.
+
+## 1.185.0 (2026-12-27)
+- New in Apps, Tools: Documents, a word processor. Write on a white page with headings, bold, italic and underlined words, colours and a marker, sizes, three kinds of letters, alignment, lists inside lists, links, pictures, tables with joined cells and a heading row, and page breaks. On a computer the usual keys work (Ctrl+B, Ctrl+Z, Tab in a table); on a phone the page is as wide as the screen.
+- It opens and saves Word files (.docx) and OpenDocument files (.odt), the format of OpenOffice and LibreOffice, and opens plain text and web pages. The files are made and read on your device: nothing of a document goes to the server. Print, or make a PDF, from the More menu.
+- What a file from another program has and a document here has not is left out, and you are told when the file had it: headers and footers, footnotes, comments, text boxes, charts. Tracked changes are taken as accepted. Fonts become one of three kinds, and spacing and the page layout are not kept. Old .doc and RTF files are not opened.
+- In the messenger a document can be sent to a chat as a Word or OpenDocument file. Documents are kept encrypted and are the same on all your devices: one written here appears on the others, end-to-end encrypted, up to 2.5 MB each (a larger one, with many pictures, stays on the device it is on). On gatecape.com Documents works without an account, and Save takes a document along into GateCape or makes a file.
+- The editor and the code for the files are downloaded only when Documents is opened.
+
+## 1.184.1 (2026-12-27)
+- Vault: a check log for Windows Hello, Face ID and fingerprints. Where the check fails, the locked Vault has a link to it. It shows each step of making and using the passkey, what the device answered and the error, and it has six tests that try other ways of asking. The log stays on the device, holds no password, key or code, and has a button to copy it.
+
+## 1.184.0 (2026-12-27)
+- New in Apps, Tools: VPN. It keeps the profiles of your own OpenVPN servers (the .ovpn files), and the SSH client can then reach servers that are only inside such a VPN: a server's settings get "Connect through", and its terminal opens through the VPN. The address of such a server is its address inside the VPN, such as 10.8.0.1.
+- It is not a VPN for the whole device: nothing else on the phone or computer goes through it. A web app cannot do that.
+- The VPN connection is made on your device and is encrypted between it and your VPN server; GateCape passes it on and cannot read it. The keys and the password of a profile are kept in your Vault and nowhere else, so every connection begins with the Vault's check. The rest of a profile travels to your other devices as the other tool settings do.
+- Works with OpenVPN servers over TCP, with a certificate, a user name and password, or both, and with tls-auth, tls-crypt and tls-crypt-v2. Not yet: UDP, names inside the VPN (use the address), keys locked with a passphrase, PKCS #12 files. A profile that needs something that is not there is refused with the reason when it is added, never connected with less protection: a VPN server that cannot prove itself by the profile's authority is not connected to, and there is no "connect anyway".
+- Lines of a profile that would run programs or write files are left out and named. Compression is refused.
+- Like the SSH client, the VPN server is reached from GateCape's address. For 14 days GateCape keeps a sealed mark of which account connected to which VPN server, to answer complaints about abuse. One account has two VPN connections at a time, twelve hours each, and 1 GB a day: it is meant for terminals.
+- This part is new: please tell us when a profile that works elsewhere does not work here.
+- For who runs a server: the setting VPN_RELAY (all, admin, off), VPN_LINES, VPN_HOURS, VPN_BYTES_PER_DAY, and `vpn-who <address> <port>` in the server's command line. The server needs its update for this.
+
+## 1.183.0 (2026-12-27)
+- Monitor: a third kind next to Web site and Linux server, the API of a service. Adding starts with the choice of the three. For an API you give its health address, and if you like the status it must answer with (otherwise any from 200 to 299 is good), the longest time it may take, and what its answer must hold: a text, or a value at a field of its JSON, such as status = UP or checks.db.status = UP.
+- Alerts work for an API as for a site: two wrong answers in a row, and your devices are told.
+- GateCape's server asks the address with one GET and sends no key and no sign-in, so it is for a health address that is open. When the answer is to be looked into, the server reads up to 64 KB of it, compares, and forgets it; your device learns only yes or no. Takes effect with the server's update.
+
+## 1.182.0 (2026-12-27)
+- Spreadsheets and the tapes of the Pocket Synth are now the same on all your devices. A device that you add gets them, and a change or a deletion on one device reaches the others a few seconds after you stop working on it. They travel end-to-end encrypted between your own devices; GateCape's server cannot read them.
+- If two devices change the same sheet or tape while one of them is away, nothing is lost: the newer one stays, and the other is kept beside it as "(other copy)".
+- A very large one stays on the device where it is: a spreadsheet over about 1 MB, a tape over about 2.5 MB (a tape with all four microphone recordings fits).
+- A device that you add also gets, once, the look of the app (Night Mode, skin, backgrounds of the chats with your own photos), the sound choices, and what the games hold: best results and games that were left open. From then on these are that device's own, so a phone can look other than a computer.
+
+## 1.181.0 (2026-12-27)
+- SSH client and Mail: a password that is already in your Vault can be chosen there. "Choose from the Vault" is in the password window of a server, in the form of a server (for the password, and for a key), and in both password forms of Mail. The list shows names, users and places, never a password; entries that look made for this server or mailbox come first.
+- The chosen entry is remembered for that server or mailbox once the server has taken the password, so it is not asked again. An entry that named no place becomes the entry of this place; one that names a website stays as it is, and the server gets an entry of its own.
+- You open the Vault once for it: after a choice it stays open for at most half a minute, and only for keeping that choice. Reading any secret asks again, as always.
+
+## 1.180.0 (2026-12-27)
+- Monitor: alerts while the app is closed. Every site and server in the Monitor has a switch, "Alert me when it stops answering", off until you turn it on. Your devices then get a notification when it stops answering, when it answers again, and for a web site 14 and 3 days before its certificate ends.
+- What the switch means is written next to it: for that one site or server GateCape's server keeps the address and checks it every 5 minutes, around the clock, also when all your devices are off. It asks only what any visitor could ask (does the site answer, the certificate, does SSH answer) and never gets a password or a key; the look inside a server stays on your device. Turn the switch off or remove the entry, and the address is deleted from the server. It is deleted by itself when none of your devices opened the Monitor for 90 days.
+- Against false alarms: one failed check is no alarm. The server asks again a minute later and tells you only when that fails too; "answers again" comes after two good checks. When most of the places it watches fail at once, the fault is likely its own connection, and it holds the alarms back, for a quarter of an hour at most. A site that lives on the same server as GateCape cannot be reported when that whole server is down.
+- Limits: ten watched sites and servers for one account, each new or changed one counts among the places an account can check in a day, twelve alerts an hour at most. On an iPhone the notification says only that one of your sites does not answer, without its name. Takes effect with the server's update.
+
+## 1.179.0 (2026-12-27)
+- New in Apps, Tools: the Monitor. It shows at a glance whether your web sites and your Linux servers are up. Add a web site by its address, or a server by its address or from your SSH client; one line on top says whether everything answers, and every site and server shows its last checks as a row of marks.
+- A web site: the status of its answer, how long the answer took, and how many days its certificate is still good, with a warning two weeks before it ends. An error page, a broken certificate or no answer in ten seconds count as down. You can give a page of its own for the check, such as example.org/health.
+- A server: whether SSH answers at its port. For a server from your SSH client, "Look inside" signs in as you do and reads how long it has been running, its load, memory, every disk, services that failed and whether it waits for a restart. It only reads. It uses the password or key from your Vault and the server key you checked in the SSH client; where it would have to ask you something, it stops and says where to go.
+- The checks run while the Monitor is open, every 1, 5 or 15 minutes, and when you press Check now. There are no alerts while the app is closed yet.
+- GateCape's server asks each address for you, so your site sees a visit from GateCape. It keeps no list of what you watch and no results: both are on your devices, and the list goes to your other devices encrypted, as the settings of the other tools do. Only addresses on the internet can be checked, there are limits per account, and for 14 days a sealed mark is kept of which account had which address checked, to answer complaints about abuse. Takes effect with the server's update.
+- The Monitor is for everybody who is signed in. On a server of your own it is for administrators until CHECKS=all is set.
+
+## 1.178.0 (2026-12-27)
+- Sign in with Microsoft or with ORCID, next to Google: buttons on the sign-in screen, and in Settings, Sign-in Methods to add one to the account you have. Microsoft takes personal accounts and those of a company or school. Each button appears once the server has been given that service's keys; until then nothing changes. In the browser only, not yet inside the iPhone and Windows programs.
+- From Microsoft and ORCID we take the permanent id of your account there and the name you show, nothing else, and no permission to a mailbox or anything of yours. No email address is taken, so an account made this way has none; people find you by your @username. In your own list of ways you see the Microsoft user name or the ORCID iD beside each.
+- The exchange runs between the two servers, and only the browser that started a sign-in can finish it, so a link somebody sends you cannot sign you in to their account or attach their account to yours.
+- (Server) `server-setup.sh microsoft set` and `server-setup.sh orcid set` ask for the client id and secret and keep them where only the server reads them; run again to replace a secret.
+
+## 1.177.0 (2026-12-27)
+- Vault: text files. Add, Text file takes a file from your device, such as .txt, .env, .pem, .ovpn or .json, up to 200 KB, and keeps it under its own name. You can look at it, copy it, change it right there, and save it as a file again. It travels to your other devices and into the backup like every other entry.
+- Only text fits: a picture or another file is refused, and so is a larger one.
+- All text files together can have about 9 MB, so that the Vault always fits into its backup and reaches a new device whole.
+
+## 1.176.0 (2026-12-27)
+- Mail: Outlook, Hotmail, Live and Microsoft 365 mailboxes. They sign in at Microsoft, in a window of Microsoft, so neither Mail nor GateCape sees the password. What Microsoft gives back stays in the memory of the Mail window and is kept nowhere.
+- Microsoft lets an app in a browser stay signed in for a day, so its window comes again about once a day. A mailbox of a company or a school may need the approval of its administrator.
+- A sign-in at Microsoft is used only with Microsoft's own mail servers: a mailbox that names another server gets none.
+- Works once the server knows the app's ID at Microsoft (MICROSOFT_CLIENT_ID); until then such an address is refused as before.
+
+## 1.175.1 (2026-12-27)
+- At an old address nothing stands over the chats any more. The way to gatecape.app is in Settings there, in the row "GateCape is now at gatecape.app".
+
+## 1.175.0 (2026-12-27)
+- A device that you add to your account now gets the settings of the tools as well, not only the chats: the servers of the SSH client, the mailboxes of Mail, and the towns and units of Weather. The Vault came along before already. Later changes follow on all your devices: a server added on the computer is on the phone, a deleted one goes everywhere.
+- They travel end-to-end encrypted between your own devices, as the Vault does; GateCape's server cannot read them. No password and no private key is among them: those are in the Vault, and the list only names their entry. What a device still keeps for itself (a password or key behind its own check) stays on that device; such a key shows on the others as "on another of your devices only" until you move it to the Vault.
+- The key that a server showed comes along with the server, so a new device does not ask about it again. A key that a device already knows is never replaced by what another device says.
+- Not copied yet: spreadsheets, tapes of the Pocket Synth, skins and chat backgrounds, game results.
+
+## 1.174.1 (2026-12-27)
+- Vault: when the passkey was made and Windows Hello then refuses its first use, the Vault no longer asks for Windows Hello again. It goes on at once as on a device without such a check: made on the phone, confirmed on the phone.
+
+## 1.174.0 (2026-12-27)
+- SSH client and Mail keep passwords in the Vault. With a Vault on the device, a password you choose to keep, and every new SSH key, goes there and nowhere else: it is on all your devices, and opens with your master password. The choice "on this device" is gone.
+- What was kept on a device before still opens there. The SSH client shows a button "Move to the Vault" that moves all of it in one go; Mail moves its password to the Vault the next time you open the mailbox, and asks for the Vault for that.
+- A password from the Vault goes only to the user and the server it was kept for. If the address, the port or the user of a server or mailbox is another one now, it is not sent, and you are asked to type it.
+- With no Vault yet, Mail asks for the password each time and says where to make a Vault. The SSH client still keeps passwords behind the device's own check there, as before.
+- On a device linked a moment ago Saved Messages no longer stands in the list twice.
+
+## 1.173.6 (2026-12-27)
+- SSH client on a phone: the terminal now ends above the keyboard, so the line being typed and the row with Paste, Tab and the arrows stay in sight. On an iPhone room is left for the phone's own bar with the two arrows and the tick, which a web page can't remove.
+
+## 1.173.5 (2026-12-27)
+- Mail: when the check of the device fails (Windows Hello, Face ID, a fingerprint), the mailbox is added and opened all the same. Mail says that the password was not kept, and you type it when you open Mail.
+
+## 1.173.4 (2026-12-27)
+- Mail is open to everybody who is signed in, not only to administrators. The limits on connections and on sending per account stay. Takes effect with the server's update.
+- Where a server keeps Mail for its administrators, the form for a mailbox now says so before a password is typed, and a refused connection names its real cause.
+
+## 1.173.3 (2026-12-27)
+- Mail: for Gmail, Yahoo, AOL, iCloud and Fastmail the form now has a link straight to the page that makes an "app password", with the steps there in three lines, and what to do when Google says it is not available (switch on 2-Step Verification first).
+
+## 1.173.2 (2026-12-27)
+- Vault on a computer where Windows Hello ends in an error ("There was a problem signing in with your passkey"): the Vault no longer stops there. A link leads on: make the Vault on your phone, and open it on the computer with the master password and a confirmation on the phone.
+- Where the device says at once that its check gives no key, it is no longer asked for one, and the passkey that was of no use is taken out of your list where the browser can do that. A second try no longer makes a second passkey.
+
+## 1.173.1 (2026-12-27)
+- At an old address the line over the chats now says plainly that this window is the old address, and that GateCape is at gatecape.app. Who has moved already hides it with "I have moved. Hide this line"; the chats in that window stay.
+
+## 1.173.0 (2026-12-27)
+- With a private profile, a group that somebody you do not know puts you into shows you by your @username only. Your name, photo, About and status reach the people there once you write in it. A group where you know everybody, and every chat you already have, stays as it was.
+- Whoever runs a channel sees the name of a subscriber with a private profile only if that person joined by themselves.
+
+## 1.172.0 (2026-12-27)
+- A private profile now has an address too. It shows the @username, "Profile is private" and a Message button, nothing else. People can find you by your @username whether your profile is public or private.
+- Your name and photo stay closed to somebody who finds a private profile, by @username or by exact email, or who writes to you first. They see them once you answer. People you already talk with see you as before.
+- The same holds for a public profile with the eye off on Name or Photo.
+
+## 1.171.0 (2026-12-27)
+- For whoever runs the server: uploaded files can now live on several servers. What a file is (whose, until when, kept or not) moved from a small file beside each upload into the database; the bytes stay in the server's folder. When two servers know of each other, each copies what it lacks from the other within seconds, a download that comes too early fetches the file first, and a deleted file is removed on both. Any one server can then be lost without losing a file. See "Several API nodes" in deploy/README.md.
+- On one server nothing changes: the files stay where they are and are taken into the table at the first start. The storage shown for Saved Messages is now counted in the database instead of by reading the whole folder at every upload.
+- Needs the server's update. Nothing changes for people.
+## 1.170.0 (2026-12-27)
+- For the admin: Backend, new in Settings. It shows how the servers are doing right now: every node (running or silent, for how long, version, load, memory, disk, open connections), the database, Redis, housekeeping and what the monitor last saw. It refreshes itself while it is open.
+- The page only shows: nothing on it starts, stops or changes a server. It opens for an admin with a passkey, like Moderation, and holds nothing about any person.
+- Needs the server's update; until then the row is not there.
+
+## 1.169.0 (2026-12-27)
+- For whoever runs the server: the API can now run as several nodes on one database. A node keeps nothing in its own memory that another node would need: the request limits and budgets, the QR codes of devices that are being added, the games' waiting rooms and the key of file links are shared, and housekeeping runs once, not once on every node. A node can be added or stopped at any moment; the apps connect to another one. With one node, as today, nothing changes. See "Several API nodes" in deploy/README.md.
+- When Redis stops, nothing waits for it any more: messages go on, limits are counted per node meanwhile, and /health says so.
+- A node that starts beside running ones no longer touches the tables when they are already what its version wants.
+- A server whose database has no accounts at all (a new machine before its data has arrived) tells devices "not now" instead of "signed out", so that no device erases its chats because of it.
+- New addresses for the server's own checks: /ready (this node reaches the database), and the containers show whether they are healthy in `docker compose ps`.
+- `E2E_NODES=3 bash e2e/run-all.sh` runs the browser tests against three nodes behind a balancer.
+- Needs the server's update. Nothing changes for people.
+## 1.168.0 (2026-12-27)
+- Long chats stay fast: a chat with thousands of messages opens and scrolls as quickly as a short one. Older messages come in as you scroll up; search, pinned messages and the place where you left the chat still lead there.
+- The app starts faster: the part for calls is loaded right after the start instead of with it.
+- On a phone held sideways the row of tabs is lower and leaves more room.
+- Small things: the Reply and React buttons beside a message no longer lie over the text on a touch screen, the ticks in Privacy keep their shape, and the row of reactions fits a narrow screen.
+
+## 1.167.0 (2026-12-27)
+- New in Apps, Tools: Money. Your Monobank cards, accounts, business accounts (FOP) and jars in one window, each with what is on it, and the sum of everything in hryvnias, dollars or euros at the bank's rates. For every card and jar: what came in and went out, 31 days at a time, with search.
+- It only reads. Money never sends a payment.
+- To connect, make a token on the bank's own page, api.monobank.ua, and paste it into Money. The token goes into your Vault, so Money needs one, and opens with your master password and the fingerprint or face check. It locks itself after five minutes without a touch.
+- Your device asks Monobank directly. GateCape's server sees neither the token nor a sum. What is shown is kept encrypted on the device only, and Disconnect deletes it and the token.
+- Monobank answers each question once a minute, so the buttons wait for that.
+- Revolut and Wise are not in it: neither lets a private person connect an account of their own.
+- (Needs the server update: the site's rules must name the bank's address. Until then Money says so.)
+
+## 1.166.0 (2026-12-27)
+- New in Apps, Tools: Mail. Read and write the mail of the mailboxes you already have, at a provider or on a server of your own: IMAP with its folders, POP3, and sending with SMTP. Several mailboxes, answering, forwarding, files, moving, deleting, stars and search.
+- Your password and your letters are encrypted on your device for your mail server, and the certificate of the mail server is checked on your device. GateCape's server only passes the encrypted bytes on and cannot read them. It connects only to the ports of mail programs and passes nothing unencrypted.
+- A password is kept only if you choose so: on the device, where it opens with Face ID, a fingerprint or Windows Hello, or in your Vault. Letters are not kept on the device; they stay on your mail server.
+- A letter can run nothing, and pictures from other sites are not loaded, so a sender does not learn that you opened it. A link shows where it really leads before it opens.
+- Gmail, Yahoo, iCloud and some others want an "app password" that you make in their settings; Mail says so when you type such an address. Outlook, Hotmail and Microsoft 365 do not work yet: they let mail programs in only through Microsoft's own sign-in.
+- Your mail server sees the connection coming from GateCape's address. For 14 days GateCape keeps which account connected to which mail server (a sealed mark of its address), to answer complaints about abuse; there are limits on connections and on sending per day.
+- An answer that a letter sends to another address than its sender's says so above the letter you write.
+- On a server of your own, Mail is for administrators until MAIL_RELAY=all is set.
+- Needs the server's update; until then Mail says that the server cannot open connections yet.
+## 1.165.3 (2026-12-27)
+- The public page can link to ORCID and ResearchGate too: write your ORCID iD or the name of your ResearchGate profile, or paste the address.
+
+## 1.165.2 (2026-12-27)
+- Vault: a master password that is easy to guess, or one that very many people use, is no longer refused. The Vault says so once, and "Use it anyway" takes it: the choice is yours. Only the length stays a rule, 8 characters.
+
+## 1.165.1 (2026-12-27)
+- Sign-in Methods: the week before an older way can be removed is lifted only by a passkey that is itself older than a week, not by one added a minute ago.
+
+## 1.165.0 (2026-12-27)
+- Sign-in Methods, new in Settings, Privacy and Security: the ways that open your account. You can add a second Google account that opens the same account, and remove one you no longer use. (Needs the server update.)
+- Each way leads to one account only, and accounts are not joined by email. The last way cannot be removed. A way is added or removed only from one of your approved devices, with your passkey if the account has one, and your other devices show a notice.
+- Every device of yours shows a notice when a way is added or removed, also a device that was closed at the time, until you dismiss it. On an account without a passkey an older way cannot be removed for a week after a new one was added, so nobody with a minute at your unlocked device can swap your sign-in for theirs.
+- Nothing changes for existing accounts: the Google account you use opens the same account with the same chats. The server keeps no password: only the id Google gives for the account.
+- (Server) An account now has a list of ways to sign in instead of one Google account. This is the base for more ways later.
+
+## 1.164.2 (2026-12-27)
+- My Profile says in words what is public: a line at the top for the profile as a whole, and "Public", "Not public" or "Only you" next to every part. The eye on a part of the public page now carries the word too.
+
+## 1.164.1 (2026-12-27)
+- Weather shows Celsius and km/h for everybody. Before, a browser set to US English got Fahrenheit and mph, wherever the person was. Fahrenheit, mph and m/s are still there, at the bottom of the Weather window, and your own choice is kept.
+
+## 1.164.0 (2026-12-27)
+- The eye on Name and Photo of your public page now holds inside GateCape too: people you share no chat with see only your @username in Browse and when they look you up. People you chat with see you as before.
+
+## 1.163.1 (2026-12-27)
+- New icon for GateCape: the snowy mountain now has a gate, two doors of ice standing open on a sunset over the sea. It is on the Home Screen and desktop icon, in notifications, on the log-in screen, on gatecape.com and on the picture shown for a link to the site.
+- The smallest sizes, such as the browser tab, are a flat drawing of the same mountain with a lit doorway, so that the gate stays readable.
+- An app that is already installed: Android replaces the icon by itself within a day or two. Chrome on a computer offers it in the app's ⋮ menu as "Review app update". An iPhone or iPad keeps the icon it was installed with.
+
+## 1.163.0 (2026-12-27)
+- A public profile now has a page of its own at gatecape.app/profiles/ with your username: photo, name, a status line, a few words about you, links to Instagram, Facebook, Patreon, TikTok, YouTube and LinkedIn, what you offer and look for, the games you would play, and your Public photos.
+- You decide what is on it. In Settings, My Profile, Public page, every part has an eye: with the eye off, that part is not shown to anyone. The green "online" dot is off until you switch it on.
+- "Message" on a page leads through the sign-in straight into a chat with that person.
+- Admins see every part of a person's page on the profile card, the switched-off ones marked Hidden.
+- Needs the server update; until then the page looks as before.
+
+## 1.162.1 (2026-12-27)
+- Skins have shorter names in Settings, Skin: Breeze is now TG, Meadow is WA and Y2K is ICQ. Retro, Modern and Classic keep theirs, and the skin you chose stays.
+
+## 1.162.0 (2026-12-27)
+- CapeTown is now GateCape. The messenger moves to gatecape.app, everything about it and the games and tools to gatecape.com.
+- Your chats, keys and account stay as they are. If you use getcapetown.app, it goes on working and a line over the chats shows how to bring your chats to the new address.
+- Short links: gatecape.com/games/ and gatecape.com/tools/ for everyone, gatecape.app/profiles/ with a username for public profiles. The old links lead to them.
+- (Server) One update of the server is needed first: it lets the new addresses in.
+
+## 1.161.2 (2026-12-27)
+- SSH client: passwords and keys kept on a device now open only with its fingerprint or face check, at every connection. They are encrypted with a key that the device gives out only after that check, so without it nobody can read them there, CapeTown's own program included.
+- What was kept before is put behind the check the next time you connect. A device with no such check keeps no passwords, and takes a new key only with a passphrase or into the Vault.
+- A kept password that the server refuses is deleted at once instead of being sent again each time. A kept password also belongs to its address and user: change one of them and you are asked again.
+
+## 1.161.1 (2026-12-27)
+- SSH client: pasting. On a phone the Paste button now stands first beside the extra keys and stays in sight. If the browser does not hand over the clipboard, a field opens to paste into.
+- On a computer Ctrl+V, Ctrl+Shift+V, Cmd+V and the right click paste. A single copied command waits for Enter. Several lines are shown and asked about first where they would run at once.
+- Hidden control characters in copied text are left out, so that a web page cannot press keys in your terminal.
+
+## 1.161.0 (2026-12-27)
+- Weather, new in Apps, Tools: the weather now, hour by hour and for the days ahead, with rain, wind, humidity, UV index, sunrise and sunset. Keep up to twelve towns. Celsius or Fahrenheit; km/h, m/s or mph. (Needs the server update.)
+- 110,000 towns of the world are looked through on your device, also by their names in other languages and alphabets. "The town next to me" keeps your exact position on the device: the server is asked only about the nearest town.
+- The forecast comes from MET Norway, the Norwegian weather service, through our server. The server is asked about a town, without your account, and MET Norway sees only our server.
+- The last forecast stays on your device, encrypted, for when there is no connection.
+- Request limits also work for IPv6 networks. (Server.)
+- Weather is also open to everyone, with no account, at getcapetown.com/apps/tools/weather/.
+
+## 1.160.0 (2026-12-27)
+- Translator in Apps, Tools: Offra, now in CapeTown. English, French, German, Italian, Spanish and Ukrainian, in every direction.
+- The translation is made on your device: what you type goes to no server. Load a language once (15 to 27 MB for each direction), and it works without internet.
+- Speak instead of typing, where your browser can write down speech. It may send the sound to its maker for that, so CapeTown asks first. The translation can be read aloud by a voice of your device.
+- Your texts are not kept, and languages you no longer need can be deleted.
+
+## 1.159.0 (2026-12-27)
+- Vault: it now opens with two things together, every time: the master password, and the fingerprint, face or PIN check of the device. One of them alone opens nothing, not even a stolen copy of the Vault. That is why 8 characters are enough for the master password now; passwords that very many people use are refused.
+- On a computer without such a check you confirm on your phone: the computer shows a number of four digits, and you type it there. A phone or computer that opens the Vault for the first time asks in the same way.
+- A Vault from before moves over the next time you open it on a device with a fingerprint or face check. The entries and the master password stay. You get a new recovery code: write it down, save a new backup, and delete the old backup files, because they still open with the old password alone.
+- The recovery code now also opens the Vault on a device without a check, to read only.
+## 1.158.1 (2026-12-27)
+- Signing in on a device after another account was removed there starts from a clean page.
+
+## 1.158.0 (2026-12-27)
+- A public profile has an address of its own: getcapetown.app/profiles/ and the @username. It opens for anyone, also without an account, with the name, photo, services and Public photos of the profile. From there one button leads to a chat. (Needs the server update.)
+- Signed in, the same address opens the profile in CapeTown, and such a link in a chat opens right there. Settings, My Profile shows your own link, and every profile has "Copy Link to Profile".
+- A private profile has no such page: its address says the same as one that does not exist.
+
+## 1.157.0 (2026-12-27)
+- Calendar, new in Apps, Tools: month, week, day and a list. Every call you schedule in a chat, or that somebody schedules with you, is in it by itself; moved or cancelled in the chat, it changes there too. Join, Going, Can't and the way to the chat are in the calendar.
+- Schedule a call right from the calendar, with a person or a group. A scheduled call now has a length, from 15 minutes to 4 hours.
+- Events of your own: all day or by the hour, once or repeated, with a reminder, a colour, a note, and a place or a link. A Zoom, Teams or Meet link becomes a button.
+- Your events are kept encrypted and go only to your other devices. The server learns only the minutes at which to wake a device for a reminder.
+- Calls has a way to the Calendar. "Add to Calendar" on a scheduled call is now "Calendar File": it saves a file for another calendar, such as Outlook.
+
+## 1.155.4 (2026-12-26)
+- Deleting a message opens a small menu with only the choices: "Delete for me and" the other person, and "Delete for me". A tap beside it closes it.
+
+## 1.155.3 (2026-12-26)
+- The old address, capetown-app.site, is closed: every browser goes on to getcapetown.app and getcapetown.com. Nothing you had there is deleted. If you miss chats, open capetown-app.site/app#stay in a new tab and approve your new device from there.
+- An installed app from the old address and the Windows program keep working.
+
+## 1.155.2 (2026-12-26)
+- The old home page, capetown-app.site, now leads straight to getcapetown.com. If your chats are still in this browser at the old address, it keeps showing the way to them.
+
+## 1.155.1 (2026-12-26)
+- SSH client: connecting to the server that CapeTown itself runs on is for its administrators only. The message now says so, and what the account needs, instead of naming a server that cannot be reached.
+
+## 1.155.0 (2026-12-26)
+- Files over 100 MB, up to 2 GB, can be sent in a chat. They go through Share-IT and can be downloaded for 7 days, or for a shorter time in a chat with disappearing messages. The message says until when. (Needs the server update.)
+- Such a file is encrypted on your device first. Share-IT gets only unreadable parts with no name; the key and the name travel in the encrypted message.
+- The chat stays usable while a large file is on its way, and a broken connection does not start it from the beginning. CapeTown has to stay open meanwhile.
+- "Delete for everyone" also removes a large file from Share-IT, if you do it on the device that sent it. Large files cannot be forwarded or sent as view-once.
+
+## 1.154.3 (2026-12-26)
+- Mines, Sudoku and Solitaire: the note about a record goes when the next game begins, as in the other games. It stayed over the buttons until it was closed.
+
+## 1.154.2 (2026-12-26)
+- The note about a record goes away when you start the next game. Before, it stayed over the buttons of the game until you closed it.
+- A chat with new messages opens right at the first of them, also on a slow device.
+
+## 1.154.1 (2026-12-26)
+- A message that its author deletes for everyone at the very moment a new device of yours takes over the old messages no longer stays on that device.
+
+## 1.154.0 (2026-12-26)
+- SSH client: keep the password of a server, or a key, in the Vault. It is read from there right before the sign-in, after the Vault has asked for your fingerprint, face or master password, and it is no longer kept in the SSH client. The Vault is on all your devices, encrypted.
+- Nothing is moved by itself: choose "In the Vault" where you enter a password, or press the lock beside a key. Without a Vault all stays as it was.
+
+## 1.153.0 (2026-12-26)
+- Vault in Apps, Tools: a place for passwords, SSH keys, other keys and notes. Everything in it is encrypted on your device with a master password that only you know. Our server never gets it and can't read what is inside.
+- Face ID, Touch ID, a fingerprint or Windows Hello is asked before a password is shown or copied, and again after a minute. The check is part of the encryption: without it there is no key. The master password is asked again every 14 days, and each time where the device or browser has no such check.
+- Search, a generator for strong passwords, a check for weak and repeated ones, earlier passwords, and import of a CSV file from Google, Apple, Bitwarden and others.
+- The same Vault on all your devices: it travels between them encrypted. Each one asks for the master password. If two devices change the same entry at once, both versions are kept.
+- A recovery code, shown once, opens the Vault if you forget the master password. Without both, nobody can open it. Signing out deletes the Vault from that device, so CapeTown warns you first; an encrypted backup file can be saved at any time.
+
+## 1.152.0 (2026-12-26)
+- SSH client, new in Apps, Tools: keep your servers in a list and open terminals on them, several at once, on a computer and on a phone (with a row for Esc, Tab, Ctrl, Alt and the arrows). Needs a server update.
+- Sign in with a password, with a key, or with the questions a server asks (such as a code). OpenSSH, PEM and PuTTY (.ppk) keys can be opened, and a new key can be made here. A password is kept only if you want that; a key's passphrase is never kept.
+- SSH runs on your device. CapeTown only passes the encrypted bytes on to the server: it cannot read what you type or see, and it does not get your passwords or keys. Your servers and keys are kept encrypted on this device only.
+- The first time, the key of a server is shown so that you can check it. If it changes later, CapeTown stops before anything is sent and says so.
+- Only servers that can be reached from the internet, and a limited number of connections: 3 at once, 8 a minute, 60 a day, to 10 different servers a day. To your server they come from CapeTown's address, not yours.
+- For 14 days CapeTown keeps a sealed mark of which account connected where, to answer complaints about abuse. It is not a readable list of your servers.
+
+## 1.151.0 (2026-12-26)
+- Pizza Driver, the road signs game for children, is now seen at a slant: houses, trees, cars, people, traffic lights and signs stand up from the map. No sign hides behind another.
+- It gets harder as you play. Thirty trips instead of twenty: the first ones stay small and easy, then the towns grow to twenty crossings with up to fourteen cars and five pizzas to bring. From trip 16 on the next sign is shown without words.
+- New on the road: roundabouts, level crossings with bars and a train, closed roads, and an ambulance that goes first when its blue light is on.
+- On a phone a large town is shown in part and the picture follows the car; a pizza at the edge points to the house.
+- The next three trips are always open, so nobody has to sit through what is too easy. Stars you already have are kept.
+
+## 1.150.0 (2026-12-26)
+- The tools are open to everyone now, with no account: the spreadsheet and the Pocket Synth, at getcapetown.com/apps/tools/. What you make there is a draft in your browser. Save leads to getcapetown.app: sign in, and the table or the tune comes along and is kept when you say so. Or save it as a file.
+- The open games have moved to getcapetown.com/apps/games/, so the site is ordered like Apps in the messenger. Links to the old addresses still work, and saved games are still there.
+- The same addresses at getcapetown.app open the game or tool in your own account, for example getcapetown.app/apps/games/chess/. If you are not signed in, it opens after the sign-in.
+
+## 1.149.1 (2026-12-26)
+- iPhone: the phone's own bar with two arrows and a tick no longer stays over the message field after the keyboard has gone down.
+
+## 1.149.0 (2026-12-26)
+- The public games: when a game ends among the first ten of its Hall of Fame, a note says that it is a record and which place it is, and leads to getcapetown.app to sign in. The result comes along: the sign-in screen names it, and after signing in one button puts it in the Hall of Fame, with no need to play it again.
+- Nothing about the game is sent before that button is pressed. The result travels in the part of the link that browsers keep to themselves, waits on the device for a day at most, and a link opened twice counts once. A link only ever makes an offer: nothing is entered unless you press the button.
+- "Sign in" in the windows of the public games leads to the messenger. It led to the home page of the information site.
+
+## 1.148.1 (2026-12-26)
+- Administration: accounts with the admin role now get the full list of accounts in Contacts, Browse people, as the CapeTown support account does: private, not listed and suspended ones are marked, and there is a Private filter. The role counts only with a passkey on the account; moderators and everybody else see the same list as before. No email is shown. Needs a server update.
+- The profile page of an admin or a moderator says so: "Admin" or "Moderator" under the name, for everybody. Other profiles show nothing. Needs a server update.
+
+## 1.148.0 (2026-12-26)
+- Share-IT in Apps, Tools: send big files by a short link that ends by itself after some days or downloads. It opens share-it.site in your browser, where no account is needed. CapeTown passes nothing on to it.
 
 ## 1.147.6 (2026-12-26)
 - The two addresses in the notice at the old address, capetown-app.site, are links.
@@ -640,7 +1327,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - No server update needed.
 
 ## 1.80.1 (2026-12-24)
-- Games: W, A, S, D and the other letter keys (P for pause, F for a flag, Z for undo and so on) now work with any keyboard layout. With a Russian layout, or another one that types non-Latin letters, the games took the typed letter and so did nothing; now they go by the key itself. Fixed in Maze, Bricks, Doubles, Mines, Sudoku, Blocks, Claim, Sky Guard, Python, Fives, Rooftops, Cellars, Crates and Solitaire.
+- Games: W, A, S, D and the other letter keys (P for pause, F for a flag, Z for undo and so on) now work with any keyboard layout. With a layout that types non-Latin letters, the games took the typed letter and so did nothing; now they go by the key itself. Fixed in Maze, Bricks, Doubles, Mines, Sudoku, Blocks, Claim, Sky Guard, Python, Fives, Rooftops, Cellars, Crates and Solitaire.
 - No server update needed.
 
 ## 1.80.0 (2026-12-24)

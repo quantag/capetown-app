@@ -4,7 +4,7 @@
 import { secureGet, secureSet } from '../storage';
 
 /**
- * Doubles: CapeTown's own game for one player. Number tiles lie on a square board. A move slides all of them to
+ * Doubles: GateCape's own game for one player. Number tiles lie on a square board. A move slides all of them to
  * one side; two equal tiles that meet join into one of twice the number, and a new small tile appears. The game
  * ends when nothing can move. Everything here runs and stays on this device: the running game and the best score
  * are kept in the encrypted local store, nothing is sent anywhere.

@@ -11,7 +11,7 @@ import { I, Icon } from './icons';
 
 /** The small mark shown wherever a channel is public. */
 export function PublicMark() {
-  return <span className="publicmark" title="Public channel: anyone in CapeTown can find it, join and read it"><Icon d={I.globe} size={12} stroke={2.2} /> Public</span>;
+  return <span className="publicmark" title="Public channel: anyone in GateCape can find it, join and read it"><Icon d={I.globe} size={12} stroke={2.2} /> Public</span>;
 }
 
 /**
@@ -80,13 +80,13 @@ export function Channels({ onClose, onOpen, onNew }: { onClose: () => void; onOp
       {[...engine.pendingJoins.keys()].some((id) => !engine.joinedChannel(id)) && (
         <p className="muted small" data-joinnote>Joining takes a few seconds: a device of the channel's owner or of one of its admins lets you in. If none of them is online right now, you are in as soon as one is, and the channel appears among your chats.</p>
       )}
-      <p className="muted small">Public channels are open to everyone on CapeTown: anyone can join and read them. Channels that are not listed here are private, by invitation only.</p>
+      <p className="muted small">Public channels are open to everyone on GateCape: anyone can join and read them. Channels that are not listed here are private, by invitation only.</p>
       {error && <p className="error">{error}</p>}
     </Modal>
   );
 }
 
-/** Report a public channel to CapeTown's moderators, from the catalogue or from inside the channel. */
+/** Report a public channel to GateCape's moderators, from the catalogue or from inside the channel. */
 export function ReportChannelDialog({ channelId, title, onClose }: { channelId: string; title: string; onClose: () => void }) {
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');

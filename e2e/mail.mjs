@@ -1,0 +1,421 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
+// Apps, Tools: Mail, against mail servers that this test plays itself (e2e/fixtures/mail-servers.mjs). Adding a
+// mailbox (wrong and right password, a certificate nobody vouches for, one for another name), the letters of a
+// folder, a letter in HTML that tries to run a script and to fetch pictures, links, files, answering, a new letter
+// with a file, deleting, moving, searching, STARTTLS, POP3, the password behind the device's check, a phone, and what
+// the server's line refuses.
+// The at sign of the made-up addresses is written \x40: the check of the public copy takes every address for a real one.
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { writeFileSync } from 'node:fs';
+import { certificates, imapd, mailbox, oauthd, pop3d, smtpd } from './fixtures/mail-servers.mjs';
+const { chromium } = createRequire(import.meta.url)('playwright');
+const req = createRequire(new globalThis.URL('../apps/web/package.json', import.meta.url));
+const PostalMime = (await import(req.resolve('postal-mime'))).default;
+const URL = process.env.APP_URL ?? 'http://localhost:5173', API = process.env.API_URL ?? 'http://localhost:8080';
+const SHOTS = process.env.SHOTS;
+const errors = [];
+let ok = true;
+const check = (name, v) => { console.log(`${name}:`, v); if (!v) ok = false; };
+const s = Date.now();
+
+// Something that counts who fetches a picture from it.
+const hits = [];
+const tracker = await new Promise((r) => { const t = createServer((q, a) => { hits.push(q.url); a.end('x'); }); t.listen(0, '127.0.0.1', () => r(t)); });
+const TRACK = `http://127.0.0.1:${tracker.address().port}`;
+const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const LETTERS = [
+  `From: =?UTF-8?B?${Buffer.from('Ben M\u00fcller').toString('base64')}?= <ben\x40example.org>\nTo: ann\x40example.org\nSubject: =?UTF-8?B?${Buffer.from('Gr\u00fc\u00dfe aus K\u00f6ln').toString('base64')}?=\nDate: Mon, 21 Dec 2026 09:30:00 +0000\nMessage-ID: <one\x40example.org>\nContent-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: 8bit\n\nHallo Ann,\nsch\u00f6ne Gr\u00fc\u00dfe! See https://example.org/photos?id=1 for the pictures.\n.a line that starts with a dot\nBen\n`,
+  `From: "Your Bank" <service\x40bank.example>\nTo: ann\x40example.org, carl\x40example.org\nCc: dora\x40example.org\nReply-To: desk\x40elsewhere.example\nSubject: Please confirm your account\nDate: Tue, 22 Dec 2026 10:00:00 +0000\nMessage-ID: <two\x40bank.example>\nMIME-Version: 1.0\nContent-Type: multipart/related; boundary="rel"\n\n--rel\nContent-Type: multipart/alternative; boundary="alt"\n\n--alt\nContent-Type: text/html; charset=utf-8\n\n<html><head><style>body{background:url(${TRACK}/style.png)}</style><script>parent.__pwned=1;top.__pwned=1</script></head><body onload="parent.__pwned=2"><p id="hello">Dear customer, <b>please confirm</b>.</p><img src="${TRACK}/pixel.gif" width="1" height="1"><img src="x" onerror="parent.__pwned=3"><img id="logo" src="cid:logo@bank"><div style="background-image:url('${TRACK}/bg.png')">soon</div><a id="bad" href="http://evil.example/login?next=1">https://bank.example/login</a> <a href="javascript:parent.__pwned=4">click</a> <a href="mailto:help\x40bank.example">write us</a><form action="${TRACK}/form"><input name="password"><button>Send</button></form><iframe src="${TRACK}/frame"></iframe><svg><image href="${TRACK}/svg.png"/></svg><link rel="stylesheet" href="${TRACK}/sheet.css"><meta http-equiv="refresh" content="0;url=${TRACK}/refresh"></body></html>\n\n--alt--\n--rel\nContent-Type: image/png\nContent-ID: <logo@bank>\nContent-Disposition: inline; filename="logo.png"\nContent-Transfer-Encoding: base64\n\n${PNG}\n--rel--\n`,
+  `From: Carl <carl\x40example.org>\nTo: Ann <ann\x40example.org>\nSubject: The notes\nDate: Wed, 23 Dec 2026 11:00:00 +0000\nMessage-ID: <three\x40example.org>\nMIME-Version: 1.0\nContent-Type: multipart/mixed; boundary="mix"\n\n--mix\nContent-Type: text/plain; charset=utf-8\n\nHere are the notes about the harbour.\n\n--mix\nContent-Type: text/plain; name="notes.txt"\nContent-Disposition: attachment; filename="notes.txt"\nContent-Transfer-Encoding: base64\n\n${Buffer.from('the notes of the meeting').toString('base64')}\n--mix\nContent-Type: application/octet-stream\nContent-Disposition: attachment; filename="setup.exe"\nContent-Transfer-Encoding: base64\n\nTVqQAAMAAAAE\n--mix\nContent-Type: text/calendar; method=REQUEST; charset=utf-8\n\nBEGIN:VCALENDAR\nVERSION:2.0\nMETHOD:REQUEST\nBEGIN:VEVENT\nUID:harbour-walk-1\nDTSTART:20270412T090000Z\nDTEND:20270412T100000Z\nSUMMARY:Harbour walk\nEND:VEVENT\nEND:VCALENDAR\n--mix--\n`,
+];
+const cert = certificates();
+const box = mailbox(LETTERS), imap = await imapd(box, cert.good), smtp = await smtpd(box, cert.good);
+const imapStart = await imapd(box, cert.good, true, { noMove: true }), smtpStart = await smtpd(box, cert.good, true);
+const alone = await imapd(box, cert.alone), other = await imapd(box, cert.other);
+const popBox = mailbox(LETTERS), pop = await pop3d(popBox, cert.good), popStart = await pop3d(popBox, cert.good, true), popSmtp = await smtpd(popBox, cert.good);
+const port = (srv) => srv.address().port;
+
+const b = await chromium.launch();
+const mk = async (email, opts) => {
+  const ctx = await b.newContext({ acceptDownloads: true, ...opts });
+  // The authority of the played servers: only a development build reads it.
+  await ctx.addInitScript((root) => localStorage.setItem('mail-test-root', root), cert.root);
+  const p = await ctx.newPage(); p.setDefaultTimeout(10_000); p.on('pageerror', (e) => errors.push(e.message));
+  await p.goto(URL); await p.fill('input[type=email]', email); await p.click('.devlogin button:has-text("Sign in")'); await p.click('.welcome button:has-text("Continue")'); await p.waitForSelector('.sidebar'); return p;
+};
+// A device with a fingerprint or face check that gives a key (PRF).
+const guard = async (p) => { const cdp = await p.context().newCDPSession(p); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true } }); };
+const tool = async (p, phone) => {
+  if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
+  await p.click('button[name=folder-productivity]'); await p.click('button[name=tool-mail]');
+};
+/** Fills the form of a mailbox. */
+const setup = async (p, o) => {
+  await p.waitForSelector('[data-mailsetup]');
+  await p.fill('input[name=mail-address]', o.address ?? 'ann\x40example.org');
+  await p.fill('[data-mailsetup] input[name=mail-password]', o.password);
+  if (!(await p.$('select[name=mail-kind]'))) await p.click('button[name=mail-details]');
+  if (o.kind) await p.selectOption('select[name=mail-kind]', o.kind);
+  await p.selectOption('select[name=mail-insecurity]', o.inStart ? 'starttls' : 'tls'); await p.selectOption('select[name=mail-outsecurity]', o.outStart ? 'starttls' : 'tls');
+  await p.fill('input[name=mail-inhost]', '127.0.0.1'); await p.fill('input[name=mail-inport]', String(o.in));
+  await p.fill('input[name=mail-outhost]', '127.0.0.1'); await p.fill('input[name=mail-outport]', String(o.out));
+  await p.fill('input[name=mail-user]', 'ann\x40example.org');
+  if (o.keep === false) await p.uncheck('input[name=mail-keep]');
+  await p.click('button[name=mail-save]');
+};
+const bookOf = (p) => p.evaluate(async () => (await import('/src/lib/mail/store.ts')).loadBook());
+const rows = (p) => p.$$eval('button[name=mail-row]', (r) => r.map((x) => x.innerText.replace(/\s+/g, ' ').trim()));
+const until = async (f, ms = 8000) => { for (const end = Date.now() + ms; Date.now() < end;) { if (await f()) return true; await new Promise((r) => setTimeout(r, 100)); } return false; };
+const alert = (p) => p.$eval('[role=alert]', (e) => e.textContent).catch(() => '');
+const MASTER = 'lamp otter cobalt ferry';
+const unlock = async (p) => { await p.waitForSelector('.vaskbox input[type=password], .vaskbox button[name=vault-face]'); if (await p.$('.vaskbox button[name=vault-face]')) { if (true) { await p.click('.vaskbox button[name=vault-face]'); return; } await p.click('.vaskbox button[name=vault-use-password]'); } await p.fill('.vaskbox input[type=password]', MASTER); await p.keyboard.press('Enter'); };
+const reset = () => fetch(`${API}/dev/reset-limits`, { method: 'POST' });
+
+// ---------- a mailbox with IMAP ----------
+const ann = await mk(`mail-ann-${s}@example.com`, { viewport: { width: 1300, height: 860 } });
+await guard(ann);
+// The development server reloads the page once when it meets a new package; that must not fall into a step.
+await ann.evaluate(() => import('/src/lib/vault/vault.ts')).catch(() => {}); await ann.waitForTimeout(2000); await ann.waitForSelector('.sidebar');
+await ann.evaluate(async (m) => { const v = await import('/src/lib/vault/vault.ts'); await v.create(m, 'me'); v.lock(); }, MASTER);
+await tool(ann);
+await ann.waitForSelector('[data-mailsetup]');
+check('with no mailbox, Mail opens on the form for one', true);
+// Mailboxes that cannot work are said so before a password is typed.
+await ann.fill('input[name=mail-address]', 'someone\x40outlook.com'); await ann.press('input[name=mail-address]', 'Tab');
+check('an Outlook address is sent to the sign-in at Microsoft, with no password field', /signs in at Microsoft/.test(await ann.textContent('[data-mailhint]')) && !(await ann.$('[data-mailno]')) && !(await ann.$('input[name=mail-password]')) && /Sign in with Microsoft/.test(await ann.textContent('button[name=mail-save]')));
+await ann.fill('input[name=mail-address]', 'someone\x40gmail.com'); await ann.press('input[name=mail-address]', 'Tab');
+check('Gmail gets the hint about an app password', /app password/.test(await ann.textContent('[data-mailhint]')));
+check('with a link to the page that makes one, and the steps', (await ann.getAttribute('[data-mailhow] a', 'href')) === 'https://myaccount.google.com/apppasswords' && (await ann.getAttribute('[data-mailhow] a', 'target')) === '_blank' && /noopener/.test(await ann.getAttribute('[data-mailhow] a', 'rel')) && (await ann.locator('[data-mailhow] li').count()) === 3 && /2-Step Verification/.test(await ann.textContent('[data-mailhow]')));
+if (SHOTS) await ann.screenshot({ path: `${SHOTS}/mail-app-password.png` });
+
+// A certificate that nobody vouches for, and one for another name: nothing is sent.
+await setup(ann, { password: box.password, in: port(alone), out: port(smtp) });
+check('a certificate signed by nobody known is refused', await until(async () => /certificate.*signed by nobody/i.test(await alert(ann))));
+await setup(ann, { password: box.password, in: port(other), out: port(smtp) });
+check('a certificate for another name is refused', await until(async () => /certificate.*another name/i.test(await alert(ann))));
+check('and no password went to those servers', box.seen.logins.length === 0);
+await setup(ann, { password: 'wrong', in: port(imap), out: port(smtp) });
+check('a wrong password is said, with the words of the mail server', await until(async () => /did not accept.*wrong name or password/i.test(await alert(ann))));
+check('with a Vault the password is kept there unless one says no', await ann.isChecked('input[name=mail-keep]'));
+if (SHOTS) await ann.screenshot({ path: `${SHOTS}/mail-keep-vault.png` });
+await setup(ann, { password: box.password, in: port(imap), out: port(smtp) });
+await unlock(ann);
+await ann.waitForSelector('button[name=mail-row]');
+const bookAnn = () => ann.evaluate(async () => (await import('/src/lib/mail/store.ts')).loadBook());
+{ const a = (await bookAnn()).accounts[0]; check('the password is in the Vault, and here is only the name of its entry', !!a.vault && !a.sealed && !(await bookAnn()).safe); }
+check('the password arrived as it was typed, encrypted', box.seen.logins.filter((l) => l.password === box.password).length >= 2 && box.seen.logins.every((l) => l.secure));
+let r = await rows(ann);
+check('the newest letter is on top, names and subjects are readable', r.length === 3 && /^Carl .*The notes/.test(r[0]) && /^Your Bank/.test(r[1]) && /^Ben M\u00fcller .*Gr\u00fc\u00dfe aus K\u00f6ln/.test(r[2]));
+check('all are new', (await ann.$$('button[name=mail-row].new')).length === 3);
+check('the folders are there, with the one in other letters', (await ann.$$eval('button[name=mail-folder]', (f) => f.map((x) => x.innerText.trim()))).join() === 'Inbox,Sent,Trash,B\u00fcro');
+if (SHOTS) await ann.screenshot({ path: `${SHOTS}/mail-list.png` });
+
+// ---------- a letter that tries everything ----------
+await ann.click('button[name=mail-row][data-id="2"]');
+await ann.waitForSelector('iframe[name=mail-frame]');
+const frame = ann.frame({ name: 'mail-frame' });
+await frame.waitForSelector('p');
+check('the text of the letter is shown', /Dear customer/.test(await frame.textContent('body')));
+await ann.waitForTimeout(600);
+check('no script of the letter ran', await ann.evaluate(() => window.__pwned === undefined));
+check('nothing in it can run or load', await frame.evaluate(() => !document.querySelector('script,form,input,iframe,svg,link,style:not(head > style),[onload],[onerror]') && ![...document.querySelectorAll('*')].some((e) => /url\(/.test(e.getAttribute('style') ?? ''))));
+check('the picture inside the letter is shown', await frame.$eval('img[src^="data:image/png"]', (i) => i.complete && i.naturalWidth === 1));
+check('nothing was fetched from the sender', hits.length === 0);
+check('the person is told about the pictures', /pictures from other sites were not loaded/.test(await ann.textContent('[data-blocked]')));
+await frame.click('a:has-text("bank.example/login")');
+check('a link says where it really leads before it opens', (await ann.getAttribute('[data-linkhost]', 'data-linkhost')) === 'evil.example' && /Open evil\.example/.test(await ann.textContent('button[name=mail-linkyes]')));
+if (SHOTS) await ann.screenshot({ path: `${SHOTS}/mail-link.png` });
+await ann.click('.mlask button.secondary');
+check('a link that would run something is no link', await frame.$eval('a:has-text("click")', (a) => !a.hasAttribute('href')));
+check('opening the letter marked it as read on the server', await until(() => box.folders.get('INBOX')[1].flags.has('\\Seen')) && (await ann.$$('button[name=mail-row].new')).length === 2);
+if (SHOTS) await ann.screenshot({ path: `${SHOTS}/mail-letter.png` });
+
+// ---------- files ----------
+await ann.click('button[name=mail-row][data-id="3"]');
+await ann.waitForSelector('button[name=mail-file]');
+check('the files of a letter are listed', (await ann.$$eval('button[name=mail-file]', (f) => f.map((x) => x.innerText.replace(/\s+/g, ' ')))).join('|').startsWith('notes.txt 24 B|setup.exe 9 B|file 3 '));
+const [dl] = await Promise.all([ann.waitForEvent('download'), ann.click('button[name=mail-file]:has-text("notes.txt")')]);
+check('a file is saved as it was sent', dl.suggestedFilename() === 'notes.txt' && (await (await import('node:fs/promises')).readFile(await dl.path(), 'utf8')) === 'the notes of the meeting');
+// An invitation in the letter: what it holds is shown first, and it comes into the calendar only when asked.
+await ann.click('button[name=mail-ics]'); await ann.waitForSelector('.calfile[data-ready=true]');
+check('an invitation in a letter offers Add to Calendar and shows what it holds', /Harbour walk/.test(await ann.textContent('.icslist')) && (await ann.getAttribute('.icssum', 'data-new')) === '1');
+await ann.click('button[name=ics-add]'); await ann.waitForSelector('.icsdone'); await ann.click('button[name=ics-close]');
+await ann.click('button[name=mail-ics]'); await ann.waitForSelector('.calfile[data-ready=true]');
+check('opened again, it is in the calendar already', (await ann.getAttribute('.icssum', 'data-same')) === '1' && !(await ann.$('button[name=ics-add]')));
+await ann.click('button[name=ics-close]');
+await ann.click('button[name=mail-file]:has-text("setup.exe")');
+check('a program is saved only after a warning', /can run a program/.test(await ann.textContent('.mlask')));
+await ann.click('.mlask button.secondary');
+
+// ---------- answering ----------
+await ann.click('button[name=mail-reply]');
+await ann.waitForSelector('[data-mailwrite]');
+check('the answer goes to the sender, with the subject and the quoted text', !(await ann.$('[data-mailaway]')) && (await ann.inputValue('input[name=mail-to]')) === 'Carl <carl\x40example.org>' && (await ann.inputValue('input[name=mail-subject]')) === 'Re: The notes' && /wrote:\n> Here are the notes about the harbour\./.test(await ann.inputValue('textarea[name=mail-text]')));
+await ann.fill('textarea[name=mail-text]', `Thank you, Carl.\n.one dot\n..two dots\n${await ann.inputValue('textarea[name=mail-text]')}`);
+await ann.click('button[name=mail-send]');
+check('the answer is sent', await until(() => smtp.got.length === 1) && await until(async () => /The letter is sent\./.test(await ann.textContent('.mlnote').catch(() => ''))));
+let m = await PostalMime.parse(smtp.got[0].raw);
+check('it arrives whole: sender, receiver, thread and text', smtp.got[0].from === 'ann\x40example.org' && smtp.got[0].to.join() === 'carl\x40example.org' && m.inReplyTo === '<three\x40example.org>' && m.subject === 'Re: The notes' && m.text.startsWith('Thank you, Carl.\n.one dot\n..two dots\n') && m.text.includes('> Here are the notes'));
+check('it names neither the program nor the time zone', !/user-agent|x-mailer|gatecape|capetown/i.test(smtp.got[0].raw.toString()) && /^Date: .* \+0000$/m.test(smtp.got[0].raw.toString()));
+check('a copy lies in Sent, and the letter is marked as answered', await until(() => box.folders.get('Sent').length === 1 && box.folders.get('INBOX')[2].flags.has('\\Answered')) && box.folders.get('Sent')[0].raw.equals(smtp.got[0].raw));
+
+// Reply to all: everybody but oneself.
+await ann.click('button[name=mail-row][data-id="2"]'); await ann.waitForSelector('iframe[name=mail-frame]');
+await ann.click('button[name=mail-replyall]');
+check('an answer that the letter sends elsewhere than to its sender says so', /goes to desk\x40elsewhere\.example, not to the sender\u2019s address service\x40bank\.example/.test(await ann.textContent('[data-mailaway]').catch(() => '')));
+check('an answer to all leaves oneself out', (await ann.inputValue('input[name=mail-to]')) === 'desk\x40elsewhere.example' && (await ann.inputValue('input[name=mail-cc]')) === 'carl\x40example.org, dora\x40example.org');
+check('a letter that came in HTML only is quoted by its words', /wrote:\n> Dear customer, please confirm\./.test(await ann.inputValue('textarea[name=mail-text]')) && !/pwned|<p|url\(/.test(await ann.inputValue('textarea[name=mail-text]')));
+await ann.click('button[name=mail-writeclose]');
+
+// ---------- a new letter with a file ----------
+await ann.click('button[name=mail-write]');
+await ann.fill('input[name=mail-to]', 'Dora K\u00f6nig <dora\x40example.org>, nobody\x40example.org');
+await ann.fill('input[name=mail-subject]', 'Fr\u00fchst\u00fcck am Hafen \u2013 morgen?');
+await ann.fill('textarea[name=mail-text]', 'Liebe Dora,\nkommst du morgen zum Fr\u00fchst\u00fcck?\n\nAnn');
+writeFileSync('/tmp/e2e-mail-plan.bin', Buffer.from(Array.from({ length: 5000 }, (_x, i) => i % 256)));
+await ann.setInputFiles('input[name=mail-files]', [{ name: 'Pl\u00e4ne f\u00fcr morgen.bin', mimeType: 'application/octet-stream', buffer: Buffer.from(Array.from({ length: 5000 }, (_x, i) => i % 256)) }]);
+await ann.waitForSelector('[data-mailattached]');
+await ann.click('button[name=mail-send]');
+check('an address the mail server does not take is said, and nothing is sent', await until(async () => /does not send to nobody@example\.org.*no such mailbox/i.test(await alert(ann))) && smtp.got.length === 1);
+await ann.fill('input[name=mail-to]', 'Dora K\u00f6nig <dora\x40example.org>');
+await ann.click('button[name=mail-copies]'); await ann.fill('input[name=mail-bcc]', 'secret\x40example.org');
+await ann.click('button[name=mail-send]');
+check('the letter with the file is sent', await until(() => smtp.got.length === 2));
+m = await PostalMime.parse(smtp.got[1].raw);
+check('other letters and the file arrive as they were', m.subject === 'Fr\u00fchst\u00fcck am Hafen \u2013 morgen?' && m.to[0].name === 'Dora K\u00f6nig' && m.text.includes('zum Fr\u00fchst\u00fcck?') && m.attachments.length === 1 && m.attachments[0].filename === 'Pl\u00e4ne f\u00fcr morgen.bin' && Buffer.from(m.attachments[0].content).equals(Buffer.from(Array.from({ length: 5000 }, (_x, i) => i % 256))));
+check('the hidden copy goes to the server and is not written in the letter', smtp.got[1].to.join() === 'dora\x40example.org,secret\x40example.org' && !/secret@example\.org/.test(smtp.got[1].raw.toString()));
+check('no line of a letter is longer than mail servers take', smtp.got.every((g) => g.raw.toString('latin1').split('\r\n').every((l) => l.length <= 998)));
+
+// ---------- folders, moving, deleting, searching ----------
+await ann.click('button[name=mail-folder][data-role=sent]');
+check('Sent shows whom the letters went to', await until(async () => { const x = await rows(ann); return x.length === 2 && /^To: Dora K\u00f6nig/.test(x[0]) && /^To: Carl/.test(x[1]); }));
+await ann.click('button[name=mail-folder][data-role=inbox]'); await ann.waitForSelector('button[name=mail-row][data-id="1"]');
+await ann.click('button[name=mail-row][data-id="1"]'); await ann.waitForSelector('.mltext');
+check('a letter of plain text keeps its lines, also one that starts with a dot', /sch\u00f6ne Gr\u00fc\u00dfe!/.test(await ann.textContent('.mltext')) && /\n\.a line that starts with a dot\n/.test(await ann.textContent('.mltext')));
+await ann.click('.mltext button.link');
+check('a web address in plain text asks first too', (await ann.getAttribute('[data-linkhost]', 'data-linkhost')) === 'example.org');
+await ann.click('.mlask button.secondary');
+await ann.selectOption('select[name=mail-move]', { label: 'B\u00fcro' });
+check('a letter is moved to another folder', await until(() => box.folders.get('B\u00fcro').length === 1 && box.folders.get('INBOX').length === 2) && await until(async () => (await rows(ann)).length === 2));
+await ann.click('button[name=mail-row][data-id="2"]'); await ann.waitForSelector('iframe[name=mail-frame]');
+await ann.click('button[name=mail-flag]');
+check('a star is set on the server', await until(() => box.folders.get('INBOX')[0].flags.has('\\Flagged')));
+await ann.click('button[name=mail-delete]');
+check('Delete moves a letter to the trash', await until(() => box.folders.get('Trash').length === 1 && box.folders.get('INBOX').length === 1));
+await ann.click('button[name=mail-folder][data-role=trash]'); await ann.waitForSelector('button[name=mail-row]');
+await ann.click('button[name=mail-row]'); await ann.waitForSelector('iframe[name=mail-frame]');
+await ann.click('button[name=mail-delete]');
+check('in the trash it asks, because it is for good', /for good/.test(await ann.textContent('.mlask')));
+await ann.click('button[name=mail-yes]');
+check('and then the letter is gone', await until(() => box.folders.get('Trash').length === 0) && await until(async () => !!(await ann.$('[data-nomail]'))));
+await ann.click('button[name=mail-folder][data-role=sent]'); await ann.waitForSelector('button[name=mail-row]');
+await ann.fill('input[name=mail-find]', 'Fr\u00fchst\u00fcck'); await ann.press('input[name=mail-find]', 'Enter');
+check('searching asks the mail server, also in other letters', await until(async () => { const x = await rows(ann); return x.length === 1 && /Dora/.test(x[0]); }));
+await ann.fill('input[name=mail-find]', 'nothing like this'); await ann.press('input[name=mail-find]', 'Enter');
+check('and says when nothing is found', await until(async () => /No letter with these words/.test(await ann.textContent('[data-nomail]').catch(() => ''))));
+
+// A letter that arrives while Mail is open.
+await ann.click('button[name=mail-folder][data-role=inbox]'); await ann.waitForSelector('button[name=mail-row]');
+box.folders.get('INBOX').push(box.put('From: eva\x40example.org\nTo: ann\x40example.org\nSubject: Just arrived\nDate: Thu, 24 Dec 2026 12:00:00 +0000\n\nHello.\n'));
+await ann.click('button[name=mail-refresh]');
+check('a new letter shows after a look', await until(async () => /Just arrived/.test((await rows(ann))[0] ?? '')));
+
+// ---------- the password in the Vault ----------
+await ann.click('button[name=mail-close]');
+const kept = await ann.evaluate(() => new Promise((res) => { const q = indexedDB.databases().then(async (dbs) => { let all = ''; for (const d of dbs) { const db = await new Promise((r) => { const o = indexedDB.open(d.name); o.onsuccess = () => r(o.result); }); for (const st of db.objectStoreNames) { const vals = await new Promise((r) => { const g = db.transaction(st).objectStore(st).getAll(); g.onsuccess = () => r(g.result); }); all += JSON.stringify(vals, (_k, v) => (v instanceof Uint8Array ? Array.from(v).map((c) => String.fromCharCode(c)).join('') : v instanceof ArrayBuffer ? Array.from(new Uint8Array(v)).map((c) => String.fromCharCode(c)).join('') : v)); } } res(all + JSON.stringify({ ...localStorage, 'mail-test-root': '' })); }); void q; }));
+check('the password is nowhere on the device in the clear', !kept.includes('right p') && !kept.includes(box.password));
+const before = box.seen.logins.length;
+await ann.click('button[name=tool-mail]');
+await ann.waitForSelector('[data-mailchoose], button[name=mail-account]');
+await ann.waitForTimeout(500);
+check('opening Mail connects to nothing and asks for nothing', box.seen.logins.length === before && !(await ann.$('[data-mailcheck], [data-mailpass]')));
+await ann.click('button[name=mail-account]'); await ann.waitForSelector('.vaskbox');
+check('a press on the mailbox asks for the Vault, and nothing goes out before', box.seen.logins.length === before);
+await unlock(ann);
+check('and opens it with the password from there', await until(async () => (await rows(ann)).length === 2) && box.seen.logins.length > before && box.seen.logins.at(-1).password === box.password);
+// A letter from a card of Contacts: Mail opens, and once a mailbox is chosen, a new letter to that address.
+{
+  await ann.click('button[name=mail-close]'); await ann.click('button[name=tool-contacts]'); await ann.waitForSelector('.ctbox');
+  await ann.click('button[name=ct-new]'); await ann.fill('input[name=ct-first]', 'Carl'); await ann.click('button[name=ct-add-emails]'); await ann.fill('input[name=ct-emails-value]', 'carl\x40example.org'); await ann.click('button[name=ct-save]'); await ann.waitForSelector('.cthead [data-name]');
+  const logins = box.seen.logins.length;
+  await ann.click('button[name=ct-mail]'); await ann.waitForSelector('[data-mailchoose]');
+  check('Mail on a card opens Mail, which still connects to nothing by itself', /write to carl.example\.org from/.test(await ann.textContent('[data-mailchoose]')) && !(await ann.$('.ctbox')) && box.seen.logins.length === logins);
+  await ann.click('button[name=mail-account]'); await ann.waitForSelector('.vaskbox, input[name=mail-to]'); if (await ann.$('.vaskbox')) await unlock(ann);
+  await ann.waitForSelector('input[name=mail-to]');
+  check('and with the mailbox chosen, a new letter to that address', (await ann.inputValue('input[name=mail-to]')) === 'carl\x40example.org');
+  await ann.click('button[name=mail-writeclose]');
+}
+await ann.click('button[name=mail-close]');
+// An entry of the Vault goes only to the user and the servers that it was kept for, whatever the list of mailboxes says.
+await reset();
+const outPort = (await bookAnn()).accounts[0].out.port, tried = box.seen.logins.length;
+await ann.evaluate(async () => { const st = await import('/src/lib/mail/store.ts'); await st.change((b) => { b.accounts[0].out.port = 2; }); });
+await ann.click('button[name=tool-mail]'); await ann.click('button[name=mail-account]'); await unlock(ann); await ann.waitForSelector('[data-mailpass]');
+check('a password kept for other servers is not sent', /kept for other servers/.test(await ann.textContent('[data-mailpass] [role=alert]')) && box.seen.logins.length === tried);
+await ann.click('button[name=mail-boxclose]'); await ann.click('button[name=mail-close]');
+// A password that is in the Vault already is chosen there: its entry becomes the one of this mailbox, and nothing is asked twice.
+const own = await ann.evaluate(async ([port, password, m]) => {
+  const st = await import('/src/lib/mail/store.ts'), v = await import('/src/lib/vault/vault.ts');
+  await v.checkHere(); await v.openByPassword(m);
+  for (const i of v.list()) if (i.kind === 'password') await v.remove(i.id);
+  const id = await v.save({ kind: 'password', name: 'My own note of the mailbox', user: (await st.loadBook()).accounts[0].user, secret: password }); v.lock();
+  await st.change((b) => { b.accounts[0].out.port = port; delete b.accounts[0].vault; });
+  return id;
+}, [outPort, box.password, MASTER]);
+await ann.click('button[name=tool-mail]').catch(() => {}); await ann.click('button[name=mail-account]'); await ann.waitForSelector('[data-mailpass]');
+await ann.click('button[name=mail-pickvault]'); await unlock(ann); await ann.waitForSelector('.vpick');
+check('the list to choose from shows no password', !(await ann.textContent('.vpick')).includes(box.password) && /Fits/.test(await ann.textContent('[data-pick="My own note of the mailbox"]')));
+if (SHOTS) await ann.screenshot({ path: `${SHOTS}/mail-choose-vault.png` });
+await ann.click('[data-pick="My own note of the mailbox"]'); await ann.click('button[name=mail-go]');
+check('the chosen password opens the mailbox', await until(async () => (await rows(ann)).length === 2));
+check('and its entry is remembered for the mailbox, with no second question', await until(async () => (await bookAnn()).accounts[0].vault === own) && !(await ann.$('.vaskbox')));
+await ann.click('button[name=mail-close]');
+// A password that was kept behind the check of the device, from before: it opens with that check, and then moves to the Vault.
+await ann.evaluate(async ([port, password]) => {
+  const st = await import('/src/lib/mail/store.ts'), safe = await import('/src/lib/mail/safe.ts');
+  const a = (await st.loadBook()).accounts[0]; a.out.port = port;
+  const made = await safe.startSafe('me'), sealed = await safe.sealPassword(made.key, a, password);
+  await st.change((b) => { b.safe = made.safe; b.accounts[0].out.port = port; b.accounts[0].sealed = sealed; delete b.accounts[0].vault; });
+}, [outPort, box.password]);
+await ann.click('button[name=tool-mail]').catch(() => {}); await ann.click('button[name=mail-account]'); await unlock(ann);
+check('a password kept on the device opens the mailbox and moves to the Vault', await until(async () => (await rows(ann)).length === 2) && await until(async () => { const a = (await bookAnn()).accounts[0]; return !!a.vault && !a.sealed; }));
+await ann.click('button[name=mail-close]');
+
+// ---------- STARTTLS, and a server without MOVE ----------
+const bob = await mk(`mail-bob-${s}@example.com`, { viewport: { width: 1300, height: 860 } });
+await tool(bob);
+const was = box.seen.logins.length;
+await setup(bob, { password: box.password, in: port(imapStart), out: port(smtpStart), inStart: true, outStart: true });
+await bob.waitForSelector('button[name=mail-row]');
+check('with STARTTLS the password goes out only after the encryption began', box.seen.logins.length > was && box.seen.logins.slice(was).every((l) => l.secure && l.password === box.password));
+check('with no Vault the password is not kept', !(await bookOf(bob)).accounts[0].vault && !(await bookOf(bob)).accounts[0].sealed && !(await bookOf(bob)).safe);
+await bob.click('button[name=mail-row]:has-text("Just arrived")'); await bob.waitForSelector('.mltext');
+await bob.click('button[name=mail-delete]');
+check('a server that cannot move letters gets a copy and a delete', await until(() => box.folders.get('Trash').length === 1 && !box.folders.get('INBOX').some((x) => /Just arrived/.test(x.raw.toString()))));
+await bob.click('button[name=mail-write]'); await bob.fill('input[name=mail-to]', 'carl\x40example.org'); await bob.fill('input[name=mail-subject]', 'By STARTTLS'); await bob.fill('textarea[name=mail-text]', 'Hello Carl.');
+await bob.click('button[name=mail-send]');
+check('a letter is sent through STARTTLS, encrypted', await until(() => smtpStart.got.length === 1) && smtpStart.got[0].secure);
+// Closed and opened again: the password was not kept, so it is asked.
+await bob.click('button[name=mail-close]'); await bob.click('button[name=tool-mail]'); await bob.click('button[name=mail-account]');
+await bob.waitForSelector('[data-mailpass]');
+check('and Mail says where to make a Vault', await bob.isVisible('[data-mailnovault]') && await bob.isDisabled('input[name=mail-keep]'));
+await bob.fill('[data-mailpass] input[name=mail-password]', 'not it'); await bob.click('button[name=mail-go]');
+check('a wrong password at opening is said and asked again', await until(async () => /did not accept/.test(await bob.textContent('[data-mailpass] [role=alert]').catch(() => ''))));
+await bob.fill('[data-mailpass] input[name=mail-password]', box.password); await bob.click('button[name=mail-go]');
+check('the right one opens the mailbox', await until(async () => (await rows(bob)).length > 0));
+
+// ---------- POP3, on a phone ----------
+await reset();
+const phone = await mk(`mail-pop-${s}@example.com`, { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true });
+await tool(phone, true);
+await setup(phone, { password: popBox.password, kind: 'pop3', in: port(pop), out: port(popSmtp) });
+await phone.waitForSelector('button[name=mail-row]');
+r = await rows(phone);
+check('POP3 lists the letters, newest first', r.length === 3 && /The notes/.test(r[0]) && /Gr\u00fc\u00dfe aus K\u00f6ln/.test(r[2]));
+check('on a phone the list fills the screen', await phone.$eval('.mllist', (e) => e.getBoundingClientRect().width >= 380) && !(await phone.isVisible('.mlside')));
+if (SHOTS) await phone.screenshot({ path: `${SHOTS}/mail-phone.png` });
+await phone.click('button[name=mail-row]:has-text("Gr\u00fc\u00dfe")'); await phone.waitForSelector('.mltext');
+check('a letter is fetched, its dots and its other letters are right', /\n\.a line that starts with a dot\n/.test(await phone.textContent('.mltext')) && /sch\u00f6ne Gr\u00fc\u00dfe!/.test(await phone.textContent('.mltext')) && await phone.isVisible('.mlread') && !(await phone.isVisible('.mllist')));
+if (SHOTS) await phone.screenshot({ path: `${SHOTS}/mail-phone-letter.png` });
+await phone.click('button[name=mail-menu]');
+check('back shows the list, and the letter is read (remembered on the device)', await until(async () => (await phone.$$('button[name=mail-row].new')).length === 2));
+await phone.click('button[name=mail-row]:has-text("Please confirm")'); await phone.waitForSelector('iframe[name=mail-frame]');
+await phone.click('button[name=mail-delete]');
+check('deleting with POP3 asks first', /cannot be brought back/.test(await phone.textContent('.mlask')));
+await phone.click('button[name=mail-yes]');
+check('and deletes on the server', await until(() => popBox.folders.get('INBOX').length === 2) && await until(async () => (await rows(phone)).length === 2));
+await phone.click('button[name=mail-write]'); await phone.fill('input[name=mail-to]', 'carl\x40example.org'); await phone.fill('textarea[name=mail-text]', 'From the phone.'); await phone.click('button[name=mail-send]');
+check('a POP3 mailbox sends too', await until(() => popSmtp.got.length === 1));
+check('nothing the letters tried reached the sender, all through', hits.length === 0);
+
+// POP3 with STLS.
+await phone.click('button[name=mail-menu]'); await phone.click('button[name=mail-add]');
+const popLogins = popBox.seen.logins.length;
+await setup(phone, { address: 'ann2\x40example.org', password: popBox.password, kind: 'pop3', in: port(popStart), out: port(popSmtp), inStart: true });
+check('POP3 with STLS signs in encrypted', await until(() => popBox.seen.logins.length > popLogins) && popBox.seen.logins.slice(popLogins).every((l) => l.secure) && await until(async () => (await rows(phone)).length === 2));
+
+// ---------- a mailbox that signs in at Microsoft ----------
+{
+  const msBox = mailbox(LETTERS); msBox.user = 'dora\x40outlook.com'; msBox.password = 'never typed';
+  const msImap = await imapd(msBox, cert.good), msSmtp = await smtpd(msBox, cert.good), ms = await oauthd(msBox, { life: 200 });
+  const at = `http://127.0.0.1:${ms.address().port}`;
+  const dora = await mk(`mail-dora-${s}@example.com`, { viewport: { width: 1300, height: 860 } });
+  await guard(dora);
+  await dora.evaluate((o) => localStorage.setItem('mail-test-oauth', JSON.stringify(o)), { authorize: `${at}/authorize`, token: `${at}/token`, hosts: ['127.0.0.1'] });
+  await tool(dora);
+  await dora.waitForSelector('[data-mailsetup]');
+  await dora.fill('input[name=mail-address]', 'dora\x40outlook.com'); await dora.press('input[name=mail-address]', 'Tab');
+  await dora.click('button[name=mail-details]');
+  check('the form knows Microsoft\u2019s servers', (await dora.inputValue('input[name=mail-inhost]')) === 'outlook.office365.com' && (await dora.inputValue('input[name=mail-outhost]')) === 'smtp-mail.outlook.com' && (await dora.inputValue('select[name=mail-via]')) === 'microsoft');
+  await dora.selectOption('select[name=mail-outsecurity]', 'tls');
+  // A token is a mailbox given away for an hour: it goes only to the provider's own servers.
+  await dora.fill('input[name=mail-inhost]', 'localhost'); await dora.fill('input[name=mail-inport]', String(port(msImap)));
+  await dora.fill('input[name=mail-outhost]', '127.0.0.1'); await dora.fill('input[name=mail-outport]', String(port(msSmtp)));
+  await dora.click('button[name=mail-save]');
+  check('a mailbox with another server gets no sign-in at Microsoft', await until(async () => /only with Microsoft\u2019s own mail servers/.test(await alert(dora))) && ms.seen.authorize.length === 0 && msBox.seen.logins.length === 0);
+  await dora.fill('input[name=mail-inhost]', '127.0.0.1');
+  await dora.click('button[name=mail-save]');
+  check('after the sign-in at Microsoft the mailbox opens', await dora.waitForSelector('button[name=mail-row]', { timeout: 20000 }).then(() => true, () => false) && (await rows(dora)).length === 3);
+  const q = ms.seen.authorize[0] ?? {}, t = ms.seen.token[0] ?? {};
+  check('Microsoft was asked for mail only, with PKCE, the address as a hint, and back to this site', /IMAP\.AccessAsUser\.All/.test(q.scope) && /SMTP\.Send/.test(q.scope) && /offline_access/.test(q.scope) && !/Mail\.|User\.Read|openid/.test(q.scope) && q.response_type === 'code' && q.code_challenge_method === 'S256' && q.code_challenge?.length === 43 && q.state?.length >= 32 && q.login_hint === 'dora\x40outlook.com' && q.redirect_uri === `${URL}/mail-signin.html` && q.client_id === '00000000-0000-4000-8000-00000000e2e0');
+  check('the code was exchanged by the page itself, with the verifier and no secret', t.grant_type === 'authorization_code' && t.code_verifier?.length >= 43 && !('client_secret' in t));
+  check('the mail servers got the token, never a password', msBox.seen.logins.length >= 2 && msBox.seen.logins.every((l) => l.user === 'dora\x40outlook.com' && /^access-/.test(l.token ?? '') && l.password === undefined && l.secure));
+  const kept = JSON.stringify(await bookOf(dora));
+  check('nothing of the sign-in is kept: the mailbox is marked, no token', /"oauth":"microsoft"/.test(kept) && !/access-|refresh-/.test(kept) && !(await dora.evaluate(() => Object.keys(localStorage).some((k) => /access-|refresh-/.test(localStorage.getItem(k) ?? '')))));
+  // A token that ends soon is renewed for the next connection: sending opens one.
+  await dora.click('button[name=mail-write]'); await dora.waitForSelector('[data-mailwrite]');
+  await dora.fill('input[name=mail-to]', 'carl\x40example.org'); await dora.fill('input[name=mail-subject]', 'From Outlook'); await dora.fill('textarea[name=mail-text]', 'Hello.');
+  await dora.click('button[name=mail-send]');
+  check('a letter is sent with a renewed token', await until(() => msSmtp.got.length === 1) && ms.seen.token.some((x) => x.grant_type === 'refresh_token' && /^refresh-/.test(x.refresh_token)) && /^access-[2-9]/.test(msBox.seen.logins.at(-1).token ?? '') || (console.log(ms.seen.token.map((x) => x.grant_type), msBox.seen.logins.slice(-2)), false));
+  // Opened again, Mail asks for nothing by itself; a press leads to Microsoft, and a refusal there is said.
+  await dora.reload(); await dora.waitForSelector('.sidebar'); await tool(dora);
+  await dora.click('button[name=mail-account]'); await dora.waitForSelector('[data-mailprovider]');
+  const asked = ms.seen.authorize.length;
+  check('opened again, the mailbox waits for a press before Microsoft is asked', asked === 1);
+  ms.deny = true;
+  await dora.click('button[name=mail-provider]');
+  check('a refusal at Microsoft is said', await until(async () => /not allowed/.test(await alert(dora))));
+  ms.deny = false;
+  await dora.click('button[name=mail-provider]');
+  check('and the next sign-in opens the mailbox', await dora.waitForSelector('button[name=mail-row]', { timeout: 20000 }).then(() => true, () => false));
+  // The servers changed afterwards, here or by another device: the token in memory is not handed out, and none is asked for.
+  const before = { asked: ms.seen.authorize.length, renewed: ms.seen.token.length, logins: msBox.seen.logins.length };
+  await dora.evaluate(async () => { const m = await import('/src/lib/mail/store.ts'); await m.change((b) => { b.accounts[0].out = { ...b.accounts[0].out, host: 'localhost' }; }); });
+  await dora.reload(); await dora.waitForSelector('.sidebar'); await tool(dora);
+  await dora.click('button[name=mail-account]'); await dora.waitForSelector('[data-mailprovider]');
+  await dora.click('button[name=mail-provider]');
+  check('a mailbox whose server was changed later gets no token either', await until(async () => /only with Microsoft\u2019s own mail servers/.test(await alert(dora))) && ms.seen.authorize.length === before.asked && ms.seen.token.length === before.renewed && msBox.seen.logins.length === before.logins);
+  for (const srv of [msImap, msSmtp, ms]) srv.close();
+}
+
+// ---------- what the line of the server refuses ----------
+await reset();
+const token = await ann.evaluate(async () => (await import('/src/lib/api.ts')).getToken());
+const line = (first, then = []) => ann.evaluate(({ api, first, then }) => new Promise((res) => {
+  const ws = new WebSocket(`${api.replace(/^http/, 'ws')}/mail`); ws.binaryType = 'arraybuffer';
+  let got = '';
+  ws.onopen = () => ws.send(JSON.stringify(first));
+  ws.onmessage = (e) => { if (typeof e.data === 'string') { for (const t of then) ws.send(new TextEncoder().encode(t)); } else got += new TextDecoder().decode(e.data); };
+  ws.onclose = (e) => res({ why: e.reason, got });
+  setTimeout(() => { ws.close(); res({ why: 'open', got }); }, 2500);
+}), { api: API, first, then });
+check('the test found the token of the account', !!token);
+check('without an account there is no line', (await line({ token: 'x'.repeat(40), host: '127.0.0.1', port: port(imapStart) })).why === 'unauthorized');
+check('port 25 is never connected to', (await line({ token, host: '127.0.0.1', port: 25 })).why === 'port');
+check('nor a port of something else', (await line({ token, host: '127.0.0.1', port: 22 })).why === 'port' && (await line({ token, host: '127.0.0.1', port: 443 })).why === 'port');
+const cmds = box.seen.commands.length;
+let x = await line({ token, host: '127.0.0.1', port: port(imapStart) }, ['a1 LOGIN ann\x40example.org secret\r\n']);
+check('a sign-in before the encryption does not pass', x.why === 'protocol' && /\* OK/.test(x.got) && box.seen.commands.length === cmds);
+x = await line({ token, host: '127.0.0.1', port: port(smtpStart) }, ['EHLO test.example\r\n', 'MAIL FROM:<a\x40b.example>\r\n']);
+check('nor a letter: only the words that ask for TLS', x.why === 'protocol' && !box.seen.commands.some((c) => /^MAIL FROM:<a@b/.test(c)));
+x = await line({ token, host: '127.0.0.1', port: port(imapStart) }, ['a1 CAPABILITY\r\n']);
+check('asking what the server can do passes', x.why === 'open' && /CAPABILITY IMAP4rev1 STARTTLS/.test(x.got));
+
+console.log('errors:', errors);
+await b.close();
+for (const srv of [tracker, imap, smtp, imapStart, smtpStart, alone, other, pop, popStart, popSmtp]) srv.close();
+console.log(ok && !errors.length ? 'PASS' : 'FAIL');
+process.exit(ok && !errors.length ? 0 : 1);

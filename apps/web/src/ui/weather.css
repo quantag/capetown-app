@@ -1,0 +1,88 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+.modal.weather { --wx: color-mix(in srgb, var(--text) 6%, var(--panel)); max-width: 680px; height: min(860px, 92vh); max-height: none; overflow: hidden; }
+.weather header { gap: 4px; }
+.weather header b { flex: 1; }
+.weather .body { flex: 1; min-height: 0; gap: 14px; }
+.weather p { margin: 0; line-height: 1.45; }
+.weather h3 { margin: 0 0 8px; font-size: 15px; font-weight: 600; display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.weather h3 .link { font-size: 14px; }
+.weather a { color: var(--accent-2); }
+.weather section { min-width: 0; }
+.wxwait { padding: 60px 0; text-align: center; }
+.weather .wxerr .link { padding: 4px 0; }
+
+.wxtowns { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; }
+.wxtowns button { flex: none; background: var(--tint); color: var(--text); font-weight: 500; font-size: 15px; padding: 8px 14px; border-radius: 20px; box-shadow: none; white-space: nowrap; }
+.wxtowns button[aria-pressed=true] { background: var(--accent-2); color: #fff; }
+
+.wxnow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 18px 20px; border-radius: 18px; color: #fff; background: linear-gradient(160deg, var(--a), var(--b)); }
+.wxnow[data-sky=day] { --a: #1d6fc4; --b: #2f7fc9; }
+.wxnow[data-sky=night] { --a: #131d44; --b: #34407c; }
+.wxnow[data-sky=grey] { --a: #45596d; --b: #5f7488; }
+.wxnow[data-sky=dark] { --a: #232f3d; --b: #42536a; }
+.wxnow[data-sky=snow] { --a: #40658c; --b: #587c9f; }
+.wxnow[data-sky=storm] { --a: #2a2b4a; --b: #55567f; }
+.wxnow .grow { flex: 1; min-width: 0; }
+.wxnow h2 { margin: 0; font-size: 23px; font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; color: inherit; }
+.weather .wxbig { font-size: 68px; font-weight: 300; line-height: 1.15; letter-spacing: -2px; }
+.wxnow .wxsign { flex: none; }
+
+.wxlight { fill: #e4ebf2; } .wxdark { fill: #a9b8c7; } .wxmoon { fill: #e9e4c5; } .wxfog { stroke: #c3ced9; }
+html.light .wxsign { --cloud: #b9c8d7; } html.light .wxsign .wxlight { fill: var(--cloud); } html.light .wxsign .wxdark { fill: #8b9cae; } html.light .wxsign .wxmoon { fill: #8d95c4; } html.light .wxsign .wxfog { stroke: #9fb0c0; }
+html.light .wxnow .wxsign { --cloud: #e4ebf2; } html.light .wxnow .wxsign .wxdark { fill: #a9b8c7; } html.light .wxnow .wxsign .wxmoon { fill: #e9e4c5; } html.light .wxnow .wxsign .wxfog { stroke: #c3ced9; }
+
+.wxhours { overflow-x: auto; background: var(--wx); border-radius: 14px; padding: 10px 6px; scrollbar-width: thin; scrollbar-color: var(--thumb) transparent; }
+.wxhours > div { position: relative; display: flex; }
+.wxhour { flex: none; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: 12.500px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.wxhour time { font-size: 13px; line-height: 18px; }
+.wxhour b { font-size: 16px; font-weight: 600; line-height: 20px; }
+.wxhour > span[role=img] { height: 34px; }
+.wxhour i { height: 46px; }
+.wxhour > span { line-height: 16px; }
+.wxcurve { position: absolute; left: 0; top: 81px; }
+.wxcurve polyline { fill: none; stroke: #f0a020; stroke-width: 2.500; stroke-linejoin: round; stroke-linecap: round; }
+.wxcurve circle { fill: #f0a020; }
+.wxrain { color: var(--accent-2); font-weight: 600; font-variant-numeric: tabular-nums; }
+.wxrain.muted { color: var(--muted); font-weight: 400; }
+
+.wxdays { background: var(--wx); border-radius: 14px; overflow: hidden; }
+.wxdays button { display: grid; grid-template-columns: 104px 34px 62px 42px minmax(40px, 1fr) 42px; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 5px 14px; background: none; color: var(--text); border-radius: 0; box-shadow: none; font-weight: 400; font-size: 15.500px; text-align: left; font-variant-numeric: tabular-nums; }
+.wxdays button + button { border-top: 1px solid var(--border); }
+.wxdays button[aria-pressed=true] { background: var(--tint); }
+.wxdate { white-space: nowrap; }
+.wxdays span[role=img] { height: 32px; }
+.wxdays b { font-weight: 600; }
+.wxdays .wxrain { font-size: 13.500px; text-align: right; }
+.wxlo { text-align: right; }
+.wxhi { font-weight: 600; }
+.wxsay { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wxbar { position: relative; height: 6px; border-radius: 3px; background: var(--border); }
+.wxbar i { position: absolute; top: 0; bottom: 0; left: var(--a); right: var(--b); min-width: 6px; border-radius: 3px; background: linear-gradient(90deg, #4aa3e8, #f0a020); }
+@media (hover: hover) { .wxdays button:hover, .wxfound button:hover { background: var(--hover); } }
+
+.wxtiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.wxtile { background: var(--wx); border-radius: 14px; padding: 11px 14px; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.wxtile b { font-size: 18px; font-weight: 600; }
+.wxtile span:first-child { display: flex; align-items: center; gap: 6px; }
+.wxunits { display: flex; flex-wrap: wrap; gap: 10px; }
+.wxunits .seg button { min-width: 58px; min-height: 38px; font-size: 14.500px; }
+
+.weather input[type=search] { font-size: max(16px, 1em); min-height: 46px; width: 100%; }
+.wxhere { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 46px; }
+.wxfound { display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; background: var(--wx); }
+.wxfound > p { padding: 14px; }
+.wxfound button:not(.round) { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; min-height: 56px; padding: 8px 14px; background: none; color: var(--text); border-radius: 0; box-shadow: none; text-align: left; font-weight: 400; }
+.wxfound > * + * { border-top: 1px solid var(--border); }
+.wxfound button > svg:first-child { flex: none; color: var(--muted); }
+.wxfound .grow { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.wxmine { display: flex; align-items: center; padding-right: 6px; }
+
+@media (max-width: 760px) {
+  .backdrop:has(> .modal.weather) { padding: 0; }
+  .modal.weather { max-width: none; height: 100%; border: 0; border-radius: 0; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+  .weather .wxbig { font-size: 60px; }
+  .wxnow { padding: 16px; }
+  .wxnow .wxsign { width: 104px; height: 104px; }
+  .wxdays button { grid-template-columns: 88px 32px 54px 36px minmax(20px, 1fr) 36px; gap: 6px; padding: 5px 10px; font-size: 15px; }
+}

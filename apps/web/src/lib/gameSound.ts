@@ -16,7 +16,8 @@ export type Sfx =
   | 'tap' | 'move' | 'slide' | 'place' | 'pick' | 'card' | 'flip' | 'undo' | 'nope' | 'flag'
   | 'score' | 'join' | 'coin' | 'dot' | 'star' | 'life' | 'key' | 'door' | 'line'
   | 'bounce' | 'wall' | 'brick' | 'land' | 'turn' | 'jump' | 'stomp' | 'shoot' | 'pulse' | 'pop' | 'boom' | 'hurt'
-  | 'start' | 'level' | 'win' | 'over' | 'check' | 'take' | 'whistle' | 'chalk';
+  | 'start' | 'level' | 'win' | 'over' | 'check' | 'take' | 'whistle' | 'chalk'
+  | 'swing' | 'pistol' | 'shotgun' | 'ripper' | 'launch' | 'blast' | 'empty' | 'ammo' | 'growl' | 'death' | 'grunt' | 'gate' | 'lever';
 
 const KEY = 'capetown.gamesound';
 let on = true;
@@ -138,6 +139,20 @@ const MAKE: Record<Sfx, (c: AudioContext, t: number, n: number) => void> = {
   level: (c, t) => run(c, t, [523, 659, 784, 1047], 0.09, 0.16, { vol: 0.16 }),
   win: (c, t) => { run(c, t, [523, 659, 784, 1047, 784, 1047], 0.11, 0.2, { vol: 0.16 }); note(c, t, 1319, 0.5, { at: 0.66, vol: 0.16 }); },
   over: (c, t) => run(c, t, [392, 330, 262, 196], 0.16, 0.26, { vol: 0.15 }),
+  // Boom: what is fired, what growls, what falls, and the heavy doors of the mine.
+  swing: (c, t) => hiss(c, t, 0.16, { vol: 0.16, freq: 700, to: 2400, kind: 'bandpass' }),
+  pistol: (c, t) => { hiss(c, t, 0.14, { vol: 0.34, freq: 5200, to: 500 }); note(c, t, 190, 0.1, { to: 60, wave: 'square', vol: 0.12 }); },
+  shotgun: (c, t) => { hiss(c, t, 0.34, { vol: 0.5, freq: 3800, to: 180 }); note(c, t, 120, 0.24, { to: 38, wave: 'sine', vol: 0.36 }); hiss(c, t, 0.05, { at: 0.42, vol: 0.14, freq: 2600, kind: 'bandpass' }); hiss(c, t, 0.05, { at: 0.55, vol: 0.16, freq: 1900, kind: 'bandpass' }); },
+  ripper: (c, t) => { hiss(c, t, 0.08, { vol: 0.26, freq: 4400, to: 700 }); note(c, t, 150, 0.06, { to: 70, wave: 'square', vol: 0.09 }); },
+  launch: (c, t) => { hiss(c, t, 0.5, { vol: 0.26, freq: 400, to: 2600, kind: 'bandpass' }); note(c, t, 90, 0.3, { to: 45, wave: 'sine', vol: 0.3 }); },
+  blast: (c, t) => { hiss(c, t, 0.9, { vol: 0.5, freq: 1500, to: 60 }); note(c, t, 80, 0.7, { to: 28, wave: 'sine', vol: 0.42 }); hiss(c, t, 0.12, { vol: 0.3, freq: 6000, to: 1200 }); },
+  empty: (c, t) => { hiss(c, t, 0.03, { vol: 0.14, freq: 3400, kind: 'bandpass' }); note(c, t, 900, 0.03, { wave: 'square', vol: 0.03 }); },
+  ammo: (c, t) => { hiss(c, t, 0.05, { vol: 0.16, freq: 2400, kind: 'bandpass' }); hiss(c, t, 0.06, { at: 0.09, vol: 0.18, freq: 1500, kind: 'bandpass' }); },
+  growl: (c, t) => { note(c, t, 88, 0.55, { to: 52, wave: 'sawtooth', vol: 0.17 }); note(c, t, 93, 0.55, { to: 47, wave: 'sawtooth', vol: 0.14 }); hiss(c, t, 0.5, { vol: 0.1, freq: 420, to: 160, kind: 'bandpass' }); },
+  death: (c, t) => { note(c, t, 170, 0.6, { to: 38, wave: 'sawtooth', vol: 0.17 }); note(c, t, 121, 0.5, { to: 41, wave: 'square', vol: 0.06 }); hiss(c, t, 0.22, { at: 0.3, vol: 0.24, freq: 700, to: 140 }); },
+  grunt: (c, t) => { note(c, t, 165, 0.18, { to: 96, wave: 'sawtooth', vol: 0.14 }); hiss(c, t, 0.1, { vol: 0.12, freq: 900, to: 300 }); },
+  gate: (c, t) => { hiss(c, t, 0.7, { vol: 0.16, freq: 260, to: 520 }); note(c, t, 62, 0.65, { to: 74, wave: 'sawtooth', vol: 0.1 }); hiss(c, t, 0.08, { at: 0.66, vol: 0.24, freq: 800, to: 200 }); },
+  lever: (c, t) => { hiss(c, t, 0.05, { vol: 0.22, freq: 1800, kind: 'bandpass' }); note(c, t, 210, 0.09, { at: 0.05, to: 110, wave: 'square', vol: 0.09 }); note(c, t, 55, 0.6, { at: 0.12, wave: 'sawtooth', vol: 0.09 }); },
   check: (c, t) => run(c, t, [784, 784], 0.11, 0.08, { wave: 'square', vol: 0.06 }),
   take: (c, t) => { note(c, t, 200, 0.07, { to: 140, wave: 'sine', vol: 0.22 }); note(c, t, 520, 0.06, { at: 0.04, vol: 0.12 }); },
 };

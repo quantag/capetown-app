@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Checkers rules, written for CapeTown. 8 x 8 board, white moves first. A man moves one square forward and
+ * Checkers rules, written for GateCape. 8 x 8 board, white moves first. A man moves one square forward and
  * captures forward and backward. A king moves and captures along a diagonal at any distance. Capturing is
  * mandatory and a capture is carried on as long as one is possible; the player picks among the possible ones.
  * Captured pieces leave the board after the whole move and none can be jumped twice. A man that reaches the far

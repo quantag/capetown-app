@@ -1,16 +1,19 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { byName as businessByName } from '../lib/business';
+import { takeWantChat } from '../lib/page';
 import { handheld, wantInstall } from '../lib/install';
 import { INSTALL_BUTTON } from '../lib/guides';
-import { MovedBar } from './Moved';
 import { InstallDialog, installHere, startInstall, useInstall } from './Install';
-import { appSite, goHome, movedBar, wrapped } from '../lib/place';
+import { appSite, goHome, movedHere, takeAppLink, wrapped } from '../lib/place';
 import { clock, dateTime } from '../lib/time';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { COPY_HISTORY_DEFAULT, CopyHistoryChoice } from './CopyHistory';
 import { AddedDevices, ScanDevice } from './LinkDevice';
-import { type CallMode, engine, type Conversation, type Message, type PendingDevice, type SchedReminder, unreadOf } from '../lib/engine';
+import { SignInNotices } from './SignIns';
+import { outsideBack, outsideReturn } from '../lib/outside';
+import { type CallMode, type EventReminder, type TaskReminder, engine, type Conversation, type Message, type PendingDevice, type SchedReminder, unreadOf } from '../lib/engine';
 import { useEngine } from './App';
 import { DeleteChatAsk } from './DeleteChat';
 import { Avatar } from './Avatar';
@@ -22,15 +25,20 @@ import { Channels } from './Channels';
 import { Contacts } from './Contacts';
 import { Calls } from './Calls';
 import { I, Icon } from './icons';
-import { APP_FOLDERS, AppFolders, type AppFolder } from './AppFolders';
+import { AppFolders, type AppFolder } from './AppFolders';
+import { canFind, folderName, gameGroupOf, toolFolderOf } from '../lib/appGroups';
 import { fameStart } from '../lib/fame';
-import { InlinePage } from './Modal';
+import { InlinePage, Modal } from './Modal';
 import { Settings } from './Settings';
 import { Profile } from './Profile';
-import { onBackground, onProfile, onReport, onForward, FORWARD_DRAG, type ReportAsk } from './profileBus';
+import { go, onGo, wantMarket, onBackground, onProfile, onReport, onForward, FORWARD_DRAG, type Go, type ReportAsk } from './profileBus';
+import { fmtWhen } from './Schedule';
 import { ReportDialog } from './Report';
 import { SharedToMe } from './ShareLinks';
+import { RecordOffer } from './RecordOffer';
+import { WorkOffer } from './KeepWork';
 import { MAX_ACCOUNTS, accounts, addAccount, answerOn, otherAccounts, otherUnread, rememberActive, switchTo, takeAnswer, type BackgroundCall } from '../lib/accounts';
+import { onProfileLink, takeProfileLink } from '../lib/profileLink';
 import { INVITE_GAMES, LIVE_INVITES, takeInvite, type InviteGame } from '../lib/invite';
 import { RacePlay } from './Race';
 import { SeekSign } from './Seek';
@@ -38,39 +46,40 @@ import { onFound } from '../lib/seek';
 import { GameBoard } from './GameBoard';
 import { GameHead } from './GameKit';
 import { applyUpdate, onUpdateChange, setCallCheck, updateAvailable } from '../lib/update';
-import { CallView } from './CallView';
 import { IncomingCall } from './IncomingCall';
 import { FolderDialog, FolderTabs } from './Folders';
 import { takeShared, type Shared } from '../lib/share';
 import { canRingPhone, nativeCall, nativeCan, onNativeEvent, takeEarlyEvents, type NativeEvent } from '../lib/nativeApp';
 import { getTheme, setTheme } from '../lib/theme';
 import { ChatBackgroundPicker } from './ChatBackground';
+// Another device's question for the Vault: fetched after the start, like the stores of the apps (lib/ownStores.ts).
+const VaultLend = lazy(() => import('./VaultLend'));
+const CityInApp = lazy(() => import('./CityInApp'));
+const BusinessCard = lazy(() => import('./Business').then((m) => ({ default: m.BusinessCard })));
+type BizShown = Awaited<ReturnType<typeof businessByName>>;
 import { isLocked, setLockBusyCheck } from '../lib/applock';
 import { useLooking } from '../lib/looking';
-import { joinCall, leaveCall, refreshPeople, type CallState } from '../lib/call';
+import type { CallState } from '../lib/call';
+import { callScreen, joinCall, leaveCall, preloadCalls, refreshPeople } from '../lib/callLoad';
+
+// The call screen comes with the calls part, after the first download (lib/callLoad.ts).
+const CallView = lazy(() => callScreen().then((m) => ({ default: m.CallView })));
 import { playTone, stopTone } from '../lib/tones';
 import { isLive, liveTrack } from '../lib/games/race';
 
 const RING_MS = 45_000;
 
-export function convTitle(c: Conversation): string {
-  if (c.saved) return 'Saved Messages';
-  if (c.title) return c.title;
-  const others = c.userIds.filter((u) => u !== engine.me?.id);
-  if (!others.length) return c.kind === 'direct' ? 'Waiting for contact…' : 'Just you';
-  return others.map((u) => engine.nameOf(u)).join(', ');
-}
-
-/** The photo for a chat: the other person's in a 1:1 chat, none (initials) for groups. */
-export function convAvatar(c: Conversation): string | undefined {
-  if (c.kind !== 'direct') return engine.iconOf(c);
-  const other = c.userIds.find((u) => u !== engine.me?.id);
-  return other ? engine.avatarOf(other) : undefined;
-}
+export { convAvatar, convTitle } from './convNames';
+import { convAvatar, convTitle } from './convNames';
 
 /** A group that so far holds only me, has no name and no messages: my device-sync group before it is marked. */
 function isEmptySelfGroup(c: Conversation): boolean {
   return c.kind === 'group' && !c.title && !c.lastText && c.userIds.every((u) => u === engine.me?.id);
+}
+
+/** My own Saved Messages as a newly linked device first sees it: only my devices in it, the mark still on its way. */
+function isUnmarkedSaved(c: Conversation): boolean {
+  return c.kind === 'group' && !c.saved && c.title === 'Saved Messages' && c.userIds.every((u) => u === engine.me?.id);
 }
 
 type Tab = 'contacts' | 'calls' | 'chats' | 'apps' | 'settings';
@@ -90,10 +99,32 @@ export function Main() {
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
   /** The call that last rang here, to say what became of it when another device of mine dealt with it. */
   const rang = useRef<string | null>(null);
-  const [tab, setTabOnly] = useState<Tab>('chats');
+  const [tab, setTabOnly] = useState<Tab>(() => (outsideBack('add') ? 'settings' : 'chats'));
+  // A result of an outside sign-in that is not for adding a way has no use in here: out of the address it goes.
+  useEffect(() => { if (!outsideBack('add')) outsideReturn('add'); }, []);
   // The folder open in the Apps tab. Pressing Apps, also while in a folder, always shows the folders.
   const [appFolder, setAppFolder] = useState<AppFolder | null>(null);
-  const setTab = (t: Tab) => { setAppFolder(null); setTabOnly(t); };
+  // The subfolder open in the Games folder (lib/appGroups.ts): 'all', or a group of games.
+  const [appSub, setAppSub] = useState<string | null>(null);
+  // The search in the header of the Apps tab: null while it is closed. It looks through all folders, whichever is open.
+  const [appSearch, setAppSearchOnly] = useState<string | null>(null);
+  const setAppSearch = (q: string | null) => { setAppToOpen(undefined); setAppSearchOnly(q); };
+  const appFind = tab === 'apps' && appSearch !== null && canFind(appSearch) ? appSearch : undefined;
+  const setTab = (t: Tab) => { setAppSearchOnly(null); setAppFolder(null); setAppSub(null); setAppToOpen(undefined); setTabOnly(t); };
+  /** Opens a game or a tool as an address does: its folder (for a game its subfolder too), and there the app itself. */
+  const openApp = (kind: 'games' | 'tools', id: string) => { setAppSearchOnly(null); setTabOnly('apps'); setAppFolder(kind === 'games' ? 'games' : toolFolderOf(id)); setAppSub(kind === 'games' ? gameGroupOf(id) : null); setAppToOpen(id); };
+  // Opened by an address such as /apps/games/mines/: that folder, and in it that game.
+  const [appToOpen, setAppToOpen] = useState<string>();
+  // The city of apps lies over everything but the windows of the apps opened from it.
+  const [cityOpen, setCityOpen] = useState(false);
+  useEffect(() => {
+    const link = takeAppLink();
+    if (!link) return;
+    // The synthesizer stood among the games for a while: that address opens it where it is now.
+    wantMarket(link.item);
+    if (link.city) { setTabOnly('apps'); setCityOpen(true); return; }
+    if (link.folder && link.id) openApp(link.id === 'synth' ? 'tools' : link.folder, link.id); else { setTabOnly('apps'); setAppFolder(link.folder === 'games' ? 'games' : null); }
+  }, []);
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState('');
   const [found, setFound] = useState<Message[]>([]);
@@ -101,7 +132,7 @@ export function Main() {
   const [folder, setFolder] = useState<string | null>(null);
   const [folderDlg, setFolderDlg] = useState<{ conv?: string } | null>(null);
   const [acctOpen, setAcctOpen] = useState(true);
-  // Something shared to CapeTown from another app: first choose the chat, then the usual preview before sending.
+  // Something shared to GateCape from another app: first choose the chat, then the usual preview before sending.
   const [shared, setShared] = useState<Shared | null>(null);
   const [shareFor, setShareFor] = useState<{ id: string; shared: Shared } | null>(null);
   const [shareQ, setShareQ] = useState('');
@@ -109,11 +140,20 @@ export function Main() {
   const [schedNote, setSchedNote] = useState<SchedReminder | null>(null);
   useEffect(() => engine.onSchedReminder((r) => { setSchedNote(r); if (!call) playTone('ring-quiet'); }), [!!call]);
   useEffect(() => { if (!schedNote) return; const t = setTimeout(() => setSchedNote(null), 5 * 60_000); return () => clearTimeout(t); }, [schedNote]);
+  // One of my own events in the calendar.
+  const [eventNote, setEventNote] = useState<EventReminder | null>(null);
+  useEffect(() => engine.onEventReminder((r) => { setEventNote(r); if (!call) playTone('ring-quiet'); }), [!!call]);
+  // One of my tasks.
+  const [taskNote, setTaskNote] = useState<TaskReminder | null>(null);
+  useEffect(() => engine.onTaskReminder((r) => { setTaskNote(r); if (!call) playTone('ring-quiet'); }), [!!call]);
   useEffect(() => { takeShared().then((s) => s && setShared(s)); return onNativeEvent((e) => { if (e.e === 'shared') takeShared().then((s) => s && setShared(s)); }); }, []);
   // Halls of fame of the games: only with a server that has them.
   const fameOk = !!engine.config?.fame, fameWho = engine.me?.id ?? '';
   useEffect(() => { if (fameWho) fameStart(fameOk, fameWho); }, [fameOk, fameWho]);
-  const [settingsStart, setSettingsStart] = useState<'profile' | 'help' | 'devices' | undefined>();
+  const [settingsStart, setSettingsStart] = useState<'profile' | 'help' | 'devices' | 'signins' | 'business' | undefined>(() => (outsideBack('add') ? 'signins' : undefined));
+  // A business's page, opened by its address or from one of its chats; and the one to manage in Settings.
+  const [bizCard, setBizCard] = useState<BizShown | null>(null);
+  const [bizManage, setBizManage] = useState<string | undefined>();
   // The Install strip above the chat list, and the window it opens. Hidden once, it stays hidden on this device.
   useInstall();
   const [installDlg, setInstallDlg] = useState(false);
@@ -152,6 +192,32 @@ export function Main() {
   }, [search, engine.version]);
   const [profile, setProfile] = useState<string | null>(null);
   useEffect(() => onProfile(setProfile), []);
+  // The address of a profile (/profiles/<username>), opened in the browser or pressed in a chat.
+  const [noProfile, setNoProfile] = useState<{ name: string; error?: string } | null>(null);
+  const openByName = async (name: string, chat = false) => {
+    setNoProfile(null);
+    const same = (u?: string | null) => !!u && u.toLowerCase() === name.toLowerCase();
+    if (name === '') return setModal('browse');
+    if (same(engine.me?.username)) { setProfile(null); setSettingsStart('profile'); return setTab('settings'); }
+    try {
+      const found = await engine.lookupUser(`@${name}`).catch((e) => { if (e?.status === 404 || e?.status === 400) return null; throw e; });
+      // Not a public profile. It can still be somebody I know; ask again whether the name is still theirs.
+      // The name may be a business's: its page, or with "Message" pressed there, my chat with it.
+      if (!found && engine.config.businesses) {
+        const b = await businessByName(name).catch((e) => { if (e?.status === 404 || e?.status === 400) return null; throw e; });
+        if (b) {
+          if (chat && b.state !== 'member') { const conv = await engine.businessChat(b.id); setProfile(null); setTab('chats'); return setOpen(conv); }
+          return setBizCard(b);
+        }
+      }
+      const id = found?.id ?? [...engine.contacts.values()].find((c) => same(c.username))?.id;
+      const d = id ? (await engine.directory([id])).get(id) : undefined;
+      if (!d || !same(d.user.username)) return setNoProfile({ name });
+      // "Message" on their public page, pressed before the sign-in: straight into the chat with them.
+      if (chat && id !== engine.me?.id) { const conv = await engine.createConversation('direct', [id!]); setProfile(null); setTab('chats'); setOpen(conv); } else setProfile(id!);
+    } catch (e: any) { setNoProfile({ name, error: e.message }); }
+  };
+  useEffect(() => { const name = takeProfileLink(); if (name !== null) void openByName(name, takeWantChat(name)); return onProfileLink((n) => openByName(n)); }, []);
   // Arrived through someone's invite link: open their profile so the two can start a chat. A link that invites to
   // a game asks first; opening a link alone never contacts anybody. An id the server does not know shows nothing.
   const [gameAsk, setGameAsk] = useState<{ from: string; game: InviteGame; code?: string; busy?: boolean; error?: string } | null>(null);
@@ -294,6 +360,9 @@ export function Main() {
         (c) => !c.left && c.activeCall && c.activeCall.from !== engine.me?.id && Date.now() - Math.max(c.activeCall.at, rungAgain.current.get(c.activeCall.callId) ?? 0) < RING_MS && !dismissed.has(c.activeCall.callId) && !engine.callsElsewhere.has(c.activeCall.callId),
       ) ?? null;
   if (incoming?.activeCall) rang.current = incoming.activeCall.callId;
+  // The calls part is fetched in the background a moment after the start, and at once when somebody rings.
+  const ringing = !!incoming;
+  useEffect(() => { preloadCalls(ringing); }, [ringing]);
   // The iPhone app: the phone's own call screen rings, also over the lock screen, and answers. A quiet call stays the
   // strip in the app, as everywhere. While App Lock is closed the call screen names nobody.
   const ringingNow = incoming?.activeCall ? { callId: incoming.activeCall.callId, phoneId: engine.phoneCallId(incoming.activeCall.callId), video: incoming.activeCall.video, mode: incoming.activeCall.mode, name: engine.nameOf(incoming.activeCall.from) }
@@ -391,6 +460,15 @@ export function Main() {
     ];
   };
 
+  // Asked for from inside a window that has no way to the chats of its own: the calendar, its reminder, the Calls tab.
+  const goRef = useRef<(g: Go) => void>(() => {});
+  goRef.current = (g) => {
+    if (g.to === 'message') { setTab('chats'); setOpen(g.conv); if (g.id) setJumpTo({ id: g.id, n: Date.now() }); if (g.text) setShareFor({ id: g.conv, shared: { text: g.text, files: [] } }); }
+    else if (g.to === 'call') { setTab('chats'); setOpen(g.conv); startCall(g.conv, g.video, engine.conversations.get(g.conv)?.activeCall?.callId); }
+    // The tool is opened as an address opens it; it must have been cleared before to be opened again.
+    else { const tool = g.to; setAppToOpen(undefined); setTab('apps'); setTimeout(() => openApp('tools', tool)); }
+  };
+  useEffect(() => onGo((g) => goRef.current(g)), []);
   const startCall = async (convId: string, video: boolean, existing?: string, mode?: CallMode) => {
     if (call) return;
     setCallError(null);
@@ -599,13 +677,23 @@ export function Main() {
             </label>
             <button className="round flat" title="New chat" aria-label="New chat" onClick={() => setModal('new')}><Icon d={I.compose} /></button>
           </header>
+        ) : tab === 'apps' && appSearch !== null ? (
+          <header className="sidehead tabhead">
+            <label className="search">
+              <Icon d={I.search} size={18} />
+              <input name="appsearch" placeholder="Search apps" aria-label="Search apps by name" autoFocus autoComplete="off" autoCorrect="off" spellCheck={false} enterKeyHint="search" value={appSearch}
+                onChange={(e) => setAppSearch(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setAppSearch(null); else if (e.key === 'Enter') e.currentTarget.blur(); }} />
+            </label>
+            <button className="round flat" name="appsearchclose" title="Close search" aria-label="Close search" onClick={() => setAppSearch(null)}><Icon d={I.close} /></button>
+          </header>
         ) : (
           <header className="sidehead tabhead">
             {tab === 'apps' && appFolder
-              ? <button className="round flat" name="folderback" onClick={() => setAppFolder(null)} aria-label="Back to Apps"><Icon d={I.back} /></button>
+              ? <button className="round flat" name="folderback" onClick={() => { setAppToOpen(undefined); if (appSub) setAppSub(null); else setAppFolder(null); }} aria-label={appSub ? 'Back to Games' : 'Back to Apps'}><Icon d={I.back} /></button>
               : <button className="round flat desktop-only" onClick={() => setTab('chats')} aria-label="Back to chats"><Icon d={I.back} /></button>}
-            <h1>{tab === 'apps' && appFolder ? APP_FOLDERS[appFolder] : TAB_TITLES[tab]}</h1>
+            <h1>{tab === 'apps' && appFolder ? folderName(appFolder, appSub) : TAB_TITLES[tab]}</h1>
             {tab === 'contacts' && <button className="round flat" title="Browse people" onClick={() => setModal('browse')}><Icon d={I.search} /></button>}
+            {tab === 'apps' && <button className="round flat" name="appsearchopen" title="Search apps" aria-label="Search apps" onClick={() => setAppSearch('')}><Icon d={I.search} /></button>}
           </header>
         )}
         {waiting && <div className="netline" role="status"><span className="spinner tiny" /> Waiting for network…</div>}
@@ -618,7 +706,23 @@ export function Main() {
             <button aria-label="Dismiss" onClick={() => setSchedNote(null)}><Icon d={I.close} size={16} /></button>
           </div>
         )}
-        {newVersion && !call && <button className="syncnote updatebar" onClick={applyUpdate}>A new version of CapeTown is available. Tap to update.</button>}
+        {eventNote && (
+          <div className="syncnote schedbar eventbar" role="status">
+            <button className="grow" name="eventnote" onClick={() => { setEventNote(null); go({ to: 'calendar', at: eventNote.start }); }}>
+              <Icon d={I.clock} size={18} /> <span>{eventNote.title}, {eventNote.allDay ? new Date(eventNote.start).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) : fmtWhen(eventNote.start)}</span>
+            </button>
+            <button aria-label="Dismiss" onClick={() => setEventNote(null)}><Icon d={I.close} size={16} /></button>
+          </div>
+        )}
+        {taskNote && (
+          <div className="syncnote schedbar eventbar" role="status">
+            <button className="grow" name="tasknote" onClick={() => { setTaskNote(null); go({ to: 'tasks', id: taskNote.id }); }}>
+              <Icon d={I.clock} size={18} /> <span>{taskNote.title}</span>
+            </button>
+            <button aria-label="Dismiss" onClick={() => setTaskNote(null)}><Icon d={I.close} size={16} /></button>
+          </div>
+        )}
+        {newVersion && !call && <button className="syncnote updatebar" onClick={applyUpdate}>A new version of GateCape is available. Tap to update.</button>}
             {engine.liveShares.size > 0 && (
               <div className="livebar side" data-liveside>
                 <Icon d={I.pin} size={18} />
@@ -627,9 +731,9 @@ export function Main() {
               </div>
             )}
         {!call && <AddedDevices onDevices={() => { setSettingsStart('devices'); setTab('settings'); }} />}
-        {tab === 'chats' && movedBar() && !call && <MovedBar />}
-        {/* Not on a computer at the new address: whoever comes from the old one has CapeTown installed already and would wonder which to remove. It stays in the menu. */}
-        {tab === 'chats' && wantInstall() && !movedBar() && !(appSite() && !handheld()) && !installHidden && !call && (
+        {!call && <SignInNotices onOpen={() => { setSettingsStart('signins'); setTab('settings'); }} />}
+        {/* Not on a computer at the new address: whoever comes from the old one has GateCape installed already and would wonder which to remove. It stays in the menu. */}
+        {tab === 'chats' && wantInstall() && !movedHere() && !(appSite() && !handheld()) && !installHidden && !call && (
           <div className="installbar" role="note">
             <button className="grow" name="installbar" onClick={() => startInstall(() => setInstallDlg(true))}><Icon d={I.install} size={18} /> {installHere()}</button>
             <button aria-label="Hide" name="installhide" title="Hide. The button stays in the menu." onClick={() => { try { localStorage.setItem('capetown.install.hide', '1'); } catch { /* private window */ } setInstallHidden(true); }}><Icon d={I.close} size={16} /></button>
@@ -637,7 +741,7 @@ export function Main() {
         )}
         {/* A scrolling box of its own for every page. With one box for all, an iPhone kept the position of the long Games
             list when the short page with the folders took its place, and the folders stood out of sight. */}
-        <div className="sidescroll" key={`${tab}/${appFolder ?? ''}`}>
+        <div className="sidescroll" key={`${tab}/${appFolder ?? ''}/${appSub ?? ''}${appFind !== undefined ? '/find' : ''}`}>
           {tab === 'chats' && !search && !inArchive && <StoriesBar onView={setStoryOwner} />}
           {tab === 'chats' && !search && !inArchive && <FolderTabs active={inFolder?.id ?? null} onPick={setFolder} onManage={() => setFolderDlg({})} allUnread={convs.filter((c) => !c.archived).reduce((n, c) => n + unreadOf(c), 0)} />}
           {tab === 'chats' && (
@@ -690,7 +794,8 @@ export function Main() {
               ))}
               {/* Saved Messages is always in the list. Until its first use there is no chat yet: this row makes it. With no
                   notes it has no date, so it stands below the chats that have one, as any chat would. */}
-              {!q && !inArchive && !inFolder && !engine.savedChat() && (
+              {/* On a device linked a moment ago the chat can be there before its mark is: no second row beside it. */}
+              {!q && !inArchive && !inFolder && !engine.savedChat() && !convs.some(isUnmarkedSaved) && (
                 <li className={`savedrow ${dropOn === 'saved' ? 'droptarget' : ''}`}
                   onDragOver={(e) => { if (!dragsMessage(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (dropOn !== 'saved') setDropOn('saved'); }}
                   onDragLeave={() => setDropOn((d) => (d === 'saved' ? null : d))}
@@ -726,9 +831,9 @@ export function Main() {
           )}
           <InlinePage.Provider value={true}>
             {tab === 'contacts' && <Contacts onClose={() => setTab('chats')} onOpen={(id) => { setTab('chats'); setOpen(id); }} onCall={(id, video) => { setOpen(id); startCall(id, video); }} />}
-            {tab === 'apps' && <AppFolders folder={appFolder} onFolder={setAppFolder} title={convTitle} photo={convAvatar} />}
+            {tab === 'apps' && <AppFolders find={appFind} onCity={() => setCityOpen(true)} folder={appFolder} sub={appSub} onSub={(s) => { setAppSearch(null); setAppSub(s); }} link={appToOpen} onFolder={(f) => { setAppSearch(null); setAppSub(null); setAppFolder(f); }} title={convTitle} photo={convAvatar} />}
             {tab === 'calls' && <Calls onCall={(id, video) => { setOpen(id); startCall(id, video, engine.conversations.get(id)?.activeCall?.callId); }} onOpen={(id, msg) => { setTab('chats'); setOpen(id); setJumpTo({ id: msg, n: Date.now() }); }} />}
-            {tab === 'settings' && <Settings key={settingsStart ?? 'home'} start={settingsStart} onTab={setTab} />}
+            {tab === 'settings' && <Settings key={`${settingsStart ?? 'home'}${bizManage ?? ''}`} start={settingsStart} business={bizManage} onTab={setTab} onOpenChat={(id) => { setTab('chats'); setOpen(id); }} />}
           </InlinePage.Provider>
         </div>
         <nav className="tabbar">
@@ -756,7 +861,7 @@ export function Main() {
             onJump={(convId, id) => { if (engine.conversations.has(convId)) { setOpen(convId); setJumpTo({ id, n: Date.now() }); } }}
           />
         ) : (
-          <div className="center muted emptypane"><span>Select a chat. Everything here is end-to-end encrypted.</span>{!wrapped() && <button className="link" name="gohome" onClick={goHome}>About CapeTown</button>}</div>
+          <div className="center muted emptypane"><span>Select a chat. Everything here is end-to-end encrypted.</span>{!wrapped() && <button className="link" name="gohome" onClick={goHome}>About GateCape</button>}</div>
         )}
       </main>
       {installDlg && <InstallDialog onClose={() => setInstallDlg(false)} onHelp={() => { setSettingsStart('help'); setTab('settings'); }} />}
@@ -861,7 +966,7 @@ export function Main() {
         <div className="backdrop" style={{ zIndex: 60 }} onClick={() => setMovePick(null)}>
           <div className="modal movepick" onClick={(e) => e.stopPropagation()}>
             <header><b>Move the call to…</b><button className="round flat" aria-label="Close" onClick={() => setMovePick(null)}><Icon d={I.close} /></button></header>
-            <p className="small muted">CapeTown must be open on that device. It asks there before the call moves.</p>
+            <p className="small muted">GateCape must be open on that device. It asks there before the call moves.</p>
             <ul className="convlist body">
               {movePick.map((d) => (
                 <li key={d.id} onClick={() => { engine.sendCallMove(call.convId, call.callId, 'ask', d.id).then(() => setCallError(`Asked ${d.name}. Confirm it there.`)).catch((e) => setCallError(e.message)); setMovePick(null); }}>
@@ -874,6 +979,7 @@ export function Main() {
       )}
       {callError && <div className="toast" onClick={() => setCallError(null)}>{callError}</div>}
       {engine.pendingDevices[0] && !call && !scan && !engine.qrLinking && <ApproveDevice key={engine.pendingDevices[0].id} d={engine.pendingDevices[0]} onScan={() => setScan(true)} />}
+      {!call && <Suspense fallback={null}><VaultLend /></Suspense>}
       {scan && !call && <ScanDevice onClose={() => setScan(false)} />}
       {engine.resetPending && !engine.pendingDevices[0] && !call && <ResetWarning />}
       {engine.linkUsedAt > 0 && !engine.pendingDevices[0] && !call && (
@@ -916,14 +1022,14 @@ export function Main() {
         <iframe key={slot} className="bgaccount" data-slot={slot} src={`/#bg=${slot}`} title="" aria-hidden="true" tabIndex={-1} style={{ display: 'none' }} />
       ))}
       {call && (
-        <CallView
+        <Suspense fallback={null}><CallView
           state={call}
           onLeave={endCall}
           title={convTitle(engine.conversations.get(call.convId)!)}
           group={engine.conversations.get(call.convId)?.kind === 'group'}
           onAdd={() => setAddToCall(true)}
           onMoveAway={() => engine.otherDevices().then((l) => (l.length ? setMovePick(l) : setCallError('No other device of yours is signed in.'))).catch((e) => setCallError(e.message))}
-        />
+        /></Suspense>
       )}
       {call && addToCall && <AddToCall call={call} onClose={() => setAddToCall(false)} onMoved={(to, id) => switchCall(to, id, call.video)} />}
       {(modal === 'new' || modal === 'group' || modal === 'channel') && <NewChat key={modal} group={modal !== 'new'} channel={modal === 'channel'} onClose={() => setModal(null)} onOpen={(id) => { setModal(null); setOpen(id); }} />}
@@ -934,7 +1040,7 @@ export function Main() {
             <div className="body gameinvite">
               <Avatar name={engine.nameOf(gameAsk.from)} src={engine.avatarOf(gameAsk.from)} size={72} />
               <p><b>{engine.nameOf(gameAsk.from)}</b> invites you to {LIVE_INVITES[gameAsk.game]?.a ?? `a game of ${INVITE_GAMES[gameAsk.game]}`}.</p>
-              <p className="small muted">{gameAsk.game === 'buggies' ? 'Play opens a chat with them, puts the race in it and takes you to the starting line. They join from the chat; until then you can start against the computer.' : gameAsk.game === 'ahoy' ? 'Play opens a chat with them, puts the battle in it and takes you to the harbour. They join from the chat; until then you can start against the computer.' : gameAsk.game === 'bomber' ? 'Play opens a chat with them, puts the match in it and takes you to the maze. They join from the chat; until then you can start against the computer.' : gameAsk.game === 'volley' ? 'Play opens a chat with them, puts the match in it and takes you to the beach. They join from the chat, and then you start.' : 'Play opens a chat with them and puts the board in it. If they are not here right now, the game waits for them: they get it as soon as they open CapeTown.'}</p>
+              <p className="small muted">{gameAsk.game === 'buggies' ? 'Play opens a chat with them, puts the race in it and takes you to the starting line. They join from the chat; until then you can start against the computer.' : gameAsk.game === 'ahoy' ? 'Play opens a chat with them, puts the battle in it and takes you to the harbour. They join from the chat; until then you can start against the computer.' : gameAsk.game === 'bomber' ? 'Play opens a chat with them, puts the match in it and takes you to the maze. They join from the chat; until then you can start against the computer.' : gameAsk.game === 'volley' ? 'Play opens a chat with them, puts the match in it and takes you to the beach. They join from the chat, and then you start.' : 'Play opens a chat with them and puts the board in it. If they are not here right now, the game waits for them: they get it as soon as they open GateCape.'}</p>
               {gameAsk.error && <p className="error small">{gameAsk.error}</p>}
               <div className="gameacts">
                 <button name="invite-play" disabled={gameAsk.busy} onClick={playInvited}>{gameAsk.busy ? 'Starting…' : 'Play'}</button>
@@ -944,8 +1050,15 @@ export function Main() {
           </div>
         </div>
       )}
+      {noProfile && (
+        <Modal title="Profile" onClose={() => setNoProfile(null)}>
+          <p style={{ margin: 0 }} data-noprofile>{noProfile.error ?? (noProfile.name === '?' ? 'There is no profile at this address.' : `There is no profile @${noProfile.name}. Check the name, or find the person by their exact email in Contacts.`)}</p>
+          {noProfile.error && <button onClick={() => openByName(noProfile.name)}>Try again</button>}
+        </Modal>
+      )}
       <SeekSign />
-      <SharedToMe />
+      {cityOpen && <Suspense fallback={null}><CityInApp onLeave={() => setCityOpen(false)} onOpen={(app) => { setAppToOpen(undefined); setTimeout(() => openApp(app.kind === 'game' ? 'games' : 'tools', app.id)); }} /></Suspense>}
+      <SharedToMe /><RecordOffer /><WorkOffer onKept={(tool) => openApp('tools', tool)} />
       {invBoard && <GameBoard msgId={invBoard} onClose={() => setInvBoard(null)} />}
       {invRace && <RacePlay msgId={invRace} onClose={() => setInvRace(null)} />}
       {profile && (
@@ -953,6 +1066,9 @@ export function Main() {
           onOpenChat={(id) => { setProfile(null); setTab('chats'); setOpen(id); }}
           onCall={(id, video) => { setProfile(null); setOpen(id); startCall(id, video); }} />
       )}
+      {bizCard && <Suspense fallback={null}><BusinessCard b={bizCard} onClose={() => setBizCard(null)}
+        onOpenChat={(id) => { setBizCard(null); setTab('chats'); setOpen(id); }}
+        onManage={(id) => { setBizCard(null); setBizManage(id); setSettingsStart('business'); setTab('settings'); }} /></Suspense>}
       {modal === 'channels' && <Channels onClose={() => setModal(null)} onNew={() => setModal('channel')} onOpen={(id) => { setModal(null); setTab('chats'); setOpen(id); }} />}
       {modal === 'browse' && <Browse onClose={() => setModal(null)} onOpen={(id) => { setModal(null); setOpen(id); }} />}
     </div>

@@ -11,6 +11,8 @@ import { APPLE } from './lib/emoji';
 import { captureInvite } from './lib/invite';
 import { initPlace } from './lib/place';
 import { captureShare } from './lib/shareLink';
+import { captureRecord } from './lib/record';
+import { captureWork } from './lib/handOver';
 
 import { activeSlot, isBackground } from './lib/accounts';
 import { runBackground } from './lib/background';
@@ -19,11 +21,12 @@ import { finishSignOuts } from './lib/signout';
 import { startNative } from './lib/nativeApp';
 
 initPlace();
-if (!isBackground) { captureInvite(); captureShare(); void startNative(); finishSignOuts(); }
+if (!isBackground) { captureInvite(); captureShare(); captureRecord(); captureWork(); void startNative(); finishSignOuts(); }
 import { unlockAudioOnGesture } from './lib/tones';
 import { startAudioSession } from './lib/audioSession';
 import { startUpdateChecks } from './lib/update';
 import { watchInstall } from './lib/install';
+import { dropFieldWithKeyboard } from './lib/keyboard';
 
 if (!APPLE) document.documentElement.classList.add('emoji-noto');
 if (!isBackground) { startAudioSession(); unlockAudioOnGesture(); }
@@ -82,6 +85,7 @@ if (vv) {
     setTimeout(fit, 300);
   });
   fit();
+  dropFieldWithKeyboard(vv);
 }
 
 // Title bar / status bar colour follows the theme: blue-grey on wide screens, black on phones (see styles.css).
