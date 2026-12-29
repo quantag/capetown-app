@@ -68,6 +68,8 @@ const TOOLS: { items: () => Promise<ToolItem[]>; take: (list: ToolItem[]) => Pro
   { items: async () => (await import('../dj/store')).djItems(), take: async (list) => (list.some((i) => i.k === 'dj' || i.k === 'dj.track') ? (await import('../dj/store')).takeDj(list) : false) },
   // The worksheets of Math; loaded when needed.
   { items: async () => (await import('../math/store')).mathItems(), take: async (list) => (list.some((i) => i.k === 'math.sheet') ? (await import('../math/store')).takeMath(list) : false) },
+  // The cars somebody marked in Cars; loaded when needed.
+  { items: async () => (await import('../cars/store')).carItems(), take: async (list) => (list.some((i) => i.k === 'cars') ? (await import('../cars/store')).takeCars(list) : false) },
   // The AIs, chats and characters of MultiAI, and which entry of the Vault holds which key; its topics go with the documents below.
   { items: async () => (await import('../multiai/store')).multiAiItems(), take: async (list) => (list.some((i) => i.k.startsWith('multiai.')) ? (await import('../multiai/store')).takeMultiAi(list) : false) },
 ];

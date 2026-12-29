@@ -3,6 +3,17 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.259.0 (2026-12-29)
+- New in Apps, Life: Cars, a library of 10,600 car models of 670 makes, from the first motor cars to this year's. Find a make or a model, or look through a make. A car shows when it was made, its body and class, what it runs on, its sizes and weight, and which model came before and after it, with the way to its page on Wikipedia.
+- Which car is this? Take or choose a photo, and Cars names the five most likely models. The photo is looked at on your device, after one download of 49 MB: it goes to no server and is not kept. It is a guess: in our tests the right model was among the five in about seven photos of ten.
+- Mark cars as yours: "My cars" is the same on all your devices.
+- gatecape.com: Cars is listed and its library can be looked through there. Naming a car by its photo and a list of your own ask you to sign in.
+- The facts are from Wikidata and Wikipedia; they can have gaps and mistakes.
+
+## 1.258.0 (2026-12-29)
+- gatecape.com: Privacy and Support are linked at the foot of the pages of Apps, the games, the tools and the village as well.
+- gatecape.com, Privacy: the short summary on top also names the count of visits and of the apps you open and when, and where to switch the second off.
+
 ## 1.257.3 (2026-12-28)
 - Coconuts: the second character dances like a person now. She stands upright in a beach skirt, steps from foot to foot to the left and to the right with her arms crossed over her head, and her hair and the cloth swing along.
 
@@ -716,7 +727,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 
 ## 1.162.0 (2026-12-27)
 - CapeTown is now GateCape. The messenger moves to gatecape.app, everything about it and the games and tools to gatecape.com.
-- Your chats, keys and account stay as they are. If you use getcapetown.app, it goes on working and a line over the chats shows how to bring your chats to the new address.
+- Your chats, keys and account stay as they are. If you use the address from before, it goes on working and a line over the chats shows how to bring your chats to the new address.
 - Short links: gatecape.com/games/ and gatecape.com/tools/ for everyone, gatecape.app/profiles/ with a username for public profiles. The old links lead to them.
 - (Server) One update of the server is needed first: it lets the new addresses in.
 
@@ -736,7 +747,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - The forecast comes from MET Norway, the Norwegian weather service, through our server. The server is asked about a town, without your account, and MET Norway sees only our server.
 - The last forecast stays on your device, encrypted, for when there is no connection.
 - Request limits also work for IPv6 networks. (Server.)
-- Weather is also open to everyone, with no account, at getcapetown.com/apps/tools/weather/.
+- Weather is also open to everyone, with no account, at gatecape.com/tools/weather/.
 
 ## 1.160.0 (2026-12-27)
 - Translator in Apps, Tools: Offra, now in CapeTown. English, French, German, Italian, Spanish and Ukrainian, in every direction.
@@ -754,7 +765,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - Signing in on a device after another account was removed there starts from a clean page.
 
 ## 1.158.0 (2026-12-27)
-- A public profile has an address of its own: getcapetown.app/profiles/ and the @username. It opens for anyone, also without an account, with the name, photo, services and Public photos of the profile. From there one button leads to a chat. (Needs the server update.)
+- A public profile has an address of its own: gatecape.app/profiles/ and the @username. It opens for anyone, also without an account, with the name, photo, services and Public photos of the profile. From there one button leads to a chat. (Needs the server update.)
 - Signed in, the same address opens the profile in CapeTown, and such a link in a chat opens right there. Settings, My Profile shows your own link, and every profile has "Copy Link to Profile".
 - A private profile has no such page: its address says the same as one that does not exist.
 
@@ -769,11 +780,11 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - Deleting a message opens a small menu with only the choices: "Delete for me and" the other person, and "Delete for me". A tap beside it closes it.
 
 ## 1.155.3 (2026-12-26)
-- The old address, capetown-app.site, is closed: every browser goes on to getcapetown.app and getcapetown.com. Nothing you had there is deleted. If you miss chats, open capetown-app.site/app#stay in a new tab and approve your new device from there.
+- The old address is closed: every browser goes on to the new ones. Nothing you had there is deleted. If you miss chats, open the old address with /app#stay at its end in a new tab and approve your new device from there.
 - An installed app from the old address and the Windows program keep working.
 
 ## 1.155.2 (2026-12-26)
-- The old home page, capetown-app.site, now leads straight to getcapetown.com. If your chats are still in this browser at the old address, it keeps showing the way to them.
+- The old home page now leads straight to the new one. If your chats are still in this browser at the old address, it keeps showing the way to them.
 
 ## 1.155.1 (2026-12-26)
 - SSH client: connecting to the server that CapeTown itself runs on is for its administrators only. The message now says so, and what the account needs, instead of naming a server that cannot be reached.
@@ -821,15 +832,15 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - The next three trips are always open, so nobody has to sit through what is too easy. Stars you already have are kept.
 
 ## 1.150.0 (2026-12-26)
-- The tools are open to everyone now, with no account: the spreadsheet and the Pocket Synth, at getcapetown.com/apps/tools/. What you make there is a draft in your browser. Save leads to getcapetown.app: sign in, and the table or the tune comes along and is kept when you say so. Or save it as a file.
-- The open games have moved to getcapetown.com/apps/games/, so the site is ordered like Apps in the messenger. Links to the old addresses still work, and saved games are still there.
-- The same addresses at getcapetown.app open the game or tool in your own account, for example getcapetown.app/apps/games/chess/. If you are not signed in, it opens after the sign-in.
+- The tools are open to everyone now, with no account: the spreadsheet and the Pocket Synth, at gatecape.com/tools/. What you make there is a draft in your browser. Save leads to gatecape.app: sign in, and the table or the tune comes along and is kept when you say so. Or save it as a file.
+- The open games have moved to gatecape.com/games/, so the site is ordered like Apps in the messenger. Links to the old addresses still work, and saved games are still there.
+- In the messenger these addresses open the game or tool in your own account, for example gatecape.app/apps/games/chess/. If you are not signed in, it opens after the sign-in.
 
 ## 1.149.1 (2026-12-26)
 - iPhone: the phone's own bar with two arrows and a tick no longer stays over the message field after the keyboard has gone down.
 
 ## 1.149.0 (2026-12-26)
-- The public games: when a game ends among the first ten of its Hall of Fame, a note says that it is a record and which place it is, and leads to getcapetown.app to sign in. The result comes along: the sign-in screen names it, and after signing in one button puts it in the Hall of Fame, with no need to play it again.
+- The public games: when a game ends among the first ten of its Hall of Fame, a note says that it is a record and which place it is, and leads to gatecape.app to sign in. The result comes along: the sign-in screen names it, and after signing in one button puts it in the Hall of Fame, with no need to play it again.
 - Nothing about the game is sent before that button is pressed. The result travels in the part of the link that browsers keep to themselves, waits on the device for a day at most, and a link opened twice counts once. A link only ever makes an offer: nothing is entered unless you press the button.
 - "Sign in" in the windows of the public games leads to the messenger. It led to the home page of the information site.
 
@@ -841,7 +852,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - Share-IT in Apps, Tools: send big files by a short link that ends by itself after some days or downloads. It opens share-it.site in your browser, where no account is needed. CapeTown passes nothing on to it.
 
 ## 1.147.6 (2026-12-26)
-- The two addresses in the notice at the old address, capetown-app.site, are links.
+- The two addresses in the notice at the old address are links.
 
 ## 1.147.5 (2026-12-25)
 - Fixed: a match of Preferans for three could end by itself for everybody at the end of a deal, mostly when one of the devices was slow.
@@ -858,8 +869,8 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - Fixed on the server: every device was signed out 30 days after its sign-in, and a device that is signed out erases its chats. An approved device now stays signed in for a year after it was last used. Removing a device in Settings, Devices still ends it at once.
 
 ## 1.147.2 (2026-12-25)
-- At getcapetown.app on a computer the list of chats no longer offers to install CapeTown, because many people already have it. The button is still in the menu.
-- The old address, capetown-app.site, says that CapeTown has moved, with the way to getcapetown.app and getcapetown.com. If you are signed in there, a line over your chats shows in a few steps how to bring them to the new address. Until then everything stays there as it was. The Windows program needs nothing.
+- At the messenger's new address on a computer the list of chats no longer offers to install CapeTown, because many people already have it. The button is still in the menu.
+- The old address says that CapeTown has moved, with the way to the new ones. If you are signed in there, a line over your chats shows in a few steps how to bring them to the new address. Until then everything stays there as it was. The Windows program needs nothing.
 - Before you sign out of a device that has just been asked to send its chats to a new one, CapeTown says so.
 
 ## 1.147.1 (2026-12-25)
@@ -886,8 +897,8 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - Small preparations for the new address.
 
 ## 1.145.0 (2026-12-25)
-- A new information site: getcapetown.com, with the home page, how the encryption works, help, what's new, and the free games.
-- The messenger is getting an address of its own, getcapetown.app. The present address keeps working, and your chats stay where they are.
+- A new information site (today gatecape.com), with the home page, how the encryption works, help, what's new, and the free games.
+- The messenger is getting an address of its own (today gatecape.app). The present address keeps working, and your chats stay where they are.
 
 ## 1.144.1 (2026-12-25)
 - A damaged message, or one from a changed app, can no longer stop a chat from opening.
@@ -1421,7 +1432,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - No server update needed.
 
 ## 1.85.0 (2026-12-24)
-- The halls of fame are on the web: capetown-app.site/games/fame/ names the champion of every game, and each game's table has an address of its own, for example /games/fame/mines/ (a level can be in the address too: ?level=medium). Anyone can open them, with no account. The games pages link to them ("Hall of fame" at the top, a cup in every game window).
+- The halls of fame are on the web: gatecape.com/games/fame/ names the champion of every game, and each game's table has an address of its own, for example /games/fame/mines/ (a level can be in the address too: ?level=medium). Anyone can open them, with no account. The games pages link to them ("Hall of fame" at the top, a cup in every game window).
 - What the public page gets from the server is a name and a number per row, nothing else, the same answer for everyone, made anew at most every half minute and limited per address.
 - Because the tables were only for people signed in to CapeTown until now, nobody who joined before is on the public page by itself: the hall of fame in the app tells them about the page and has a button "Show me on the web". Who joins from now on reads that the tables are public, and can hide from the web page later and stay in the app's tables.
 - Needs the server update. Until it is applied the public pages say that the tables cannot be read.
@@ -1559,7 +1570,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - No server update needed.
 
 ## 1.74.0 (2026-12-23)
-- The messenger has its own address: capetown-app.site/app. The site's address itself, capetown-app.site, is now always the home page, also for someone who is signed in; its button "Open chats" leads into the messenger.
+- The messenger has its own address (today gatecape.app). The site's address itself is now always the home page, also for someone who is signed in; its button "Open chats" leads into the messenger.
 - Nothing is lost by this: it is the same site, so your keys, accounts and chats on the device are the same. Signing in on the home page takes you to the messenger.
 - The installed app (on a phone's Home Screen, a computer's desktop, the iPhone app, the Windows app) keeps opening straight into the chats.
 - A way back to the home page from inside the messenger: the link "CapeTown home page" at the bottom of the empty pane next to the chat list, and the row of the same name in Settings. The browser's Back and Forward move between the two.
@@ -1622,7 +1633,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - No server update needed.
 
 ## 1.68.0 (2026-12-23)
-- The games are now open to everyone on the website, with no account: capetown-app.site/games. All sixteen are there, on a phone and on a computer. Nothing to install, no ads.
+- The games are now open to everyone on the website, with no account: gatecape.com/games/. All sixteen are there, on a phone and on a computer. Nothing to install, no ads.
 - Every game has an address of its own, for example /games/mines or /games/chess, that you can send to someone. Each address is a real page with its own title, description and a short "How to play", so search engines can find the games one by one; they are in sitemap.xml too.
 - Chess, Checkers and Reversi can be played there by two people at one device, taking turns, with the same rules as in a chat. A move can be taken back, and the game goes on after the page is closed.
 - A visitor's games and best scores are kept on their device, in a store of their own: they never mix with an account on the same device, and nothing is sent anywhere. The games pages load only the page and the one game that is opened: no encryption module, no connection to the server.
@@ -2040,7 +2051,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 
 ## 1.31.0 (2026-12-22)
 - Help: step-by-step instructions for putting CapeTown on your Home Screen or desktop, for iPhone and iPad, Android, Windows and Mac. It opens on the steps for the device you are holding.
-- Find it in Settings, and on the home page for people who have no account yet. The address capetown-app.site/#help opens it directly, so you can send the link to someone.
+- Find it in Settings, and on the home page for people who have no account yet. The address gatecape.com/help/ opens it directly, so you can send the link to someone.
 - Where the browser can install the app itself (Chrome and Edge), Help shows an Install CapeTown button that does it in one step.
 - It also says how notifications are turned on after installing (on iPhone they work only from the Home Screen icon, per account) and how to remove the app.
 
@@ -2066,7 +2077,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - Channels: a safeguard so that an outdated list of admins passed around again cannot make every device answer at once.
 
 ## 1.27.0 (2026-12-22)
-- A home page for visitors: capetown-app.site now tells people who have no account yet what CapeTown is, what it can do and how it protects them. The sign-in is right on the page. If you are already signed in, or use the installed app, nothing changes.
+- A home page for visitors (today gatecape.com) now tells people who have no account yet what CapeTown is, what it can do and how it protects them. The sign-in is right on the page. If you are already signed in, or use the installed app, nothing changes.
 
 ## 1.26.0 (2026-12-22)
 - Pinned messages: Pin in a message's menu puts it in a bar on top of the chat, for everyone in the chat. Tap the bar to jump to the message; with several pins each tap moves on to the one before. Unpin with the cross on the bar or from the menu.

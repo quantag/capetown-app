@@ -86,6 +86,15 @@ try {
   check('the bottom of the site has one word for all of it', foot.filter((x) => x.endsWith('=/help/')).join() === 'Help=/help/' && !(await plain.locator('.foot h2').allTextContents()).some((x) => /Platforms|Learn/.test(x)), foot.join(' '));
   // ---------- Privacy and Support, linked in the last row of every page. Privacy may still wait (PRIVACY_READY, info/legal.ts) ----------
   const hasPrivacy = existsSync(join(dir, 'privacy', 'index.html')), legal = hasPrivacy ? '/privacy/,/support/' : '/support/';
+  for (const u of ['/apps/', '/games/', '/tools/']) {
+    const feet = () => [...document.querySelectorAll('.lfoot a')].map((x) => new URL(x.href).pathname).filter((x) => /^\/(privacy|support)\/$/.test(x)).join();
+    await plain.goto(`${SITE}${u}`);
+    const written = await plain.evaluate(feet), run = await b.newPage();
+    await run.goto(`${SITE}${u}`); await run.waitForSelector('.gsite:not(.gseo) .lfoot');
+    const shown = await run.evaluate(feet); await run.close();
+    check(`${u} has Privacy and Support at its foot too`, written === legal && shown === legal, `${written} ${shown}`);
+  }
+  await plain.goto(`${SITE}/help/`);
   const legalRow = () => plain.$$eval('.foot .legal a', (l) => l.map((x) => new URL(x.href).pathname).join());
   check('Help has the row with Support, and leads to it', (await legalRow()) === legal && /All the ways to reach us/.test(helpText), foot.join(' '));
   await plain.goto(`${SITE}/`);
@@ -135,7 +144,7 @@ try {
     await p.click('[data-folder=productivity]'); await p.waitForSelector('a[data-tool=sheet]'); await p.waitForTimeout(300);
     check(`${name}: a folder leads to its group among the tools`, await p.evaluate(() => { const r = document.querySelector('[data-group=productivity]').getBoundingClientRect(); return location.hash === '#productivity' && r.top < innerHeight && r.bottom > 0; }));
     await p.evaluate(() => { history.replaceState(null, '', '/tools/'); scrollTo(0, 0); });
-    check(`${name}: Tools has its thirty-two cards`, at(p) === '/tools/' && (await p.locator('a[data-tool]').count()) === 32 && await fits() && (await p.getAttribute('a[data-tool=shareit]', 'href')) === 'https://share-it.site/'); await shot(p, `tools-${name}`);
+    check(`${name}: Tools has its thirty-three cards`, at(p) === '/tools/' && (await p.locator('a[data-tool]').count()) === 33 && await fits() && (await p.getAttribute('a[data-tool=shareit]', 'href')) === 'https://share-it.site/'); await shot(p, `tools-${name}`);
     check(`${name}: who has an account finds the way`, (await p.getAttribute('[data-inapp]', 'href')) === `${APP}/apps/tools/`);
 
     await p.click('a[data-tool=sheet]'); await p.click('button[name=sheet-new]'); await p.waitForSelector('.shgrid');

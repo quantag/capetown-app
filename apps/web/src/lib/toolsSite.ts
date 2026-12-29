@@ -106,6 +106,17 @@ export const SITE_TOOLS: SiteTool[] = [
   },
   { id: 'weather', name: 'Weather', asks: true, kind: 'the forecast for your towns', lead: 'The weather now, hour by hour and for the days ahead, for up to twelve towns. No ads, and nobody asks who you are.', how: 'Type the name of a town and pick it: 110,000 towns are looked through on your device, so what you type goes nowhere. Press a day to see its hours. For the forecast our server is asked about the town only, without an account, and gets it from MET Norway, the Norwegian weather service, which sees our server and not you. The list of your towns stays in this browser.' },
   { id: 'astro', name: 'Astro', asks: true, kind: 'the sky over your town, for looking at it', lead: 'A map of the sky over your town, now or at any hour: the Sun, the Moon with its phase, the planets, the stars with their constellations, and the satellites that pass. With the times when everything rises and sets, and when the space station can be seen.', how: 'Pick your town: it is looked for on your device and told to nobody. The map shows the whole sky as you see it looking up, with the horizon as its rim; slide through the night, come closer, and tap a star, a planet or a satellite to learn what it is. The list tells when the Sun, the Moon and each planet rise and set, when it gets dark, the next phases of the Moon and the eclipses to come. Everything is worked out on your device. Only the orbits of the satellites are fetched: our server is asked for them without your account and without your town, and has them from CelesTrak, which sees our server and not you. Your town stays in this browser.' },
+  { id: 'cars', name: 'Cars', kind: 'a library of car models that names a car by its photo', lead: 'A library of 10,600 car models of 670 makes, from the first motor cars to this year\u2019s, with years, body, class and sizes. And it tells which car is in a photo, on your device.', how: 'Type a make or a model, or pick a make and look through its cars. A car shows when it was made, its body and class, what it runs on, its sizes and weight, and which model came before and after. The library is looked through on your device, so what you look for goes nowhere.',
+    account: {
+      points: [
+        'Which car is this? Take or choose a photo, and GateCape names the most likely models.',
+        'The photo is looked at on your device, after one download of 49 MB. It goes to no server and is not kept.',
+        'Mark cars as yours: the list is the same on all your devices.',
+      ],
+      shots: [{ src: '/shots/cars-car.png', alt: 'One car in the library, with its years, body, class and sizes' }, { src: '/shots/cars-make.png', alt: 'The cars of one make, with their years' }, { src: '/shots/cars-phone.png', alt: 'The makes of the library on a phone' }],
+    },
+    tries: 'The library is all here. Naming a car by its photo and a list of your own cars ask you to sign in.',
+  },
   { id: 'food', name: 'Food', kind: 'a diary of what you eat and drink',
     tries: 'What you enter for today stays in this browser. The diary over the days and the photos come with an account.',
     lead: 'Write what you ate and drank, in your own words, and see how the day adds up: energy, protein, fat, sugar, salt, water, caffeine. With a rough estimate of the alcohol in your blood beside the limit of your country.',

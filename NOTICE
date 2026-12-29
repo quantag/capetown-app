@@ -96,6 +96,17 @@ It bundles the following third-party material, which stays under its own licence
   of PDFium (BSD 3-Clause) and qcms (MIT).
   Its source: https://github.com/mozilla/pdf.js
 
+- Library of the Cars tool (apps/web/src/assets/cars.bin)
+  The car models, their makers, sizes and order are from Wikidata, https://www.wikidata.org/ (CC0 1.0).
+  Years, body, class and drive are facts read from the English Wikipedia, https://en.wikipedia.org/ ,
+  written in our own words by tools/cars/build.py; no text of Wikipedia is kept.
+
+- Model of the Cars tool (eye.onnx and names.bin, fetched when the site is built, served from /cars/;
+  where from: apps/web/src/lib/cars/pack.ts)
+  From TinyCLIP ViT-40M/32 Text-19M, trained on LAION-400M, by Microsoft: MIT licence,
+  https://github.com/wkcn/TinyCLIP-model-zoo . Changed by tools/cars/vectors.py: the picture half alone,
+  as ONNX with weights of 8 bits; names.bin holds what the text half makes of the names of the cars.
+
 The Weather tool shows forecasts of MET Norway, https://www.met.no/en (CC BY 4.0); they are fetched while it runs and
 are not part of this repository.
 The Astro tool shows satellites by orbits from CelesTrak, https://celestrak.org/ ; they are fetched while it runs and

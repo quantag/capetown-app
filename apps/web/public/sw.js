@@ -7,6 +7,8 @@ const BADGE = 'capetown-badge';
 const SHARE = 'capetown-share';
 // The language packs of the translator (src/lib/translate/engine.ts): large, and the same in every version of the app.
 const PACKS = 'capetown-translate';
+// What the Cars tool needs to name a car in a photo (src/lib/cars/eye.ts): large too, and the same in every version.
+const CARS = 'capetown-cars';
 // The depth model of PhotoEdit (src/lib/photoedit/depth.ts): the same.
 const DEPTH = 'capetown-depth';
 // The model that names a dish on a photo in Food (src/lib/food/photo.ts): 21 MB, fetched once.
@@ -21,7 +23,7 @@ self.addEventListener('install', (e) => {
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== SHELL && k !== BADGE && k !== SHARE && k !== PACKS && k !== DEPTH && k !== FOOD).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
+    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== SHELL && k !== BADGE && k !== SHARE && k !== PACKS && k !== CARS && k !== DEPTH && k !== FOOD).map((k) => caches.delete(k)))).then(() => self.clients.claim()),
   );
 });
 

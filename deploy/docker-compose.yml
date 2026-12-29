@@ -9,11 +9,11 @@
 #   docker compose up -d --build
 #
 # Local ports used:
-#   127.0.0.1:8380  API + WebSocket        -> api.capetown-app.site (8080 is taken on the server)
-#   7880            LiveKit signalling      -> livekit.capetown-app.site (host network)
+#   127.0.0.1:8380  API + WebSocket        -> api.chat.example.org (8080 is taken on the server)
+#   7880            LiveKit signalling      -> livekit.chat.example.org (host network)
 # Public ports (firewall must allow):
 #   TCP 7881, UDP 50000-60000   LiveKit media
-#   UDP 3478, TCP 5349          LiveKit TURN (turn.capetown-app.site)
+#   UDP 3478, TCP 5349          LiveKit TURN (turn.chat.example.org)
 services:
   api:
     build: { context: .., dockerfile: apps/server/Dockerfile }

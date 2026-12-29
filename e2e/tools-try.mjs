@@ -40,7 +40,7 @@ const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.is
 const scripts = walk(dir).filter((f) => f.endsWith('.js'));
 check('the messenger\u2019s own program is in no file of the public pages', !scripts.some((f) => /window\.capetown\s*=|capetown_mls/.test(readFileSync(f, 'utf8'))) && !walk(dir).some((f) => /capetown_mls.*\.wasm$/.test(f)));
 
-const TOOLS = ['vr', 'tuner', 'dj', 'calendar', 'contacts', 'tasks', 'food', 'math', 'ebook', 'mail', 'translate', 'money', 'disk', 'vault', 'vpn', 'ssh', 'db', 'git', 'tester', 'monitor', 'pdf', 'multiai'];
+const TOOLS = ['vr', 'tuner', 'dj', 'calendar', 'contacts', 'tasks', 'food', 'math', 'ebook', 'mail', 'cars', 'translate', 'money', 'disk', 'vault', 'vpn', 'ssh', 'db', 'git', 'tester', 'monitor', 'pdf', 'multiai'];
 check('every tool has its picture for the list', TOOLS.every((t) => existsSync(join(dir, 'shots', `${t}.png`))), TOOLS.filter((t) => !existsSync(join(dir, 'shots', `${t}.png`))).join(' '));
 const b = await chromium.launch();
 const errors = [];
@@ -205,6 +205,12 @@ try {
     await quiet('vr, with the room open,'); await p.waitForTimeout(400); await shot('vr');
     if (await p.$('button[name=vr-leave]')) { check(`${name}: alone in the room there is no microphone and no camera`, !(await p.$('button[name=vr-mic]')) && !(await p.$('button[name=vr-figure]'))); await p.click('button[name=vr-leave]'); }
     await p.click('button[name=vr-meet]'); await needs('vr', 'meeting somebody');
+
+    // Cars: the library is all there; a list of one's own and naming a car by its photo ask.
+    await open('cars', 'button[name=cr-photo]'); await quiet('cars'); await shot('cars');
+    await p.click('button[name=cr-make][data-make=Toyota]'); await p.click('.crlist button[name=cr-car]'); await p.waitForSelector('[data-car-name]'); await quiet('cars, with a car open,');
+    await p.click('button[name=cr-mark]'); await needs('cars', 'marking a car');
+    await p.click('button[name=cr-back]'); await p.click('button[name=cr-back]'); await p.click('button[name=cr-photo]'); await p.click('button[name=cr-load]'); await needs('cars', 'naming a car by its photo');
 
     // Money, the Disk and the Vault show examples.
     await open('money', '[data-money=open]'); await quiet('money'); await shot('money');

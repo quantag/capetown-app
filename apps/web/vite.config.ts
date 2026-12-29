@@ -15,6 +15,7 @@ import * as ts from './src/lib/toolsSite';
 import * as cs from './src/lib/citySite';
 import { VR_GUIDE, type Guide } from './src/lib/vr/guide';
 import { translateFiles } from './vite.translate';
+import { carFiles } from './vite.cars';
 import { depthFiles } from './vite.depth';
 import { foodFiles } from './vite.food';
 import { convertFiles } from './vite.convert';
@@ -155,7 +156,7 @@ const fill = (html: string, p: PublicPage): string => {
     `<header class="lhead"><div class="lwrap"><a class="lbrand" href="/"><img src="/icon.svg" width="32" height="32" alt="" />GateCape</a><nav>${site.ON_INFO ? `<a href="${ts.APPS_PATH}">Apps</a>` : `<a href="${gs.GAMES_PATH}">Games</a><a href="${ts.TOOLS_PATH}">Tools</a><a href="${gs.FAME_PATH}">Hall of fame</a>`}<a href="/">Messenger</a></nav></div></header>`,
     p.main,
     `<section class="lsec lalt lcta"><div class="lwrap"><h2>${esc(p.more[0])}</h2><p class="lsub">${esc(p.more[1])}</p><a class="gbtn" href="/">${esc(gs.GAMES_MORE_BUTTON)}</a></div></section>`,
-    `<footer class="lfoot"><div class="lwrap"><span>${esc(site.COPYRIGHT)}</span></div></footer>`,
+    `<footer class="lfoot"><div class="lwrap"><span>${esc(site.COPYRIGHT)}</span>${site.ON_INFO ? '<span class="glinks"><a href="/privacy/">Privacy</a><a href="/support/">Support</a></span>' : ''}</div></footer>`,
     `</div>`,
   ].join('');
   return html.replace('<!--games-head-->', () => head).replace('<!--games-body-->', () => body);
@@ -357,7 +358,7 @@ const versionFile = (): Plugin => ({
 });
 
 export default defineConfig({
-  plugins: [react(), versionFile(), seoHtml(), gamesPages(), mediapipeFiles(), translateFiles(), depthFiles(), convertFiles(), foodFiles(), pdfFiles()],
+  plugins: [react(), versionFile(), seoHtml(), gamesPages(), mediapipeFiles(), translateFiles(), carFiles(), depthFiles(), convertFiles(), foodFiles(), pdfFiles()],
   define: { __ON_INFO__: JSON.stringify(site.ON_INFO), __BUILD__: JSON.stringify(BUILD), __VERSION__: JSON.stringify(VERSION), __RELEASES__: JSON.stringify(RELEASES) },
   worker: { format: 'es' },
   // A library that only a worker loads is not seen when the dev server looks through the code at its start; found later, it

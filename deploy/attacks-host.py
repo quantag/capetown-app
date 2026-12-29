@@ -22,7 +22,7 @@ from datetime import datetime
 OUT = os.environ.get('STATE_DIRECTORY', '/var/lib/capetown-watch')
 APACHE = os.environ.get('APACHE_LOGS', '/var/log/apache2')
 FAIL2BAN = os.environ.get('FAIL2BAN_LOG', '/var/log/fail2ban.log')
-OURS = re.compile(rb'^(?:[a-z0-9-]+\.)?(?:gatecape\.com|gatecape\.app|getcapetown\.com|getcapetown\.app|capetown-app\.site|%s):\d+ ' % re.escape(os.environ.get('DOMAIN', 'capetown-app.site')).encode())
+OURS = re.compile(rb'^(?:[a-z0-9-]+\.)?(?:gatecape\.com|gatecape\.app|getcapetown\.com|getcapetown\.app|capetown-app\.site|%s):\d+ ' % re.escape(os.environ.get('DOMAIN', 'chat.example.org')).encode())
 RUN_MAX, LINE_MAX, KEEP_HOURS = 20_000_000, 2_000, 72
 
 # The same list as SCANS in apps/server/src/attacks.ts; change both together.

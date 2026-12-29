@@ -239,7 +239,7 @@ export function GamesSite() {
       <footer className="lfoot">
         <div className="lwrap">
           <span>{COPYRIGHT}</span>
-          <span className="glinks">{ON_INFO && <a href={APPS_PATH}>All apps</a>}<a href={FAME_PATH}>Halls of fame</a><a href="/">GateCape messenger</a>{OPEN && <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code</a>}</span>
+          <span className="glinks">{ON_INFO && <a href={APPS_PATH}>All apps</a>}<a href={FAME_PATH}>Halls of fame</a><a href="/">GateCape messenger</a>{OPEN && <a href={SOURCE_URL} target="_blank" rel="noopener noreferrer">Source code</a>}{ON_INFO && <><a href="/privacy/">Privacy</a><a href="/support/">Support</a></>}</span>
           <span className="lnote">{page === 'tools' ? TOOLS_PRIVATE : GAMES_PRIVATE}</span>
         </div>
       </footer>

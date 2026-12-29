@@ -133,6 +133,7 @@ node e2e/call.mjs   # E2EE video call between two browsers (needs LiveKit)
   alerts), the words in `e2e/alerts.mjs`.
 
 - The translator (Apps, Tools): `apps/web/src/lib/translate` runs Bergamot in a worker on the device. `packs.ts`
+- Cars (Apps, Tools): `apps/web/src/lib/cars`. The library is `src/assets/cars.bin`, made by `tools/cars/fetch.py` and `build.py` from Wikidata and Wikipedia. A photo is named on the device by `worker.ts` (ONNX Runtime) with `eye.onnx` and `names.bin`, made by `tools/cars/vectors.py`. They are in no repository: `pack.ts` holds where they are published and their sums, and `vite.cars.ts` fetches them at build (kept in `node_modules/.cache/capetown-cars`) and puts them next to the site under `/cars/`. After a new library run `vectors.py` again, publish the two files in a new folder and write the folder and the new sums into `pack.ts`.
   lists the language packs with their sums; `vite.translate.ts` fetches them (about 250 MB) when the site is built,
   keeps them in `apps/web/node_modules/.cache`, and puts them into the built site. The texts never leave the device.
 

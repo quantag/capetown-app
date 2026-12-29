@@ -46,12 +46,8 @@ shared core first.
 
 - `gatecape.app` – the messenger (PWA)
 - `gatecape.com` – information site: home page, help, open games and tools
-- `api.capetown-app.site` – REST + WebSocket relay
-- `livekit.capetown-app.site` – SFU
-- `turn.capetown-app.site` – TURN over TLS (LiveKit built-in)
-
-The server parts keep the name of the first address, `capetown-app.site`: passkeys are bound to it. The past addresses
-of the site lead to the new ones.
+- `api.` – REST + WebSocket relay, `livekit.` – SFU, `turn.` – TURN over TLS (LiveKit built-in): names under the
+  server's own domain, `DOMAIN` in `deploy/.env`
 
 See `docs/DEVELOPMENT.md` for running locally and `deploy/README.md` for production.
 

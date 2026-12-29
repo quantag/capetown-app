@@ -18,7 +18,7 @@ import type { Page } from './pages';
 export const PRIVACY_PATH = '/privacy/';
 export const SUPPORT_PATH = '/support/';
 /** Shown under the headline. Change it with the text. */
-const PRIVACY_CHANGED = '28 December 2026';
+const PRIVACY_CHANGED = '29 December 2026';
 const WHO_IS_RESPONSIBLE = '';
 /** False takes the Privacy page away, with every link to it. */
 export const PRIVACY_READY: boolean = true;
@@ -38,6 +38,7 @@ const PRIVACY: [string, string][] = [
     'Chats, files and calls are end-to-end encrypted. Our server passes them on and has no key to open them.',
     'The server knows what it needs to run your account: how you sign in, your devices, and which devices belong to which chat.',
     'What you publish yourself is public: a public profile, a business page, a listing in the Market, a result in a hall of fame.',
+    'Our own server counts visits without your name, and notes with your account which of our apps you open and when. Administrators read both. You can switch off the second in Settings.',
     'There are no ads and no advertising trackers. We do not sell data and do not hand it to anyone for advertising.',
   ]) + `<p>How the encryption works is on its own page: <a href="/help/#specifications">How GateCape protects you</a>.</p>`],
   ...(WHO_IS_RESPONSIBLE ? [['Who is responsible', WHO_IS_RESPONSIBLE] as [string, string]] : []),
@@ -81,7 +82,7 @@ ${list([
     '<b>A public channel:</b> its name, description and picture stand in the list of channels for everybody signed in. Posts are encrypted like any chat, but since anyone can join, anyone can read them from then on, we included. In any channel, the owner and admins see who viewed a post unless you switch that off in Settings.',
     '<b>A hall of fame:</b> only if you join one. Then the name you pick for it and your best results are shown. Leaving erases both.',
   ])}`],
-  ['Tools', `<p>Most tools work on your device alone: Spreadsheet, Documents, Code editor, Math, PDFs, the e-book reader, PhotoEdit, Convert, the Translator, Pocket Synth, the Tuner, DJ. Their files and your photos do not leave it. The Translator, PhotoEdit and Food fetch their models from our site once and then work on the device, so a text you translate or a meal you photograph is not sent anywhere.</p>
+  ['Tools', `<p>Most tools work on your device alone: Spreadsheet, Documents, Code editor, Math, PDFs, the e-book reader, PhotoEdit, Convert, the Translator, Pocket Synth, the Tuner, DJ, Cars. Their files and your photos do not leave it. The Translator, PhotoEdit, Food and Cars fetch their models from our site once and then work on the device, so a text you translate or a meal or a car you photograph is not sent anywhere.</p>
 <p>What you keep in a tool travels between your own devices end-to-end encrypted, like a chat with yourself: calendar events, tasks, contacts, the food diary, lists of servers and towns. Passwords and keys travel only inside the Vault, which is sealed with a key that never leaves your devices.</p>
 <p>Some tools need our server. This is what it keeps for them:</p>
 ${list([
