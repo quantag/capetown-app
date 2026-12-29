@@ -351,8 +351,12 @@ export class CoconutsView {
     if (her) for (const d of [-1, 1]) beer.row(c, her, W / 2 + d * 236 * s, Math.max(0, 1 - b * 1.6));
     else for (const d of [-1, 1]) for (const [hx, hy] of [[-31, 0], [0, 0], [31, 0], [-15, -40], [16, -40], [0, -78]]) { const drop = Math.max(0, 1 - b * 1.6 + (hy + 78) * -0.004); if (!hy) shade(c, W / 2 + (d * 196 + hx) * s, H - 42 * s, 38 * s, 9 * s, L.shade, 0.5); this.nut(c, p, W / 2 + (d * 196 + hx) * s, H - (60 - hy) * s - drop * 200 * s, NUT * 0.8 * s, hx * 0.09 + d, false); }
     // The crab claps along at the front.
-    if (b > 2) { const rise = Math.min(1, (b - 2) * 1.5), cx = W / 2 - (her ? 150 : 118) * s + sway * 8 * s; shade(c, cx, H - 24 * s, 46 * s, 10 * s, L.shade, 0.5); this.crabAt(c, cx, H - 24 * s + (1 - rise) * 60 * s - pump * 6 * s, u * 0.9 * rise, b * 0.08, 0.5 + 0.5 * pump); }
-    if (her) beer.dance(c, her, W, b);
+    const crab = () => {
+      if (b <= 2) return;
+      const rise = Math.min(1, (b - 2) * 1.5), cx = W / 2 - (her ? 150 : 118) * s + sway * 8 * s; shade(c, cx, H - 24 * s, 46 * s, 10 * s, L.shade, 0.5); this.crabAt(c, cx, H - 24 * s + (1 - rise) * 60 * s - pump * 6 * s, u * 0.9 * rise, b * 0.08, 0.5 + 0.5 * pump);
+    };
+    if (!her) crab();
+    if (her) { beer.dance(c, her, W, b); crab(); }
     else {
       shade(c, x + dx * s, ground - 3 * s, (122 - up * 0.7) * s, (15 - up * 0.08) * s, L.shade, 0.55 * hide);
       c.save(); c.translate(x + dx * s, H - (BOTTOM - MONKEY[1]) * s - up * s); c.scale(face * s, s);

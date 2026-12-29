@@ -14,18 +14,24 @@ import { blink } from './cast';
 import { picture, shade, tinted, type C, type P, type Rect } from './coconutsArt';
 
 const PART = {
+  long: [418, 1043, 314, 67, 0, 11.5, 209, 44.5],
   body: [324, 0, 410, 563, 103, 84.5, 273, 375.5],
-  head: [0, 610, 256, 260, 198.5, 10, 170.5, 173.5],
-  upper: [255, 872, 86, 142, 233.5, 118.5, 57.5, 95],
-  fore: [343, 872, 197, 124, 134, 185.5, 131.5, 82.5],
+  head: [510, 872, 164, 144, 198.5, 12, 109.5, 96],
+  upper: [676, 872, 86, 142, 233.5, 118.5, 57.5, 95],
+  fore: [0, 1043, 197, 124, 134, 185.5, 131.5, 82.5],
   cry: [0, 0, 322, 608, 21, 9, 214.5, 405.5],
-  basket: [336, 610, 253, 169, 5.5, 85.5, 168.5, 112.5],
-  front: [0, 872, 253, 146, 5.5, 101, 168.5, 97],
-  bottle: [258, 610, 76, 195, 4, 6.5, 51, 130],
-  broke: [542, 872, 138, 104, 8, 10.5, 92, 69.5],
-  neck: [682, 872, 87, 61, 194.5, 23, 58, 40.5],
-  bit1: [54, 1020, 44, 32, 107.5, 17, 29, 21],
-  bit2: [0, 1020, 52, 43, 143, 25.5, 35, 28.5],
+  basket: [0, 872, 253, 169, 5.5, 85.5, 168.5, 112.5],
+  front: [255, 872, 253, 146, 5.5, 101, 168.5, 97],
+  bottle: [581, 610, 76, 195, 4, 6.5, 51, 130],
+  broke: [199, 1043, 138, 104, 8, 10.5, 92, 69.5],
+  neck: [0, 1169, 87, 61, 194.5, 23, 58, 40.5],
+  bit1: [143, 1169, 44, 32, 107.5, 17, 29, 21],
+  bit2: [89, 1169, 52, 43, 143, 25.5, 35, 28.5],
+  torso: [234, 610, 163, 236, 183, 85.5, 108.5, 157],
+  tail: [0, 610, 148, 260, 270.5, 10, 98.5, 173.5],
+  leg: [150, 610, 82, 245, 12, 59.5, 55, 163.5],
+  foot: [339, 1043, 77, 73, 324.5, 411.5, 51.5, 48.5],
+  skirt: [399, 610, 180, 222, 30, 9, 120, 148],
 } satisfies Record<string, Rect>;
 type Part = keyof typeof PART;
 const HER: P = [240, 750], KNEEL: P = [330, 780], BOTTOM = 1222, TAU = Math.PI * 2, RAD = Math.PI / 180;
@@ -52,6 +58,12 @@ export function beerTones(tone?: string): Tones {
 }
 const put = (c: C, src: CanvasImageSource, n: Part) => { const [x, y, w, h, X, Y, sw, sh] = PART[n]; c.drawImage(src, x, y, w, h, X, Y, sw, sh); };
 
+/** A part drawn in thin rows, each moved aside and stretched by what `at` says for its height: hair and cloth that swing. */
+function rows(c: C, img: CanvasImageSource, n: Part, at: (y: number) => [dx: number, wide: number], mid = 0) {
+  const [sx, sy, sw, sh, X, Y, w, h] = PART[n], q = sh / h, step = 3;
+  for (let y = 0; y < h; y += step) { const [dx, k] = at(Y + y), d = Math.min(step + 0.7, h - y); c.drawImage(img, sx, sy + y * q, sw, d * q, mid + (X - mid) * k + dx, Y + y, w * k, d); }
+}
+
 /** A bottle around its middle, `s` units for a pixel; `turn` 0 stands upright. `flip` keeps its label readable in a mirrored scene. */
 export function bottle(c: C, img: CanvasImageSource, x: number, y: number, s: number, turn: number, glow = false, flip = false) {
   const [sx, sy, sw, sh, , , w, h] = PART.bottle;
@@ -65,15 +77,21 @@ function arm(c: C, img: CanvasImageSource, from: P, to: P, bend: 1 | -1, k = 1) 
   const A = Math.hypot(ELBOW[0] - NEAR[0], ELBOW[1] - NEAR[1]) * k, B = Math.hypot(HAND[0] - ELBOW[0], HAND[1] - ELBOW[1]) * k;
   const dir = Math.atan2(to[1] - from[1], to[0] - from[0]), d = Math.max(B - A + 2, Math.min(A + B - 0.5, Math.hypot(to[0] - from[0], to[1] - from[1])));
   const a = dir + bend * Math.acos((A * A + d * d - B * B) / (2 * A * d)), e: P = [from[0] + Math.cos(a) * A, from[1] + Math.sin(a) * A], h: P = [from[0] + Math.cos(dir) * d, from[1] + Math.sin(dir) * d];
-  const bone = (n: Part, at: P, joint: P, turn: number) => { c.save(); c.translate(...at); c.rotate(turn); c.scale(k, k); c.translate(-joint[0], -joint[1]); put(c, img, n); c.restore(); };
-  bone('upper', from, NEAR, a - Math.atan2(ELBOW[1] - NEAR[1], ELBOW[0] - NEAR[0]));
-  bone('fore', e, ELBOW, Math.atan2(h[1] - e[1], h[0] - e[0]) - Math.atan2(HAND[1] - ELBOW[1], HAND[0] - ELBOW[0]));
+  // The painted arm bends to one side; for the other one both bones are mirrored along their length.
+  const bone = (n: Part, at: P, joint: P, next: P, turn: number) => {
+    c.save(); c.translate(...at); c.rotate(turn); c.scale(k, bend < 0 ? k : -k); c.rotate(-Math.atan2(next[1] - joint[1], next[0] - joint[0])); c.translate(-joint[0], -joint[1]); put(c, img, n); c.restore();
+  };
+  bone('upper', from, NEAR, ELBOW, a);
+  bone('fore', e, ELBOW, HAND, Math.atan2(h[1] - e[1], h[0] - e[0]));
 }
 
 type Mood = 'smile' | 'open' | 'oh';
 /** The head: the painted eyes, with lids over them for a blink; brows and mouth are drawn. */
-function head(c: C, img: CanvasImageSource, mood: Mood, shut: boolean, turn: number, dy = 0) {
-  c.save(); c.translate(240, 104 + dy); c.rotate(turn); c.translate(-240, -104); put(c, img, 'head');
+function head(c: C, img: CanvasImageSource, mood: Mood, shut: boolean, turn: number, dy = 0, swing = 0) {
+  c.save(); c.translate(240, 104 + dy); c.rotate(turn); c.translate(-240, -104);
+  // The ponytail hangs behind the head; `swing` is how far its end has gone to the side.
+  if (swing) rows(c, img, 'tail', (y) => [swing * Math.max(0, (y - 40) / 140) ** 1.5, 1]); else put(c, img, 'tail');
+  put(c, img, 'head');
   c.lineCap = 'round'; c.lineJoin = 'round';
   if (shut) for (const [x, y, rx, ry, a] of [[239.5, 61, 13.5, 10.5, 0.12], [214.5, 55, 8, 9.5, 0.1]]) {
     c.save(); c.translate(x, y); c.rotate(a); c.fillStyle = '#dc8850'; c.beginPath(); c.ellipse(0, 0, rx, ry, 0, 0, TAU); c.fill();
@@ -150,25 +168,90 @@ export function broken(c: C, img: CanvasImageSource, x: number, y: number, s: nu
   }
 }
 
-/** Her dance, `b` beats in: the same bars as the monkey's, with moves of the arms, hops and turns. */
+const ease = (v: number) => { const k = Math.max(0, Math.min(1, v)); return k * k * (3 - 2 * k); };
+const mix = (a: number, z: number, k: number) => a + (z - a) * k;
+/** A limb of the dance: its picture, the way it lies there, its middle line, where it begins, the joint, the end and the last pixel. */
+interface Limb { part: Part; down: boolean; mid: number; from: number; joint: number; end: number; last: number }
+const ARM: Limb = { part: 'long', down: false, mid: 30, from: 14, joint: 94, end: 172, last: 209 }, LEG: Limb = { part: 'leg', down: true, mid: 40, from: 0, joint: 104, end: 222, last: 222 };
+/**
+ * Draws a limb from `a` to `z` in thin slices along a soft curve, so that no joint shows a seam. The joint is pushed out by
+ * `bend` pixels, to the right of the way from a to z when positive; past the end it goes on, turned by `tip`.
+ */
+function limb(c: C, img: CanvasImageSource, l: Limb, a: P, z: P, bend: number, flip: boolean, wide: number, tip = 0) {
+  const [sx, sy, sw, sh, X, Y, w, h] = PART[l.part], A = l.joint - l.from, B = l.end - l.joint, len = Math.hypot(z[0] - a[0], z[1] - a[1]), dir = Math.atan2(z[1] - a[1], z[0] - a[0]);
+  const a1 = Math.atan2(bend, len * A / (A + B)), a2 = -Math.atan2(bend, len * B / (A + B)), soft = A * 0.55, turn = (u: number) => mix(a1, a2, ease((u - l.joint + soft) / (2 * soft))) + tip * ease((u - l.end + 22) / 30);
+  // The curve is walked once to see where it ends, then laid on the way from a to z.
+  const step = 3, first = l.down ? Y : X, path: [number, number, number, number][] = []; let x = 0, y = 0, ex = 0, ey = 0;
+  for (let u = Math.min(l.from, first); u < l.last; u += step) { const t = turn(u); if (u < l.from) { x = (u - l.from) * Math.cos(t); y = (u - l.from) * Math.sin(t); } path.push([u, x, y, t]); x += Math.cos(t) * step; y += Math.sin(t) * step; if (u < l.end) { ex = x; ey = y; } }
+  const k = len / Math.hypot(ex, ey), q = l.down ? sh / h : sw / w, side = flip ? -1 : 1;
+  c.save(); c.translate(...a); c.rotate(dir - Math.atan2(ey, ex));
+  for (const [u, px, py, t] of path) {
+    if (u < first) continue;
+    const at = (u - first) * q, d = Math.min(step + 1.2, l.last - u); if (d <= 0) continue;
+    c.save(); c.translate(px * k, py * k); c.rotate(t);
+    if (l.down) { c.rotate(-Math.PI / 2); c.scale(side * wide, k); c.drawImage(img, sx, sy + at, sw, d * q, X - l.mid, 0, w, d); }
+    else { c.scale(k, side * wide); c.drawImage(img, sx + at, sy, d * q, sh, 0, Y - l.mid, d, h); }
+    c.restore();
+  }
+  c.restore();
+}
+
+/** Where a foot is in the four beats of a step to the right and one to the left: its place, how high, how far the heel is up. The left foot does the same two beats later, mirrored. */
+function foot(b: number): { x: number; up: number; heel: number } {
+  const q = ((b % 4) + 4) % 4, out = ease((q - 0.65) / 0.6), join = ease((q - 3.35) / 0.6), going = q < 2 ? Math.sin(out * Math.PI) : Math.sin(join * Math.PI);
+  return { x: q < 0.65 || q > 3.35 ? mix(-14, 50, q < 2 ? out : 1 - join) : mix(-14, 50, out), up: going * 9, heel: q > 2 ? ease((q - 3.6) / 0.4) : 1 - ease((q - 0.5) / 0.5) };
+}
+
+/**
+ * Her dance, `b` beats in, in a pareo: upright, two beats to each side. One foot steps out and the other one comes to it; the hips
+ * go first, chest, head, arms and hair follow a little later each. Her arms are up, the wrists lightly crossed over
+ * her head; at the end she hops with open arms. All of it is a function of the beat, so nothing jumps.
+ */
 export function dance(c: C, o: Scene, W: number, b: number) {
-  const { s } = o, bar = Math.min(4, Math.floor(b / 4)), q = b % 4, on = Math.PI, pump = Math.abs(Math.sin(b * on)), sway = Math.sin(b * on / 2 + on / 4), reach = (p: P, deg: number, r: number): P => [p[0] + Math.cos(deg * RAD) * r, p[1] + Math.sin(deg * RAD) * r];
-  let dx = sway * 18, up = pump * 14, lean = -0.05 - sway * 0.05, face = 1, near: P, far: P, high = false, shut = Math.floor(b) % 4 === 3;
-  if (bar === 0) { near = reach(NEAR, 72 - sway * 24, 148); far = reach(FAR, 108 - sway * 24, 140); }
-  else if (bar === 1) { const l = 0.5 + 0.5 * Math.sin(b * on); near = reach(NEAR, 78 - 142 * l, 158); far = reach(FAR, 102 + 142 * (1 - l), 148); dx = 0; }
-  else if (bar === 2) { const a = b * on * 2; near = [196 + Math.cos(a) * 24, 172 + Math.sin(a) * 18]; far = [196 - Math.cos(a) * 24, 172 - Math.sin(a) * 18]; if (q > 2) { face = Math.cos((q - 2) * on * 2); up += Math.sin((q - 2) / 2 * on) * 46; } dx = 0; }
-  else if (bar === 3) { near = reach(NEAR, -66 + sway * 20, 150); far = reach(FAR, 246 + sway * 20, 142); high = true; }
-  else { const e = Math.min(1, (b - 16) * 3); up = Math.sin(Math.min(1, (b - 16) / 1.2) * on) * 60; near = reach(NEAR, 40 - 92 * e, 158); far = reach(FAR, 140 + 92 * e, 148); dx = 0; high = true; shut = false; }
-  if (Math.abs(face) < 0.12) face = face < 0 ? -0.12 : 0.12;
-  const x = W / 2, tall = 1 - pump * 0.02, at = (p: P, h: P): P => { const [mx, my] = moved(p, lean, tall); return [h[0] + mx - p[0], h[1] + my - p[1]]; }, raised = (h: P, p: P) => high || h[1] < p[1];
-  shade(c, x + dx * s, o.ground + 24 * s, (150 - up * 0.7) * s, 15 * s, o.shadow, 0.5);
-  c.save(); c.translate(x + dx * s, o.H - (BOTTOM - HER[1]) * s - up * s); c.scale(face * s, s); c.translate(-FEET[0], 0);
-  const farArm = () => arm(c, o.tones.dark, moved(FAR, lean, tall), at(FAR, far), raised(far, FAR) ? -1 : 1, 0.94), nearArm = () => arm(c, o.tones.cast, moved(NEAR, lean, tall), at(NEAR, near), raised(near, NEAR) ? 1 : -1);
-  if (bar !== 2) farArm();
-  body(c, o.tones.cast, lean, tall);
-  if (bar === 2) farArm();
-  const [nx, ny] = moved([240, 104], lean, tall); c.save(); c.translate(nx - 240, ny - 104); head(c, o.tones.cast, 'open', shut, sway * 0.09); c.restore();
-  nearArm(); c.restore();
+  const { s } = o, PI = Math.PI, on = (v: number) => ease((v - 0.3) / 1.5) * (1 - ease((v - 15.4) / 0.9)), sway = (late: number) => -Math.cos((b - late) * PI / 2) * on(b - late);
+  const go = on(b), arms = ease(b / 1.7), end = ease((b - 15.7) / 0.8), air = Math.max(0, Math.min(1, (b - 16) / 1.1)), up = Math.sin(air * PI) * 46;
+  const crouch = Math.sin(ease((b - 15.4) / 0.7) * PI) * 13 + Math.sin(ease((b - 17) / 0.9) * PI) * 11, idle = end * Math.sin((b - 17) * PI) * ease(b - 17.5);
+  const dip = 4 + go * 3.2 * (1 + Math.cos(b * TAU)) + crouch + idle * 1.5;
+  // Hips, waist, neck: the shoulders lean against the hips.
+  const hips = sway(0), chest = sway(0.18), top = sway(0.3), tilt = -hips * 0.075, waist: P = [240 + hips * 35, 200 + dip], neck: P = [240 + chest * 25, 82 + dip * 1.12 + Math.abs(hips) * 1.5], lean = chest * 0.06;
+  const hip = (d: number): P => [240 + hips * 39 + d * 18, 240 + dip + d * 18 * tilt];
+  const spine = (y: number): [P, number] => {
+    const t = (232 - y) / 120, k = Math.max(0, Math.min(1, t)), curve = Math.sin(k * PI) * (hips - top) * 3;
+    return [[mix(waist[0], neck[0], t) + curve, mix(waist[1], neck[1], t)], mix(tilt, lean, ease(k))];
+  };
+  const onBody = (x: number, y: number): P => { const [p, a] = spine(y), dx = x - (253 - (232 - y) * 17 / 120); return [p[0] + Math.cos(a) * dx, p[1] + Math.sin(a) * dx]; };
+  const x = W / 2, S = s * 0.95;
+  shade(c, x + hips * 26 * s, o.H - (BOTTOM - 1200) * s, (92 - up * 0.6) * s, 13 * s, o.shadow, 0.5);
+  c.save(); c.translate(x, o.H - (BOTTOM - HER[1] - 457) * s - up * s); c.scale(S, S); c.translate(-240, -457);
+
+  let spread = 0;
+  // Legs and feet; `d` 1 is the foot on the right of the picture.
+  for (const d of [-1, 1]) {
+    const f = foot(d > 0 ? b : b - 2), fx = 240 + d * mix(mix(20, f.x, go), 36, end), heel = Math.max(f.heel * go, up / 46), h = 30 + heel * 11, sole = 457 - f.up * go + (up > 0 ? Math.sin(air * PI) * 4 : 0), ankle: P = [fx + d * 1, sole - h];
+    spread = Math.max(spread, (d * (ankle[0] - waist[0]) - 30) / 60);
+    const a = hip(d), slack = Math.max(0, 192 - Math.hypot(ankle[0] - a[0], ankle[1] - a[1]));
+    limb(c, o.tones.cast, LEG, a, ankle, -d * Math.min(13, 2 + slack * 0.45) * (heel > 0.4 && !up ? -0.6 : 1), d < 0, 0.86);
+    c.save(); c.translate(fx, sole); c.scale(d * 0.86, h / 35); c.translate(-352, -457); put(c, o.tones.cast, 'foot'); c.restore();
+  }
+  // The arm on the left passes behind her.
+  const hand = (d: number): P => {
+    const wide = 11 + 7 * Math.cos(b * PI) * go, over: P = [240 + top * 25 + sway(0.45) * 20 - d * wide, -70 + dip + 4 * Math.cos((b - 0.3) * TAU) * go];
+    const at = onBody(d > 0 ? 268 : 199, 134), r = mix(75, -72, arms) * RAD, low: P = [at[0] + d * Math.cos(r) * 156, at[1] + Math.sin(r) * 156], k = ease((b - 0.9) / 1.1), open: P = [240 + d * (112 + idle * 6), -34 + dip];
+    return [mix(mix(low[0], over[0], k), open[0], end), mix(mix(low[1], over[1], k), open[1], end)];
+  };
+  const wave = (sway(0.7) - sway(0.35)) * 0.5, bent = (d: number) => d * mix(mix(8, 47 + sway(0.45) * d * 7, ease((b - 0.7) / 1.2)), 20, end);
+  const far = onBody(199, 136), fz = hand(-1); limb(c, o.tones.dark, ARM, far, fz, bent(-1), false, 1, wave);
+  // Chest and waist, in rows along the spine.
+  { const [sx, sy, sw, sh, X, Y, w, h] = PART.torso, q = sh / h;
+    for (let y = h - 3; y > -3; y -= 3) { const v = Math.max(0, y), [p, a] = spine(Y + v), d = Math.min(4.2, h - v); c.save(); c.translate(...p); c.rotate(a); c.drawImage(o.tones.cast, sx, sy + v * q, sw, d * q, X - (253 - (232 - Y - v) * 17 / 120), 0, w, d); c.restore(); } }
+  // The pareo: tight at the waist, its hem comes later than the hips and opens in the hop.
+  const hem = (sway(0.4) - hips) * 13 - hips * 13, flare = up / 46 * 0.16 + spread * 0.22;
+  c.save(); c.translate(waist[0], waist[1] - 2); c.rotate(tilt); c.translate(-90, -14);
+  rows(c, o.tones.cast, 'skirt', (y) => { const v = Math.max(0, (y - 40) / 117); return [hem * v ** 1.4 + Math.sin(b * PI - v * 3) * 1.6 * v * go, 1 + flare * v]; }, 90); c.restore();
+  const near = onBody(268, 138), nz = hand(1); limb(c, o.tones.cast, ARM, near, nz, bent(1), true, 1, wave);
+  const n = onBody(240, 106); c.save(); c.translate(n[0] - 240, n[1] - 104);
+  head(c, o.tones.cast, 'open', (b > 5 && b < 7) || (b > 11 && b < 13) || blink(o.t, 2), sway(0.42) * 0.085 + 0.03, 0, (sway(0.95) - sway(0.35)) * 17 - sway(0.42) * 8 - up * 0.15); c.restore();
+  c.restore();
 }
 /** Bottles that stand in a row beside her while she dances. */
 export function row(c: C, o: Scene, x: number, drop: number) {

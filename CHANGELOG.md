@@ -3,6 +3,12 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.257.3 (2026-12-28)
+- Coconuts: the second character dances like a person now. She stands upright in a beach skirt, steps from foot to foot to the left and to the right with her arms crossed over her head, and her hair and the cloth swing along.
+
+## 1.257.2 (2026-12-28)
+- Coconuts: a better victory dance for the second character. She steps to the left and to the right with her arms up and lightly crossed over her head, turns once and ends with a hop.
+
 ## 1.257.1 (2026-12-28)
 - VR chat: 3D view can be pressed as soon as the room is drawn. Pressed before that, it did nothing.
 
