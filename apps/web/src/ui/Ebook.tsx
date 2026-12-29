@@ -13,6 +13,7 @@ import { View, type Pos } from '../lib/ebook/view';
 import { PAPER, SIZES, paperOf, readLook, writeLook, type Look } from '../lib/ebook/look';
 import { addBook, fileOf, removeBook, setMarks, setPlace, shelf, type Mark, type OnShelf, type Place } from '../lib/ebook/store';
 import { EXAMPLE, exampleBook } from '../lib/ebook/example';
+import { Full } from './Full';
 import { byEnding, useDisk } from './useDisk';
 import { I, Icon } from './icons';
 import './ebook.css';
@@ -135,7 +136,7 @@ export default function Ebook({ guest = false, onClose }: { guest?: boolean; onC
         <header>
           <b className="grow">eBook</b>
           <button className="round flat" name="ebook-about" aria-label="Help" title="Help" onClick={() => setAbout(true)}><Icon d={I.info} /></button>
-          <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
+          <Full app="ebook" /><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <div className="body">
           <div className="ebnew">
@@ -374,6 +375,7 @@ function Reader({ reading, guest, onClose, onShelf, onPlace }: { reading: Readin
           <button className={`round flat${panel && panel !== 'look' ? ' on' : ''}`} name="ebook-contents" aria-label="Contents, bookmarks and search" title="Contents, bookmarks and search" onClick={() => setPanel(panel && panel !== 'look' ? null : 'toc')}><Icon d={E.list} /></button>
           <button className={`round flat${marked >= 0 ? ' on marked' : ''}`} name="ebook-mark" aria-pressed={marked >= 0} aria-label={marked >= 0 ? 'Remove the bookmark' : 'Put a bookmark here'} title={marked >= 0 ? 'Remove the bookmark' : 'Put a bookmark here'} onClick={toggleMark}><Icon d={E.mark} /></button>
           <button className={`round flat${panel === 'look' ? ' on' : ''}`} name="ebook-look" aria-label="Letters and page" title="Letters and page" onClick={() => setPanel(panel === 'look' ? null : 'look')}><Icon d={E.look} /></button>
+          <Full app="ebook" wide />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <div className="ebmain">

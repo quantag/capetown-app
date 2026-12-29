@@ -12,6 +12,7 @@ import {
   withDark, withIndent, withLang, withWrap, type EditorState, type Indent,
 } from '../lib/code/editor';
 import { takeKept, type Work } from '../lib/handOver';
+import { Full } from './Full';
 import { SaveWork } from './KeepWork';
 import { I, Icon } from './icons';
 import './code.css';
@@ -360,7 +361,7 @@ export default function Code({ guest = false, servers, onClose }: { guest?: bool
         <div className="modal shshelf cdshelf" onClick={(e) => e.stopPropagation()}>
           <header>
             {tabs.length > 0 && cur && <button className="round flat" name="code-toeditor" aria-label="Back to the open files" title="Back to the open files" onClick={() => setShelf(false)}><Icon d={I.back} /></button>}
-            <b className="grow">Code editor</b><button className="round flat" aria-label="Close" onClick={leave(onClose)}><Icon d={I.close} /></button>
+            <b className="grow">Code editor</b><Full app="code" /><button className="round flat" aria-label="Close" onClick={leave(onClose)}><Icon d={I.close} /></button>
           </header>
           <div className="body">
             <div className="shnew">
@@ -413,6 +414,7 @@ export default function Code({ guest = false, servers, onClose }: { guest?: bool
             : <form className="grow" onSubmit={(e) => { e.preventDefault(); (e.currentTarget.firstChild as HTMLElement).blur(); }}><input name="code-newname" aria-label="Name of the file" autoFocus maxLength={NAME_MAX} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => { const dot = e.target.value.lastIndexOf('.'); e.target.setSelectionRange(0, dot > 0 ? dot : e.target.value.length); }} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setName(null); rest(); } }} onBlur={() => rename(name)} /></form>}
           <button className="shsave" name="code-save" title={remote ? `Save on ${remote.server === 'disk' ? 'the Disk' : remote.title}` : handle ? `Save into ${handle.name}` : 'Save'} disabled={!!saying} onClick={() => void save()}>Save</button>
           <button className="round flat" name="code-about" aria-label="Help" title="Help" onClick={() => setAbout(true)}><Icon d={I.info} /></button>
+          <Full app="code" wide />
           <button className="round flat" aria-label="Close" onClick={leave(onClose)}><Icon d={I.close} /></button>
         </header>
         <div className="cdtabs" role="tablist" aria-label="Open files">

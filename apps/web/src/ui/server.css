@@ -1,0 +1,25 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+/* The app "Server". The rows and bars are those of Backend (styles.css), the window that of Admin (admin.css). */
+.servers .group.pad { gap: 6px; }
+.servers .grouptitle { margin-top: 14px; }
+.svbtns button, .svservice button { background: color-mix(in srgb, var(--text) 11%, transparent); color: var(--text); box-shadow: none; }
+.svbtns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.svbtns button { padding: 7px 14px; font-size: 14px; }
+.svcount { display: flex; align-items: center; gap: 10px; }
+.svcount .round { flex: none; }
+.svcount b { min-width: 1.4em; text-align: center; font-size: 19px; font-variant-numeric: tabular-nums; }
+.svservice { display: flex; align-items: center; gap: 10px; min-height: 40px; }
+.svservice + .svservice { border-top: 1px solid var(--border); padding-top: 6px; }
+.admin .svservice > .grow { gap: 1px; }
+.svservice .svname { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; }
+.svservice .svname b { font-weight: 500; }
+.svservice button { flex: none; padding: 6px 14px; font-size: 14px; }
+.svdoing { display: flex; align-items: center; gap: 10px; }
+.svdoing i { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--active); border-right-color: transparent; animation: svturn .9s linear infinite; }
+.svrow { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+.svrow > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.svrow > .muted { flex: none; font-variant-numeric: tabular-nums; }
+.modal.confirm.svask .row { justify-content: flex-end; gap: 8px; }
+@keyframes svturn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .svdoing i { animation: none; } }

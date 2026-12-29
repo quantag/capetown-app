@@ -9,6 +9,8 @@ import { addProfile, removeProfile, renameProfile, setLogin, tryProfile } from '
 import { loadBook as loadSsh } from '../lib/ssh/store';
 import { vaultExists } from '../lib/vault/apps';
 import { onToolsArrived } from '../lib/tools/changed';
+import type { Opened } from '../lib/projects/start';
+import { EnvTag } from './EnvTag';
 import { I, Icon } from './icons';
 import { ToolBox, TYPED, type Unsaved } from './ToolBox';
 import './sheet.css';
@@ -28,9 +30,9 @@ const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.
 const partNames = (parts: string[]) => list(parts.filter((k) => k !== 'user').map((k) => (k === 'password' ? 'the user name and password' : PART_NAMES[k as keyof typeof PART_NAMES] ?? k)));
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export default function Vpn({ onBack, onClose }: { /** Where it was opened from inside another tool: one step back there. */ onBack?: () => void; onClose: () => void }) {
+export default function Vpn({ onBack, onClose, start }: Opened & { /** Where it was opened from inside another tool: one step back there. */ onBack?: () => void }) {
   const [book, setBook] = useState<Book | null>(null);
-  const [page, setPage] = useState<Page>({ is: 'list' });
+  const [page, setPage] = useState<Page>(start?.is === 'add' ? { is: 'add' } : start?.is === 'open' || start?.is === 'edit' ? { is: 'one', id: start.id } : { is: 'list' });
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const again = () => loadBook().then(setBook, (e) => setErr(words(e)));
@@ -38,8 +40,8 @@ export default function Vpn({ onBack, onClose }: { /** Where it was opened from 
   const back = (said?: string) => { setNote(said ?? null); setPage({ is: 'list' }); void again(); };
   if (!book) return <Box name="VPN" onBack={onBack} onClose={onClose}>{err ? <p className="error small" role="alert">{err}</p> : <p className="small muted">…</p>}</Box>;
   const one = page.is === 'one' ? book.profiles.find((p) => p.id === page.id) : undefined;
-  if (page.is === 'add') return <Add book={book} onBack={back} onClose={onClose} />;
-  if (one) return <One profile={one} onBack={back} onClose={onClose} />;
+  if (page.is === 'add') return <Add book={book} onBack={start?.is === 'add' ? onClose : back} onClose={onClose} onDone={start?.is === 'add' ? (p) => start.done(p.id, p.name) : undefined} />;
+  if (one) return <One profile={one} onBack={start ? onClose : back} onClose={onClose} />;
   const may = engine.config.vpn === 'all' || (engine.config.vpn === 'admin' && engine.role === 'admin');
   return (
     <Box name="VPN" onBack={onBack} onClose={onClose}>
@@ -51,7 +53,7 @@ export default function Vpn({ onBack, onClose }: { /** Where it was opened from 
         <div key={p.id} className="shrow" data-profile={p.name}>
           <button className="rowbtn" name="vpn-open" onClick={() => { setNote(null); setPage({ is: 'one', id: p.id }); }}>
             <span className="shmark vpmark" aria-hidden="true"><Icon d={V.mark} size={22} /></span>
-            <span className="grow"><span className="rowtitle">{p.name}</span><span className="small muted sxline">{r[0] ? where(r[0]) : 'no server'}{r.length > 1 && ` and ${r.length - 1} more`}</span></span>
+            <span className="grow"><span className="rowtitle">{p.name}<EnvTag kind="vpn" id={p.id} /></span><span className="small muted sxline">{r[0] ? where(r[0]) : 'no server'}{r.length > 1 && ` and ${r.length - 1} more`}</span></span>
           </button>
         </div>
       ); })}
@@ -62,14 +64,14 @@ export default function Vpn({ onBack, onClose }: { /** Where it was opened from 
   );
 }
 
-const Box = (p: { name: string; onBack?: () => void; onClose: () => void; unsaved?: Unsaved | false | null; children: ReactNode }) => <ToolBox back="vpn-back" over="sxover" box="sxbox vpbox" {...p} />;
+const Box = (p: { name: string; onBack?: () => void; onClose: () => void; unsaved?: Unsaved | false | null; children: ReactNode }) => <ToolBox back="vpn-back" over="sxover" box="sxbox vpbox" full="vpn" {...p} />;
 const Ask = ({ onClose, children }: { onClose: () => void; children: ReactNode }) => (
   <div className="backdrop top sxask" onClick={(e) => { e.stopPropagation(); onClose(); }}><div className="modal confirm" onClick={(e) => e.stopPropagation()}>{children}</div></div>
 );
 const readFile = (f: File): Promise<string> => (f.size > 300_000 ? Promise.reject(new OvpnError('The file is too large for this.')) : f.text());
 
 // ---------- a new profile ----------
-function Add({ book, onBack, onClose }: { onClose: () => void; book: Book; onBack: (said?: string) => void }) {
+function Add({ book, onBack, onClose, onDone }: { onClose: () => void; book: Book; onBack: (said?: string) => void; /** Told of the new profile in place of going back. */ onDone?: (p: Profile) => void }) {
   const [file, setFile] = useState<{ text: string; name?: string } | null>(null);
   const [pasted, setPasted] = useState('');
   const [name, setName] = useState('');
@@ -99,6 +101,7 @@ function Add({ book, onBack, onClose }: { onClose: () => void; book: Book; onBac
     try {
       const { user: _u, password: _p, ...rest } = parsed.secrets;
       const p = await addProfile({ ...parsed, secrets: rest }, name, login.user && login.password ? login : {});
+      if (onDone) return onDone(p);
       onBack(`"${p.name}" was added. In the SSH client, choose it under "Connect through" for a server inside this VPN.`);
     } catch (e) { setErr(words(e)); setBusy(false); }
   };

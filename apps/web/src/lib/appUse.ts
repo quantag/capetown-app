@@ -3,6 +3,7 @@
 
 import { isGuest } from './guest';
 import { engine } from './host';
+import { markOpened } from './opened';
 import { visit } from './visit';
 
 /**
@@ -28,7 +29,7 @@ const call = async <T>(method: string, path: string, body?: unknown): Promise<T>
 export const useOn = (choice: boolean | null): boolean => choice ?? !(navigator as Navigator & { globalPrivacyControl?: boolean }).globalPrivacyControl;
 let known: { user: string; at: number; choice: boolean | null } | null = null;
 /** Whether to tell. Another device may have changed the switch, so it is read again after a while; the server obeys it anyway. */
-async function mayTell(): Promise<boolean> {
+export async function mayTell(): Promise<boolean> {
   const user = engine?.session?.user.id ?? '';
   if (known?.user !== user || Date.now() - known.at >= CHOICE_MS) known = { user, at: Date.now(), choice: (await call<{ choice: boolean | null }>('GET', '/me/app-use/choice')).choice };
   return useOn(known.choice);
@@ -36,7 +37,10 @@ async function mayTell(): Promise<boolean> {
 export async function chooseUse(yes: boolean): Promise<void> {
   await call('PUT', '/me/app-use/choice', { yes });
   known = { user: engine?.session?.user.id ?? '', at: Date.now(), choice: yes };
+  (await import('./favoritesTold')).forgetTold();
 }
+/** Every app this account's own record still names. Null: the server has not said yet whether it keeps one. */
+export const usedApps = async (): Promise<string[] | null> => (!engine?.config ? null : engine.config.appUse ? (await myUse()).days.flatMap((d) => [...d.opens, ...d.sums].map((o) => o.app)) : []);
 export const myUse = () => call<{ choice: boolean | null; days: UseDay[] }>('GET', '/me/app-use');
 
 /** One opening: how long it was in front so far, and the number the server gave it (none where only the day is kept). */
@@ -49,6 +53,7 @@ const note = async (app: string, several: boolean): Promise<number | null> =>
 /** Says that an app was opened; what comes back is called when it closes. `several`: it is played with other people. */
 export function appOpened(kind: 'g' | 't', id: string, several = false): () => void {
   const nothing = () => {};
+  markOpened(kind, id);
   try {
     const app = `${kind}:${id}`, key = `${app} ${several}`, now = Date.now();
     let run = runs.get(key);

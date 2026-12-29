@@ -8,17 +8,19 @@ import type { Sheet } from './sheet/sheet';
 import type { Song } from './synth/song';
 import type { CodeFile } from './code/store';
 import type { Paper } from './paper/model';
+import type { Deck } from './slides/model';
+import type { BoomMap } from './boomedit/model';
 import { inApp } from './site';
 
 /**
- * A table, a document, a tape or a file of the code editor made on the public pages, on its way into the messenger: https://gatecape.app/apps/tools/
+ * A table, a document, a presentation, a tape, a map of BoomEditor or a file of the code editor made on the public pages, on its way into the messenger: https://gatecape.app/apps/tools/
  * #keep=<tool>.<the work, packed>. The two are different sites and share no storage, so the link carries it, as
  * lib/record.ts does for a game's result. What follows the # stays in the browser: no server gets it.
  *
  * Anybody can write such a link, with anything in it. So everything read here is checked piece by piece like a file
  * from a stranger, and it only ever makes an offer (ui/KeepWork.tsx): nothing is kept before the person agrees.
  */
-export type Work = { tool: 'sheet'; doc: Sheet } | { tool: 'synth'; doc: Song } | { tool: 'docs'; doc: Paper } | { tool: 'code'; doc: CodeFile };
+export type Work = { tool: 'sheet'; doc: Sheet } | { tool: 'synth'; doc: Song } | { tool: 'docs'; doc: Paper } | { tool: 'code'; doc: CodeFile } | { tool: 'slides'; doc: Deck } | { tool: 'boomedit'; doc: BoomMap };
 const HASH = '#keep=';
 /** Browsers take addresses of about two million signs, and what waits for the sign-in must fit into localStorage. */
 const LINK_MAX = 1_000_000, OPEN_MAX = 5_000_000;
@@ -39,7 +41,7 @@ export async function workLink(w: Work): Promise<string | null> {
 }
 
 export async function readWork(text: string): Promise<Work | null> {
-  const m = text.length <= LINK_MAX + 10 ? /^(sheet|synth|docs|code)\.([\w-]+)$/.exec(text) : null;
+  const m = text.length <= LINK_MAX + 10 ? /^(sheet|synth|docs|code|slides|boomedit)\.([\w-]+)$/.exec(text) : null;
   if (!m) return null;
   try {
     // A new id: what is in the link never takes the place of something that is kept here already.
@@ -48,7 +50,9 @@ export async function readWork(text: string): Promise<Work | null> {
     // The code editor's part is downloaded only for a link that carries a file of it.
     if (m[1] === 'code') { const doc = (await import('./code/store')).fileFrom(x); return doc && { tool: 'code', doc }; }
     // The checks of a document are fetched when one comes: the first download of the app does without them.
+    if (m[1] === 'boomedit') { const doc = (await import('./boomedit/model')).mapFrom(x); return doc && { tool: 'boomedit', doc }; }
     if (m[1] === 'docs') { const doc = (await import('./paper/model')).paperFrom(x); return doc && { tool: 'docs', doc }; }
+    if (m[1] === 'slides') { const doc = (await import('./slides/model')).deckFrom(x); return doc && { tool: 'slides', doc }; }
     const doc = (await import('./synth/song')).songFrom(x); return doc && { tool: 'synth', doc };
   } catch { return null; }
 }

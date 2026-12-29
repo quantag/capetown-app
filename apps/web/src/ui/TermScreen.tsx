@@ -6,6 +6,9 @@ import { Terminal } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import '@xterm/xterm/css/xterm.css';
 import './ssh.css';
+import { Ask } from './SshAsk';
+
+export { Ask };
 
 /**
  * The screen of a terminal, for the SSH client and for PC: xterm.js, the keys a phone's keyboard has not, and pasting.
@@ -122,7 +125,3 @@ export function TermScreen({ term, open, shown, focus, write, resize, children }
         </Ask>)}
   </>;
 }
-/** A question over a terminal or a page of its tool. */
-export const Ask = ({ onClose, children }: { onClose: () => void; children: ReactNode }) => (
-  <div className="backdrop top sxask" onClick={(e) => { e.stopPropagation(); onClose(); }}><div className="modal confirm" onClick={(e) => e.stopPropagation()}>{children}</div></div>
-);

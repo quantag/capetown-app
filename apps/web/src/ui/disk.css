@@ -58,3 +58,5 @@
 .dkviewbar { display: flex; align-items: center; gap: 8px; padding: 10px 14px; color: #fff; align-self: stretch; }
 .dkviewbar .rowtitle { flex: 1; }
 @media (max-width: 480px) { .dkmain { padding-left: 10px; gap: 10px; } .dkcode code { font-size: 16px; } }
+.disk .dkchats { flex: none; align-items: flex-start; gap: 10px; cursor: pointer; }
+.disk .dkchats .tick { flex: none; width: 18px; height: 18px; margin: 1px 0 0; accent-color: #3a78c2; }

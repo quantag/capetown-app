@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { isGuest, needAccount } from '../guest';
-import { DEPTH, modelUrl } from './depthFiles';
+import { DEPTH, modelUrl, type Model } from './depthFiles';
 import type { Answer, Ask } from './depthWorker';
 
 /**
@@ -23,33 +23,56 @@ export async function modelKept(): Promise<boolean> {
 }
 
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
-async function model(say: (text: string) => void, signal?: AbortSignal): Promise<ArrayBuffer> {
-  const c = await caches.open(STORE), had = await c.match(modelUrl());
+/** A model from this device, or downloaded and kept. `part`: what the person calls it, "3D part". */
+async function fetchModel(m: Model, part: string, say: (text: string) => void, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const url = modelUrl(m), c = await caches.open(STORE), had = await c.match(url);
   if (had) {
     const b = await had.arrayBuffer();
-    if (hex(await crypto.subtle.digest('SHA-256', b)) === DEPTH.model.sha256) return b;
-    await c.delete(modelUrl());
+    if (hex(await crypto.subtle.digest('SHA-256', b)) === m.sha256) return b;
+    await c.delete(url);
   }
-  const r = await fetch(modelUrl(), { signal, cache: 'no-store' }).catch((e) => { throw signal?.aborted ? e : new Error('No connection. The 3D part could not be downloaded.'); });
-  if (!r.ok || !r.body) throw new Error('The 3D part could not be downloaded. Try again later.');
-  const whole = new Uint8Array(DEPTH.model.bytes), reader = r.body.getReader();
+  const r = await fetch(url, { signal, cache: 'no-store' }).catch((e) => { throw signal?.aborted ? e : new Error(`No connection. The ${part} could not be downloaded.`); });
+  if (!r.ok || !r.body) throw new Error(`The ${part} could not be downloaded. Try again later.`);
+  const whole = new Uint8Array(m.bytes), reader = r.body.getReader();
   let at = 0;
   for (;;) {
     const { done, value } = await reader.read();
     if (done) break;
-    if (at + value.length > whole.length) throw new Error('The 3D part did not arrive whole. Try again.');
+    if (at + value.length > whole.length) throw new Error(`The ${part} did not arrive whole. Try again.`);
     whole.set(value, at); at += value.length;
     say(`Downloading ${Math.round((at / whole.length) * 100)}%`);
   }
-  if (at !== whole.length || hex(await crypto.subtle.digest('SHA-256', whole.buffer)) !== DEPTH.model.sha256) throw new Error('The 3D part did not arrive whole. Try again.');
+  if (at !== whole.length || hex(await crypto.subtle.digest('SHA-256', whole.buffer)) !== m.sha256) throw new Error(`The ${part} did not arrive whole. Try again.`);
   // Kept for next time; a device that is full simply downloads again.
-  await c.put(modelUrl(), new Response(whole.slice(), { headers: { 'content-type': 'application/octet-stream' } })).catch(() => {});
+  await c.put(url, new Response(whole.slice(), { headers: { 'content-type': 'application/octet-stream' } })).catch(() => {});
   return whole.buffer;
 }
 
-/** The photo as the model wants it: a square of DEPTH.side, three planes of numbers. */
+/** Lets a model look at a picture, made into a square of `side` points, in a worker of its own. Gives its answer for every point. */
+export async function askModel(m: Model, side: number, part: string, picture: CanvasImageSource, say: (text: string) => void, signal?: AbortSignal): Promise<Float32Array> {
+  const c = document.createElement('canvas'); c.width = c.height = side;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  if (!g) throw new Error('This browser has no memory left for the picture. Close other pages and try again.');
+  g.imageSmoothingQuality = 'high'; g.drawImage(picture, 0, 0, side, side);
+  const pixels = modelInput(g.getImageData(0, 0, side, side).data);
+  const bytes = await fetchModel(m, part, say, signal);
+  say('Looking at the photo…');
+  const w = new Worker(new URL('./depthWorker.ts', import.meta.url), { type: 'module' });
+  try {
+    const got = await new Promise<Answer>((ok, no) => {
+      w.onmessage = (e: MessageEvent<Answer>) => ok(e.data);
+      w.onerror = (e) => no(new Error(e.message || `The ${part} could not be started.`));
+      signal?.addEventListener('abort', () => no(new DOMException('Stopped', 'AbortError')));
+      w.postMessage({ model: bytes, pixels, side, input: m.input, output: m.output } satisfies Ask, [bytes, pixels.buffer]);
+    });
+    if ('error' in got) { console.warn(part, got.error); throw new Error(`The ${part} did not work on this device. It may be short of memory: close other pages and try again.`); }
+    return got.points;
+  } finally { w.terminate(); }
+}
+
+/** The photo as the models want it: a square, three planes of numbers. */
 export function modelInput(rgba: Uint8ClampedArray): Float32Array {
-  const n = DEPTH.side * DEPTH.side, out = new Float32Array(n * 3), mean = [0.485, 0.456, 0.406], dev = [0.229, 0.224, 0.225];
+  const n = rgba.length / 4, out = new Float32Array(n * 3), mean = [0.485, 0.456, 0.406], dev = [0.229, 0.224, 0.225];
   for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) out[c * n + i] = (rgba[i * 4 + c] / 255 - mean[c]) / dev[c];
   return out;
 }
@@ -74,22 +97,5 @@ export function soundDepth(raw: Float32Array, side: number): Depth {
 export async function depthOf(picture: CanvasImageSource, say: (text: string) => void, signal?: AbortSignal): Promise<Depth> {
   if (isGuest()) throw needAccount('Making 3D from a photo works in GateCape, with a free account. It is done on your device there.');
   if (!canDepth()) throw new Error('This browser cannot make 3D from a photo.');
-  const c = document.createElement('canvas'); c.width = c.height = DEPTH.side;
-  const g = c.getContext('2d', { willReadFrequently: true });
-  if (!g) throw new Error('This browser cannot make 3D from a photo.');
-  g.imageSmoothingQuality = 'high'; g.drawImage(picture, 0, 0, DEPTH.side, DEPTH.side);
-  const pixels = modelInput(g.getImageData(0, 0, DEPTH.side, DEPTH.side).data);
-  const bytes = await model(say, signal);
-  say('Looking at the photo…');
-  const w = new Worker(new URL('./depthWorker.ts', import.meta.url), { type: 'module' });
-  try {
-    const got = await new Promise<Answer>((ok, no) => {
-      w.onmessage = (e: MessageEvent<Answer>) => ok(e.data);
-      w.onerror = (e) => no(new Error(e.message || 'The 3D part could not be started.'));
-      signal?.addEventListener('abort', () => no(new DOMException('Stopped', 'AbortError')));
-      w.postMessage({ model: bytes, pixels } satisfies Ask, [bytes, pixels.buffer]);
-    });
-    if ('error' in got) { console.warn('depth', got.error); throw new Error('3D could not be made from this photo on this device. It may be short of memory: close other pages and try again.'); }
-    return soundDepth(got.depth, DEPTH.side);
-  } finally { w.terminate(); }
+  return soundDepth(await askModel(DEPTH.model, DEPTH.side, '3D part', picture, say, signal), DEPTH.side);
 }

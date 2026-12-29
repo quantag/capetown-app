@@ -7,7 +7,7 @@
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
-const ALL = ['doubles', 'mines', 'bricks', 'sudoku', 'maze', 'blocks', 'claim', 'skyguard', 'fives', 'solitaire', 'python', 'rooftops', 'cellars', 'crates', 'salvo', 'buggies', 'rotors', 'pit', 'ahoy', 'coconuts', 'bomber', 'hanoi', 'volley', 'homeguard', 'kingdoms', 'empires', 'preferans', 'trains', 'builder', 'pizza', 'penguins', 'chess', 'checkers', 'reversi'];
+const ALL = ['doubles', 'mines', 'bricks', 'sudoku', 'maze', 'blocks', 'claim', 'skyguard', 'fives', 'solitaire', 'python', 'rooftops', 'cellars', 'crates', 'salvo', 'buggies', 'rotors', 'pit', 'ahoy', 'coconuts', 'bomber', 'hanoi', 'volley', 'homeguard', 'kingdoms', 'empires', 'preferans', 'trains', 'builder', 'pizza', 'penguins', 'fashion', 'chess', 'checkers', 'reversi'];
 const b = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
 const errors = [];
 let ok = true;
@@ -26,7 +26,9 @@ try {
   });
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(e.message));
-  p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  // Opening every game within seconds meets the server's limit on reading and adding plays, as it should.
+  const busy = (m) => m.text().includes('status of 429') && /\/(plays|visit)(\?|$)/.test(m.location().url);
+  p.on('console', (m) => { if (m.type() === 'error' && !busy(m)) errors.push(`${m.text()} ${m.location().url}`); });
   const heard = () => p.evaluate(() => [...globalThis.__capetownSfx]);
   const since = async (n) => (await heard()).slice(n);
   const open = async (id) => { await p.goto('about:blank'); await p.goto(`${URL}/games/${id}/#play`); await p.waitForSelector(`.gamemodal button[name=game-sound]`); };

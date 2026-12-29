@@ -31,7 +31,7 @@ export function DeleteChatAsk({ conv: c, onClose, onDone }: { conv: Conversation
           </>
         )}
         <button className="link" onClick={onClose}>Cancel</button>
-        {!group && <p className="muted small">"For me": the chat goes from all your devices, and {name} keeps their copy. "For me and {name}" also asks their devices to remove the messages you sent; they go when their app is next online, and what they wrote stays with them. To talk again later, they have to write to you first.</p>}
+        {!group && <p className="muted small">"For me": the chat goes from all your devices, and {name} keeps their copy. Its files stay on your Disk. "For me and {name}" also asks their devices to remove the messages you sent; they go when their app is next online, and what they wrote stays with them. To talk again later, they have to write to you first.</p>}
         {error && <p className="error">{error}</p>}
       </div>
     </div>

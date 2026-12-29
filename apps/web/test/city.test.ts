@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest';
 import { GROWN, PLANET_EDGE, POOL, RETURN, high, nearReturn, routePlanet, settlePlanet } from '../src/lib/city/planet';
-import { BODY, allDoors, doorAt, doorOf, fromHouse, fromStreet, into, nearestTo, plan, route, settle, type CityFolder } from '../src/lib/city/plan';
+import { BODY, PORTALS, allDoors, doorAt, doorOf, fromHouse, fromStreet, into, nearestTo, plan, route, settle, type CityFolder } from '../src/lib/city/plan';
 
 const folder = (id: string, n: number): CityFolder => ({ id, name: id, apps: Array.from({ length: n }, (_, i) => ({ id: `${id}${i}`, name: `${id} ${i}`, path: `/x/${id}${i}/`, colour: '#888' })) });
 const TOWNS: CityFolder[][] = [
@@ -19,7 +19,7 @@ describe('the city of apps', () => {
     for (const town of TOWNS) {
       const c = plan(town), apps = town.flatMap((f) => f.apps);
       expect(c.buildings.map((b) => b.folder.id)).toEqual(town.filter((f) => f.apps.length).map((f) => f.id));
-      expect(allDoors(c).map((d) => d.app.id).sort()).toEqual([...apps.map((a) => a.id), 'messenger', 'portal'].sort());
+      expect(allDoors(c).map((d) => d.app.id).sort()).toEqual([...apps.map((a) => a.id), 'messenger', 'info', 'portal', 'kind'].sort());
     }
   });
 
@@ -94,13 +94,15 @@ describe('the city of apps', () => {
   });
 });
 
+import { HABITS, RIDES, drive, off, parked, round } from '../src/lib/city/ride';
 import { pack, shownName, unpack } from '../src/lib/city/people';
 describe('the portal and the other planet', () => {
   it('has a portal near the square, before no house and on no street, and one can stand at it', () => {
     for (const town of TOWNS) {
-      const c = plan(town), p = c.portal;
-      expect(Math.hypot(p.x, p.z)).toBeLessThan(75); expect(fromStreet(c, p.x, p.z)).toBeGreaterThan(5);
-      for (const b of c.buildings) expect(fromHouse(b, p.x, p.z)).toBeGreaterThan(6);
+      const c = plan(town), [p] = c.portals; expect(c.portals).toHaveLength(PORTALS.filter((x) => !x.later).length); expect(doorOf(c, 'portal')).toBeUndefined();
+      // Far from the square, and neither where one arrives nor anywhere on the square is it in sight of where houses can hide it.
+      expect(Math.hypot(p.x, p.z)).toBeGreaterThan(30); expect(Math.hypot(p.x, p.z)).toBeLessThan(c.edge - 4); expect(fromStreet(c, p.x, p.z)).toBeGreaterThan(5);
+      for (const b of c.buildings) expect(fromHouse(b, p.x, p.z)).toBeGreaterThan(3);
       const [x, z] = settle(c, p.sx, p.sz); expect(Math.hypot(x - p.sx, z - p.sz)).toBeLessThan(1e-6); expect(doorAt(c, x, z)).toBe(p);
       // Through the ring one can walk, through its stones not.
       expect(settle(c, p.x, p.z)).toEqual([p.x, p.z]); const [fx, fz] = [p.x + Math.cos(p.a) * 2.25, p.z - Math.sin(p.a) * 2.25], [gx, gz] = settle(c, fx, fz); expect(Math.hypot(gx - fx, gz - fz)).toBeGreaterThan(0.5);
@@ -114,8 +116,41 @@ describe('the portal and the other planet', () => {
     for (const [x, z] of routePlanet([-55, -40], [-5, -40])) expect(Math.hypot(x - POOL.x, z - POOL.z)).toBeGreaterThan(POOL.r);
   });
   it('is told in the same six bytes', () => {
-    const raw = pack({ x: 3, z: -4, face: 1, walking: true, planet: true }); expect(raw).toHaveLength(6); expect(unpack(raw)).toMatchObject({ x: 3, z: -4, walking: true, planet: true });
+    const raw = pack({ x: 3, z: -4, face: 1, walking: true, planet: 1 }); expect(raw).toHaveLength(6); expect(unpack(raw)).toMatchObject({ x: 3, z: -4, walking: true, planet: 1 }); expect(unpack(pack({ x: 3, z: -4, face: 1, walking: false, planet: 2 }))).toMatchObject({ walking: false, planet: 2 }); for (const bad of [6, 7, 10, 12, 48, 255]) { raw[5] = bad; expect(unpack(raw)).toBeNull(); }
     expect(unpack(pack({ x: 3, z: -4, face: 1, walking: false }))!.planet).toBeUndefined();
+  });
+});
+describe('the cars and scooters', () => {
+  it('stand scattered along the streets, in nobody\'s way', () => {
+    for (const town of TOWNS.slice(1)) {
+      const c = plan(town), l = parked(c); expect(l).toHaveLength(5); expect(RIDES.filter((k) => k === 'car')).toHaveLength(2);
+      for (const [i, a] of l.entries()) {
+        for (const b of l.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(18);
+        for (const d of [...c.buildings.flatMap((b) => b.doors), c.info, c.gate]) expect(Math.hypot(a.x - d.sx, a.z - d.sz)).toBeGreaterThan(2.7);
+        for (const b of c.buildings) expect(fromHouse(b, a.x, a.z)).toBeGreaterThan(1);
+      }
+    }
+  });
+  it('drive: faster than one runs, brake, steer only while they roll, and stop at a wall', () => {
+    const c = plan(TOWNS[1]), free = (x: number, z: number): [number, number] => [x, z];
+    for (const kind of RIDES) {
+      let r = { x: 0, z: 0, face: 0, v: 0 }; r = drive(r, kind, 0, 1, 0.05, free); expect(r).toEqual({ x: 0, z: 0, face: 0, v: 0 });
+      for (let i = 0; i < 300; i++) r = drive(r, kind, 1, 0, 0.05, free); expect(r.v).toBeGreaterThan(kind === 'car' ? 11 : 7.5); expect(r.v).toBeLessThanOrEqual(HABITS[kind].most + 0.3); expect(Math.abs(r.x)).toBeLessThan(1e-9); expect(r.z).toBeGreaterThan(50);
+      const face = r.face; r = drive(r, kind, 1, 1, 0.05, free); expect(r.face).toBeGreaterThan(face);
+      for (let i = 0; i < 25; i++) r = drive(r, kind, -1, 0, 0.05, free); expect(r.v).toBeLessThan(2); for (let i = 0; i < 100; i++) r = drive(r, kind, -1, 0, 0.05, free); expect(r.v).toBeLessThan(0); expect(r.v).toBeGreaterThan(-4.5);
+    }
+    // Wherever one steers, no corner ends inside a house or the lake.
+    for (let n = 0; n < 5; n++) { let r = parked(c)[n]; const h = HABITS[RIDES[n]]; for (let i = 0; i < 2000; i++) {
+      r = drive(r, RIDES[n], 1, Math.sin(i / 37 + n * 2), 0.05, (x, z) => settle(c, x, z)); const [mx, mz] = off(r.x, r.z, r.face, ...h.mid);
+      for (const b of c.buildings) expect(fromHouse(b, mx, mz)).toBeGreaterThan(0.2); expect(Math.hypot(mx - c.lake.x, mz - c.lake.z)).toBeGreaterThan(c.lake.r); expect(Math.hypot(mx, mz)).toBeLessThan(c.edge + 1);
+    } }
+  });
+  it('are told in the packet by their number, in the village only', () => {
+    const raw = pack({ x: 1, z: 2, face: 0, walking: true, ride: 5 }); expect(raw).toHaveLength(6); expect(unpack(raw)).toMatchObject({ walking: true, ride: 5 }); expect(unpack(raw)!.planet).toBeUndefined();
+    expect(unpack(pack({ x: 1, z: 2, face: 0, walking: false, planet: 1, ride: 3 }))!.ride).toBeUndefined();
+  });
+  it('are walked round while they stand', () => {
+    const r = { kind: 'car' as const, x: 0, z: 0, face: 0.4 }; let [x, z] = [-0.3, -5]; for (let i = 0; i < 80; i++) [x, z] = round([r], x, z + 0.27); expect(z).toBeGreaterThan(4); expect(round([r], 9, 9)).toEqual([9, 9]);
   });
 });
 describe('the map in words', () => {
@@ -136,7 +171,7 @@ describe('what people in the city tell each other', () => {
   it('is nothing else: no text, no other length', () => {
     expect(unpack(new TextEncoder().encode('hello!!'))).toBeNull();
     expect(unpack(new Uint8Array(5))).toBeNull(); expect(unpack(new Uint8Array(7))).toBeNull(); expect(unpack(new Uint8Array(0))).toBeNull();
-    expect(unpack(new Uint8Array([0, 0, 0, 0, 0, 4]))).toBeNull();
+    expect(unpack(new Uint8Array([0, 0, 0, 0, 0, 6]))).toBeNull();
     expect(unpack('abcdef' as unknown as Uint8Array)).toBeNull();
   });
   it('shows only a name the server could have written', () => {
@@ -149,6 +184,9 @@ import { FIRST_LOOK, LOOK, PARTS, lookFor, lookOf, wordOf } from '../src/lib/fig
 describe('a figure in 3D', () => {
   it('is written as one sign per choice and read back the same', () => {
     const w = wordOf(FIRST_LOOK);
+    // The body is chosen, and nothing else changes it; looks from before that choice keep the one they had.
+    for (const body of [0, 1]) for (const build of [0, 1, 2]) for (const beard of [0, 1]) for (const bottom of [0, 3]) { const l = { ...FIRST_LOOK, body, build, beard, bottom, hair: 3 }; expect(lookOf(wordOf(l))).toEqual(l); }
+    expect(lookOf('11110000000000')!.body).toBe(0); expect(lookOf('11130000000000')).toMatchObject({ body: 1, build: 1 }); expect(lookOf('11130100000000')!.body).toBe(0); expect(lookOf('21100000300000')).toMatchObject({ body: 1, build: 2 });
     expect(w).toMatch(LOOK); expect(w).toHaveLength(PARTS.length); expect(lookOf(w)).toEqual(FIRST_LOOK);
     for (const seed of ['a', 'city-abc', '']) { const l = lookFor(seed); expect(lookOf(wordOf(l))).toEqual(l); expect(lookFor(seed)).toEqual(l); }
   });

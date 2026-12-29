@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useState, type ReactNode } from 'react';
+import { Full } from './Full';
 import { I, Icon } from './icons';
 
 /**
@@ -30,8 +31,8 @@ export function CloseX({ onClose, unsaved }: { onClose: () => void; unsaved?: Un
   </>;
 }
 
-/** `back`: the name of the arrow's button. `over` and `box`: the tool's own classes for what lies behind and for the window. `right`: more buttons, before the X. */
-export function ToolBox({ name, back, onBack, onClose, unsaved, over, box, right, children }: { name: string; back: string; onBack?: () => void; onClose: () => void; unsaved?: Unsaved | false | null; over: string; box: string; right?: ReactNode; children: ReactNode }) {
+/** `back`: the name of the arrow's button. `over` and `box`: the tool's own classes for what lies behind and for the window. `right`: more buttons, before the X. `full`: the tool's id, for a window that can fill the whole browser window (ui/Full.tsx). */
+export function ToolBox({ name, back, onBack, onClose, unsaved, over, box, right, full, wide, children }: { name: string; back: string; onBack?: () => void; onClose: () => void; unsaved?: Unsaved | false | null; over: string; box: string; right?: ReactNode; full?: string; wide?: boolean; children: ReactNode }) {
   return (
     <div className={`backdrop top ${over}`} onClick={onBack ?? (unsaved ? undefined : onClose)}>
       <div className={`modal ${box}`} data-toolbox={name} onClick={(e) => e.stopPropagation()}>
@@ -39,6 +40,7 @@ export function ToolBox({ name, back, onBack, onClose, unsaved, over, box, right
           {onBack && <button className="round flat" name={back} aria-label="Back" onClick={onBack}><Icon d={I.back} /></button>}
           <b className="grow">{name}</b>
           {right}
+          {full && <Full app={full} wide={wide} />}
           <CloseX onClose={onClose} unsaved={unsaved} />
         </header>
         <div className="body">{children}</div>

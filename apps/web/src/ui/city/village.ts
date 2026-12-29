@@ -3,9 +3,11 @@
 
 import { ACESFilmicToneMapping, AdditiveBlending, BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CanvasTexture, CapsuleGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight, DoubleSide, DynamicDrawUsage, Fog, Group, HemisphereLight, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, Object3D, PCFShadowMap, PlaneGeometry, PMREMGenerator, Points, PointsMaterial, RepeatWrapping, SRGBColorSpace, Scene, SphereGeometry, Sprite, SpriteMaterial, TorusGeometry, Vector3, Vector2, type Material, type Texture, type WebGLRenderer } from 'three';
 import { DOOR_H, DOOR_W, GROUND, LAMPS, POST, POST_R, SQUARE, STREET, UPPER, allDoors, fromHouse, fromStreet, type City, type Door } from '../../lib/city/plan';
+import { CITY_INFO, CITY_INFO_TITLE } from '../../lib/citySite';
 import { boardWidth, buildHouse, cog, hipRoof, lathe, pot, type Moving, type Smoke } from './houses';
 import { Stock, beam, box, leafy } from './stock';
 import { dyed, type Surfaces } from './surfaces';
+import { makeWild, type Wild } from './wild';
 
 /**
  * The village the plan (lib/city/plan.ts) is drawn as: a paved square with the gate and a fountain, small streets with
@@ -63,6 +65,21 @@ function nameTexture(name: string, colour: string): Texture {
 }
 
 
+/** The sheet on the notice board: the words of its scroll, so that they can be read in a headset too. */
+function noticeTexture(): Texture {
+  const W = 1200, H = 840, [c, x] = canvasOf(W, H);
+  x.fillStyle = '#f6e7c4'; x.fillRect(0, 0, W, H); x.strokeStyle = '#8a5a30'; x.lineWidth = 8; x.strokeRect(22, 22, W - 44, H - 44);
+  x.textAlign = 'center'; x.fillStyle = '#3b2413'; x.font = "800 92px Georgia, 'Times New Roman', serif"; x.fillText(CITY_INFO_TITLE, W / 2, 128);
+  x.textAlign = 'left'; let y = 200;
+  for (const [head, text] of CITY_INFO) {
+    x.fillStyle = '#8a4a1c'; x.font = "700 44px Georgia, 'Times New Roman', serif"; x.fillText(head, 70, y); y += 46;
+    x.fillStyle = '#3b2413'; x.font = '500 36px "Mona Sans", system-ui, sans-serif'; let line = '';
+    for (const w of text.split(' ')) { if (line && x.measureText(`${line} ${w}`).width > W - 140) { x.fillText(line, 70, y); y += 42; line = w; } else line = line ? `${line} ${w}` : w; }
+    x.fillText(line, 70, y); y += 64;
+  }
+  return textureOf(c);
+}
+
 /** Flat strips and rings that lie on the ground, joined; `v` says where the cloth is. */
 class Floor {
   pos: number[] = []; uv: number[] = []; idx: number[] = [];
@@ -77,11 +94,13 @@ class Floor {
 const SETT = 3;
 
 export interface Village {
-  ground: Mesh; leaves: InstancedMesh; signs: Mesh;
+  ground: Mesh; leaves: InstancedMesh; signs: Mesh; /** The notice board. */ board: Mesh;
   /** The doors in the order of `leaves`, and the doors in the order of the signs' quads. */
   doors: Door[]; signed: Door[];
   /** What moves by itself: smoke, water, ducks, cogwheels, clocks. `clock` in seconds. */
-  tick(clock: number): void;
+  tick(clock: number, me: { x: number; z: number; yaw: number }): void;
+  /** The animals and birds that come now and then. */
+  wild: Wild;
 }
 
 export function buildVillage(scene: Scene, city: City, icons: Map<string, CanvasImageSource>, look: Surfaces, renderer: WebGLRenderer): Village {
@@ -147,7 +166,7 @@ export function buildVillage(scene: Scene, city: City, icons: Map<string, Canvas
 
   // ---------- the houses ----------
   const stock = kerb, smokes: { s: Sprite; at: Smoke; t: number }[] = [], moving: Moving[] = [];
-  const doors = allDoors(city).filter((d) => d !== city.gate && d !== city.portal);
+  const doors = allDoors(city).filter((d) => d !== city.gate && d !== city.info && !city.portals.includes(d));
   city.buildings.forEach((b, i) => {
     const h = buildHouse(stock, b, i, light); moving.push(...h.moving);
     for (const at of h.smoke) for (let k = 0; k < 4; k++) { const s = new Sprite(new SpriteMaterial({ map: glow, color: '#f1eee6', transparent: true, depthWrite: false })); scene.add(s); smokes.push({ s, at, t: k / 4 + i * 0.13 }); }
@@ -192,6 +211,21 @@ export function buildVillage(scene: Scene, city: City, icons: Map<string, Canvas
     for (const x of [-1.8, 1.8]) stock.add('metal', new CylinderGeometry(0.035, 0.035, 0.75, 6), '#3a3833', x, 6.45, 0);
     stock.add('timber', beam(4.6, 1.02, 0.14), '#d8b48c', 0, 5.6, 0);
     for (const x of [-POST, POST]) for (const z of [-1.75, 1.75]) pot(stock, x, z, 1, z > 0 ? 'geranium' : 'bush');
+  }
+
+  // ---------- the notice board ----------
+  const board = new Mesh(new PlaneGeometry(2.9, 2.03), look.solid(null, { vertexColors: false, map: noticeTexture(), roughness: 0.9 }));
+  {
+    const { x, z, a } = city.info, wood = '#c79a6c', dark = '#8d6a48'; stock.frame(x, 0, z, a);
+    for (const e of [-1.62, 1.62]) { stock.add('timber', beam(0.2, 3.25, 0.2), dark, e, 1.6, 0); stock.add('stones', new SphereGeometry(1, 9, 6), '#cfc6b8', e, 0.06, 0, e, 0, 0, 0.36, 0.2, 0.36); }
+    stock.add('timber', beam(3.1, 2.2, 0.1), wood, 0, 1.95, -0.01);
+    for (const y of [0.87, 3.03]) stock.add('timber', beam(3.24, 0.13, 0.22), dark, 0, y, 0);
+    for (const e of [-1, 1]) stock.add('timber', beam(4, 0.08, 0.72), '#b0764c', 0, 3.38, e * 0.3, 0, e * 0.52);
+    // Over the roof the sign one sees from afar.
+    stock.add('metal', new CylinderGeometry(0.05, 0.05, 0.6, 8), '#3a3833', 0, 3.75, 0); stock.add('smooth', new CylinderGeometry(0.62, 0.62, 0.14, 36).rotateX(Math.PI / 2), '#1f6f8f', 0, 4.55, 0);
+    for (const e of [-1, 1]) { stock.add('glow', new SphereGeometry(0.11, 14, 10), '#ffffff', 0, 4.85, e * 0.07, 0, 0, 0, 1, 1, 0.3); stock.add('glow', new BoxGeometry(0.17, 0.5, 0.03), '#ffffff', 0, 4.42, e * 0.075); stock.add('glow', new BoxGeometry(0.33, 0.07, 0.03), '#ffffff', 0, 4.17, e * 0.075); stock.add('glow', new BoxGeometry(0.2, 0.07, 0.03), '#ffffff', -0.06 * e, 4.64, e * 0.075); }
+    for (const e of [-1.62, 1.62]) pot(stock, e, 0.62, 0.8, e > 0 ? 'geranium' : 'bush');
+    board.position.set(x + Math.sin(a) * 0.075, 1.95, z + Math.cos(a) * 0.075); board.rotation.y = a; board.receiveShadow = true; scene.add(board);
   }
 
   // ---------- the fountain ----------
@@ -303,9 +337,11 @@ export function buildVillage(scene: Scene, city: City, icons: Map<string, Canvas
       if (m.kind === 'cog') for (const g of cog(m.r)) turn.add(new Mesh(g, iron)); else turn.add(new Mesh(new BoxGeometry(m.kind === 'hour' ? 0.13 : 0.09, m.kind === 'hour' ? 0.72 : 1.05, 0.03).translate(0, m.kind === 'hour' ? 0.3 : 0.44, m.kind === 'hour' ? 0 : 0.03), black));
     } }
 
+  const wild = makeWild(scene, city, look, glow);
   return {
-    ground, leaves, signs, doors, signed,
-    tick(clock) {
+    ground, leaves, signs, board, doors, signed, wild,
+    tick(clock, me) {
+      wild.tick(clock, me);
       sails.rotation.z = -clock * 0.5; dome.rotation.y = 0.9 + clock * 0.0012;
       for (const p of smokes) { const t = (clock * 0.14 + p.t) % 1, s = 0.6 + t * 2.6; p.s.position.set(p.at.x + t * t * 2.6, p.at.y + t * 5, p.at.z + t * 1.1); p.s.scale.set(s, s, 1); (p.s.material as SpriteMaterial).opacity = 0.34 * Math.sin(Math.PI * Math.min(1, t * 1.15)) ** 0.8; }
       // The water: ripples that drift, drops that rise from the top and fall from bowl to bowl.

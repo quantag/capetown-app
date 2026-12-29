@@ -50,6 +50,22 @@ export const activeSlot: number = (() => {
 /** Slot 0 is the database every existing installation already has. */
 export const dbName = (slot = activeSlot) => (slot === 0 ? 'capetown' : `capetown-${slot + 1}`);
 
+/**
+ * What the browser's own store holds of ONE account, not of the browser: the apps it opened, its Favorites, its 3D person, and whether it
+ * hides from others in the village. The first account keeps the name `capetown.<rest>`, any other has `<its database>.<rest>`.
+ * Read and write such a thing only through `ownKey`; between a person's devices it travels under the common name (lib/tools/kept.ts).
+ */
+const OWN = ['capetown.opened', 'capetown.favorites', 'capetown.favorites.told', 'capetown.figure', 'capetown.city.unseen', 'capetown.city.hidden', 'capetown.city.told', 'capetown.city.open', 'capetown.city.notalk'];
+export const ownKey = (k: string, slot = activeSlot): string => (slot && OWN.includes(k) ? `${dbName(slot)}${k.slice('capetown'.length)}` : k);
+// Until 1.272 the accounts of a browser shared these. Whoever hid stays hidden in every one of them; nothing else is taken over.
+if (activeSlot) try {
+  const done = `${dbName()}.own`;
+  if (!localStorage.getItem(done)) {
+    for (const k of ['capetown.city.unseen', 'capetown.city.hidden']) if (localStorage.getItem(k) === '1') localStorage.setItem(ownKey(k), '1');
+    localStorage.setItem(done, '1');
+  }
+} catch { /* no storage here */ }
+
 export const accounts = (): AccountEntry[] => read();
 export const otherAccounts = (): AccountEntry[] => read().filter((a) => a.slot !== activeSlot);
 

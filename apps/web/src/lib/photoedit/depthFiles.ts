@@ -22,4 +22,17 @@ export const DEPTH = {
   /** What a device downloads once, in MB, for the words on the button. */
   mb: 41,
 };
-export const modelUrl = (): string => `${DEPTH.dir}${DEPTH.model.sha256}.onnx`;
+/** A model as the site serves it: its file in apps/web/models, its sum and size, and what its input and answer are called. */
+export interface Model { from: string; sha256: string; bytes: number; input: string; output: string }
+export const modelUrl = (m: Model = DEPTH.model): string => `${DEPTH.dir}${m.sha256}.onnx`;
+
+/**
+ * The model behind the cut-out of the Sticker maker: U2-Net in its small form (Apache 2.0, see NOTICE). It looks at a
+ * photo and says for every point whether it belongs to the thing the photo shows. It is run by the same program.
+ */
+export const CUT = {
+  model: { from: 'u2netp.onnx', sha256: '309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8', bytes: 4574861, input: 'input.1', output: '1959' } as Model,
+  side: 320,
+  /** What a device downloads once, in MB: the model and the program. */
+  mb: 18,
+};

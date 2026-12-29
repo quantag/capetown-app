@@ -9,6 +9,7 @@ import { coverOf, playName, SITES, wantChat } from '../lib/page';
 import { loadShared } from '../lib/shareLink';
 import { INFO_URL } from '../lib/site';
 import { birthWords, isBirth } from '../lib/birth';
+import { CoinCount } from './Coins';
 import { Avatar } from './Avatar';
 import { BusinessInfo, BusinessMark } from './BusinessInfo';
 import { I, Icon } from './icons';
@@ -92,6 +93,7 @@ export function ProfilePage({ username, onSignIn }: { username: string; onSignIn
                     {p.name && <div className="muted">@{p.username}</div>}
                     {p.business && <div><BusinessMark category={p.business.category} /></div>}
                     {p.private && <div className="privatemark" data-private>Profile is private</div>}
+                    {p.coins && <CoinCount n={p.coins} />}
                     {(p.online || p.status) && <div className="ppstatus">{p.online && <><i className="ppdot" aria-hidden="true" /><span>online</span></>}{p.online && p.status && <span aria-hidden="true">·</span>}{p.status && <span>{p.status}</span>}</div>}
                   </div>
                   <button className="ppwrite" name="ppmessage" onClick={message}>Message</button>

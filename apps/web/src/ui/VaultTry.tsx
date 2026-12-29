@@ -4,6 +4,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { needAccount } from '../lib/guest';
 import { makePassword, RECIPE, strength, WEAK, type Recipe } from '../lib/vault/words';
+import { Full } from './Full';
 import { I, Icon } from './icons';
 import './vault.css';
 
@@ -44,6 +45,7 @@ export default function VaultTry({ onClose }: { onClose: () => void }) {
         <header>
           {at && <button className="round flat" aria-label="Back" name="vault-back" onClick={() => setAt(null)}><Icon d={I.back} /></button>}
           <b>{one ? one.name : at === 'maker' ? 'Make a password' : 'Example Vault'}</b>
+          <Full app="vault" />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <div className="body">

@@ -36,10 +36,10 @@ const RESERVED_WORDS = ['capetown', 'gatecape', 'support', 'admin', 'administrat
 const fold = (s: string) => s.toLowerCase().replace(/[_\s.\-]/g, '').replace(/0/g, 'o').replace(/[1l|!]/g, 'i').replace(/3/g, 'e').replace(/4/g, 'a').replace(/5/g, 's').replace(/7/g, 't');
 const RESERVED = RESERVED_WORDS.map(fold);
 
-/** True for a @username only the official account may hold: a reserved word, or anything starting with "capetown" or "gatecape". */
+/** True for a @username only the official account may hold: a reserved word, or anything starting with "capetown" or "gatecape". And a name like those of the village's guests ("Guest-12345", city.ts) is nobody's. */
 export function reservedUsername(name: string): boolean {
   const f = fold(name);
-  return f.startsWith(fold('capetown')) || f.startsWith(fold('gatecape')) || RESERVED.includes(f);
+  return f.startsWith(fold('capetown')) || f.startsWith(fold('gatecape')) || RESERVED.includes(f) || /^guest_*\d/i.test(name);
 }
 
 export async function isOfficial(userId: string): Promise<boolean> {

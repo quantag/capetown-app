@@ -6,6 +6,7 @@ import { toolsChanged, type ToolItem } from './changed';
 import type { DocSync } from './docs';
 
 import { sshItems, takeSsh } from '../ssh/store';
+import { diskItems, takeDisk } from '../disk/chats';
 import { mailItems, takeMail } from '../mail/store';
 import { takeWeather, weatherItems } from '../weather/store';
 import { takeVpn, vpnItems } from '../vpn/store';
@@ -42,6 +43,8 @@ const TOOLS: { items: () => Promise<ToolItem[]>; take: (list: ToolItem[]) => Pro
   { items: mailItems, take: takeMail },
   { items: weatherItems, take: takeWeather },
   { items: vpnItems, take: takeVpn },
+  // How a device puts files of chats on the Disk, and whether it does.
+  { items: diskItems, take: takeDisk },
   // The Monitor's store comes when it is needed, not with the messenger: every app is downloaded when it is opened.
   { items: async () => (await import('../monitor/store')).monitorItems(), take: async (list) => (await import('../monitor/store')).takeMonitor(list) },
   // The calendars a person follows by address (lib/calendar/subs.ts), fetched like the Monitor's store.
@@ -50,6 +53,7 @@ const TOOLS: { items: () => Promise<ToolItem[]>; take: (list: ToolItem[]) => Pro
   { items: async () => (await import('../astro/store')).astroItems(), take: async (list) => (list.some((i) => i.k === 'astro') ? (await import('../astro/store')).takeAstro(list) : false) },
   // Loaded when it is needed: the Tester's store is no part of the first download.
   { items: async () => (await import('../tester/store')).testerItems(), take: async (list) => (list.some((i) => i.k === 'tester.suite') ? (await import('../tester/store')).takeTester(list) : false) },
+  { items: async () => (await import('../projects/store')).projectItems(), take: async (list) => (list.some((i) => i.k === 'project') ? (await import('../projects/store')).takeProjects(list) : false) },
   // The databases of DB, their kept statements and certificates; loaded when needed, like the Tester's.
   { items: async () => (await import('../db/store')).dbItems(), take: async (list) => (list.some((i) => i.k.startsWith('db.')) ? (await import('../db/store')).takeDb(list) : false) },
   // The accounts of Git and the name in one's commits; the tokens are in the Vault, the repositories on the Disk.
@@ -76,7 +80,7 @@ const TOOLS: { items: () => Promise<ToolItem[]>; take: (list: ToolItem[]) => Pro
 // The stores of the documents and ./kept.ts are fetched when first needed: they bring the formulas of the spreadsheet
 // and the sounds of the games along, which the first download of the app does without.
 let docs: Promise<DocSync[]> | null = null;
-const DOCS = (): Promise<DocSync[]> => (docs ??= Promise.all([import('../sheet/sheet').then((m) => m.sheetDocs), import('../synth/store').then((m) => m.tapeDocs), import('../paper/store').then((m) => m.paperDocs), import('../contacts/store').then((m) => m.contactDocs), import('../food/store').then((m) => m.foodDocs), import('../multiai/store').then((m) => m.topicDocs), import('./kept').then((m) => m.keptDocs)]).catch((e) => { docs = null; throw e; }));
+const DOCS = (): Promise<DocSync[]> => (docs ??= Promise.all([import('../sheet/sheet').then((m) => m.sheetDocs), import('../synth/store').then((m) => m.tapeDocs), import('../paper/store').then((m) => m.paperDocs), import('../slides/store').then((m) => m.deckDocs), import('../boomedit/store').then((m) => m.mapDocs), import('../contacts/store').then((m) => m.contactDocs), import('../food/store').then((m) => m.foodDocs), import('../multiai/store').then((m) => m.topicDocs), import('../stickers/store').then((m) => m.stickerDocs), import('./kept').then((m) => m.keptDocs)]).catch((e) => { docs = null; throw e; }));
 const OWED = 'tools-owed', PIECE = 100_000, ITEMS_MAX = 5000, WANT_MAX = 12;
 
 /** Something changed here and has not gone out yet. Kept, so that a closed app sends it at its next start. */

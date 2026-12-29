@@ -10,9 +10,9 @@ import { NEW_BYTES, NEW_FULL, ownRoom } from './newcomer.js';
 import { requireDevice } from './auth.js';
 import { config } from './config.js';
 import { pool, tx } from './db.js';
-import { claimDisk, diskBytes, readMeta, removeAttachment, takeUpload } from './files.js';
+import { claimDisk, diskBytes, readMeta, removeAttachment, sameBytes, takeUpload } from './files.js';
 import { notify } from './hub.js';
-import { locked } from './shared.js';
+import { locked, take } from './shared.js';
 
 /**
  * The Disk in Apps, Tools: a small drive of files and folders per account, the same on all of its devices.
@@ -26,12 +26,68 @@ import { locked } from './shared.js';
  * - The Disk key is made on a device and goes to the account's other devices through the messenger. For somebody
  *   who lost all of them, `wrap` is that key sealed with a recovery code that only the person has. `kid` names the
  *   key, so that a device can tell whether the key it holds is the one of the list here.
+ * - The files of the account's chats come onto the Disk by themselves, without its key being asked for: a device seals
+ *   the row to a public key that comes from the Disk key and that this server is never told, and names the chat's
+ *   upload. The bytes are not sent again (files.ts, sameBytes). They get half of the Disk's room at most.
  *
  * Nothing here is public, and nothing is given to another account.
  */
 const UUID = z.string().uuid();
 const SEALED = z.string().min(24).max(6000).regex(/^[A-Za-z0-9+/]+={0,2}$/);
 const KID = z.string().min(16).max(64).regex(/^[A-Za-z0-9_-]+$/);
+
+const TAG = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+/** Files of chats: how many in one request, how many requests an hour, and the part of all the Disks' room they may fill. */
+const CHAT_ITEMS = 25, CHAT_REQUESTS_AN_HOUR = 400, CHAT_TOTAL = 0.7;
+type ChatState = 'in' | 'had' | 'no' | 'wait' | 'full';
+interface ChatFile { tag: string; src: string; id: string; file: string; meta: string }
+/**
+ * Marks of files that were deleted before any device put them here: `most` for one account, the newest stay. What names
+ * no row costs nobody any room of their Disk, so it needs an end of its own.
+ */
+const MARKS = 20_000;
+export async function fewerMarks(c: { query: typeof pool.query }, me: string, most = MARKS): Promise<void> {
+  await c.query('DELETE FROM disk_tags WHERE user_id=$1 AND tag IN (SELECT tag FROM disk_tags WHERE user_id=$1 AND item IS NULL ORDER BY at DESC, tag OFFSET $2)', [me, most]);
+}
+/** Ends the writing of one file and takes back what it wrote. */
+class Refused extends Error { constructor(readonly state: ChatState) { super(state); } }
+
+/** What this account's Disk holds of chats: such files must never keep the person from saving one of their own. */
+async function chatRoom(me: string, perUser: number, size: number): Promise<boolean> {
+  const r = (await pool.query('SELECT count(*)::int AS n, COALESCE(sum(i.size), 0) AS bytes FROM disk_tags t JOIN disk_items i ON i.id=t.item AND i.user_id=t.user_id WHERE t.user_id=$1', [me])).rows[0];
+  return r.n < config.disk.items / 2 && Number(r.bytes) + size <= perUser / 2 && (await diskBytes(me)).all + size <= config.disk.total * CHAT_TOTAL && (await diskRoom(me, size)) === null;
+}
+/** Puts one file of a chat on the Disk. Called with the account's room locked. */
+async function fromChat(me: string, perUser: number, dir: { id: string; meta: string }, i: ChatFile): Promise<ChatState> {
+  if ((await pool.query('SELECT 1 FROM disk_tags WHERE user_id=$1 AND tag=$2', [me, i.tag])).rowCount) return 'had';
+  const SRC = 'SELECT keep, size, stores FROM attachments WHERE id=$1 AND deleted_at IS NULL AND exp IS NULL AND NOT disk';
+  const src = (await pool.query(SRC, [i.src])).rows[0];
+  if (!src) return 'no';
+  if (!src.stores.length || src.size === null) return 'wait';
+  const size = Number(src.size);
+  if (size > config.maxAttachmentBytes) return 'no';
+  if (!(await chatRoom(me, perUser, size))) return 'full';
+  if (!(await claimDisk(me, [{ id: i.file, size }]))) return 'no';
+  let done = false;
+  try {
+    if (!(await sameBytes(i.src, i.file, size))) return 'wait';
+    const state = await tx(async (c): Promise<ChatState> => {
+      await c.query('SELECT 1 FROM users WHERE id=$1 FOR UPDATE', [me]);
+      // The mark first: of two devices, and of a putting in and a deletion, the earlier one stands.
+      if (!(await c.query('INSERT INTO disk_tags (user_id, tag, item, keep) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING', [me, i.tag, i.id, src.keep])).rowCount) return 'had';
+      // Deleted from the chat while its bytes got their second name: the deletion stands.
+      if (!(await c.query(`${SRC} FOR SHARE`, [i.src])).rowCount) throw new Refused('no');
+      const n = (await c.query('SELECT count(*)::int AS n FROM disk_items WHERE user_id=$1', [me])).rows[0].n;
+      if (n + 2 > config.disk.items) throw new Refused('full');
+      await c.query('INSERT INTO disk_items (id, user_id, meta) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [dir.id, me, dir.meta]);
+      if (!(await c.query('SELECT 1 FROM disk_items WHERE id=$1 AND user_id=$2 AND file IS NULL', [dir.id, me])).rowCount) throw new Refused('no');
+      if (!(await c.query('INSERT INTO disk_items (id, user_id, file, size, meta) VALUES ($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING', [i.id, me, i.file, size, i.meta])).rowCount) throw new Refused('no');
+      return 'in';
+    }).catch((e) => { if (e instanceof Refused) return e.state; throw e; });
+    done = state === 'in';
+    return state;
+  } finally { if (!done) await removeAttachment(i.file).catch(() => {}); }
+}
 
 /** Why this account cannot take `size` more bytes, in words for the person; null when it can. */
 export async function diskRoom(userId: string, size: number): Promise<string | null> {
@@ -76,10 +132,11 @@ async function tell(userId: string, except: string): Promise<void> {
 export function diskRoutes(app: FastifyInstance) {
   if (!config.disk.on) return;
 
+  // `room`: only how large it is and how much is used, for the profile.
   app.get('/disk', { preHandler: requireDevice }, async (req) => {
-    const me = req.session!.userId;
+    const me = req.session!.userId, room = (req.query as { room?: string }).room === '1';
     const head = (await pool.query('SELECT kid, wrap FROM disk_heads WHERE user_id=$1', [me])).rows[0] ?? null;
-    const { rows } = await pool.query('SELECT id, file, size, meta, v, at FROM disk_items WHERE user_id=$1 ORDER BY at, id', [me]);
+    const { rows } = room ? { rows: [] } : await pool.query('SELECT id, file, size, meta, v, at FROM disk_items WHERE user_id=$1 ORDER BY at, id', [me]);
     return {
       head, used: (await diskBytes(me)).mine, limit: req.session!.fresh ? Math.min(NEW_BYTES, config.disk.perUser) : config.disk.perUser, fileMax: config.maxAttachmentBytes, itemsMax: config.disk.items,
       items: rows.map((r) => ({ id: r.id, ...(r.file ? { file: r.file } : {}), size: Number(r.size), meta: r.meta, v: r.v, at: new Date(r.at).getTime() })),
@@ -99,6 +156,59 @@ export function diskRoutes(app: FastifyInstance) {
     const { kid, wrap } = z.object({ kid: KID, wrap: SEALED }).parse(req.body);
     const r = await pool.query('UPDATE disk_heads SET wrap=$3 WHERE user_id=$1 AND kid=$2', [req.session!.userId, kid, wrap]);
     return r.rowCount ? { ok: true } : reply.code(409).send({ error: 'This device has another key than the Disk.' });
+  });
+
+  /**
+   * Files of chats, put on the Disk by the account's devices. Each names the chat's upload (`src`); whoever knows that
+   * id can download it anyway. An upload with an end of its own (view once, a chat with disappearing messages, a
+   * story) is refused, whatever the device says, and so is a file of a Disk. `dir` is the folder, made when it is not
+   * there. The answer says for each: in, had (it is or was on the Disk), no, wait (not uploaded whole yet), full.
+   */
+  app.post('/disk/attachments', { preHandler: requireDevice }, async (req, reply) => {
+    const { dir, items } = z.object({
+      dir: z.object({ id: UUID, meta: SEALED }),
+      items: z.array(z.object({ tag: TAG, src: UUID, id: UUID, file: UUID, meta: SEALED })).min(1).max(CHAT_ITEMS),
+    }).parse(req.body);
+    const me = req.session!.userId;
+    if (!(await pool.query('SELECT 1 FROM disk_heads WHERE user_id=$1', [me])).rowCount) return reply.code(409).send({ error: 'There is no Disk to put this on.' });
+    if (!(await take(`disk-chat:${me}`, CHAT_REQUESTS_AN_HOUR, 3_600_000))) return reply.code(429).send({ error: 'too many requests, try again later' });
+    const perUser = req.session!.fresh ? Math.min(NEW_BYTES, config.disk.perUser) : config.disk.perUser;
+    const states: ChatState[] = [];
+    // The room is looked at and taken in one step per account, as for every upload; one file at a time.
+    for (const i of items) states.push(await locked(`disk-room:${me}`, () => fromChat(me, perUser, dir, i), 60_000));
+    // The device that asked is told too: its own Disk window did not do this.
+    if (states.includes('in')) void tell(me, '').catch(() => {});
+    return { states };
+  });
+
+  /**
+   * Files that were deleted from a chat for everybody go from the Disk too, unless the person gave one another name
+   * or place there (then its row has a later version). The mark is written also where there is no row yet: another
+   * device may be about to put the file there.
+   */
+  app.post('/disk/attachments/drop', { preHandler: requireDevice }, async (req, reply) => {
+    const { tags } = z.object({ tags: z.array(TAG).min(1).max(500) }).parse(req.body);
+    const me = req.session!.userId;
+    if (!(await take(`disk-chat:${me}`, CHAT_REQUESTS_AN_HOUR, 3_600_000))) return reply.code(429).send({ error: 'too many requests, try again later' });
+    const files = await locked(`disk-room:${me}`, () => tx(async (c) => {
+      if (!(await c.query('SELECT 1 FROM disk_heads WHERE user_id=$1', [me])).rowCount) return [];
+      await c.query('INSERT INTO disk_tags (user_id, tag) SELECT $1, t FROM unnest($2::text[]) AS t ON CONFLICT DO NOTHING', [me, tags]);
+      await fewerMarks(c, me);
+      return (await c.query('DELETE FROM disk_items i USING disk_tags t WHERE t.user_id=$1 AND t.tag = ANY($2::text[]) AND i.id=t.item AND i.user_id=$1 AND i.v=1 RETURNING i.file', [me, tags])).rows.map((r) => r.file as string);
+    }), 60_000);
+    for (const f of files) if ((await readMeta(f))?.owner === me) await removeAttachment(f);
+    if (files.length) void tell(me, '').catch(() => {});
+    return { ok: true, deleted: files.length };
+  });
+
+  /**
+   * Rows that a device wrote while the Disk was closed, sealed again with the Disk's own key by a device that opened
+   * it. That is no change by the person: the version stays, and a row that has been changed since is left alone.
+   */
+  app.post('/disk/attachments/sealed', { preHandler: requireDevice }, async (req) => {
+    const { items } = z.object({ items: z.array(z.object({ id: UUID, meta: SEALED })).min(1).max(PACK_ITEMS) }).parse(req.body);
+    const r = await pool.query('UPDATE disk_items i SET meta=x.meta FROM unnest($2::uuid[], $3::text[]) AS x(id, meta) WHERE i.id=x.id AND i.user_id=$1 AND i.v=1', [req.session!.userId, items.map((i) => i.id), items.map((i) => i.meta)]);
+    return { ok: true, sealed: r.rowCount };
   });
 
   /**

@@ -24,7 +24,7 @@ const SLUG: Record<AppKind, Record<string, string>> = {
     salvo: 'artillery', buggies: 'rally', rotors: 'helicopter', pit: '3d-blocks', ahoy: 'pirates', homeguard: 'home-guard', volley: 'volleyball', pizza: 'pizza-driver',
   },
   tool: {
-    sheet: 'spreadsheet', docs: 'documents', code: 'code-editor', pdf: 'pdfs', photo: 'photoedit', synth: 'pocket-synth', translate: 'translator', ssh: 'ssh-client',
+    sheet: 'spreadsheet', docs: 'documents', code: 'code-editor', pdf: 'pdfs', photo: 'photoedit', stickers: 'sticker-maker', synth: 'pocket-synth', translate: 'translator', ssh: 'ssh-client', boomedit: 'boomeditor',
     // The person's own word for it.
     vr: 'vrchat',
   },

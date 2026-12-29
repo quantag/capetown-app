@@ -31,7 +31,7 @@ const Ground = memo(function Ground({ city, small, chosen, choose }: { city: Cit
       <circle cx={city.lake.x} cy={city.lake.z} r={city.lake.r} fill="#4f9bb0" stroke="#d8c79a" strokeWidth="1.2" />
       {!small && city.things.filter((t) => t.kind === 'tree').map((t, i) => <circle key={i} cx={t.x} cy={t.z} r="2.1" fill="#4c6f2f" opacity=".75" />)}
       {city.things.filter((t) => t.kind === 'fountain').map((t, i) => <circle key={i} cx={t.x} cy={t.z} r={t.r} fill="#7cc0d2" stroke="#fff" strokeWidth=".8" />)}
-      <g transform={`translate(${city.portal.x} ${city.portal.z}) scale(${small ? 2 : 1})`}><circle r="2.6" fill="#4b2a96" stroke="#c9a8ff" strokeWidth="1" /></g>
+      <circle cx={city.info.x} cy={city.info.z} r={small ? 3.4 : 1.8} fill="#ffb86a" stroke="#3b2413" strokeWidth=".7" />
       {city.buildings.map((b, i) => (
         <g key={b.folder.id} data-house={small ? undefined : b.folder.id} className={small ? undefined : 'cymhouse'} onClick={choose && ((e) => { e.stopPropagation(); choose(b); })}>
           <rect x={-b.w / 2} y={-b.d / 2} width={b.w} height={b.d} rx="1.4" transform={`translate(${b.x} ${b.z}) rotate(${-deg(b.a)})`} fill={styleOf(b.folder.id, i).board} stroke={chosen === b.folder.id ? '#ffb86a' : '#fff6e2'} strokeWidth={small ? 0 : chosen === b.folder.id ? 2.4 : 1} />
@@ -84,13 +84,13 @@ export function BigMap({ city, look, onDoor, onPlace, onPerson, onClose }: { cit
         <Ground city={city} chosen={chosen?.folder.id} choose={setChosen} />
         <g className="cymnames">
           {names.map((n) => <text key={n.id} x={n.x} y={n.z}>{n.name}</text>)}
-          <text x="0" y="0">{city.gate.app.name}</text><text x={city.portal.x} y={city.portal.z - 5}>Portal</text>
+          <text x="0" y="0">{city.gate.app.name}</text><text x={city.info.x} y={city.info.z - 4}>Info</text>
         </g>
         {now && <><Dots people={people.filter(inVillage)} size={1.9} /><g className="cymwho">{named.filter(inVillage).map((p) => <text key={p.id} x={p.x} y={p.z - 3.4}>{p.name}</text>)}</g><Me now={now} size={4} /></>}
       </svg>
       {chosen && <><h3>{chosen.folder.name}</h3><ul>{chosen.folder.apps.map((a) => <li key={a.id}><button type="button" data-walk={a.id} onClick={() => onDoor(a.id)}>{a.name}</button></li>)}</ul></>}
       {people.length > 0 && !!(named.length + nameless) && <><h3>Who is here</h3><ul className="cymlist">
-        {named.map((p) => <li key={p.id}><button type="button" data-who={p.name} disabled={!onPerson} onClick={() => onPerson?.(p.name)}><b>{p.name}</b> {p.planet ? 'on the other planet' : nearestTo(city, p.x, p.z)}</button></li>)}
+        {named.map((p) => <li key={p.id}><button type="button" data-who={p.name} disabled={!onPerson} onClick={() => onPerson?.(p.name)}><b>{p.name}</b> {p.planet ? 'on another planet' : nearestTo(city, p.x, p.z)}</button></li>)}
         {nameless > 0 && <li><span>{named.length ? 'and ' : ''}{nameless} with no name</span></li>}
       </ul></>}
     </div>

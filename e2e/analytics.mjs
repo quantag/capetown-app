@@ -87,7 +87,8 @@ try {
   check('after the sign-in an opened app is only added up, not listed', (await sum()) === had + 1 && !after.some((x) => /math/.test(x)), after.join(' | '));
   await A.goto(`${SITE}/help/`); await A.waitForSelector('h1');
   // g_state is the cookie of Google's sign-in button: here both sites are "localhost", which cookies do not tell apart by port.
-  const left = await A.evaluate(() => [...document.cookie.split('; ').filter((c) => !c.startsWith('g_state=')), ...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter(Boolean));
+  // capetown.opened is the village's list of opened apps (lib/opened.ts): it stays in the browser and the visits know nothing of it.
+  const left = await A.evaluate(() => [...document.cookie.split('; ').filter((c) => !c.startsWith('g_state=')), ...Object.keys(localStorage), ...Object.keys(sessionStorage)].filter((k) => k && k !== 'capetown.opened'));
   check('nothing of it is stored in the browser', !left.length, left.join(', '));
 
   // ---------- who is not counted ----------
@@ -100,7 +101,7 @@ try {
 
   await post('{"k":"page","n":"/"}', { 'user-agent': ua('dnt'), dnt: '1' }); await post('{"k":"page","n":"/"}', { 'user-agent': ua('gpc2'), 'sec-gpc': '1' });
   check('the server heeds the same wish by the header', (await rows('SELECT 1 FROM visits')).length === 1);
-  const pages = [...readFileSync(join(dir, 'sitemap.xml'), 'utf8').matchAll(/<loc>https:\/\/[^/]+([^<]*)/g)].map((m) => m[1]);
+  const pages = [...readFileSync(join(dir, 'sitemap.xml'), 'utf8').matchAll(/<loc>https:\/\/[^/]+([^<]*)/g)].map((m) => m[1].replace(/^\/(fr|es|de|it|uk|ar|hi|zh)(?=\/)/, '')); // a visit is told without the language (info.js)
   const names = execFileSync('npx', ['tsx', '-e', `Promise.all([import('./src/visits.ts'), import('../web/src/lib/addresses.ts')]).then(([m, a]) => { console.log(JSON.stringify(${JSON.stringify(pages)}.map((p) => { const n = a.named(p); return n ? a.counted(n) : p; }).filter((p) => m.nameOf('page', p) === 'other'))); process.exit(0); })`], { cwd: SERVER, env: process.env, encoding: 'utf8' });
   check('every page of the site is in the list of the server (a new game or tool gets its id in visits.ts)', pages.length > 60 && names.trim().endsWith('[]'), names);
   const log = readFileSync('/tmp/e2e/logs/api.log', { encoding: 'utf8', flag: 'a+' });

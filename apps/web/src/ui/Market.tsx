@@ -9,6 +9,7 @@ import {
   photoFrom, photoOf, priceOf, priceText, priceTyped, publish, remove, reportListing, sellerOf, setState, type Draft, type Kind, type Listing, type Mine, type NewPhoto, type Shop,
 } from '../lib/market/market';
 import { APP_URL } from '../lib/site';
+import { Full } from './Full';
 import { I, Icon } from './icons';
 import { go, marketWanted, takeMarketId } from './profileBus';
 import './market.css';
@@ -82,6 +83,7 @@ export default function Market({ guest = false, visitor, start, onClose }: { gue
           <b>{title}</b>
           {view.at === 'list' && account && <button className="link" name="mk-mine" onClick={() => { setErr(null); setView({ at: 'mine' }); }}>My listings{mine?.length ? ` (${mine.length})` : ''}</button>}
           {(view.at === 'list' || view.at === 'mine') && <button name="mk-sell" className="mksell" onClick={sell}><Icon d={I.plus} size={18} /> Sell</button>}
+          <Full app="market" />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <div className="body">

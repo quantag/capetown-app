@@ -1,8 +1,8 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { Suspense, lazy, useEffect, useRef, useState, type CSSProperties, type ComponentType, type MouseEvent, type ReactNode } from 'react';
-import { INFO_URL, OPEN, COPYRIGHT, ON_INFO, SOURCE_URL, inApp } from '../lib/site';
+import { Suspense, createElement, lazy, useEffect, useRef, useState, type CSSProperties, type ComponentType, type MouseEvent, type ReactNode } from 'react';
+import { APP_URL, INFO_URL, OPEN, COPYRIGHT, ON_INFO, SOURCE_URL, inApp } from '../lib/site';
 import { APPS_GAMES_TEXT, APPS_HEAD, APPS_LEAD, APPS_PATH, APPS_SEO_TITLE, SITE_TOOLS, TOOLS_HEAD, TOOLS_LEAD, TOOLS_MORE_TEXT, TOOLS_MORE_TITLE, TOOLS_PATH, TOOLS_PRIVATE, TOOLS_SEO_TITLE, siteTool, toolFolderPath, toolPath, toolSeoTitle, toolShot, type SiteTool } from '../lib/toolsSite';
 import { TOOLS } from './toolList';
 import { gameGroups, toolGroups } from '../lib/appGroups';
@@ -16,8 +16,11 @@ import { pastInfo } from '../lib/place';
 import { AccountAsk } from './AccountAsk';
 import { appOpened } from '../lib/appUse';
 import { visitPage } from '../lib/visit';
+import type { Meeting } from './City';
 import { CITY_PATH, CITY_SEO_TITLE } from '../lib/citySite';
 import { I, Icon } from './icons';
+import { chosenPage } from '../lib/siteLanguage';
+import { LanguageOffer, SiteLanguages } from './SiteLanguages';
 import type { AppPage as Page } from './AppPage';
 import { isOpenHash, openHash, type AppKind } from '../lib/appPages/hash';
 
@@ -30,12 +33,17 @@ import { isOpenHash, openHash, type AppKind } from '../lib/appPages/hash';
  * the press of Play or Try, which adds #play or #try to the address. Its program is loaded only then.
  */
 const ONE: Partial<Record<SiteGameId, ComponentType<any>>> = {
-  doubles: W.Doubles, mines: W.Mines, bricks: W.Bricks, sudoku: W.Sudoku, maze: W.Maze, blocks: W.Blocks, claim: W.Claim, skyguard: W.SkyGuard, fives: W.Fives, solitaire: W.Solitaire, python: W.Python, rooftops: W.Rooftops, cellars: W.Cellars, crates: W.Crates, salvo: W.Salvo, buggies: W.Buggies, rotors: W.Rotors, pit: W.Pit, coconuts: W.Coconuts, homeguard: W.HomeGuard, hanoi: W.Hanoi, ahoy: W.Ahoy, bomber: W.Bomber, volley: W.Volley, kingdoms: W.Kingdoms, empires: W.Empires, preferans: W.Preferans, trains: W.Trains, pizza: W.Pizza, builder: W.Builder, penguins: W.Penguins,
+  doubles: W.Doubles, mines: W.Mines, bricks: W.Bricks, sudoku: W.Sudoku, maze: W.Maze, blocks: W.Blocks, claim: W.Claim, skyguard: W.SkyGuard, fives: W.Fives, solitaire: W.Solitaire, python: W.Python, rooftops: W.Rooftops, cellars: W.Cellars, crates: W.Crates, salvo: W.Salvo, buggies: W.Buggies, rotors: W.Rotors, pit: W.Pit, coconuts: W.Coconuts, homeguard: W.HomeGuard, hanoi: W.Hanoi, ahoy: W.Ahoy, bomber: W.Bomber, volley: W.Volley, kingdoms: W.Kingdoms, empires: W.Empires, preferans: W.Preferans, trains: W.Trains, pizza: W.Pizza, builder: W.Builder, penguins: W.Penguins, fashion: W.Fashion,
 };
 // The halls of fame are the one part that asks the server anything, so they are loaded only at their own address.
 const FameSite = lazy(() => import('./FameSite'));
 // The city of apps, with its 3D program: only at its own address.
 const City = lazy(() => import('./City'));
+/** The village as a guest: the way to the others is loaded when somebody presses "Meet others". A profile opens at its own address. */
+const VISITOR: Meeting = {
+  guest: true, join: () => import('../lib/city/meetGuest').then((m) => m.joinAsGuest()), lookOf: (name) => import('../lib/city/meetGuest').then((m) => m.guestLook(name)),
+  profile: (name) => { window.open(`${APP_URL}/profiles/${encodeURIComponent(name.slice(1))}`, '_blank', 'noopener'); },
+};
 // The page of one app: with its words it is a part of its own. main.tsx fetches it before the first drawing when the address asks for it.
 let appPage: typeof Page | undefined;
 export const loadAppPage = () => import('./AppPage').then((m) => { appPage = m.AppPage; return { default: m.AppPage }; });
@@ -76,6 +84,9 @@ export function GamesSite() {
   // The steps of the visit: every page, and a tool that is opened (a game says so itself, GameKit.tsx).
   useEffect(() => { const n = named(location.pathname); visitPage(n ? counted(n) : location.pathname); if (tool && ToolView) appOpened('t', tool.id); }, [page, id, fame, tool?.id, inside, at.open]);
   const goPath = (path: string) => {
+    // On to a page that exists in the chosen language; an app itself opens here.
+    const there = path.includes('#') ? undefined : chosenPage(path);
+    if (there) { location.href = there; return; }
     const here = location.pathname + location.hash;
     if (here !== path) { tops.current.set(location.pathname, window.scrollY); history.pushState({ opened: isOpenHash(path.slice(path.indexOf('#'))) }, '', path); }
     const now = fromPath();
@@ -86,6 +97,8 @@ export function GamesSite() {
   const close = () => {
     if (!isOpenHash(location.hash) || leaving.current) return;
     if ((history.state as { opened?: boolean } | null)?.opened) { leaving.current = true; history.back(); return; }
+    const there = chosenPage(location.pathname);
+    if (there) { leaving.current = true; location.replace(there); return; }
     history.replaceState(null, '', location.pathname);
     setInvite(false); arrive(fromPath());
   };
@@ -141,9 +154,11 @@ export function GamesSite() {
               : <><a href={GAMES_PATH} aria-current={page === 'games' ? 'page' : undefined} onClick={to(GAMES_PATH)}>Games</a>
                 <a href={TOOLS_PATH} data-nav-tools aria-current={page === 'tools' ? 'page' : undefined} onClick={to(TOOLS_PATH)}>Tools</a></>}
             <a href="/">Messenger</a>
+            {ON_INFO && (typeof document === 'undefined' ? createElement('langs') : <SiteLanguages />)}
           </nav>
         </div>
       </header>
+      {ON_INFO && <LanguageOffer />}
 
       {pastInfo() && <p className="gmoved" role="note">CapeTown is now GateCape: <a href={INFO_URL + location.pathname}>{new URL(INFO_URL).host}</a>. What you saved in this browser stays on this page.</p>}
       {page === 'apps' && <>
@@ -262,9 +277,9 @@ export function GamesSite() {
         </div>
       </footer>
 
-      {city && <Suspense fallback={null}><City paused={page !== 'city'} onOpen={(app) => goPath(app.path + openHash(app.kind === 'tool' ? 'tool' : 'game'))} /></Suspense>}
+      {city && <Suspense fallback={null}><City meet={VISITOR} paused={page !== 'city'} onOpen={(app) => goPath(app.path + openHash(app.kind === 'tool' ? 'tool' : 'game'))} /></Suspense>}
       <Suspense fallback={null}>
-        {One && <One onClose={close} onChallenge={() => setInvite(true)} />}
+        {One && <One onClose={close} onChallenge={() => setInvite(true)} {...(playing?.id === 'cellars' ? { onEditor: () => goPath(toolPath('boomedit') + openHash('tool')) } : {})} />}
         {ToolView && <ToolView {...(entry?.Try ? {} : { guest: true })} onClose={close} />}
         {playing?.two && <LocalBoard key={playing.id} kind={playing.id as GameKind} onClose={close} />}
       </Suspense>

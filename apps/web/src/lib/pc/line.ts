@@ -5,8 +5,8 @@ import { api, getToken } from '../api';
 import { API_URL } from '../apiUrl';
 
 /**
- * A machine of one's own on GateCape's server (apps/server/src/pc.ts, deploy/pc), and one terminal in it. The line is
- * encrypted to the server, not end to end: the machine runs there.
+ * A machine of one's own on GateCape's server (apps/server/src/pc.ts, deploy/pc), and one terminal in it or its files
+ * (./files.ts). The line is encrypted to the server, not end to end: the machine runs there.
  */
 export interface Machine {
   is: 'on' | 'off' | 'none'; terminals: number[]; ready: boolean;
@@ -31,6 +31,9 @@ export const WHY: Record<string, string> = {
   restart: 'The PCs of this server are being restarted. Your files are still there.',
   erased: 'The PC was erased.',
   elsewhere: 'This terminal was opened in another window or on another device.',
+  files: 'The files of this PC are open in other windows already. Close FM there first.',
+  none: 'You have no PC yet. Create it in Apps, Development, PC. After that its files open here.',
+  protocol: 'The server cannot do this yet. It needs its update first.',
   exit: 'This terminal has ended.',
   closed: 'The connection was lost. Programs in the terminal go on for a while: connect again to come back to them.',
 };
@@ -42,14 +45,14 @@ export const stop = async (): Promise<Machine> => said(await api('POST', '/pc/st
 export const erase = async (): Promise<Machine> => said(await api('DELETE', '/pc'));
 
 export interface Line { write: (b: Uint8Array) => void; resize: (cols: number, rows: number) => void; close: () => void; /** How it ended, as a word of WHY. */ end: Promise<string> }
-/** Opens terminal `n`, and starts the machine if it does not run. Coming back to a terminal shows its last lines again. */
-export function connect(n: number, size: { cols: number; rows: number }, on: { open: () => void; data: (b: Uint8Array) => void }): Line {
+/** Opens terminal `n`, or the way to the files, and starts the machine if it does not run. Coming back to a terminal shows its last lines again. */
+export function connect(n: number | 'files', size: { cols: number; rows: number }, on: { open: () => void; data: (b: Uint8Array) => void }): Line {
   const ws = new WebSocket(`${API_URL.replace(/^http/, 'ws')}/pc`);
   ws.binaryType = 'arraybuffer';
   let open = false, now = size;
   const say = (x: string | Uint8Array<ArrayBuffer>) => { if (ws.readyState === WebSocket.OPEN) ws.send(x); };
   const end = new Promise<string>((done) => {
-    ws.onopen = () => say(JSON.stringify({ token: getToken(), n, ...size }));
+    ws.onopen = () => say(JSON.stringify(n === 'files' ? { token: getToken(), files: true } : { token: getToken(), n, ...size }));
     ws.onmessage = (e) => {
       if (typeof e.data !== 'string') return on.data(new Uint8Array(e.data));
       if (open) return;

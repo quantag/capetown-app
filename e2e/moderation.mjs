@@ -169,12 +169,15 @@ try {
   await MOD.p.screenshot({ path: '/mnt/project-files/capetown/redesign/moderation-reports.png' }).catch(() => {});
 
   // Suspend
+  await call(T, 'PUT', '/me/favorites', { apps: ['g:pit'] });
+  const starred = async () => (await one('SELECT count(*)::int AS n FROM app_stars WHERE app=$1', ['g:pit'])).n, hadStar = await starred();
   await MOD.p.click(`.modcase[data-target="${T.id}"] button[name=suspend]`);
   await MOD.p.selectOption('.modsuspend select[name=days]', '1'); await MOD.p.selectOption('.modsuspend select[name=reason]', 'spam');
   await MOD.p.click('button[name=dosuspend]');
   await T.p.waitForSelector('.card.suspended', { timeout: 20000 });
   check('the suspended person sees until when and why', /Until .*Reason: spam or scam/.test(await T.p.textContent('.suspendedtext')));
   await T.p.screenshot({ path: '/mnt/project-files/capetown/redesign/suspended.png' }).catch(() => {});
+  check('a suspended account is no longer counted in Favorites', hadStar >= 1 && (await starred()) === hadStar - 1);
   const blocked = await call(T, 'GET', '/conversations');
   check('everything else answers that the account is suspended', blocked.status === 403 && /"code":"suspended"/.test(blocked.body));
   check('closing erased the disclosed message and the note on the server', (await one('SELECT count(*)::int AS n FROM reports WHERE target=$1 AND (evidence IS NOT NULL OR note IS NOT NULL OR closed_at IS NULL)', [T.id])).n === 0);

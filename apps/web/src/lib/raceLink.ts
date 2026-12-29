@@ -10,7 +10,7 @@ import { MAX_PACKET, MAX_PIECE } from './games/race';
  * packets only: no microphone, no camera. The call server only carries the packets. Each one is encrypted here,
  * before it leaves, with AES-256-GCM under a key that only the chat's members can make:
  *
- *   secret = the chat's MLS exporter (label "capetown-race", "capetown-ahoy" for a battle of ships, "capetown-bomber" for a match of Bomber, "capetown-volley" for volleyball, "capetown-preferans" for a table of cards, "capetown-vr" for a room of VR chat; context: the race's id), per MLS epoch
+ *   secret = the chat's MLS exporter (label "capetown-race", "capetown-ahoy" for a battle of ships, "capetown-bomber" for a match of Bomber, "capetown-volley" for volleyball, "capetown-preferans" for a table of cards, "capetown-vr" for a room of VR chat, "capetown-builder" for an island of Builder; context: the race's id), per MLS epoch
  *   key    = HKDF(secret, salt: a random value the sender chose when it joined, info: the sender's user:device)
  *   nonce  = the kind of packet and a counter that only grows
  *
@@ -29,19 +29,22 @@ const HEAD = 1 + 4 + 16 + 8 + 8;
 const LATE_MS = 4000, OLD_KEY_MS = 5000, CLOCKS_MS = 5 * 60_000;
 const te = new TextEncoder();
 
-export type RaceLabel = 'capetown-race' | 'capetown-ahoy' | 'capetown-bomber' | 'capetown-volley' | 'capetown-preferans' | 'capetown-vr';
+export type RaceLabel = 'capetown-race' | 'capetown-ahoy' | 'capetown-bomber' | 'capetown-volley' | 'capetown-preferans' | 'capetown-vr' | 'capetown-builder';
 export interface Person { id: string; user: string; at: number }
 export interface RaceLink {
   me: string;
   /** Who is in the room, earliest first: members of the chat only, one device for each user. */
   people(): Person[];
-  send(kind: Kind, data: Uint8Array): void;
+  /** Every device in the room, whoever it is: also those that only listen. */
+  everyone(): Person[];
+  /** `to`: only the devices named there get it from the call server. */
+  send(kind: Kind, data: Uint8Array, to?: string[]): void;
   close(): void;
 }
 interface Peer { join: string; keys: Map<number, Promise<CryptoKey>>; last: [number, number]; time: number; lead: number }
 
-export async function joinRace(convId: string, raceId: string, on: { packet: (from: string, kind: Kind, data: Uint8Array) => void; change: () => void; closed: () => void }, label: RaceLabel = 'capetown-race'): Promise<RaceLink> {
-  const me = engine.myIdentity, most = label === 'capetown-preferans' ? MAX_PIECE : MAX_PACKET;
+export async function joinRace(convId: string, raceId: string, on: { packet: (from: string, kind: Kind, data: Uint8Array) => void; change: () => void; closed: () => void; /** Asked before anything is done with a packet: true throws it away at once. For people who were put out or blocked, so that they cannot fill the row the others wait in. */ drop?: (from: string) => boolean }, label: RaceLabel = 'capetown-race'): Promise<RaceLink> {
+  const me = engine.myIdentity, most = label === 'capetown-preferans' || label === 'capetown-builder' ? MAX_PIECE : MAX_PACKET;
   // The secret of each epoch this device holds; an older one is forgotten a few seconds after a newer one came.
   const secrets = new Map<number, Promise<CryptoKey>>();
   let epoch = -1;
@@ -113,7 +116,7 @@ export async function joinRace(convId: string, raceId: string, on: { packet: (fr
   // beyond a few hundred waiting, new ones are dropped.
   let waiting = 0;
   room.on(RoomEvent.DataReceived, (payload: Uint8Array, p?: RemoteParticipant) => {
-    if (!p || waiting >= 300) { stats.refused++; return; }
+    if (!p || on.drop?.(p.identity) || waiting >= 300) { stats.refused++; return; }
     waiting++;
     inbox = inbox.then(() => open(p.identity, payload)).catch(() => {}).then(() => { waiting--; });
   });
@@ -126,7 +129,7 @@ export async function joinRace(convId: string, raceId: string, on: { packet: (fr
   const joinedAt = Date.now();
 
   let outbox: Promise<void> = Promise.resolve();
-  const send = (kind: Kind, data: Uint8Array) => {
+  const send = (kind: Kind, data: Uint8Array, to?: string[]) => {
     if (closed || data.length > most) return;
     const ep = epoch, n = ++counter[kind], head = new Uint8Array(HEAD), v = new DataView(head.buffer);
     head[0] = kind; v.setUint32(1, ep); head.set(join, 5); v.setUint32(21, Math.floor(n / 2 ** 32)); v.setUint32(25, n >>> 0); v.setFloat64(29, Date.now());
@@ -137,17 +140,19 @@ export async function joinRace(convId: string, raceId: string, on: { packet: (fr
       const sealed = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv: nonce(kind, n), additionalData: aad(head, me) as Uint8Array<ArrayBuffer> }, await k, data as Uint8Array<ArrayBuffer>));
       const out = new Uint8Array(HEAD + sealed.length); out.set(head); out.set(sealed, HEAD);
       stats.last = out;
-      if (!closed) await room.localParticipant.publishData(out, { reliable: kind === 1 });
+      if (!closed) await room.localParticipant.publishData(out, { reliable: kind === 1, ...(to ? { destinationIdentities: to } : {}) });
     }).catch(() => {});
   };
-  const people = (): Person[] => {
+  const everyone = (): Person[] => {
     const all: Person[] = [{ id: me, user: me.split(':')[0], at: room.localParticipant.joinedAt?.getTime() ?? joinedAt }];
     for (const p of room.remoteParticipants.values()) all.push({ id: p.identity, user: p.identity.split(':')[0], at: p.joinedAt?.getTime() ?? Date.now() });
-    all.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
-    const seen = new Set<string>();
+    return all.sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+  };
+  const people = (): Person[] => {
+    const all = everyone(), seen = new Set<string>();
     return all.filter((p) => member(p.user) && !seen.has(p.user) && !!seen.add(p.user));
   };
-  const link: RaceLink = { me, people, send, close };
+  const link: RaceLink = { me, people, everyone, send, close };
   if (import.meta.env.DEV) Object.assign(link, { stats, raw: (b: Uint8Array) => room.localParticipant.publishData(b as Uint8Array<ArrayBuffer>, { reliable: true }) });
   return link;
 }

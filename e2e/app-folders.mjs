@@ -15,7 +15,7 @@ const mk = async (email, opts) => { const p = await (await b.newContext(opts)).n
 const shot = (p, name) => p.screenshot({ path: `${SHOTS}/${name}.png` }).catch(() => {});
 const head = (p) => p.textContent('.tabhead h1');
 const folders = (p) => p.$$eval('.appfolders button', (els) => els.map((e) => e.name).join());
-const GAME_SUBS = 'sub-board,sub-puzzle,sub-arcade,sub-action,sub-create,sub-all', ROOT = 'folder-games,folder-productivity,folder-ai,folder-development,folder-life,folder-media,folder-music,folder-business,folder-vr,folder-tools';
+const GAME_SUBS = 'sub-board,sub-puzzle,sub-arcade,sub-action,sub-create,sub-all', ROOT = 'folder-games,folder-productivity,folder-office,folder-ai,folder-development,folder-life,folder-media,folder-music,folder-business,folder-vr,folder-tools';
 const names = (p) => p.$$eval('.apps .gamegrid [name^=app-], .apps .gamegrid [name^=tool-], .apps .gamegrid [data-tool]', (els) => els.map((e) => (e.name || `tool-${e.dataset.tool}`).replace(/^(app|tool)-/, '')).join());
 const tabApps = '.tabbar button:has-text("Apps")';
 
@@ -26,7 +26,7 @@ try {
   await shot(A, 'folders-desktop');
   await A.click('button[name=folder-games]');
   check('Games shows its subfolders and no game', (await folders(A)) === GAME_SUBS && !(await A.$('button[name^=app-]:not([name=app-fame])')) && (await head(A)) === 'Games', await folders(A));
-  check('a subfolder says how many games it holds', (await A.textContent('button[name=sub-board] .small')) === '5 games' && (await A.textContent('button[name=sub-all] .small')) === '34 games');
+  check('a subfolder says how many games it holds', (await A.textContent('button[name=sub-board] .small')) === '5 games' && (await A.textContent('button[name=sub-all] .small')) === '35 games');
   await shot(A, 'subfolders-games-desktop');
   await A.click('button[name=sub-board]');
   check('a subfolder holds its games only', (await names(A)) === 'chess,checkers,reversi,solitaire,preferans' && (await head(A)) === 'Board and cards', await names(A));
@@ -38,17 +38,17 @@ try {
   let seen = [];
   for (const sub of GAME_SUBS.split(',').slice(0, -1)) { await A.click(`button[name=${sub}]`); seen.push(...(await names(A)).split(',')); await A.click('button[name=folderback]'); }
   await A.click('button[name=sub-all]');
-  check('All games holds all the games', (await A.$$('.apps .gamegrid button[name^=app-]')).length === 34 && (await head(A)) === 'All games');
-  check('every game is in one subfolder', seen.length === 34 && (await names(A)).split(',').sort().join() === seen.sort().join(), seen.length);
+  check('All games holds all the games', (await A.$$('.apps .gamegrid button[name^=app-]')).length === 35 && (await head(A)) === 'All games');
+  check('every game is in one subfolder', seen.length === 35 && (await names(A)).split(',').sort().join() === seen.sort().join(), seen.length);
   await shot(A, 'folders-games-desktop');
   await A.click('button[name=folderback]'); await A.click('button[name=folderback]');
   check('the arrow leads back to the folders', (await folders(A)) === ROOT && (await head(A)) === 'Apps');
   // Every kind of tool is a folder of its own beside Games, and every tool is in one of them.
   seen = [];
   for (const f of ROOT.split(',').slice(1)) { await A.click(`button[name=${f}]`); seen.push(...(await names(A)).split(',')); await A.click('button[name=folderback]'); }
-  check('every tool is in one folder', seen.length === 34 && new Set(seen).size === 34, seen.join());
+  check('every tool is in one folder', seen.length === 38 && new Set(seen).size === 38, seen.join());
   await A.click('button[name=folder-development]');
-  check('a folder holds its tools only', (await names(A)) === 'code,vpn,monitor,ssh,db,git,tester' && (await head(A)) === 'Development' && !(await A.$('.appfolder')), await names(A));
+  check('a folder holds its tools only', (await names(A)) === 'projects,code,vpn,monitor,ssh,db,git,tester,boomedit' && (await head(A)) === 'Development' && !(await A.$('.appfolder')), await names(A));
   await shot(A, 'folder-development-desktop');
   await A.click('button[name=folderback]'); await A.click('button[name=folder-tools]');
   check('Tools holds what fits nowhere else, and no game', (await head(A)) === 'Tools' && (await names(A)) === 'math,translate,vault,shareit' && !(await A.$('.toolspage button[name^=app-]')), await names(A));
@@ -69,7 +69,7 @@ try {
   check('on a phone the subfolders stand two in a row and fit', await P.$$eval('.appfolder', (els) => { const r = els.map((e) => e.getBoundingClientRect()); return els.length === 6 && r[0].top === r[1].top && r[2].top > r[0].bottom && r.every((x) => x.left >= 0 && x.right <= innerWidth); }));
   await shot(P, 'subfolders-games-phone');
   await P.click(tabApps);
-  check('on a phone the folders stand two in a row', await P.$$eval('.appfolder', (els) => { const [a, c] = els.map((e) => e.getBoundingClientRect()); return els.length === 10 && a.top === c.top && a.left >= 0 && c.right <= innerWidth && a.right < c.left; }));
+  check('on a phone the folders stand two in a row', await P.$$eval('.appfolder', (els) => { const [a, c] = els.map((e) => e.getBoundingClientRect()); return els.length === 11 && a.top === c.top && a.left >= 0 && c.right <= innerWidth && a.right < c.left; }));
   await shot(P, 'folders-phone');
   await P.click('button[name=folder-productivity]'); await P.waitForSelector('button[name=tool-calendar]');
   check('the tools fit on a phone', await P.$$eval('.toolspage .gamecard', (els) => els.length >= 3 && els.every((e) => { const r = e.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && e.scrollHeight <= e.clientHeight + 1; })));

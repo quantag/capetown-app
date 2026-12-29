@@ -8,32 +8,47 @@ import './info/place';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { defineConfig, loadEnv, type Plugin } from 'vite';
+import { defineConfig, loadEnv, runnerImport, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
 import sharp from 'sharp';
-import { BUILD, RELEASES, VERSION, gamesPages, pdfFiles, publicUrls } from './vite.config';
+import { BUILD, RELEASES, VERSION, frame, gamesPages, pdfFiles, publicUrls } from './vite.config';
 import { TERMINAL, TERMINAL_SHOTS, TERMINAL_PATH, terminalInstaller, terminalVersion } from './info/terminal';
-import { pages, render } from './info/pages';
+import { alternates, everyPage } from './info/pages';
 import { MOVED, movedPage } from './info/help';
 import { INFO_URL, ON_INFO } from './src/lib/site';
 
 const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 
+/** The pages of the apps as their own component draws them (info/apps.ts), for the other languages. */
+const apps = runnerImport<typeof import('./info/apps')>(here('info/apps.ts'), { configFile: false, root: here('.'), logLevel: 'error' }).then((m) => m.module.apps);
+
 const infoPages = (): Plugin => ({
   name: 'capetown-info',
   enforce: 'post',
+  // Which of them exist in which language, for the menu and the links of the English pages (src/lib/siteLanguage.ts).
+  async config() {
+    const list = await apps, { ready } = everyPage(RELEASES, list);
+    return { define: { __APP_LANGUAGES__: JSON.stringify(Object.fromEntries(list.map((p) => [p.path, [...ready(p.path)].join(' ')]).filter(([, l]) => l))) } };
+  },
   async writeBundle(options) {
     const dir = options.dir!, put = (name: string, text: string) => { mkdirSync(`${dir}/${name}`.replace(/\/[^/]*$/, ''), { recursive: true }); writeFileSync(`${dir}/${name}`, text); };
     const css = readFileSync(here('info/info.css'), 'utf8'), js = readFileSync(here('info/info.js'), 'utf8').replace('%API%', (process.env.VITE_API_URL ?? loadEnv('production', here('.'), 'VITE_').VITE_API_URL ?? '').replace(/[^a-z0-9.:/-]/gi, '')), games = readFileSync(here('info/games.css'), 'utf8');
     const v = (t: string) => createHash('sha256').update(t).digest('hex').slice(0, 10);
-    // The games pages, written by the games plugin just before, get this site's colours.
-    const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(`${d}/${f}`).isDirectory() ? walk(`${d}/${f}`) : [`${d}/${f}`]));
-    for (const f of [...['games', 'tools', 'apps', 'city'].flatMap((d) => walk(`${dir}/${d}`))].filter((x) => x.endsWith('.html'))) writeFileSync(f, readFileSync(f, 'utf8').replace('</head>', `<link rel="stylesheet" href="/games.css?v=${v(games)}" /></head>`));
     // Pages, with their style sheet and script under an address that changes with the content.
     put('info.css', css); put('info.js', js); put('games.css', games);
     if (!ON_INFO) throw new Error('info/place.ts must be the first import.');
-    const all = pages(RELEASES);
-    for (const p of all) put(p.path === '/404' ? '404.html' : `${p.path.slice(1)}index.html`, render(p).replace('%CSS%', v(css)).replace('%JS%', v(js)));
+    if (!frame.html) throw new Error('The frame of the apps\u2019 pages is gone.');
+    const { files: all, gaps, ready } = everyPage(RELEASES, await apps, frame.html);
+    // The games pages, written by the games plugin just before, get this site's colours and name their languages.
+    const walk = (d: string): string[] => readdirSync(d).flatMap((f) => (statSync(`${d}/${f}`).isDirectory() ? walk(`${d}/${f}`) : [`${d}/${f}`]));
+    const colours = (html: string, more = '') => html.replace('</head>', () => `${more}<link rel="stylesheet" href="/games.css?v=${v(games)}" /></head>`);
+    for (const f of [...['games', 'tools', 'apps', 'city'].flatMap((d) => walk(`${dir}/${d}`))].filter((x) => x.endsWith('.html'))) {
+      const html = readFileSync(f, 'utf8'), path = /<link rel="canonical" href="https:\/\/[^/"]+([^"]*)"/.exec(html)?.[1] ?? '';
+      writeFileSync(f, colours(html, alternates(path, ready(path))));
+    }
+    for (const p of all) put(p.path === '/404' ? '404.html' : `${p.path.slice(1)}index.html`, (p.html.includes('<div id="root">') ? colours(p.html) : p.html).replace('%CSS%', v(css)).replace('%JS%', v(js)));
+    // The other languages (info/languages.ts): what is missing never stops a build, but it is said.
+    for (const [code, list] of Object.entries(gaps)) if (list.length) console.warn(`info/lang/${code}.json: ${new Set(list.map((g) => g.key)).size} passages without a translation, on ${new Set(list.map((g) => g.page)).size} pages (pnpm --filter @capetown/web langs)`);
     // The pages that became parts of the one documentation page, /help/: each address leads to its part.
     put('moved.js', readFileSync(here('info/moved.js'), 'utf8'));
     for (const m of MOVED) put(`${m.from.slice(1)}index.html`, movedPage(m));
@@ -57,7 +72,7 @@ const infoPages = (): Plugin => ({
     }
     // The larger pictures of the apps' own pages, as tools/app-shots made them.
     for (const f of readdirSync(here('public/shots')).filter((x) => x.endsWith('.webp'))) copyFileSync(here(`public/shots/${f}`), `${dir}/shots/${f}`);
-    const urls = [...all.filter((p) => p.path !== '/404').map((p) => INFO_URL + p.path), ...publicUrls()];
+    const urls = [...all.filter((p) => p.listed).map((p) => INFO_URL + p.path), ...publicUrls()];
     put('sitemap.xml', `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${u}</loc></url>`).join('\n')}\n</urlset>\n`);
     put('robots.txt', `User-agent: *\nAllow: /\n\nSitemap: ${INFO_URL}/sitemap.xml\n`);
     put('version.json', JSON.stringify({ build: BUILD, version: VERSION }));

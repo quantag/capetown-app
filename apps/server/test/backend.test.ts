@@ -18,7 +18,7 @@ describe("the monitor's picture for the Backend page", () => {
       state: { told: ['db'], sent: [5], parts: { api: { down: false, fails: 0, oks: 9, since: 10, note: 'old note' }, db: { down: true, fails: 3, oks: 0, since: 20, note: 'ECONNREFUSED' }, made_up: { down: true, since: 1 } } },
     }));
     const m = await monitorPicture(p);
-    expect(m).toEqual({ at: 1000, parts: [{ code: 'api', down: false, since: 10 }, { code: 'db', down: true, since: 20, note: 'ECONNREFUSED' }] });
+    expect(m).toEqual({ at: 1000, parts: [{ code: 'api', down: false, since: 10 }, { code: 'db', down: true, since: 20, note: 'ECONNREFUSED' }], log: [] });
     expect(JSON.stringify(m)).not.toContain('secret');
   });
   it('cuts a long note', async () => {

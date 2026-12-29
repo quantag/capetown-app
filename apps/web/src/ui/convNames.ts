@@ -10,6 +10,7 @@ export function convTitle(c: Conversation): string {
   if (c.biz) return engine.groupName(c) ?? 'Business';
   if (c.title) return c.title;
   const others = c.userIds.filter((u) => u !== engine.me?.id);
+  if (!others.length && c.kind === 'direct' && c.peer) return engine.nameOf(c.peer); // they are not in it (any more)
   if (!others.length) return c.kind === 'direct' ? 'Waiting for contact…' : 'Just you';
   return others.map((u) => engine.nameOf(u)).join(', ');
 }
@@ -19,6 +20,6 @@ export function convAvatar(c: Conversation): string | undefined {
   if (c.biz && (!c.biz.customer || c.biz.customer === engine.me?.id)) return engine.bizInfo(c.biz.id)?.logo || engine.iconOf(c);
   if (c.biz?.customer) return engine.avatarOf(c.biz.customer);
   if (c.kind !== 'direct') return engine.iconOf(c);
-  const other = c.userIds.find((u) => u !== engine.me?.id);
+  const other = c.userIds.find((u) => u !== engine.me?.id) ?? c.peer;
   return other ? engine.avatarOf(other) : undefined;
 }

@@ -3,9 +3,12 @@
 
 import { isGuest, needAccount } from '../guest';
 import { api, ApiError } from '../api';
-import { decryptFile, encryptAndUpload } from '../attachments';
+import { canRun } from '../files/risky';
+import { decryptFile, encryptAndUpload, safeMime } from '../attachments';
 import { b64, unb64, uuid } from '../bytes';
-import { NAME_MAX, kidOf, metaKey, newCode, newDiskKey, openMeta, sealMeta, unwrapKey, wrapKey, type Meta } from './crypto';
+import { NAME_MAX, cleanName, kidOf, metaKey, newCode, newDiskKey, openMeta, sealMeta, unwrapKey, wrapKey, type Meta } from './crypto';
+import { keepSlot, roomMade } from './chats';
+import { inboxOf, takeOut, type Inbox } from './inbox';
 import { vaultFind, vaultRemove, vaultSave } from '../vault/apps';
 
 /**
@@ -19,7 +22,7 @@ interface Row { id: string; file?: string; size: number; meta: string; v: number
 export interface Listing { head: Head | null; used: number; limit: number; fileMax: number; itemsMax: number; items: Row[] }
 /** One file or folder, readable. */
 export interface Item { id: string; name: string; parent: string | null; folder: boolean; size: number; time: number; mime: string; v: number; file?: string; meta: Meta }
-export interface Open { kid: string; dk: Uint8Array<ArrayBuffer>; key: CryptoKey }
+export interface Open { kid: string; dk: Uint8Array<ArrayBuffer>; key: CryptoKey; /** For the rows that devices wrote while the Disk was closed (./inbox.ts). */ inbox: Inbox }
 
 /** On the public page the Disk is an example (./example.ts): whatever would read or change a real one asks for the sign-in. */
 const mine = (): void => { if (isGuest()) throw needAccount('A Disk of your own comes with a free GateCape account: files are encrypted on your device, and its key lies in your Vault.'); };
@@ -33,7 +36,12 @@ export async function listing(): Promise<Listing> {
 const site = (kid: string) => `disk://${kid}`;
 const entry = (dk: Uint8Array, kid: string) => ({ kind: 'key' as const, name: 'Disk key', site: site(kid), secret: b64(dk), note: 'The key of your Disk in Apps, Tools. Without it the files on the Disk cannot be read: do not delete or change it.' });
 const WHY = 'To open your Disk';
-async function opened(dk: Uint8Array<ArrayBuffer>, kid: string): Promise<Open> { return { kid, dk, key: await metaKey(dk) }; }
+async function opened(dk: Uint8Array<ArrayBuffer>, kid: string): Promise<Open> {
+  const inbox = inboxOf(dk, kid);
+  // From the first opening on, the files of chats come here by themselves, on all of the person's devices.
+  void keepSlot(inbox.slot).catch((e) => console.warn('the letter box of the Disk', e));
+  return { kid, dk, key: await metaKey(dk), inbox };
+}
 
 /** The key from the Vault, which asks the person to open it. Null: the Vault has no key for this Disk. */
 export async function openDisk(head: Head): Promise<Open | null> {
@@ -76,17 +84,32 @@ export async function newRecoveryCode(o: Open): Promise<string> {
 // ---------- the list ----------
 /** What the rows say. A row that this key does not open is left out and counted. */
 export async function readItems(o: Open, rows: Row[]): Promise<{ items: Item[]; unread: number }> {
-  const items: Item[] = [];
+  const items: Item[] = [], came: Item[] = [];
   let unread = 0;
   for (const r of rows) {
-    const m = await openMeta(o.key, r.id, r.meta);
+    let m = await openMeta(o.key, r.id, r.meta), fresh = false;
+    if (!m) { m = await takeOut(o.inbox, r.id, r.meta, !r.file); fresh = !!m; }
+    // The sender of a chat said what such a file is: only a picture, a sound or a film is believed, and not of a name that can run.
+    if (m?.c) { const t = safeMime(m.m ?? ''); m.m = t === 'application/octet-stream' || canRun(m.n) ? '' : t; }
     if (!m || !!m.f !== !!r.file || (m.f && m.f.id !== r.file)) { unread++; continue; }
     items.push({ id: r.id, name: m.n, parent: m.p, folder: !r.file, size: m.s ?? 0, time: m.t ?? r.at, mime: m.m ?? '', v: r.v, file: r.file, meta: m });
+    if (fresh) came.push(items[items.length - 1]);
   }
+  if (came.length) sealAgain(o, items, came);
   // Something whose folder is gone (deleted on another device at the same moment) shows at the top, not nowhere.
   const folders = new Set(items.filter((i) => i.folder).map((i) => i.id));
   for (const i of items) if (i.parent && !folders.has(i.parent)) i.parent = null;
   return { items, unread };
+}
+/**
+ * Rows from the letter box, sealed again with the Disk's own key, which is quicker to read. Their names are made
+ * single now: a phone calls every photo "image.jpg", and the device that put a file in cannot see what is there.
+ */
+function sealAgain(o: Open, items: Item[], came: Item[]): void {
+  for (const i of came.sort((a, b) => a.time - b.time || (a.id < b.id ? -1 : 1))) if (!i.folder) { i.name = freeName(items.filter((x) => x !== i), i.parent, i.name); i.meta = { ...i.meta, n: i.name }; }
+  void (async () => {
+    for (let at = 0; at < came.length; at += 200) await api('POST', '/disk/attachments/sealed', { items: await Promise.all(came.slice(at, at + 200).map(async (i) => ({ id: i.id, meta: await sealMeta(o.key, i.id, i.meta) }))) });
+  })().catch((e) => console.warn('files of chats on the Disk', e));
 }
 export const childrenOf = (items: Item[], parent: string | null) => items.filter((i) => i.parent === parent).sort((a, b) => Number(b.folder) - Number(a.folder) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
 /** A folder with everything in it, at any depth. */
@@ -97,11 +120,7 @@ export function within(items: Item[], id: string): Item[] {
 }
 export const pathOf = (items: Item[], id: string | null): Item[] => { const out: Item[] = []; for (let x = items.find((i) => i.id === id), n = 0; x && n < 100; x = items.find((i) => i.id === x!.parent), n++) out.unshift(x); return out; };
 
-/** A name as it may stand in a list: no path signs, no control characters, no signs that turn the text round or are not to be seen (as ../bigFile.ts), not empty, not too long. */
-export function cleanName(t: string): string | null {
-  const n = t.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\\/]/g, '_').trim().slice(0, NAME_MAX);
-  return n && n !== '.' && n !== '..' ? n : null;
-}
+export { cleanName };
 const taken = (items: Item[], parent: string | null, name: string, but?: string) => items.some((i) => i.parent === parent && i.id !== but && i.name.toLowerCase() === name.toLowerCase());
 /** "report.pdf" beside a "report.pdf" becomes "report (2).pdf". */
 export function freeName(items: Item[], parent: string | null, name: string): string {
@@ -147,18 +166,20 @@ export async function remove(items: Item[], which: Item[]): Promise<number> {
   mine();
   const ids = new Set<string>();
   for (const i of which) for (const x of i.folder ? within(items, i.id) : [i]) ids.add(x.id);
-  return (await api<{ used: number }>('POST', '/disk/delete', { ids: [...ids] })).used;
+  const { used } = await api<{ used: number }>('POST', '/disk/delete', { ids: [...ids] });
+  roomMade();
+  return used;
 }
 
 // ---------- files ----------
-/** Seals a file on this device, uploads it and writes it into the list. `onProgress` goes from 0 to 1. Gives the id of its row. */
-export async function upload(o: Open, items: Item[], parent: string | null, file: File, onProgress?: (p: number) => void): Promise<string> {
+/** Seals a file on this device, uploads it and writes it into the list. `onProgress` goes from 0 to 1. Gives the id of its row. `chat`: it is a copy of a file that came from a chat (Meta.c). */
+export async function upload(o: Open, items: Item[], parent: string | null, file: File, onProgress?: (p: number) => void, chat?: true): Promise<string> {
   mine();
   const name = freeName(items, parent, cleanName(file.name) ?? 'file');
   // An upload that broke off would count against the room for a day: it is taken back at once where that is possible.
   const ref = await encryptAndUpload(file, onProgress, undefined, 'disk', (id) => { void api('DELETE', `/attachments/${id}`).catch(() => {}); });
   const id = uuid();
-  await put(o, id, { n: name, p: parent, t: file.lastModified || Date.now(), m: file.type || '', s: file.size, f: { id: ref.id, key: ref.key, nonce: ref.nonce, chunk: ref.chunk, sha256: ref.sha256 } }, { file: ref.id });
+  await put(o, id, { n: name, p: parent, t: file.lastModified || Date.now(), m: file.type || '', s: file.size, ...(chat ? { c: 1 as const } : {}), f: { id: ref.id, key: ref.key, nonce: ref.nonce, chunk: ref.chunk, sha256: ref.sha256 } }, { file: ref.id });
   return id;
 }
 /** Fetches a file and opens it on this device. Nothing of it is kept here afterwards. */
@@ -172,10 +193,4 @@ export async function download(i: Item, stop?: AbortSignal): Promise<Blob> {
   return decryptFile({ name: i.name, mime: i.mime, size: i.size, ...i.meta.f }, new Uint8Array(await res.arrayBuffer()));
 }
 
-export function sizeText(n: number): string {
-  if (n < 1000) return `${n} B`;
-  const u = ['KB', 'MB', 'GB', 'TB'];
-  let x = n / 1024, k = 0;
-  while (x >= 1000 && k < u.length - 1) { x /= 1024; k++; }
-  return `${x >= 100 || Number.isInteger(+x.toFixed(1)) ? Math.round(x) : x.toFixed(1)} ${u[k]}`;
-}
+export { sizeText } from './room';

@@ -51,7 +51,7 @@ export function openProfileHere(url: string): boolean {
 }
 
 export interface PublicPhoto extends GalleryPhoto { urls: { file: string; thumb: string } }
-export interface PublicProfile { /** The address is a business's: its page (lib/business.ts). */ business?: Shown; /** A private profile: the @username and nothing else. */ private?: boolean; name: string; username: string; picture: string; about: string; status: string; online?: boolean; /** Their date of birth, if everyone may see it. */ birth?: string; /** They set a cover of their own, then (page.ts coverOf). */ cover?: number; links: Record<string, string>; games: string[]; services: Services; gallery: PublicPhoto[] }
+export interface PublicProfile { /** The address is a business's: its page (lib/business.ts). */ business?: Shown; /** A private profile: the @username and nothing else. */ private?: boolean; name: string; username: string; picture: string; about: string; status: string; online?: boolean; /** Their date of birth, if everyone may see it. */ birth?: string; /** They set a cover of their own, then (page.ts coverOf). */ cover?: number; /** Their coins: a step such as "50+", or the number if they want it seen. */ coins?: string; links: Record<string, string>; games: string[]; services: Services; gallery: PublicPhoto[] }
 
 /** What the server shows of a public profile to somebody with no account. null: there is none at this address. */
 export async function loadPublicProfile(username: string): Promise<PublicProfile | null> {

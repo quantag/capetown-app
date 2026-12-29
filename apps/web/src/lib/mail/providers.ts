@@ -25,7 +25,7 @@ const APPLE: AppPassword = {
   refused: 'Apple offers this only when two-factor authentication is on for the Apple Account.',
 };
 const FASTMAIL: AppPassword = { url: 'https://app.fastmail.com/settings/security', at: 'Open Fastmail\u2019s settings', steps: ['Open "Privacy & Security", then "App passwords", and press "New app password".', 'Give it access to mail (IMAP and SMTP).', LAST] };
-const MS = 'Outlook, Hotmail and Microsoft 365 let mail programs in only through Microsoft\u2019s own sign-in, which Mail cannot do yet. Other mailboxes work.';
+const MS = 'Outlook, Hotmail and Microsoft 365 let mail programs in only through Microsoft\u2019s own sign-in, which this GateCape server has not switched on. Other mailboxes work.';
 const LIST: [string[], Known][] = [
   [['gmail.com', 'googlemail.com'], { in: tls('imap.gmail.com', 993), out: tls('smtp.gmail.com', 465), note: APP('in your Google Account'), app: GOOGLE }],
   [['yahoo.com', 'ymail.com', 'rocketmail.com', 'yahoo.de', 'yahoo.co.uk', 'yahoo.fr'], { in: tls('imap.mail.yahoo.com', 993), out: tls('smtp.mail.yahoo.com', 465), note: APP('in your Yahoo account'), app: YAHOO('https://login.yahoo.com/account/security', 'Yahoo') }],
@@ -45,7 +45,11 @@ const LIST: [string[], Known][] = [
 ];
 /** The servers of a mailbox at Microsoft 365 with a domain of its own. */
 export const MICROSOFT_365: { in: Place; out: Place } = { in: tls('outlook.office365.com', 993), out: start('smtp.office365.com', 587) };
-export const MICROSOFT_NOTE = 'This mailbox signs in at Microsoft: a window of Microsoft opens, and neither Mail nor GateCape sees your password. Microsoft lets an app in a browser stay signed in for a day, so the window comes again about once a day. A mailbox of a company or a school may need the approval of its administrator.';
+export const MICROSOFT_NOTE = 'A window of Microsoft opens; neither Mail nor GateCape sees your password. It comes again about once a day. A mailbox of a company or a school may need the approval of its administrator. How you sign in to GateCape does not matter here.';
+/** Microsoft's servers take no password at all, only its own sign-in. */
+export const atMicrosoft = (host: string): boolean => /(^|\.)(outlook\.com|office365\.com|office\.com)$/i.test(host.trim());
+/** Google's servers, for a mailbox with a domain of its own (Google Workspace): the same, with an app password, as Gmail. */
+export const GMAIL = LIST[0][1];
 const domain = (address: string) => address.slice(address.lastIndexOf('@') + 1).toLowerCase().trim();
 export const known = (address: string): Known | undefined => LIST.find(([d]) => d.includes(domain(address)))?.[1];
 /** The usual names, for a mailbox that is not in the list. */

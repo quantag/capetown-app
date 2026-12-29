@@ -29,8 +29,9 @@ const ALLOWED = [
 const LIBS = ['react', 'react-dom', 'scheduler', 'idb', '@noble/hashes', 'qrcode', 'dijkstrajs'];
 // WebAssembly of the first download: the encryption of the chats, nothing else.
 const WASM = [/^src\/mls\/pkg\//];
-// Stylesheets the page itself names.
-const STYLES = /^assets\/(styles|main|emoji-font)-/;
+// Stylesheets the page itself names. Coins: the coin a won game gives, shown by Settings, the profile and Main (ui/Coins.tsx);
+// the planet's panel uses it too, so the bundler puts it into a small file of its own.
+const STYLES = /^assets\/(styles|main|emoji-font|Coins)-/;
 // The files that name the windows of the apps: everything they fetch with import() is an app.
 const LISTS = ['src/ui/toolList.tsx', 'src/ui/Tools.tsx', 'src/ui/gameWindows.tsx', 'src/ui/Race.tsx'];
 

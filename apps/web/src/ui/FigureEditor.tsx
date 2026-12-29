@@ -3,7 +3,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { DirectionalLight, HemisphereLight, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
-import { PARTS, keepLook, lookFor, myLook, wordOf, type Look, type LookKey } from '../lib/figure/look';
+import { CHOICES, keepLook, lookFor, myLook, wordOf, type Look, type LookKey } from '../lib/figure/look';
 import { loadPeople, makeFigure, type Figure } from './figure3d';
 import { I, Icon } from './icons';
 import './figure.css';
@@ -35,8 +35,9 @@ export default function FigureEditor({ onClose, onSaved, shownToOthers }: { onCl
       const w = wordOf(now.current);
       if (w !== word) { if (fig) { scene.remove(fig.all); fig.close(); } fig = makeFigure(now.current); scene.add(fig.all); word = w; c.dataset.look = w; }
       const t = performance.now(), dt = Math.min(0.05, (t - last) / 1000); last = t;
-      if (!still) phase += dt * 5.5;
-      fig!.all.rotation.y = turn.current; fig!.swing(phase, still ? 0 : 0.55);
+      // It walks a few steps, then stands for a while, so that both can be seen.
+      const walks = still ? 0 : Math.min(1, Math.max(0, Math.sin(t / 1000 * 0.7) * 4)); phase += dt * 6.5 * walks;
+      fig!.all.rotation.y = turn.current; fig!.swing(phase, walks * 0.6, still ? undefined : t / 1000);
       const wide = c.clientWidth || 1, high = c.clientHeight || 1;
       if (c.width !== Math.round(wide * 2) && c.width !== Math.round(wide * Math.min(2, devicePixelRatio))) { renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1)); renderer.setSize(wide, high, false); camera.aspect = wide / high; camera.updateProjectionMatrix(); }
       renderer.render(scene, camera);
@@ -67,7 +68,7 @@ export default function FigureEditor({ onClose, onSaved, shownToOthers }: { onCl
             <button className="secondary" name="figure-random" onClick={() => setLook(lookFor(`${Date.now()}${Math.random()}`))}>Surprise me</button>
           </div>
           <div className="figparts">
-            {PARTS.map((p) => (
+            {CHOICES.map((p) => (
               <fieldset key={p.key} className="figpart">
                 <legend>{p.name}</legend>
                 <div className={'colours' in p ? 'figrow swatches' : 'figrow'}>

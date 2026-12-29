@@ -15,9 +15,14 @@ import { GamesSite, loadAppPage } from '../ui/GamesSite';
 import { leaveForApps, leaveOldGames } from '../lib/place';
 import { ON_INFO } from '../lib/site';
 import { named, present } from '../lib/addresses';
+import { chosenPage } from '../lib/siteLanguage';
+import { isOpenHash } from '../lib/appPages/hash';
 import '../styles.css';
 
 async function start() {
+  // In the language that was chosen before, unless the address opens the app itself.
+  const there = ON_INFO && !isOpenHash(location.hash) ? chosenPage(location.pathname) : undefined;
+  if (there) { location.replace(there + location.search + location.hash); return; }
   // An address of before, such as /tools/vr/ or /tools/#vr: the same page under its address of today (lib/addresses.ts).
   const at = named(location.pathname, location.hash);
   if (ON_INFO && at) { const now = present(at); if (now !== location.pathname) history.replaceState(null, '', now + location.search + (at.folder ? '' : location.hash)); }

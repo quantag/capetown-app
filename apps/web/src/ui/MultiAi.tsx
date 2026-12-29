@@ -17,6 +17,7 @@ import { dateTime } from '../lib/time';
 import { onToolsArrived } from '../lib/tools/changed';
 import { onDocArrived } from '../lib/tools/docs';
 import { VaultClosed, vaultExists, vaultReadAll, vaultRemoveIf, vaultSave } from '../lib/vault/apps';
+import { Full } from './Full';
 import { I, Icon } from './icons';
 import { AgentForm, Face, KeyForm, MeForm, RoomForm, pickFace } from './MultiAiForms';
 import { MultiAiText } from './MultiAiText';
@@ -265,6 +266,7 @@ export default function MultiAi({ onClose, guest = false }: { onClose: () => voi
           <b className="grow">{title}</b>
           {view.v === 'room' && room && <button className="round flat" name="ma-roomset" aria-label="Settings of the chat" title="Settings of the chat" onClick={() => go({ v: 'roomedit', id: room.id })}><Icon d={I.settings} /></button>}
           {view.v === 'topic' && !!topic?.msgs.length && <button className="round flat" name="ma-more" aria-label="More" title="More" aria-expanded={more} onClick={() => setMore((m) => !m)}><Icon d={I.more} /></button>}
+          <Full app="multiai" />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         {more && topic && <div className="mamenu" data-mamenu>

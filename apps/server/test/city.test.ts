@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from 'vitest';
-import { ghostOf, roomFor, roomsToJoin, type Seat } from '../src/city.js';
+import { ghostOf, guestLine, roomFor, roomsToJoin, type Seat } from '../src/city.js';
 
 const seat = (u: string, room: number): Seat => ({ id: u, u, room, until: 1 });
 
@@ -48,5 +48,32 @@ describe('the place of somebody who is in no room', () => {
   it('is nothing else', () => {
     const bad = Buffer.from([1, 2, 3, 4, 5, 2]).toString('base64');
     for (const x of ['', `${id}.${bad}`, `${id}.${p}.x`, `${id}.${p}.s `, `${id}.${p}\n`, `${id}x.${p}`, `${id}.${p}AAAA`, `${id}.${p.slice(0, 7)}=`, { id, p }, null, undefined, 5]) expect(ghostOf(x)).toBeNull();
+  });
+});
+
+describe('guests in the village', () => {
+  const guest = (n: number, room: number): Seat => ({ id: `g${n}`, u: `guest:g${n}`, room, until: 1, guest: { key: '', from: 'a', net: 'b', visit: 'v' } }), open = (u: string, room: number): Seat => ({ ...seat(u, room), open: true });
+  it('take at most a third of a room, so that an account always gets a place', () => {
+    const full = [guest(1, 1), guest(2, 1)];
+    expect(roomFor(full, new Set(), 6, 40, 'guest')).toBe(2);
+    expect(roomFor(full, new Set(), 6, 40, 'open')).toBe(1);
+    expect(roomFor([...full, guest(3, 2), guest(4, 2)], new Set(), 6, 2, 'guest')).toBe(0);
+  });
+  it('never sit with an account that did not agree to be seen by them', () => {
+    expect(roomFor([seat('a', 1), open('b', 2)], new Set(), 60, 40, 'guest')).toBe(2);
+    expect(roomFor([guest(1, 1)], new Set())).toBe(2);
+    expect(roomFor([guest(1, 1), open('b', 1)], new Set(), 60, 40, 'open')).toBe(1);
+    // Who agreed joins the guests and the others who agreed, however many who did not sit elsewhere.
+    expect(roomFor([seat('a', 1), seat('b', 1), seat('c', 1), guest(1, 2)], new Set(), 60, 40, 'open')).toBe(2); expect(roomFor([seat('a', 1), seat('b', 1)], new Set(), 60, 40, 'open')).toBe(1);
+    // Not asked yet: not among those who agreed, however many, so that the guests who come meanwhile find them.
+    const many = [open('a', 1), open('b', 1), open('c', 1)], one = roomFor(many, new Set()); expect(one).toBe(2);
+    expect(roomFor([...many, seat('d', one)], new Set(), 60, 40, 'guest')).toBe(1); expect(roomFor([...many, guest(1, 1)], new Set(), 60, 40, 'open')).toBe(1);
+    expect(roomFor(many, new Set(), 60, 1)).toBe(1);
+  });
+  it('show their seat with a key, and ask for a look by a name', () => {
+    const s = 'AbCdEfGh01234_-x', k = 'k'.repeat(32);
+    expect(guestLine(`${s}.${k}`)).toEqual({ seat: s, key: k, name: '' });
+    expect(guestLine(`${s}.${k}.@anna`)).toEqual({ seat: s, key: k, name: 'anna' });
+    for (const x of [s, `${s}.`, `${s}.${k}x`, `${s}.${k}.anna`, `${s}.${k}.@a'b`, null, {}]) expect(guestLine(x)).toBeNull();
   });
 });

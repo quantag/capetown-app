@@ -7,6 +7,7 @@ import { z } from 'zod';
 import { requireDevice } from './auth.js';
 import { config } from './config.js';
 import { pool, tx } from './db.js';
+import { dropStars } from './favorites.js';
 import { logAction, NAME_SQL, staff } from './mod.js';
 import { APPS } from './visits.js';
 
@@ -49,13 +50,18 @@ const quarter = `date_bin('15 minutes', now(), '2001-01-01')`;
 /** One at a time for an account, so that switching off at the same moment comes before an opening, or after it and deletes it. */
 const hold = (c: pg.PoolClient, userId: string) => c.query('SELECT 1 FROM users WHERE id=$1 FOR NO KEY UPDATE', [userId]);
 
+/** Whether anything about the apps of an account may be kept. `asksNot`: its browser asks not to be tracked. */
+export async function useAllowed(c: pg.PoolClient, userId: string, asksNot: boolean): Promise<boolean> {
+  const yes = (await c.query('SELECT yes FROM app_use_choice WHERE user_id=$1', [userId])).rows[0]?.yes;
+  return yes !== false && !(asksNot && yes !== true);
+}
+
 /** One opening. The number it has in the day's list, or null where it is not listed: switched off, an app for several people, a full list. */
 export function noteUse(userId: string, app: string, several: boolean, asksNot: boolean): Promise<number | null> {
   return tx(async (c) => {
     if (!APPS.has(app)) return null;
     await hold(c, userId);
-    const yes = (await c.query('SELECT yes FROM app_use_choice WHERE user_id=$1', [userId])).rows[0]?.yes;
-    if (yes === false || (asksNot && yes !== true)) return null;
+    if (!(await useAllowed(c, userId, asksNot))) return null;
     const only = several || dayOnly(app);
     await c.query(
       `INSERT INTO app_use (user_id, app, day, opens, last_at) VALUES ($1, $2, ${day}, 1, ${only ? midnight : quarter})
@@ -77,6 +83,7 @@ async function choose(userId: string, yes: boolean): Promise<void> {
     if (yes) return;
     await c.query('DELETE FROM app_opens WHERE user_id=$1', [userId]);
     await c.query('DELETE FROM app_use WHERE user_id=$1', [userId]);
+    await dropStars(c, userId);
   });
 }
 

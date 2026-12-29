@@ -35,6 +35,11 @@ const server = createServer((q, r) => {
 await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
 const SITE = `http://127.0.0.1:${server.address().port}`;
 
+// Where the hidden portal stands: from the plan itself, which knows nothing of colours.
+const web = join(root, 'apps/web'), { runnerImport } = await import(join(web, 'node_modules/vite/dist/node/index.js'));
+const load = async (file) => (await runnerImport(join(web, 'src/lib', file), { root: web, configFile: false, logLevel: 'error' })).module;
+const PORTAL = (await load('city/plan.ts')).plan((await load('citySite.ts')).cityLists()).portals[0];
+
 const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const errors = [];
 const at = (p) => new URL(p.url()).pathname;
@@ -63,6 +68,7 @@ try {
     check(`${name}: the games page does not download the city either`, !asked.some((u) => /three|City/i.test(u)), asked.filter((u) => /three|City/i.test(u)).join(' '));
     await p.goto(`${SITE}/`); await p.click('.enter a');
     await p.waitForSelector('.city[data-city=ready]');
+    check(`${name}: a visitor is asked whether to meet the others, and may walk alone`, await p.waitForSelector('[data-told=guest]', { timeout: 10000 }).then(() => true, () => false)); await p.click('button[name=cityalone]');
     check(`${name}: Enter opens the city, and now its program is here`, at(p) === '/city/' && asked.some((u) => /three/.test(u)) && (await p.title()).startsWith('GateCape Village'));
     await p.waitForTimeout(1200); await shot(p, `${name}-arrive`);
     check(`${name}: one arrives on the square, at no door`, (await p.getAttribute('.city', 'data-near')) === '' && !(await p.$('.cyopen')));
@@ -76,6 +82,11 @@ try {
     await shot(p, `${name}-places`);
     await p.click('[data-walk=mines]'); await p.waitForSelector('.city[data-near=mines]');
     check(`${name}: one walks to the door of Mines and gets its button`, (await p.textContent('.cyopen b')) === 'Mines' && (await p.getAttribute('.cyopen', 'href')) === '/apps/games/mines/');
+    await p.waitForSelector('[data-scroll=mines]');
+    check(`${name}: a scroll says what Mines is, and covers neither its button nor the map`, (await p.textContent('.cyscroll h2')) === 'Mines' && await p.evaluate(() => {
+      const box = (q) => document.querySelector(q).getBoundingClientRect(), s = box('.cyscroll');
+      return s.left >= 0 && s.right <= innerWidth && ['.cyopen', '.cysmall', '.cytop .cyleave'].every((q) => { const o = box(q); return s.right <= o.left || o.right <= s.left || s.bottom <= o.top || o.bottom <= s.top; });
+    }));
     await p.waitForTimeout(1500); await shot(p, `${name}-door`);
 
     // The door opens the game over the city, and closing it leads back to the city.
@@ -85,6 +96,7 @@ try {
     await p.waitForTimeout(600); await shot(p, `${name}-game`);
     await p.goBack(); await p.waitForFunction(() => !document.querySelector('.backdrop.top'));
     check(`${name}: back leads to the city, still at that door`, at(p) === '/city/' && (await p.getAttribute('.city', 'data-near')) === 'mines' && !(await p.$eval('.city', (c) => c.inert)));
+    await p.waitForTimeout(900); check(`${name}: Mines was opened now, so its scroll is gone`, !(await p.$('.cyscroll')));
 
     // Walking by hand leaves the door.
     if (name === 'desktop') { await p.keyboard.down('KeyS'); await p.waitForSelector('.city[data-near=""]'); await p.keyboard.up('KeyS'); } else {
@@ -101,11 +113,20 @@ try {
     await p.click('[data-map] [data-house=games]'); await shot(p, `${name}-map`);
     await p.click('[data-map] [data-walk=chess]'); await p.waitForSelector('.city[data-near=chess]');
     check(`${name}: a house on the map shows its doors, and one leads there`, !(await p.$('[data-map]')));
+    await p.click('button[name=scrollaway]'); await p.waitForTimeout(700); check(`${name}: a scroll can be put away, and the door stays`, !(await p.$('.cyscroll')) && await p.isVisible('.cyopen'));
 
     // The portal, and the other planet behind it, which is fetched only now.
     check(`${name}: nothing of the other planet is downloaded in the village`, !asked.some((u) => /planet/i.test(u)));
-    await p.click('button[name=cityplaces]'); await p.click('[data-walk=portal]'); await p.waitForSelector('.city[data-near=portal]'); await shot(p, `${name}-portal`);
-    await p.click('.cyopen'); await p.waitForSelector('.city[data-where=planet]', { timeout: 60000 }); await p.waitForTimeout(2500); await shot(p, `${name}-planet`);
+    await p.click('button[name=cityplaces]'); await p.click('[data-walk=info]'); await p.waitForSelector('[data-scroll=info]'); await shot(p, `${name}-info`);
+    check(`${name}: at the info point one reads what this world is, and gets on from there`, /Not only games/.test(await p.textContent('[data-scroll=info]')) && await p.isVisible('[data-scroll=info] a[href$="/privacy/"]') && /\/specification\/$/.test(await p.getAttribute('.cyopen', 'href')));
+    await p.click('button[name=scrollaway]'); check(`${name}: its scroll can be put away`, !(await p.$('[data-scroll=info]')));
+    // The portal is hidden: neither Places nor the map leads there. The plan tells the test where it is.
+    await p.click('button[name=cityplaces]'); check(`${name}: Places says that there are portals, and not where`, /two portals are hidden/.test(await p.textContent('[data-places]')) && !(await p.$('[data-walk=portal]'))); await p.click('button[name=cityplaces]');
+    await p.click('button[name=citymap]'); await p.waitForSelector('[data-map] [data-me]'); check(`${name}: the map says nothing of a portal`, !/portal/i.test(await p.innerHTML('[data-map]')));
+    const spot = await p.evaluate(([x, z]) => { const s = document.querySelector('[data-map] svg'), q = new DOMPoint(x, z).matrixTransform(s.getScreenCTM()); s.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: q.x, clientY: q.y })); return [q.x, q.y]; }, [PORTAL.sx, PORTAL.sz]);
+    // The way may lead through the ring itself, and then one is there already.
+    await p.waitForSelector('.city[data-near=portal], .city[data-where=planet]', { timeout: 90000 }).catch(() => check(`${name}: walking to the portal`, false, spot.join())); await shot(p, `${name}-portal`);
+    if (!(await p.$('.city[data-where=planet]'))) await p.click('.cyopen', { timeout: 5000 }).catch(() => {}); await p.waitForSelector('.city[data-where=planet]', { timeout: 60000 }); await p.waitForTimeout(2500); await shot(p, `${name}-planet`);
     check(`${name}: the portal leads to the other planet, which says how to get back`, asked.some((u) => /planet/i.test(u)) && at(p) === '/city/' && /portal behind you leads back/.test(await p.textContent('.cyhelp')) && !(await p.$('button[name=citymap]')) && await p.isVisible('button[name=citysound]'));
     await p.click('button[name=cityback]'); await p.waitForSelector('.city[data-where=village]');
     check(`${name}: and a button leads back to the village from anywhere`, await p.isVisible('button[name=citymap]'));
@@ -124,6 +145,18 @@ try {
     await p.goto(`${SITE}/city/`); await p.waitForSelector('.city[data-city=ready]'); await p.click('.cyleave'); await p.waitForURL(`${SITE}/`);
     check(`${name}: the cross leaves the city for the home page`, at(p) === '/');
     await p.context().close();
+  }
+
+  // ---------- Enter for somebody who has an account ----------
+  // The two sites are played here: gatecape.com is what was built, gatecape.app answers with a page that only runs its boot.js.
+  for (const has of [false, true]) {
+    const c = await b.newContext({ bypassCSP: true, viewport: { width: 900, height: 700 } }), p = await c.newPage(), boot = readFileSync(join(root, 'apps/web/public/boot.js'), 'utf8');
+    await c.route('https://gatecape.com/**', async (r) => { const u = new URL(r.request().url()), got = await fetch(SITE + u.pathname); return r.fulfill({ status: got.status, contentType: got.headers.get('content-type'), body: Buffer.from(await got.arrayBuffer()) }); });
+    await c.route('https://gatecape.app/**', (r) => (r.request().url().endsWith('/boot.js') ? r.fulfill({ contentType: 'text/javascript', body: boot }) : r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>app</title><script src="/boot.js"></script><p id="there">app</p>' })));
+    await p.goto('https://gatecape.app/x'); await p.evaluate((on) => on && localStorage.setItem('capetown.accounts', '[{"slot":0}]'), has);
+    await p.goto('https://gatecape.com/'); await p.click('.enter a'); const to = has ? 'https://gatecape.app/city/' : 'https://gatecape.com/city/';
+    check(has ? 'Enter leads somebody with an account to their own village' : 'and anybody else to the public one', await p.waitForURL(to, { timeout: 20000 }).then(() => true, () => false), p.url());
+    await c.close();
   }
 
   // ---------- a headset's browser ----------
@@ -145,7 +178,7 @@ try {
     const page = await (await b.newContext({ bypassCSP: true, viewport: { width: 900, height: 700 } })).newPage(), said = []; let asks = 0;
     await page.route(/\/city\/open$/, (r) => { asks++; return has ? r.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"ghosts":true}' }) : r.fulfill({ status: 404, headers: { 'access-control-allow-origin': '*' }, body: '{}' }); });
     await page.route(/\/city\/ghost$/, (r) => { said.push({ body: r.request().postData() ?? '', h: r.request().headers() }); return r.fulfill({ status: 200, body: '{"ok":true}' }); });
-    await page.goto(`${SITE}/city/`); await page.waitForSelector('.city[data-city=ready]');
+    await page.goto(`${SITE}/city/`); await page.waitForSelector('.city[data-city=ready]'); await page.click('button[name=cityalone]');
     await page.waitForTimeout(3000);
     if (!has) { check('a server that does not know visitors is asked once and told nothing', asks === 1 && said.length === 0, `${asks} ${said.length}`); await page.context().close(); continue; }
     check('one that does is told an id of this visit and six bytes, and nothing of who it is', asks === 1 && said.length >= 1 && said.every((x) => /^[A-Za-z0-9_-]{16}\.[A-Za-z0-9+/]{8}$/.test(x.body) && !x.h.authorization && !x.h.cookie), JSON.stringify(said[0]));

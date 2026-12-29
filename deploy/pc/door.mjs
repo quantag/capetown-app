@@ -14,6 +14,7 @@
 //   DELETE /pc/<id>                      erases it with everything in it
 //   GET    /pc/<id>/terminal?n=&cols=&rows=   Upgrade: pc. Frames both ways: kind (1 byte), length (4), bytes.
 //                                        0 bytes of the terminal; 1 to the machine: size {cols, rows}; 1 from it: {end}
+//   GET    /pc/<id>/files                Upgrade: pc. The same frames, 0 only: SFTP with a program inside the machine.
 import { createServer, request } from 'node:http';
 import { execFile } from 'node:child_process';
 import { chmodSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
@@ -28,7 +29,7 @@ export const LIMITS = {
   memory: num('PC_MEMORY_MB', 1024) * 1024 ** 2, cpus: num('PC_CPUS', 1), disk: num('PC_DISK_GB', 3),
   idle: num('PC_IDLE_MINUTES', 30) * MIN, still: num('PC_STILL_HOURS', 3) * 60 * MIN, run: num('PC_RUN_HOURS', 12) * 60 * MIN,
   cpuDay: num('PC_CPU_HOURS_DAY', 3) * 3600e9, bytesDay: num('PC_GB_DAY', 5) * GB, unused: num('PC_UNUSED_DAYS', 30) * 24 * 60 * MIN,
-  terminals: 4,
+  terminals: 4, files: 2,
 };
 /** What must stay free in the machines' disk when all are full: a btrfs that is full cannot even delete. */
 const SPARE = 8 * GB;
@@ -65,10 +66,10 @@ function docker(method, path, body, ok = [200, 201, 204, 304]) {
     r.on('timeout', () => r.destroy(new Error('docker does not answer'))); r.on('error', no); r.end(text);
   });
 }
-/** Runs a program in a machine with a terminal: the raw stream both ways. */
-function attach(exec) {
+/** Runs a program in a machine: the raw stream both ways. Without a terminal Docker puts frames of its own around what comes (Files). */
+function attach(exec, Tty = true) {
   return new Promise((yes, no) => {
-    const text = '{"Detach":false,"Tty":true}';
+    const text = JSON.stringify({ Detach: false, Tty });
     const r = request({ socketPath: DOCKER, method: 'POST', path: `/exec/${exec}/start`, headers: { 'content-type': 'application/json', 'content-length': text.length, connection: 'Upgrade', upgrade: 'tcp' } });
     r.on('upgrade', (_a, socket, head) => { if (head.length) socket.unshift(head); yes(socket); });
     r.on('response', (a) => { a.resume(); no(new Error(`exec: ${a.statusCode}`)); }); r.on('error', no); r.end(text);
@@ -106,7 +107,7 @@ async function start(id, staff) {
   const m = state[id];
   m.used = Date.now(); m.seen = { cpu: 0, bytes: 0 }; if (staff) m.staff = true; else delete m.staff;
   await docker('POST', `/containers/${nameOf(id)}/start`);
-  running.set(id, { terminals: new Map(), since: Date.now(), alone: Date.now(), typed: Date.now() });
+  running.set(id, { terminals: new Map(), files: new Set(), since: Date.now(), alone: Date.now(), typed: Date.now() });
   save();
   await guarded(nameOf(id)).catch(async (e) => { await stop(id, 'stopped'); throw e; });
 }
@@ -163,7 +164,7 @@ async function look(id) {
 async function stop(id, why) {
   const r = running.get(id); if (!r) return;
   await look(id).catch(() => {});
-  for (const t of r.terminals.values()) t.end(why);
+  for (const t of [...r.terminals.values(), ...r.files]) t.end(why);
   await docker('POST', `/containers/${nameOf(id)}/stop?t=3`, undefined, [204, 304, 404]);
   running.delete(id);
   if (state[id]) { state[id].used = Date.now(); delete state[id].seen; }
@@ -198,7 +199,7 @@ async function minute() {
     try {
       if (!up.has(nameOf(id))) { await stop(id, 'stopped'); continue; }
       await look(id);
-      const seen = [...r.terminals.values()].some((t) => t.viewer);
+      const seen = r.files.size > 0 || [...r.terminals.values()].some((t) => t.viewer);
       if (seen) r.alone = Date.now();
       const s = state[id];
       if (spent(s)) await stop(id, 'spent');
@@ -272,7 +273,60 @@ async function terminal(id, q, socket) {
     }
   });
   const left = () => { if (t.viewer === socket) { t.viewer = null; t.stream.resume(); r.alone = Date.now(); } };
-  socket.on('close', left); socket.on('error', left);
+  // The far end only half closes a socket of an HTTP server: this side has to close it too, or it counts as somebody who looks.
+  socket.on('end', () => { left(); socket.destroy(); }); socket.on('close', left); socket.on('error', left);
+}
+
+// ---------- files ----------
+/**
+ * SFTP for FM: OpenSSH's own program for it, inside the machine and behind gVisor like everything there, with its input
+ * and output on the line. The door reads and writes no file of a machine and knows no path. An older machine lacks the
+ * program and gets it from its package source first. "R" says that it begins; what a machine makes of all this is its
+ * own affair, and the app believes it as little as it believes any server.
+ */
+const SFTP = `S=/usr/lib/openssh/sftp-server; [ -x $S ] || { apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends openssh-sftp-server; } </dev/null >/dev/null 2>&1; [ -x $S ] || exit 1; printf R; exec $S`;
+/** Takes Docker's frames (kind, three zeros, length, bytes) apart, however they arrive, and gives on what the program wrote. */
+export function unframed(give) {
+  let head = Buffer.alloc(0), left = 0, out = false;
+  return (b) => {
+    while (b.length) {
+      if (left) { const part = b.subarray(0, left); left -= part.length; b = b.subarray(part.length); if (out) give(part); continue; }
+      const need = 8 - head.length; head = Buffer.concat([head, b.subarray(0, need)]); b = b.subarray(need);
+      if (head.length === 8) { out = head[0] === 1; left = head.readUInt32BE(4); head = Buffer.alloc(0); }
+    }
+  };
+}
+async function files(id, socket) {
+  const r = running.get(id); if (!r) throw new No('stopped');
+  if (r.files.size >= LIMITS.files) throw new No('files');
+  let stream = null, over = false;
+  const f = { end(why) { if (over) return; over = true; r.files.delete(f); r.alone = Date.now(); stream?.destroy(); if (!socket.destroyed) socket.end(frame(1, Buffer.from(JSON.stringify({ end: why })))); } };
+  r.files.add(f);
+  try {
+    const x = await docker('POST', `/containers/${nameOf(id)}/exec`, { AttachStdin: true, AttachStdout: true, AttachStderr: false, Tty: false, WorkingDir: '/root', Env: ['HOME=/root', 'USER=root'], Cmd: ['/bin/sh', '-c', SFTP] });
+    stream = await attach(x.Id, false);
+  } catch (e) { over = true; r.files.delete(f); throw e; }
+  if (over || socket.destroyed) { stream.destroy(); f.end('stopped'); return; }
+  socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: pc\r\n\r\n');
+  // What goes through here counts as the machine's traffic of the day.
+  const count = (n) => { const s = know(id); if (s) s.bytes += n; r.typed = Date.now(); };
+  const take = unframed((b) => { count(b.length); if (!socket.write(frame(0, b)) && socket.writableLength > HIGH) stream.pause(); });
+  stream.on('data', take); socket.on('drain', () => stream.resume());
+  stream.on('close', () => f.end('exit')); stream.on('end', () => f.end('exit')); stream.on('error', () => f.end('exit'));
+  let had = Buffer.alloc(0);
+  stream.on('drain', () => socket.resume());
+  socket.on('data', (b) => {
+    had = had.length ? Buffer.concat([had, b]) : b;
+    while (had.length >= 5) {
+      const len = had.readUInt32BE(1); if (had[0] !== 0 || len > 128 * 1024) return f.end('protocol');
+      if (had.length < 5 + len) return;
+      const body = had.subarray(5, 5 + len); had = had.subarray(5 + len);
+      if (over) return;
+      count(len);
+      if (!stream.write(body)) socket.pause();
+    }
+  });
+  for (const e of ['end', 'close', 'error']) socket.on(e, () => { f.end('closed'); socket.destroy(); });
 }
 
 // ---------- the probe ----------
@@ -351,7 +405,7 @@ async function probing() {
 }
 
 // ---------- the door ----------
-const PATH = /^\/pc\/([0-9a-f]{64})(?:\/(start|stop|terminal))?$/;
+const PATH = /^\/pc\/([0-9a-f]{64})(?:\/(start|stop|terminal|files))?$/;
 function about(id) {
   const s = know(id), r = running.get(id);
   return { is: r ? 'on' : s ? 'off' : 'none', terminals: r ? [...r.terminals.keys()].sort((a, b) => a - b) : [], ready: ready(),
@@ -379,8 +433,8 @@ function serve() {
     socket.on('error', () => {}); if (head.length) socket.unshift(head);
     const u = new URL(q.url, 'http://pc'), m = PATH.exec(u.pathname);
     const no = (word) => socket.end(`HTTP/1.1 409 Conflict\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n${JSON.stringify({ no: word })}`);
-    if (!m || m[2] !== 'terminal') return no('protocol');
-    terminal(m[1], u.searchParams, socket).catch((e) => { if (!(e instanceof No)) log(e.message); no(e instanceof No ? e.word : 'error'); });
+    if (!m || (m[2] !== 'terminal' && m[2] !== 'files')) return no('protocol');
+    (m[2] === 'files' ? files(m[1], socket) : terminal(m[1], u.searchParams, socket)).catch((e) => { if (!(e instanceof No)) log(e.message); no(e instanceof No ? e.word : 'error'); });
   });
   rmSync(DOOR, { force: true });
   server.listen(DOOR, () => { chmodSync(DOOR, 0o666); log('open'); });

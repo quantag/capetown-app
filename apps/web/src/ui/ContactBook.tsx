@@ -165,7 +165,7 @@ export default function ContactBook({ onClose }: { onClose: () => void }) {
 const order = (r: Row): string => (ownName(r.card) ? sortKey(r.card) : r.name.toLocaleLowerCase());
 const sub = (r: Row): string => [r.card.org, r.card.title].filter(Boolean).join(', ') || r.card.phones[0]?.value || r.card.emails[0]?.value || (r.person?.username ? `@${r.person.username}` : '');
 
-const Box = (p: { name: string; onBack?: () => void; onClose: () => void; unsaved?: Unsaved | false | null; right?: ReactNode; children: ReactNode }) => <ToolBox back="ct-back" over="ctover" box="ctbox" {...p} />;
+const Box = (p: { name: string; onBack?: () => void; onClose: () => void; unsaved?: Unsaved | false | null; right?: ReactNode; children: ReactNode }) => <ToolBox back="ct-back" over="ctover" box="ctbox" full="contacts" {...p} />;
 const Ask = ({ onClose, children }: { onClose: () => void; children: ReactNode }) => (
   <div className="backdrop top ctask" onClick={(e) => { e.stopPropagation(); onClose(); }}><div className="modal confirm" onClick={(e) => e.stopPropagation()}>{children}</div></div>
 );

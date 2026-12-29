@@ -128,7 +128,7 @@ function DoublesGame({ onClose, duel, onChallenge }: { onClose: () => void; duel
   const status = !b ? '' : done ? 'Your result is in the chat.' : over ? 'No moves left.' : b.goal ? `You made ${GOAL}. Keep going!` : 'Swipe or use the arrow keys. Equal tiles join.';
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal doubles" onClick={(e) => e.stopPropagation()} data-doubles={st?.size ?? ''} data-over={over ? '1' : '0'} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
+      <div className="modal gamemodal gside doubles" onClick={(e) => e.stopPropagation()} data-doubles={st?.size ?? ''} data-over={over ? '1' : '0'} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
         <GameHead game="doubles" duel={!!duel} fameOpt={duel ? duel.opt : st?.size} title={duel ? 'Numbers challenge' : 'Numbers'} about={<>{duel ? 'A challenge: everyone in the chat gets the same board and the same new tiles. You have one try; your score goes into the chat, end-to-end encrypted.' : 'The game and your best score stay on this device, so it works with no connection too. With "Challenge" your friends play the same board and the chat ranks the scores.'}</>} onClose={onClose} />
         <div className="body">
           {st && b && <>

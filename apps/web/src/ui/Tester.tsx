@@ -7,11 +7,15 @@ import { NEEDS, ON_WORDS, OPS, OP_WORDS, VAR, jsonOf, needsName, needsValue, typ
 import { METHODS, type Method, type Target } from '../lib/tester/http';
 import { openLine } from '../lib/tester/line';
 import { declared, lastOf, runSuite, secretsUsed, siteFor, type Secret, type StepResult } from '../lib/tester/run';
-import { CHECKS_MAX, HEADERS_MAX, STEPS_MAX, SUITES_MAX, VARS_MAX, change, fromFile, keepLast, newId, newStep, read, toFile, type Kept, type Step, type Suite, type Var } from '../lib/tester/store';
+import { CHECKS_MAX, HEADERS_MAX, STEPS_MAX, SUITES_MAX, VARS_MAX, change, fromFile, keepLast, lastKey, newId, newStep, read, toFile, type Kept, type Step, type Suite, type Var } from '../lib/tester/store';
 import { fromCurl, fromEnvironment, fromPostman, mergeVars, toCurl } from '../lib/tester/bring';
 import { clock } from '../lib/time';
 import { onToolsArrived } from '../lib/tools/changed';
 import { VaultClosed, vaultExists, vaultReadAll, vaultSave } from '../lib/vault/apps';
+import type { Opened } from '../lib/projects/start';
+import { against, given, change as changeProjects, envsFor, useProjects, type Env } from '../lib/projects/store';
+import { EnvSign } from './EnvTag';
+import { Full } from './Full';
 import { I, Icon } from './icons';
 import './tester.css';
 
@@ -37,9 +41,9 @@ const download = (text: string, name: string) => { const a = document.createElem
 
 interface Asking { name: string; site: string; vault: boolean; done: (v: { value: string; keep: boolean } | null) => void }
 
-export default function Tester({ onClose }: { onClose: () => void }) {
+export default function Tester({ onClose, start }: Opened) {
   const [kept, setKept] = useState<Kept | null>(null);
-  const [at, setAt] = useState<string | null>(null);
+  const [at, setAt] = useState<string | null>(start?.is === 'open' ? start.id : null);
   const [stepAt, setStepAt] = useState<string | null>(null);
   /** What an import left out or changed, said once above the suite. */
   const [notes, setNotes] = useState<string[]>([]);
@@ -55,7 +59,7 @@ export default function Tester({ onClose }: { onClose: () => void }) {
   const carried = useRef(new Map<string, string>()), typed = useRef(new Map<string, Secret>());
   const file = useRef<HTMLInputElement>(null);
 
-  const forget = useCallback(() => { stop.current?.abort(); carried.current.clear(); typed.current.clear(); if (here.current) { setResults({}); setRunning(null); setBusy(false); setAsking(null); } }, []);
+  const forget = useCallback(() => { stop.current?.abort(); carried.current.clear(); typed.current.clear(); if (here.current) { setResults({}); setRunning(null); setBusy(false); setAsking(null); setSure(null); } }, []);
   const load = useCallback(() => read().then((k) => { if (here.current) setKept(k); }), []);
   useEffect(() => {
     here.current = true;
@@ -66,25 +70,35 @@ export default function Tester({ onClose }: { onClose: () => void }) {
   }, [load, forget]);
 
   const suite = kept?.suites.find((s) => s.id === at) ?? null;
+  // A suite that is linked to a project (Projects in Apps) can run against one of its environments: with the values and secrets of that one.
+  const projects = useProjects();
+  const [envId, setEnvId] = useState<string | null>(start && start.is !== 'edit' && 'env' in start ? start.env ?? null : null), [sure, setSure] = useState<{ env: Env; project: string; go: () => void } | null>(null);
+  const places = useMemo(() => (projects && suite ? envsFor(projects.projects, suite.id) : []), [projects, suite]);
+  const place = places.find((x) => x.env.id === envId), env = place?.env;
+  const whole = suite && against(suite, env);
+  const chooseEnv = (id: string | null) => { stop.current?.abort(); carried.current.clear(); setResults({}); setErr(null); setEnvId(id); };
   const step = suite?.steps.find((s) => s.id === stepAt) ?? null;
   const alter = useCallback(async (f: (k: Kept) => void) => { try { const k = await change(f); if (here.current) setKept(k); } catch { if (here.current) setErr('This could not be kept on the device.'); } }, []);
   const alterSuite = useCallback((id: string, f: (s: Suite) => void) => alter((k) => { const s = k.suites.find((x) => x.id === id); if (s) f(s); }), [alter]);
-  const openSuite = (id: string | null) => { stop.current?.abort(); carried.current.clear(); setResults({}); setErr(null); setNotes([]); setAt(id); setStepAt(null); setVars(false); };
+  const openSuite = (id: string | null) => { stop.current?.abort(); carried.current.clear(); setResults({}); setErr(null); setNotes([]); setAt(id); setStepAt(null); setVars(false); setEnvId(null); };
 
   const ask = (name: string, site: string, vault: boolean) => new Promise<{ value: string; keep: boolean } | null>((done) => setAsking({ name, site, vault, done: (v) => { setAsking(null); done(v); } }));
 
-  /** The secrets these requests need: from the Vault behind one opening, or asked for. Null: the run does not start. */
-  const secretsFor = async (s: Suite, steps: Step[]): Promise<Map<string, Secret> | null> => {
+  /** The secrets these requests need: from the Vault behind one opening, or asked for. Null: the run does not start. `s` is the suite as it runs, with the values of `e`. */
+  const secretsFor = async (s: Suite, steps: Step[], e: Env | undefined): Promise<Map<string, Secret> | null> => {
     const out = new Map<string, Secret>(), names = secretsUsed(s, steps);
     if (!names.length) return out;
-    const kept1 = names.map((n) => s.vars.find((v) => v.name === n)!).filter((v) => v.vault);
+    /** In an environment that has no such secret of its own yet, the suite's own is taken only if it is for the same service. */
+    const borrowed = (n: string) => !!e && !e.vars.some((v) => v.name === n && v.vault);
+    const kept1 = names.map((n) => { const v = s.vars.find((x) => x.name === n)!; return { name: n, vault: v.vault ?? (borrowed(n) ? suite?.vars.find((x) => x.name === n && x.secret)?.vault : undefined) }; }).filter((v): v is { name: string; vault: string } => !!v.vault);
     if (kept1.length) {
-      const got = await vaultReadAll(kept1.map((v) => v.vault!), 'To read the secrets of this suite');
+      const got = await vaultReadAll(kept1.map((v) => v.vault), 'To read the secrets of this suite');
       for (let i = 0; i < kept1.length; i++) {
-        const e = got[i];
-        if (!e || !e.secret) { setErr(`The secret {{${kept1[i].name}}} is not in the Vault any more. Set its value again in Variables.`); return null; }
-        if (!/^https:\/\/[^/\s]+$/.test(e.site)) { setErr(`The Vault entry of {{${kept1[i].name}}} does not say which service it is for, so it is not sent. Set its value again in Variables.`); return null; }
-        out.set(kept1[i].name, { value: e.secret, site: e.site });
+        const x = got[i], n = kept1[i].name;
+        if (borrowed(n) && (!x || !x.secret || x.site !== siteFor(s, n))) continue;
+        if (!x || !x.secret) { setErr(`The secret {{${n}}} is not in the Vault any more. Set its value again in Variables.`); return null; }
+        if (!/^https:\/\/[^/\s]+$/.test(x.site)) { setErr(`The Vault entry of {{${n}}} does not say which service it is for, so it is not sent. Set its value again in Variables.`); return null; }
+        out.set(n, { value: x.secret, site: x.site });
       }
     }
     for (const n of names) {
@@ -92,48 +106,68 @@ export default function Tester({ onClose }: { onClose: () => void }) {
       const had = typed.current.get(n), site = siteFor(s, n);
       if (!site) { setErr(`The secret {{${n}}} is used by a request whose address does not name a service.`); return null; }
       if (had && had.site === site) { out.set(n, had); continue; }
-      const sec = await setSecret(s, n, site);
+      const sec = await setSecret(s, n, site, e);
       if (!sec) return null;
       out.set(n, sec);
     }
     return out;
   };
-  /** Asks for the value of a secret and keeps it: in the Vault where there is one, else in this window. */
-  const setSecret = async (s: Suite, name: string, site: string): Promise<Secret | null> => {
+  /** Asks for the value of a secret and keeps it: in the Vault where there is one, else in this window. The suite, or the environment it runs against, holds the id of the entry. */
+  const setSecret = async (s: Suite, name: string, site: string, e?: Env): Promise<Secret | null> => {
     const vault = await vaultExists().catch(() => false);
     const a = await ask(name, site, vault);
     if (!a || !here.current) return null;
     const sec: Secret = { value: a.value, site };
     if (vault && a.keep) {
-      const had = s.vars.find((v) => v.name === name)?.vault;
-      const id = await vaultSave({ ...(had ? { id: had } : {}), kind: 'key', name: `Tester: ${name} of ${s.name}`, user: '', site, secret: a.value, note: 'Used by the Tester in Apps, Tools. Sent only to this service.' }, `To keep this secret for ${site}`);
-      await alterSuite(s.id, (x) => { const v = x.vars.find((y) => y.name === name); if (v) { v.secret = true; v.vault = id; delete v.value; } });
+      const had = (e ? e.vars : s.vars).find((v) => v.name === name)?.vault;
+      const id = await vaultSave({ ...(had ? { id: had } : {}), kind: 'key', name: `Tester: ${name} of ${s.name}${e ? `, ${e.name}` : ''}`, user: '', site, secret: a.value, note: 'Used by the Tester in Apps, Tools. Sent only to this service.' }, `To keep this secret for ${site}`);
+      const put = (vars: Var[]) => { const v = vars.find((y) => y.name === name); if (v) { v.secret = true; v.vault = id; delete v.value; } else vars.push({ name, secret: true, vault: id }); };
+      if (e) await changeProjects((k) => { const x = k.projects.flatMap((p) => p.envs).find((y) => y.id === e.id); if (x) put(x.vars); });
+      else await alterSuite(s.id, (x) => put(x.vars));
     } else typed.current.set(name, sec);
     return sec;
   };
 
-  const run = async (s: Suite, steps: Step[]) => {
+  /** Runs these requests, against the chosen environment if there is one. The real one is asked for first, each time. */
+  const run = (s: Suite, steps: Step[]) => {
     if (busy || !steps.length) return;
+    // It was taken out of its project, perhaps on another device. The suite's own values may mean another service.
+    if (envId && !env) { setErr('The environment that was chosen here is no longer in its project, so nothing was sent. Choose what to run against.'); return; }
+    if (env?.prod) setSure({ env, project: place!.project.name, go: () => { setSure(null); void go(s, steps, env); } });
+    else void go(s, steps, env);
+  };
+  const go = async (own: Suite, steps: Step[], e: Env | undefined) => {
+    const s = against(own, e), key = lastKey(s.id, e?.id);
     setBusy(true); setErr(null);
     const ctl = (stop.current = new AbortController());
     try {
-      const secrets = await secretsFor(s, steps);
+      const secrets = await secretsFor(s, steps, e);
       if (!secrets || !here.current || ctl.signal.aborted) return;
       if (steps.length === s.steps.length) carried.current.clear();
       const done = await runSuite(s, steps, secrets, (t: Target) => openLine(t, ctl.signal), (id, r) => {
-        if (!here.current) return;
+        if (!here.current || ctl.signal.aborted) return;
         setRunning(r ? null : id);
         // The answer of the run before does not stand there while a new one is on its way.
         setResults((x) => { const n = { ...x }; if (r) n[id] = r; else delete n[id]; return n; });
       }, ctl.signal, carried.current);
-      if (done.length) { const k = await keepLast(s.id, lastOf(done, steps.length === s.steps.length ? undefined : kept?.last[s.id])); if (here.current) setKept(k); }
-    } catch (e) { if (here.current) setErr(e instanceof VaultClosed ? 'The Vault was not opened, so nothing was sent.' : (e as Error).message); } finally { if (here.current) { setBusy(false); setRunning(null); } }
+      if (done.length) { const k = await keepLast(s.id, lastOf(done, steps.length === s.steps.length ? undefined : kept?.last[key]), e?.id); if (here.current) setKept(k); }
+    } catch (x) { if (here.current) setErr(x instanceof VaultClosed ? 'The Vault was not opened, so nothing was sent.' : (x as Error).message); } finally { if (here.current) { setBusy(false); setRunning(null); } }
   };
+  // Opened from Projects: a new suite there, or the run that was pressed there.
+  const begun = useRef(false);
+  useEffect(() => {
+    if (!start || begun.current || !kept || !projects) return;
+    if (start.is === 'add') { begun.current = true; void addSuite(); }
+    if (start.is !== 'open') return;
+    begun.current = true;
+    if (!suite) setErr('This suite is not in the Tester any more.'); else if (start.run) run(suite, suite.steps);
+  }, [kept, projects, env]);
 
   const addSuite = async () => {
     const id = newId();
     await alter((k) => { if (k.suites.length < SUITES_MAX) k.suites.push({ id, name: `Suite ${k.suites.length + 1}`, vars: [{ name: 'base', value: 'https://' }], steps: [] }); });
     openSuite(id); setVars(true);
+    if (start?.is === 'add') { start.done(id, `Suite ${(kept?.suites.length ?? 0) + 1}`); setEnvId(start.env ?? null); }
   };
   const takeFile = async (f: File | undefined) => {
     if (!f) return;
@@ -167,9 +201,9 @@ export default function Tester({ onClose }: { onClose: () => void }) {
     return null;
   };
 
-  const last = suite ? kept?.last[suite.id] : undefined;
+  const last = suite ? kept?.last[lastKey(suite.id, env?.id)] : undefined;
   const view = !kept ? 'wait' : step && suite ? 'step' : suite ? 'suite' : 'list';
-  const back = () => { setErr(null); if (view === 'step') setStepAt(null); else openSuite(null); };
+  const back = () => { setErr(null); if (view === 'step') setStepAt(null); else if (start) onClose(); else openSuite(null); };
 
   return (
     <div className="backdrop top" onClick={onClose}>
@@ -177,6 +211,7 @@ export default function Tester({ onClose }: { onClose: () => void }) {
         <header>
           {(view === 'suite' || view === 'step') && <button className="round flat" name="tester-back" aria-label="Back" title="Back" onClick={back}><Icon d={I.back} /></button>}
           <b>{view === 'step' ? titleOf(step!) : view === 'suite' ? suite!.name : 'Tester'}</b>
+          <Full app="tester" />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <div className="body">
@@ -200,9 +235,16 @@ export default function Tester({ onClose }: { onClose: () => void }) {
             <input ref={file} type="file" accept=".json,application/json" hidden name="tester-file" onChange={(e) => { void takeFile(e.target.files?.[0]); e.target.value = ''; }} />
             <p className="small muted">Requests go encrypted from your device to your service. GateCape’s server passes them on and can read neither a request nor an answer. Only https services that can be reached from the internet work for now.</p>
           </>}
+          {(view === 'suite' || view === 'step') && (places.length > 0 || (envId && projects)) && <label className="tsenv" data-tsenv={env?.name ?? ''}>Run against
+            <span><select name="tester-against" disabled={busy} value={envId ?? ''} onChange={(e) => chooseEnv(e.target.value || null)}>
+              <option value="">the suite’s own values</option>
+              {envId && !env && <option value={envId} disabled>an environment that is gone</option>}
+              {places.map((x) => <option key={x.env.id} value={x.env.id}>{x.project.name}: {x.env.name}</option>)}
+            </select>{env && <EnvSign name={env.name} colour={env.colour} prod={env.prod} />}</span>
+            {env && <span data-envvars>{given(suite!, env).length ? `Taken from ${env.name}: ${given(suite!, env).map((v) => `{{${v.name}}}`).join(', ')}.` : `${env.name} has no values of its own yet: open it in Projects and give it its base address.`}</span>}</label>}
           {view === 'suite' && <SuiteView suite={suite!} last={last} results={results} running={running} busy={busy} vars={vars}
             onVars={() => setVars((v) => !v)}
-            onRun={() => void run(suite!, suite!.steps)} onStop={() => { stop.current?.abort(); setBusy(false); setRunning(null); }}
+            onRun={() => run(suite!, suite!.steps)} onStop={() => { stop.current?.abort(); setBusy(false); setRunning(null); }}
             onOpen={(id) => { setErr(null); setStepAt(id); }}
             onAdd={() => { const st = newStep(); const base = suite!.vars.some((v) => v.name === 'base' && !v.secret); st.url = base ? '{{base}}/' : 'https://'; void alterSuite(suite!.id, (s) => { if (s.steps.length < STEPS_MAX) s.steps.push(st); }).then(() => { if (here.current) setStepAt(st.id); }); }}
             onChange={(f) => void alterSuite(suite!.id, f)}
@@ -211,18 +253,28 @@ export default function Tester({ onClose }: { onClose: () => void }) {
             onCopy={() => { const id = newId(); void alter((k) => { if (k.suites.length < SUITES_MAX) k.suites.push({ ...structuredClone(suite!), id, v: undefined, name: `${suite!.name} (copy)`.slice(0, 80), steps: suite!.steps.map((x) => ({ ...structuredClone(x), id: newId() })) }); }); }}
             onCurl={takeCurl} onEnv={(f) => void takeEnv(f)}
             onDelete={() => setRemoving(true)} />}
-          {view === 'step' && <StepView key={step!.id} suite={suite!} step={step!} result={results[step!.id]} busy={busy} running={running === step!.id}
+          {view === 'step' && <StepView key={step!.id} suite={whole!} step={step!} result={results[step!.id]} busy={busy} running={running === step!.id}
             onSave={(st) => alterSuite(suite!.id, (s) => { const i = s.steps.findIndex((x) => x.id === st.id); if (i >= 0) s.steps[i] = st; })}
-            onSend={(st) => void run({ ...suite!, steps: suite!.steps.map((x) => (x.id === st.id ? st : x)) }, [st])}
+            onSend={(st) => run({ ...suite!, steps: suite!.steps.map((x) => (x.id === st.id ? st : x)) }, [st])}
             onMove={(d) => void alterSuite(suite!.id, (s) => { const i = s.steps.findIndex((x) => x.id === step!.id), j = i + d; if (i >= 0 && j >= 0 && j < s.steps.length) [s.steps[i], s.steps[j]] = [s.steps[j], s.steps[i]]; })}
             onDelete={() => { const id = step!.id; setStepAt(null); void alterSuite(suite!.id, (s) => { s.steps = s.steps.filter((x) => x.id !== id); }); }} />}
         </div>
+        {sure && <div className="backdrop top" onClick={() => setSure(null)}>
+          <div className="modal tsask" role="alertdialog" aria-label="Run against production" onClick={(e) => e.stopPropagation()}>
+            <div className="body">
+              <b>Run this against <EnvSign name={sure.env.name} colour={sure.env.colour} prod /> of {sure.project}?</b>
+              <p className="small muted">This is production. What the requests write, change or delete there is real.</p>
+              <button className="danger" name="tester-prodyes" onClick={sure.go}>Run against {sure.env.name}</button>
+              <button className="flat tsflat" name="tester-prodno" autoFocus onClick={() => setSure(null)}>Cancel</button>
+            </div>
+          </div>
+        </div>}
         {removing && suite && <div className="backdrop top" onClick={() => setRemoving(false)}>
           <div className="modal tsask" role="alertdialog" aria-label="Delete the suite" onClick={(e) => e.stopPropagation()}>
             <div className="body">
               <b>Delete “{suite.name}”?</b>
               <p className="small muted">The suite is deleted on all your devices. Secrets it kept stay in your Vault until you delete them there.</p>
-              <button className="danger" name="tester-deleteyes" onClick={() => { const id = suite.id; setRemoving(false); openSuite(null); void alter((k) => { k.suites = k.suites.filter((s) => s.id !== id); }); }}>Delete</button>
+              <button className="danger" name="tester-deleteyes" onClick={() => { const id = suite.id; setRemoving(false); openSuite(null); void alter((k) => { k.suites = k.suites.filter((s) => s.id !== id); }).then(() => { if (start) onClose(); }); }}>Delete</button>
               <button className="flat tsflat" onClick={() => setRemoving(false)}>Cancel</button>
             </div>
           </div>

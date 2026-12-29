@@ -1,19 +1,13 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { REASONS } from './reasons';
 import { API_URL, api, ApiError, getToken } from './api';
 import type { FileRef } from './engine';
 import { confirmWithPasskey } from './passkeys';
 
 /** The fixed list of reasons, for a report and for a suspension. */
-export const REASONS: { id: string; label: string }[] = [
-  { id: 'spam', label: 'Spam or scam' },
-  { id: 'harassment', label: 'Harassment or threats' },
-  { id: 'impersonation', label: 'Pretending to be someone else' },
-  { id: 'sexual', label: 'Unwanted sexual content' },
-  { id: 'illegal', label: 'Illegal content' },
-  { id: 'other', label: 'Something else' },
-];
+export { REASONS };
 export const reasonLabel = (id: string) => REASONS.find((r) => r.id === id)?.label ?? 'Something else';
 
 export interface ReportedAccount {
@@ -23,6 +17,8 @@ export interface ReportedAccount {
   reports: { id: string; reason: string; note: string; evidence: { text: string; at?: number; mine?: boolean }[]; at: string; channel?: { id: string; title: string; about: string; icon: string | null; listed: boolean }; media?: { id: string; file?: FileRef; thumb?: FileRef; caption?: string; dur?: number };
     /** About one listing in the Market; without `title` it is not there any more. */
     listing?: { id: string; title?: string; body?: string; price?: number | null; currency?: string; place?: string; kind?: string; photos?: number; state?: string; /** Of a business: who of it typed the listing. */ typedBy?: { id: string; name: string } } ;
+    /** About their house on the kind planet: what the reporter saw, in pieces ('' once that was erased), and whether they still have the plot. */
+    house?: { plot: number; body: string; up: boolean };
     /** About a business this person owns; without `username` it has been deleted since. */
     business?: { id: string; username?: string; name?: string; category?: string; about?: string; removed?: boolean } }[];
 }
@@ -61,6 +57,8 @@ export const closeChannel = (target: string, reports: string[], channel: string)
 export const removeBusiness = (target: string, reports: string[], username: string) =>
   staffCall(async () => { await api('PUT', `/mod/businesses/${encodeURIComponent(username)}`, { removed: true }); return api('POST', '/mod/reports/close', { target, reports, action: 'dismiss' }); });
 export const removeListing = (target: string, reports: string[], listing: string, reason: string) => staffCall(() => api('POST', '/mod/reports/close', { target, reports, action: 'remove-listing', listing, reason }));
+/** Takes the house down that these reports are about. Its owner sees the reason, and takes no plot for a month. */
+export const removeHouse = (target: string, reports: string[], reason: string) => staffCall(() => api('POST', '/mod/reports/close', { target, reports, action: 'remove-house', reason }));
 /** A photo of a reported listing, as an address the page may show ('' when it cannot be had). Give it back with URL.revokeObjectURL. */
 export async function listingPhoto(listing: string, n: number): Promise<string> {
   const r = await fetch(`${API_URL}/mod/market/${listing}/photo/${n}`, { headers: { authorization: `Bearer ${getToken() ?? ''}` } }).catch(() => null);

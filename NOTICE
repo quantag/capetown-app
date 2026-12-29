@@ -71,6 +71,11 @@ It bundles the following third-party material, which stays under its own licence
   https://ambientcg.com/ (Wood027), all Creative Commons CC0 1.0; taken from the npm packages aframe-enviropacks 0.10.0
   and fitout-assets 1.2.0. The leaves and the bark are from EZ-Tree, see the next entry.
 
+- Surfaces of the planet behind a portal of GateCape Village (apps/web/src/assets/planet/*.webp)
+  Made by tools/planet/textures.py out of photographs and reliefs from Poly Haven, https://polyhaven.com/ (mossy_rock,
+  rock_05, forrest_ground_03, bark_brown_02), Creative Commons CC0 1.0; taken from the npm package
+  aframe-enviropacks 0.10.0.
+
 - Trees of GateCape Village (apps/web/src/assets/city/trees.bin, leaf.webp, bark.webp, bark-n.webp)
   Grown with EZ-Tree 1.1.0 (npm package @dgreenheck/ez-tree) by tools/city/trees.mjs, and recoloured pictures from it.
   MIT License, Copyright (c) 2024 Daniel Greenheck:
@@ -124,10 +129,16 @@ under Apache-2.0; webpki-roots, Mozilla's list of certificate authorities, is CD
   Apache License, Version 2.0. Changed: taken in its ONNX form and its weights stored as bytes, by
   tools/depth/build.py, which names the source file and its sum.
 
+- Cut-out model of the Sticker maker (apps/web/models/u2netp.onnx)
+  U2-Net (its small form, u2netp), by Xuebin Qin and others, https://github.com/xuebinqin/U-2-Net .
+  Apache License, Version 2.0. Unchanged, in the ONNX form published by the project rembg
+  (https://github.com/danielgatis/rembg, release v0.0.0, file u2netp.onnx,
+  sha256 309c8469258dda742793dce0ebea8e6dd393174f89934733ecc8b14c76f4ddd8).
+
 - ONNX Runtime (fetched from its npm package onnxruntime-web when the site is built, served from /assets/depth-*/)
   Copyright Microsoft Corporation. MIT License. Unchanged.
 
-- Example photo of PhotoEdit (apps/web/src/assets/photoedit-example.jpg)
+- Example photo of PhotoEdit and the Sticker maker (apps/web/src/assets/photoedit-example.jpg)
   A cup of coffee, by Rachel Michetti, courtesy of Pikolo Espresso Bar, released under Creative Commons CC0 1.0
   (no copyright restrictions); taken from the sample pictures of scikit-image.
 

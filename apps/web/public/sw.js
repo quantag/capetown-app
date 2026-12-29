@@ -80,6 +80,7 @@ const ALERT_PARTS = {
   calls: ['calls do not work (LiveKit)', 'calls work again'],
   disk: ['the disk is almost full', 'the disk has room again'],
   cert: ['a certificate is about to run out or is not valid', 'the certificates are fine again'],
+  mirror: ['the copy of the files on the second server is not kept up', 'the copy of the files on the second server is kept up again'],
   server: ['the server cannot be reached at all (checked from outside)', 'the server can be reached again (checked from outside)'],
   watch: ['the monitor on the server is not running (checked from outside)', 'the monitor on the server runs again'],
 };
@@ -90,6 +91,13 @@ function alertNotice(data) {
   const options = { tag: data.out ? 'capetown-server-outside' : 'capetown-server', renotify: true, requireInteraction: true, icon: '/icon-192.png', badge: '/appicon/badge-96.png' };
   if (data.test) return ['GateCape server', { ...options, tag: 'capetown-server-test', body: 'Test alert. Server alerts arrive on this device.' }];
   if (Number.isSafeInteger(data.attack) && data.attack > 0) return ['GateCape server: attack', { ...options, tag: 'capetown-server-attack', body: `${data.attack.toLocaleString('en')} requests were refused within an hour, far more than usual. Apps, Tools, Analytics, Attacks shows which.` }];
+  if (Array.isArray(data.did)) {
+    // Somebody restarted a node or the like from the app Server (apps/server/src/monitor.ts, actions). The words are here.
+    const what = { restart: (n) => `${n} was restarted`, out: (n) => `${n} was taken out`, in: (n) => `${n} was put back`, count: (n) => `the number of nodes was changed to ${n}` };
+    const one = (a) => (a && Object.hasOwn(what, a.do) && typeof a.to === 'string' && /^[a-z0-9][a-z0-9-]{0,20}$/.test(a.to) ? what[a.do](a.to) + (a.ok === true ? '' : ' (it did not work)') : null);
+    const list = data.did.slice(0, 5).map(one).filter(Boolean), more = Number.isInteger(data.more) && data.more > 0 && data.more < 100 ? `, and ${data.more} more` : '';
+    return ['GateCape server: done from the app', { ...options, tag: 'capetown-server-did', body: `${list.length ? sentence(list).slice(0, -1) : 'Something was changed'}${more}. If that was none of you, look at the server now.` }];
+  }
   const down = texts(data.d, 0), up = texts(data.u, 1);
   if (!down.length) return ['GateCape server: working again', { ...options, body: up.length ? `${sentence(up)} Nothing else is reported.` : 'Everything is reported as working.' }];
   return ['GateCape server: problem', { ...options, body: `${sentence(down)}${up.length ? ` Fixed: ${up.join('; ')}.` : ''}` }];

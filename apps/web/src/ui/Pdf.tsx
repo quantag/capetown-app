@@ -13,6 +13,7 @@ import {
 import { deleteWork, dropSign, keepSign, listSigns, listWorks, loadWork, saveWork } from '../lib/pdf/store';
 import { Locked, drawPage, openPdf, type Opened } from '../lib/pdf/view';
 import { dateTime } from '../lib/time';
+import { Full } from './Full';
 import { useDisk, type DiskDoor } from './useDisk';
 import { I, Icon } from './icons';
 import { holdTouch } from './holdTouch';
@@ -124,7 +125,7 @@ function Shelf({ disk, guest, given, onTook, ask, onOpen, onClose }: { disk: Dis
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className={`modal pfshelf${over ? ' over' : ''}`} data-pdf="list" onClick={(e) => e.stopPropagation()} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)} onDrop={drop}>
-        <header><b>PDFs</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <header><b>PDFs</b><Full app="pdf" /><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
           <div className="pfnew">
             <button name="pdf-open" disabled={!!busy} onClick={() => void pick()}><Icon d={P.plus} size={18} /> {busy ?? 'Open a PDF'}</button>
@@ -500,6 +501,7 @@ function Editor({ disk, start, guest, Send, ask, onBack, onClose }: { disk: Disk
             : <form className="grow" onSubmit={(e) => { e.preventDefault(); (e.currentTarget.firstChild as HTMLElement).blur(); }}><input name="pdf-newname" aria-label="Name" autoFocus maxLength={NAME_MAX - 4} value={naming} onChange={(e) => setNaming(e.target.value)} onFocus={(e) => e.target.select()} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setNaming(null); } }} onBlur={() => { const t = cleanName(naming); if (naming.trim() && t !== name) { nameR.current = t; setNameState(t); dirty.current = true; flush(); } setNaming(null); }} /></form>}
           <button className="pfsave" name="pdf-save" disabled={!!busy} onClick={save}>Save</button>
           <button className="round flat" name="pdf-about" aria-label="Help" title="Help" onClick={() => setBox('about')}><Icon d={I.info} /></button>
+          <Full app="pdf" wide />
           <button className="round flat" aria-label="Close" onClick={leave(onClose)}><Icon d={I.close} /></button>
         </header>
         {draw

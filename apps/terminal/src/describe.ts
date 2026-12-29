@@ -30,6 +30,7 @@ export function describe(m: Message): string {
   if (m.type === 'file' && m.file) {
     if (m.voice) return `[Voice message, ${secs(m.voice.dur)}]${under}`;
     if (m.round) return `[Video message, ${secs(m.round.dur)}]${under}`;
+    if (m.mysticker) return '[Sticker]';
     const kind = /^image\//.test(m.file.mime) ? 'Photo' : /^video\//.test(m.file.mime) ? 'Video' : 'File';
     return `[${kind}: ${clean(m.file.name)}, ${size(m.file.size)}]${under}`;
   }

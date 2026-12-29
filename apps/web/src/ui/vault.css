@@ -7,7 +7,7 @@
 .vmark { align-self: center; width: 72px; height: 72px; border-radius: 22px; display: grid; place-items: center; background: #26415f; color: #fff; }
 .vform { display: flex; flex-direction: column; gap: 12px; text-align: left; }
 .vform p { margin: 0; }
-.vfield { display: flex; flex-direction: column; gap: 5px; text-align: left; font-size: 14px; }
+.vfield { display: flex; flex-direction: column; gap: 8px; text-align: left; font-size: 14px; }
 .vfield > span:first-child { color: var(--muted); }
 .vfield textarea { resize: vertical; background: var(--bg); }
 .vfield .mono { font-family: ui-monospace, Menlo, Consolas, monospace; word-break: break-all; }
@@ -82,8 +82,9 @@
 /* The list to pick an entry from, over another tool. */
 .vpick .body { display: flex; flex-direction: column; gap: 10px; }
 .vpicklist { display: flex; flex-direction: column; gap: 4px; max-height: min(52vh, 420px); overflow-y: auto; }
-.vpicklist .rowbtn { display: flex; align-items: center; gap: 10px; text-align: left; width: 100%; }
-.vpicklist .grow { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+/* A row keeps its height when the list is long (it would shrink and lie over the next one), and a long name ends in dots. */
+.vpicklist .rowbtn { display: flex; flex: none; align-items: center; gap: 10px; text-align: left; width: 100%; }
+.vpicklist .grow { display: flex; flex-direction: column; min-width: 0; } .vpicklist .grow > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vpickfit { color: var(--accent); flex: none; }
 .vlog { display: flex; flex-direction: column; gap: 10px; }
 .vlogtext { max-height: 40vh; overflow: auto; white-space: pre-wrap; word-break: break-all; font-size: 12px; line-height: 1.35; padding: 10px; border-radius: 10px; background: var(--field, rgba(127,127,127,.12)); user-select: text; -webkit-user-select: text; margin: 0; text-align: left; }

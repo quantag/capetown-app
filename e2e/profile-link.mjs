@@ -81,7 +81,7 @@ try {
   check('a place or a comment written into the picture is not kept', putNoted.status === 200 && !keptCover.includes("SECRETPLACE") && !keptCover.includes("Exif") && !keptCover.includes("taken at home") && !keptCover.includes("TRAILING") && keptCover.length > 1000 && keptCover.length <= covBytes.length);
   check('what is no JPEG is no cover', (await put(Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>'.padEnd(400, ' ')))).status === 400 && (await put(Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47]), Buffer.alloc(400)]))).status === 400);
   if (SHOTS) { await A.locator('.pageform').scrollIntoViewIfNeeded(); await A.screenshot({ path: `${SHOTS}/page-editor.png` }); }
-  check('the profile and its parts say in words what is public', (await A.getAttribute('[data-profilekind]', 'data-profilekind')) === 'public' && (await A.textContent('button[name=show-online]')).includes('Public') && (await A.textContent('button[name=show-name]')).includes('Public') && (await A.locator('.vis.me').count()) === 2 && (await A.locator('.vis.public').count()) >= 3);
+  check('the profile and its parts say in words what is public', (await A.getAttribute('[data-profilekind]', 'data-profilekind')) === 'public' && (await A.textContent('button[name=show-online]')).includes('Public') && (await A.textContent('button[name=show-name]')).includes('Public') && (await A.locator('.vis.me').count()) === 3 && (await A.locator('.vis.public').count()) >= 3);
   if (SHOTS) { await A.locator('[data-profilekind]').scrollIntoViewIfNeeded(); await A.screenshot({ path: `${SHOTS}/my-profile.png` }); }
   const link = await A.textContent('.mylink span');
   check('my own address is shown', link.endsWith(`/profiles/${nick}`));

@@ -1,0 +1,28 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Downloaded with Projects, and with the tools that show the sign of an environment (ui/EnvTag.tsx). */
+[data-colour] { --env: #6b7683; } [data-colour=green] { --env: #23845a; } [data-colour=blue] { --env: #2a6fc0; } [data-colour=amber] { --env: #a5670b; } [data-colour=violet] { --env: #7650c4; } [data-colour=teal] { --env: #137a86; } [data-colour=prod] { --env: #c62828; }
+.envtag { display: inline-block; margin: 0 6px; padding: 1px 8px; border-radius: 999px; background: var(--env); color: #fff; font-size: 12px; font-weight: 650; line-height: 18px; vertical-align: middle; white-space: nowrap; max-width: 130px; overflow: hidden; text-overflow: ellipsis; flex: none; }
+.sxtab .envtag { margin: 0 6px 0 -2px; }
+.envbar { flex: none; display: flex; gap: 8px; align-items: baseline; justify-content: center; padding: 3px 12px; background: var(--env); color: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; overflow: hidden; }
+.envbar span { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+.modal.prbox { max-width: 680px; height: min(880px, 92vh); max-height: none; } .modal.prbox > header { gap: 4px; } .prbox > header .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prbox .body { flex: 1; min-height: 0; gap: 12px; } .prbox p { margin: 0; line-height: 1.45; }
+.prtabs { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; } .prtabs::-webkit-scrollbar { display: none; }
+.prtabs button { flex: 1 0 auto; min-height: 44px; border: 2px solid transparent; background: color-mix(in srgb, var(--env) 16%, var(--panel)); color: var(--text); font-weight: 650; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.prtabs button::before { content: ''; width: 10px; height: 10px; border-radius: 50%; background: var(--env); }
+.prtabs button[aria-selected=true] { background: var(--env); color: #fff; } .prtabs button[aria-selected=true]::before { background: #fff; }
+.prpart { display: flex; flex-direction: column; border-radius: 16px; background: color-mix(in srgb, var(--text) 5%, var(--panel)); overflow: hidden; } .prpart[data-colour] { box-shadow: inset 4px 0 0 var(--env); }
+.prpart > h3 { display: flex; align-items: center; gap: 4px; margin: 0; padding: 8px 8px 4px 16px; font-size: 15px; font-weight: 650; min-height: 44px; } .prpart > h3 > span:first-child { flex: 1; min-width: 0; }
+.prpart > h3 button { flex: none; padding: 7px 12px; display: inline-flex; align-items: center; gap: 6px; background: color-mix(in srgb, var(--text) 9%, var(--panel)); color: var(--text); font-weight: 600; }
+.prpart > p { padding: 0 16px 14px; } .prpart .shrow { padding: 0 8px 0 10px; } .prpart .shrow + .shrow { border-top: 1px solid color-mix(in srgb, var(--text) 8%, transparent); } .prpart > .prnote:last-child { padding-top: 8px; }
+.prsub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .prsub.lost { color: var(--danger); white-space: normal; }
+.prdot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--muted); } .prdot[data-level=ok] { background: #2c9a6c; } .prdot[data-level=warn] { background: #d28a12; } .prdot[data-level=bad] { background: var(--danger); }
+.prrun { flex: none; padding: 8px 14px; } .prout { margin: 0 12px 12px; padding: 10px 12px; max-height: 300px; overflow: auto; border-radius: 10px; background: #10151b; color: #dfe6ec; font: 12.5px/1.45 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; } .prwhole { margin: 0; text-align: left; max-height: none; }
+.prgood { color: #2c9a6c; } .prbad { color: var(--danger); }
+.prkinds { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; } .prkinds button { display: flex; align-items: center; gap: 12px; padding: 12px; text-align: left; background: color-mix(in srgb, var(--text) 6%, var(--panel)); color: var(--text); font-weight: 600; }
+.prvar { display: flex; gap: 8px; align-items: center; } .prvar > :nth-child(1) { flex: 0 1 34%; min-width: 0; } .prvar > :nth-child(2) { flex: 1; min-width: 0; }
+.prform textarea { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: max(16px, 1em); } .prcol { display: flex; flex-wrap: wrap; gap: 8px; } .prcol button { width: 34px; height: 34px; padding: 0; border-radius: 50%; background: var(--env); border: 3px solid var(--panel); } .prcol button[aria-pressed=true] { outline: 3px solid var(--env); }
+.prenv { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: color-mix(in srgb, var(--text) 5%, var(--panel)); box-shadow: inset 4px 0 0 var(--env); }
+.tsenv > span { display: flex; align-items: center; gap: 4px; } .tsenv select { flex: 1; }
+@media (max-width: 760px) { .prrun { padding: 8px 10px; } .prpart > h3 { padding-left: 14px; } .prpart > h3 button { padding: 7px 9px; gap: 3px; } }

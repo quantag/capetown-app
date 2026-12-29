@@ -9,7 +9,10 @@ import type pg from 'pg';
 import { requireDevice, requireUser } from './auth.js';
 import { BUSINESS_UP_SQL } from './business.js';
 import { kickUntilGone, type KickLog } from './calls.js';
+import { leaveCity } from './city.js';
+import { dropStars } from './favorites.js';
 import { pool, tx } from './db.js';
+import { forgetHouses, seenHouse, takeDown } from './houses.js';
 import { MAY_OPEN, dropMediaFiles } from './gallery.js';
 import { notify } from './hub.js';
 import { birthOf, shows } from './profiles.js';
@@ -93,6 +96,15 @@ async function cutLive(userId: string, log: KickLog) {
   const { rows } = await pool.query('SELECT id FROM devices WHERE user_id=$1 AND revoked_at IS NULL', [userId]);
   for (const d of rows) notify(d.id, { t: 'suspended' });
   kickUntilGone(rows.map((d) => `${userId}:${d.id}`), undefined, log);
+  await leaveCity(userId).catch(() => { /* its seat ends in some minutes, and there is no new one */ });
+}
+/** What every report has, for the ones that come in elsewhere (city.ts). */
+export const NOTE_MAX = 500, REPORT_TEXTS = z.array(z.object({ text: z.string().max(1000), at: z.number().int().optional(), mine: z.boolean().optional() })).max(5);
+export const REPORTS = z.object({ reason: Reason, note: z.string().trim().max(NOTE_MAX).optional() });
+/** May this account report that one now? `said`: it did today, which is answered like a new one. */
+export async function reportsLeft(me: string, target: string, fresh: boolean): Promise<'some' | 'said' | 'none'> {
+  const mine = (await pool.query(`SELECT count(*)::int AS n, count(*) FILTER (WHERE target=$2)::int AS same FROM reports WHERE reporter=$1 AND created_at > now() - interval '1 day'`, [me, target])).rows[0];
+  return mine.same > 0 ? 'said' : mine.n >= (fresh ? NEW_REPORTS_PER_DAY : REPORTS_PER_DAY) ? 'none' : 'some';
 }
 
 const days = (n: number | null) => (n === null ? 'until lifted' : `${n} day${n === 1 ? '' : 's'}`);
@@ -115,8 +127,24 @@ export async function modRoutes(app: FastifyInstance) {
       listing: LISTING.optional(),
       // The report is about a business account: `target` is then its owner.
       business: UUID.optional(),
+      // The report is about a house on the kind planet, as it was seen: its plot and the number of that state.
+      house: z.object({ plot: z.number().int().min(1).max(999), v: z.number().int() }).optional(),
     }).parse(req.body);
     const me = req.session!.userId;
+    if (body.house) {
+      // Any house can be reported by anyone signed in. What was seen is copied, because its owner can rebuild it at once.
+      const seen = await seenHouse(body.house.plot, body.house.v);
+      if (!seen) return reply.code(409).send({ error: 'This house has changed. Look at it again.', code: 'changed' });
+      if (seen.owner === me) return reply.code(404).send({ error: 'not found' });
+      const sent = (await pool.query(
+        `SELECT count(*)::int AS n, count(*) FILTER (WHERE target=$2 AND house IS NOT NULL)::int AS same FROM reports WHERE reporter=$1 AND created_at > now() - interval '1 day'`,
+        [me, seen.owner],
+      )).rows[0];
+      if (sent.same > 0) return { ok: true };
+      if (sent.n >= (req.session!.fresh ? NEW_REPORTS_PER_DAY : REPORTS_PER_DAY)) return reply.code(429).send({ error: 'You have sent many reports today. Please try again tomorrow.' });
+      await pool.query('INSERT INTO reports (target, reporter, reason, note, house, house_body) VALUES ($1,$2,$3,$4,$5,$6)', [seen.owner, me, body.reason, body.note || null, body.house.plot, seen.body]);
+      return { ok: true };
+    }
     if (body.business) {
       // Any business that is up can be reported by anyone signed in who does not work in it.
       const owner: string | undefined = (await pool.query(
@@ -190,12 +218,9 @@ export async function modRoutes(app: FastifyInstance) {
       [body.target, me],
     )).rowCount! > 0;
     if (!visible) return reply.code(404).send({ error: 'not found' });
-    const mine = (await pool.query(
-      `SELECT count(*)::int AS n, count(*) FILTER (WHERE target=$2)::int AS same FROM reports WHERE reporter=$1 AND created_at > now() - interval '1 day'`,
-      [me, body.target],
-    )).rows[0];
-    if (mine.same > 0) return { ok: true }; // one per person per day; said the same way, so nothing is learned
-    if (mine.n >= (req.session!.fresh ? NEW_REPORTS_PER_DAY : REPORTS_PER_DAY)) return reply.code(429).send({ error: 'You have sent many reports today. Please try again tomorrow.' });
+    const left = await reportsLeft(me, body.target, !!req.session!.fresh);
+    if (left === 'said') return { ok: true }; // one per person per day; said the same way, so nothing is learned
+    if (left === 'none') return reply.code(429).send({ error: 'You have sent many reports today. Please try again tomorrow.' });
     await pool.query('INSERT INTO reports (target, reporter, reason, note, evidence) VALUES ($1,$2,$3,$4,$5)', [
       body.target, me, body.reason, body.note || null, body.evidence?.length ? JSON.stringify(body.evidence) : null,
     ]);
@@ -228,7 +253,7 @@ export async function modRoutes(app: FastifyInstance) {
     const me = req.session!.userId;
     // Not the ones about me, not the ones I sent, and reports about staff go to the admin only.
     const { rows } = await pool.query(
-      `SELECT r.id, r.target, r.reason, r.note, r.evidence, r.created_at, EXISTS (SELECT 1 FROM users u WHERE u.id=r.reporter AND ${NEW_SQL('u')}) AS by_new, r.channel, r.media, r.listing, r.business, bz.username AS b_username, bz.name AS b_name, bz.category AS b_category, bz.page AS b_page, bz.removed AS b_removed, ml.title AS l_title, ml.body AS l_body, ml.price AS l_price, ml.currency AS l_currency, ml.place AS l_place, ml.kind AS l_kind, ml.photos AS l_photos, ml.state AS l_state, CASE WHEN ml.business IS NOT NULL THEN ml.user_id END AS l_typed, (SELECT ${NAME_SQL('tu')} FROM users tu WHERE tu.id=ml.user_id AND ml.business IS NOT NULL) AS l_typed_name, pm.caption AS media_caption, pm.file AS media_file, pm.thumb AS media_thumb, pm.dur AS media_dur, cv.pub_title, cv.pub_about, cv.pub_icon, cv.public AS channel_public, u.username, ${NAME_SQL('u')} AS name, u.public, u.unlisted, u.public_avatar, u.created_at AS joined, u.offers, u.needs, u.open_to_work, u.page, u.cover_at,
+      `SELECT r.id, r.target, r.reason, r.note, r.evidence, r.created_at, EXISTS (SELECT 1 FROM users u WHERE u.id=r.reporter AND ${NEW_SQL('u')}) AS by_new, r.channel, r.media, r.house, r.house_body, EXISTS (SELECT 1 FROM houses hs WHERE hs.user_id=r.target AND hs.plot=r.house) AS house_up, r.listing, r.business, bz.username AS b_username, bz.name AS b_name, bz.category AS b_category, bz.page AS b_page, bz.removed AS b_removed, ml.title AS l_title, ml.body AS l_body, ml.price AS l_price, ml.currency AS l_currency, ml.place AS l_place, ml.kind AS l_kind, ml.photos AS l_photos, ml.state AS l_state, CASE WHEN ml.business IS NOT NULL THEN ml.user_id END AS l_typed, (SELECT ${NAME_SQL('tu')} FROM users tu WHERE tu.id=ml.user_id AND ml.business IS NOT NULL) AS l_typed_name, pm.caption AS media_caption, pm.file AS media_file, pm.thumb AS media_thumb, pm.dur AS media_dur, cv.pub_title, cv.pub_about, cv.pub_icon, cv.public AS channel_public, u.username, ${NAME_SQL('u')} AS name, u.public, u.unlisted, u.public_avatar, u.created_at AS joined, u.offers, u.needs, u.open_to_work, u.page, u.cover_at,
               u.suspended_until > now() AS suspended
          FROM reports r JOIN users u ON u.id=r.target LEFT JOIN conversations cv ON cv.id=r.channel LEFT JOIN public_media pm ON pm.id=r.media AND pm.user_id=r.target AND pm.removed IS NULL
          LEFT JOIN market_listings ml ON ml.id=r.listing AND (ml.user_id=r.target OR (ml.business IS NOT NULL AND ml.business=r.business)) AND ml.removed IS NULL
@@ -262,6 +287,8 @@ export async function modRoutes(app: FastifyInstance) {
         ...(r.listing ? { listing: { id: r.listing, ...(r.l_title ? { title: r.l_title, body: r.l_body, price: r.l_price === null ? null : Number(r.l_price), currency: r.l_currency, place: r.l_place, kind: r.l_kind, photos: r.l_photos, state: r.l_state,
           // Of a business: who of it typed the listing. For the moderator only; the report is about the business.
           ...(r.l_typed ? { typedBy: { id: r.l_typed, name: r.l_typed_name ?? '' } } : {}) } : {}) } } : {}),
+        // About a house of theirs: what the reporter saw, and whether they still have that plot.
+        ...(r.house ? { house: { plot: r.house, body: r.house_body ? (r.house_body as Buffer).toString('base64') : '', up: r.house_up } } : {}),
         // About a business this person owns: what its page shows; without `username` it has been deleted since.
         ...(r.business ? { business: { id: r.business, ...(r.b_username ? { username: r.b_username, name: r.b_name, category: r.b_category, about: typeof r.b_page?.about === 'string' ? r.b_page.about : '', removed: !!r.b_removed } : {}) } } : {}),
         // About a public channel of this person: what its listing shows to everyone, and whether it is still listed.
@@ -276,7 +303,8 @@ export async function modRoutes(app: FastifyInstance) {
       // 'close-channel': take the reported public channel out of the catalogue for good (it goes on as a private one).
       // 'remove-media': take one reported public photo or video down.
       // 'remove-listing': take one reported listing of the Market down.
-      action: z.enum(['dismiss', 'unlist', 'suspend', 'close-channel', 'remove-media', 'remove-listing']),
+      // 'remove-house': take the reported house down; its owner takes no plot for a while.
+      action: z.enum(['dismiss', 'unlist', 'suspend', 'close-channel', 'remove-media', 'remove-listing', 'remove-house']),
       channel: UUID.optional(),
       media: UUID.optional(),
       listing: LISTING.optional(),
@@ -290,6 +318,7 @@ export async function modRoutes(app: FastifyInstance) {
     if (body.action === 'close-channel' && !body.channel) return reply.code(400).send({ error: 'which channel?' });
     if (body.action === 'remove-media' && (!body.media || !body.reason)) return reply.code(400).send({ error: 'choose which one and why' });
     if (body.action === 'remove-listing' && (!body.listing || !body.reason)) return reply.code(400).send({ error: 'choose which one and why' });
+    if (body.action === 'remove-house' && !body.reason) return reply.code(400).send({ error: 'choose why' });
     let files: ({ id?: string } | null)[] = [];
     const res = await tx(async (c) => {
       const t = (await c.query('SELECT role, official FROM users WHERE id=$1 FOR UPDATE', [body.target])).rows[0];
@@ -314,9 +343,14 @@ export async function modRoutes(app: FastifyInstance) {
         await c.query('DELETE FROM market_photos WHERE listing=$1', [body.listing]);
         await c.query('UPDATE market_listings SET removed=$2, photos=0 WHERE id=$1', [body.listing, body.reason]);
       }
+      // A house goes only on a report about a house of this person; also when they have moved to another plot since.
+      if (body.action === 'remove-house') {
+        if (!(await c.query('SELECT 1 FROM reports WHERE target=$1 AND house IS NOT NULL AND closed_at IS NULL AND id = ANY($2)', [body.target, body.reports])).rowCount) return 'no';
+        await takeDown(c, body.target, body.reason!);
+      }
       const only = body.action === 'close-channel' ? body.channel : body.action === 'remove-media' ? body.media : body.action === 'remove-listing' ? body.listing : undefined;
       // Closing erases what the reporter disclosed and their note.
-      const closed = await c.query(`UPDATE reports SET closed_at=now(), outcome=$2, evidence=NULL, note=NULL WHERE target=$1 AND closed_at IS NULL AND id = ANY($3)${only ? ` AND ${body.action === 'close-channel' ? 'channel' : body.action === 'remove-listing' ? 'listing' : 'media'}=$4` : ''}`,
+      const closed = await c.query(`UPDATE reports SET closed_at=now(), outcome=$2, evidence=NULL, note=NULL, house_body=NULL WHERE target=$1 AND closed_at IS NULL AND id = ANY($3)${body.action === 'remove-house' ? ' AND house IS NOT NULL' : ''}${only ? ` AND ${body.action === 'close-channel' ? 'channel' : body.action === 'remove-listing' ? 'listing' : 'media'}=$4` : ''}`,
         only ? [body.target, body.action, body.reports, only] : [body.target, body.action, body.reports]);
       if (!closed.rowCount) return 'no';
       if (body.action === 'close-channel') {
@@ -328,11 +362,13 @@ export async function modRoutes(app: FastifyInstance) {
       if (body.action === 'suspend') {
         await c.query(`UPDATE users SET suspended_until = CASE WHEN $2::int IS NULL THEN 'infinity'::timestamptz ELSE now() + make_interval(days => $2::int) END, suspended_reason=$3, appeal=NULL WHERE id=$1`,
           [body.target, body.days ?? null, body.reason]);
+        await dropStars(c, body.target);
       }
-      await logAction(c, me, body.action, body.target, body.action === 'suspend' ? `${days(body.days ?? null)}, ${body.reason}; ${closed.rowCount} report(s)` : body.action === 'remove-media' || body.action === 'remove-listing' ? `${body.reason}; ${closed.rowCount} report(s)` : `${closed.rowCount} report(s)`);
+      await logAction(c, me, body.action, body.target, body.action === 'suspend' ? `${days(body.days ?? null)}, ${body.reason}; ${closed.rowCount} report(s)` : body.action === 'remove-media' || body.action === 'remove-listing' || body.action === 'remove-house' ? `${body.reason}; ${closed.rowCount} report(s)` : `${closed.rowCount} report(s)`);
       return 'ok';
     });
     if (res !== 'ok') return reply.code(404).send({ error: 'not found' });
+    if (body.action === 'remove-house' || body.action === 'suspend' || body.action === 'unlist') forgetHouses();
     if (files.length) await dropMediaFiles(body.target, files);
     if (body.action === 'suspend') await cutLive(body.target, app.log);
     return { ok: true };
@@ -440,5 +476,6 @@ export const OPEN_EVIDENCE_DAYS = 30;
 export async function tidyReports(): Promise<void> {
   await pool.query(`UPDATE reports SET reporter=NULL WHERE reporter IS NOT NULL AND closed_at < now() - interval '30 days'`);
   await pool.query(`DELETE FROM reports WHERE closed_at < now() - interval '1 year'`);
-  await pool.query(`UPDATE reports SET evidence=NULL, note=NULL WHERE closed_at IS NULL AND (evidence IS NOT NULL OR note IS NOT NULL) AND created_at < now() - make_interval(days => $1)`, [OPEN_EVIDENCE_DAYS]);
+  await pool.query('DELETE FROM house_bans WHERE until < now()');
+  await pool.query(`UPDATE reports SET evidence=NULL, note=NULL, house_body=NULL WHERE closed_at IS NULL AND (evidence IS NOT NULL OR note IS NOT NULL OR house_body IS NOT NULL) AND created_at < now() - make_interval(days => $1)`, [OPEN_EVIDENCE_DAYS]);
 }

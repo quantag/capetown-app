@@ -40,7 +40,7 @@ const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.is
 const scripts = walk(dir).filter((f) => f.endsWith('.js'));
 check('the messenger\u2019s own program is in no file of the public pages', !scripts.some((f) => /window\.capetown\s*=|capetown_mls/.test(readFileSync(f, 'utf8'))) && !walk(dir).some((f) => /capetown_mls.*\.wasm$/.test(f)));
 
-const TOOLS = ['vr', 'tuner', 'dj', 'calendar', 'contacts', 'tasks', 'food', 'math', 'ebook', 'mail', 'cars', 'translate', 'money', 'disk', 'fm', 'vault', 'vpn', 'ssh', 'db', 'git', 'tester', 'monitor', 'pdf', 'multiai'];
+const TOOLS = ['vr', 'tuner', 'dj', 'calendar', 'contacts', 'tasks', 'food', 'math', 'ebook', 'mail', 'cars', 'translate', 'money', 'disk', 'fm', 'vault', 'vpn', 'ssh', 'db', 'git', 'tester', 'projects', 'monitor', 'pdf', 'multiai', 'stickers'];
 check('every tool has its picture for the list', TOOLS.every((t) => existsSync(join(dir, 'shots', `${t}.png`))), TOOLS.filter((t) => !existsSync(join(dir, 'shots', `${t}.png`))).join(' '));
 const b = await chromium.launch();
 const errors = [];
@@ -58,7 +58,7 @@ try {
   for (const [name, opts] of [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }]]) {
     const ctx = await b.newContext({ ...opts, acceptDownloads: true }), p = await ctx.newPage(), asked = [], said = [], reqs = [];
     p.setDefaultTimeout(15000); p.on('pageerror', (e) => errors.push(`${name}: ${e.message}`));
-    p.on('request', (r) => { const u = r.url(); reqs.push(u); if (!u.startsWith(SITE) && !u.startsWith('data:') && !u.startsWith('blob:') && !u.endsWith('/visit')) asked.push(u); });
+    p.on('request', (r) => { const u = r.url(); reqs.push(u); if (!u.startsWith(SITE) && !u.startsWith('data:') && !u.startsWith('blob:') && !u.endsWith('/visit') && !u.endsWith('/favorites') && !(u.endsWith('/plays') && r.method() === 'GET')) asked.push(u); });
     p.on('console', (m) => { if (/Content Security Policy|Refused to/.test(m.text())) said.push(m.text().slice(0, 200)); });
     const at = () => new URL(p.url()).pathname;
     const open = async (t, sel) => { await p.goto('about:blank'); await p.goto(`${SITE}/tools/${t}/#try`); await p.waitForSelector(sel); await p.waitForSelector(`[data-trybar=${t}]`); };
@@ -127,6 +127,12 @@ try {
     check(`${name}: DJ plays with no account, and offers no Disk`, !(await p.$('[data-need-account]')) && !(await p.$('button[name=dj-disk]')));
     await shot('dj'); await p.click('button[name=dj-record]'); await needs('dj', 'recording a mix');
 
+    await p.goto('about:blank'); await p.goto(`${SITE}/tools/boomedit/#try`); await p.waitForSelector('.beshelf'); await quiet('boomedit');
+    await p.click('button[name=boomedit-level-1]'); await p.waitForSelector('.beedit[data-boomedit=ready]'); await shot('boomedit');
+    await p.click('button[name=boomedit-play]'); /* Built with NODE_ENV=test, as run-all.sh has it, there is no scroll. */ if (await p.waitForSelector('button[name=rules-ok], [data-cellars] canvas').then((x) => x.evaluate((e) => e.name === 'rules-ok'))) await p.click('button[name=rules-ok]'); check(`${name}: a map of BoomEditor is played on the page`, await p.waitForSelector('[data-cellars] canvas').then(() => true, () => false));
+    await p.locator('[data-cellars] button[aria-label=Close]').click(); await p.click('button[name=boomedit-save]'); await p.waitForSelector('a[data-keep-link][href]');
+    check(`${name}: and Save leads into the messenger`, (await p.getAttribute('a[data-keep-link]', 'href')).startsWith(`${APP}/apps/tools/#keep=boomedit.`));
+
     await open('ebook', '.ebshelf'); await quiet('ebook');
     await p.click('button[name=ebook-example]'); await p.waitForSelector('.ebwin[data-ready=yes]');
     await p.click('button[name=ebook-next]'); await p.click('button[name=ebook-next]'); await p.waitForFunction(() => Number(document.querySelector('.ebwin').dataset.s) >= 2);
@@ -161,6 +167,14 @@ try {
     await p.fill('input[name=tester-url]', 'https://example.org/health'); await shot('tester');
     await p.click('button[name=tester-send]'); await needs('tester', 'sending a request');
 
+    // Projects: an example to look around in and change; opening its parts and running need the account.
+    await open('projects', '[data-project="Web shop"]'); await quiet('projects');
+    await p.click('button[name=proj-open]'); await p.click('button[name=proj-env]:has-text("Prod")'); await p.waitForSelector('[data-part=Prod] [data-item=db]'); await shot('projects');
+    await p.click('[data-part=Prod] button[name=proj-add]'); await p.click('button[name=proj-kind-link]'); await p.fill('input[name=proj-url]', 'status.example.com'); await p.click('button[name=proj-savelink]');
+    check(`${name}: the example of Projects can be changed here`, !!(await p.waitForSelector('[data-name="status.example.com"]')));
+    await p.click('[data-item=ssh] button[name=proj-item]'); await needs('projects', 'opening a terminal from it');
+    await p.click('[data-command="Unit tests"] button[name=proj-runcommand]'); await needs('projects', 'running a command from it');
+
     // SSH client: a server is written down; connecting goes through our server.
     await open('ssh', 'button[name=ssh-new]'); await quiet('ssh');
     await p.click('button[name=ssh-new]'); await p.fill('input[name=ssh-host]', 'ann\x40example.org'); await p.click('button[name=ssh-bypassword]').catch(() => {}); await p.click('button[name=ssh-save]');
@@ -171,7 +185,7 @@ try {
     await open('vpn', 'button[name=vpn-new]'); await quiet('vpn');
 
     // Mail.
-    await open('mail', '[data-mailsetup]'); await quiet('mail');
+    await open('mail', '[data-mailkinds]'); await quiet('mail'); await p.click('button[name=mail-at-other]');
     await p.fill('input[name=mail-address]', 'ann\x40example.org'); await p.fill('[data-mailsetup] input[name=mail-password]', 'not a real one'); await shot('mail');
     await p.click('[data-mailsetup] button[name=mail-save]'); await needs('mail', 'signing in to a mailbox');
 
@@ -182,6 +196,13 @@ try {
     await p.click('button[name=mon-all]'); await needs('monitor', 'checking a site');
     await p.reload(); await p.waitForSelector('button[name=mon-all], button[name=mon-row]');
     check(`${name}: the Monitor's list stays, and opening it again checks nothing`, !(await p.$('[data-need-account]')));
+
+    // Sticker maker: the example is cut out and dressed in the browser; the model for one's own photo, and keeping, need the account.
+    await open('stickers', 'button[name=st-example]'); await quiet('stickers');
+    await p.click('button[name=st-example]'); await p.waitForSelector('[data-stickers=cut][data-busy=""]'); await p.click('button[name=st-next]'); await p.waitForSelector('[data-stickers=dress]');
+    await p.fill('input[name=st-text]', 'Coffee?'); await p.click('button[name=st-add]'); await p.waitForSelector('[data-part=words]'); await shot('stickers'); await quiet('stickers, with a sticker made,');
+    await p.click('button[name=st-done]'); await needs('stickers', 'keeping a sticker');
+    check(`${name}: the model that cuts out was not asked for`, !reqs.some((u) => /onnx|depth-/.test(u)));
 
     // PhotoEdit: a photo is changed in the browser; saving it and 3D need the account.
     await open('photo', 'button[name=pe-example]'); await quiet('photo');

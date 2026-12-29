@@ -225,10 +225,10 @@ const cityPage = (): PublicPage => ({
   main: `${heroHtml('Village', cs.CITY_NAME, cs.CITY_LEAD)}<section class="lsec gsec"><div class="lwrap"><p>${esc(cs.CITY_HOW)}</p>${cs.cityLists().map((f) => `<h2>${esc(f.name)}</h2><p class="gcitydoors">${f.apps.map((a) => `<a href="${a.path}">${esc(a.name)}</a>`).join(' ')}</p>`).join('')}</div></section>`,
   more: [gs.GAMES_MORE_TITLE, gs.GAMES_MORE_TEXT],
 });
-const gameHtml = (html: string, address: string | null): string => {
-  if (address === 'city') return fill(html, cityPage());
-  if (address?.startsWith('folder/')) return fill(html, folderPage(address));
-  if (address === 'apps' || address === 'tools' || address?.startsWith('tools/')) return fill(html, toolPage(address));
+const pageOf = (address: string | null): PublicPage => {
+  if (address === 'city') return cityPage();
+  if (address?.startsWith('folder/')) return folderPage(address);
+  if (address === 'apps' || address === 'tools' || address?.startsWith('tools/')) return toolPage(address);
   // 'fame' and 'fame/<id>' are the halls of fame: all of them, or one game's table.
   const fame = address === 'fame' || !!address?.startsWith('fame/'), id = fame ? address!.slice(5) || null : address;
   const g = gs.siteGame(id);
@@ -249,8 +249,9 @@ const gameHtml = (html: string, address: string | null): string => {
     ? appHtml('game', g.id)
     : `${heroHtml('Games', gs.GAMES_HEAD, gs.GAMES_LEAD)}${grids}`;
   const keywords = g ? [g.name, `${g.name} online`, `${g.name} free`, `${g.name} no account`, g.kind, ...gs.GAMES_KEYWORDS.slice(0, 4)] : gs.GAMES_KEYWORDS;
-  return fill(html, { title, description, keywords, url, image, small: !!g, ld, lds: g && !fame ? appLds('game', g.id, g.name, url) : undefined, main, more: [gs.GAMES_MORE_TITLE, gs.GAMES_MORE_TEXT] });
+  return { title, description, keywords, url, image, small: !!g, ld, lds: g && !fame ? appLds('game', g.id, g.name, url) : undefined, main, more: [gs.GAMES_MORE_TITLE, gs.GAMES_MORE_TEXT] };
 };
+const gameHtml = (html: string, address: string | null): string => fill(html, pageOf(address));
 /** Every public page: the name gameHtml knows it by (null: the list of games) and what it is among the addresses (lib/addresses.ts). */
 const PUBLIC_PAGES: [address: string | null, what: Named][] = [
   ['apps', { list: 'apps' }],
@@ -262,6 +263,8 @@ const PUBLIC_PAGES: [address: string | null, what: Named][] = [
 ];
 /** Their addresses on the information site, for search engines. */
 export const publicUrls = (): string[] => PUBLIC_PAGES.map(([, what]) => site.INFO_URL + present(what));
+/** The pages that are translated: all but the halls of fame and the village, which are programs. The body comes from info/apps.ts. */
+export const appPages = () => PUBLIC_PAGES.filter(([, what]) => !what.fame && what.list !== 'city').map(([address, what]) => { const p = pageOf(address); return { path: present(what), title: p.title, description: p.description, ld: [p.ld, ...(p.lds ?? [])] as object[], image: p.small ? p.image : undefined }; });
 /** A page by the names of before, which are those of the code: games/<id>, tools/<id>. Beside a messenger that is still its address. */
 const before = (w: Named): string | null => w.folder || w.list === 'apps' ? null : w.list === 'city' ? 'city' : `${w.list}${w.fame ? '/fame' : ''}${w.app ? `/${w.app}` : ''}`;
 /** While developing: which page an address is, or undefined for one that is not a public page. */
@@ -274,6 +277,8 @@ const publicPage = (url: string): string | null | undefined => {
   if (n.list === 'tools') return ts.siteTool(n.app) ? `tools/${n.app}` : 'tools';
   return n.fame ? (n.app ? `fame/${n.app}` : 'fame') : n.app ?? null;
 };
+/** The built page they all stand in, before a page's words are put in: the other languages stand in it too (vite.info.config.ts). */
+export const frame = { html: '' };
 export const gamesPages = (): Plugin => ({
   name: 'capetown-games-pages',
   // The list of addresses for search engines, written where both the build and the test server find it.
@@ -301,6 +306,7 @@ export const gamesPages = (): Plugin => ({
   writeBundle(options) {
     const dir = options.dir!, built = readFileSync(`${dir}/games/index.html`, 'utf8');
     if (!built.includes('<!--games-head-->') || !built.includes('<!--games-body-->')) throw new Error('games/index.html lost its markers; the games pages cannot be written.');
+    frame.html = built;
     const put = (folder: string, address: string | null) => { mkdirSync(`${dir}/${folder}`, { recursive: true }); writeFileSync(`${dir}/${folder}/index.html`, gameHtml(built, address)); };
     for (const [address, what] of PUBLIC_PAGES) {
       const old = before(what);

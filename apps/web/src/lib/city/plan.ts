@@ -1,6 +1,8 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { INFO_URL } from '../site';
+
 /**
  * The plan of the city of apps: one building per folder of Apps, one door per game or tool. In the middle is a square
  * with the gate and a fountain; the first folder stands at its far side, the others along small winding streets that
@@ -42,8 +44,10 @@ export interface City {
   buildings: Building[];
   /** The gate in the middle of the square: the way to the messenger. */
   gate: Door;
-  /** The portal to the other planet (lib/city/planet.ts), on the grass near the square. */
-  portal: Door;
+  /** The notice board at the square, where one reads what this world is. */
+  info: Door;
+  /** The portals to other places (PORTALS), hidden far from the square. Neither the map nor Places tells where. */
+  portals: Door[];
   /** The streets, each a line of points a metre or so apart, from the square outwards. */
   streets: [number, number][][];
   lake: { x: number; z: number; r: number };
@@ -111,7 +115,21 @@ function doorsOf(b: Omit<Building, 'doors'>): Door[] {
 
 /** How far in front of a portal one stands, and how high the middle of its ring is. */
 export const STAND_PORTAL = 3.4, RING_Y = 2.2;
-export const PORTAL_APP: CityApp = { id: 'portal', name: 'Another planet', path: '', colour: '#9a6bff' };
+/** Where one comes out of a portal: far enough that the camera behind one is not inside it. */
+export const OUT_PORTAL = 8.2;
+/**
+ * The portals and the number each place has in the packet of where somebody is (lib/city/people.ts; 0 is the village).
+ * What lies behind them: ui/city/worlds.ts. A portal with `later` has its place kept free and is not there yet.
+ */
+export const PORTALS: { app: CityApp; world: 1 | 2; later?: true }[] = [
+  { app: { id: 'portal', name: 'Another planet', path: '', colour: '#9a6bff' }, world: 1 },
+  { app: { id: 'kind', name: 'A kind planet', path: '', colour: '#5fd08a' }, world: 2 },
+];
+export const worldOf = (id: string): 0 | 1 | 2 => PORTALS.find((p) => p.app.id === id)?.world ?? 0;
+/** Where the notice board's button leads: to how everything is protected. */
+export const INFO_APP: CityApp = { id: 'info', name: 'Info point', path: `${INFO_URL}/specification/`, out: true, colour: '#e0a24a' };
+/** How far in front of the notice board one stands. */
+export const STAND_INFO = 2.8;
 export const GATE_APP: CityApp = { id: 'messenger', name: 'Messenger', path: '/messenger/', colour: '#ff9d4a' };
 
 /** The bends of the streets that leave the square, and on which sides of each houses may stand (1: to the right of somebody walking out). */
@@ -175,35 +193,70 @@ export function plan(folders: CityFolder[]): City {
   if (lots.length) streets.unshift(Array.from({ length: Math.ceil(SQUARE - 3) }, (_, i): [number, number] => [0, -10 - i]));
   const far = Math.max(LAKE.r + Math.hypot(LAKE.x, LAKE.z), ...buildings.flatMap((b) => [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([sx, sz]) => Math.hypot(...out(b, sx * b.w / 2, sz * b.d / 2)))));
   const gate: Door = { app: GATE_APP, x: 0, z: 0, a: 0, sx: 0, sz: 2.6 };
-  const city: City = { buildings, gate, streets, lake: LAKE, edge: far + 10, start: { x: 0, z: 9, a: 0 }, things: [], portal: gate };
-  city.portal = portalOf(city);
-  city.things = thingsOf(city);
+  const city: City = { buildings, gate, streets, lake: LAKE, edge: far + 10, start: { x: 0, z: 9, a: 0 }, things: [], portals: [], info: gate };
+  city.info = infoOf(city);
+  const spots = hidden(city);
+  city.things = thingsOf(city, spots);
+  city.portals = spots.filter((_, i) => !PORTALS[i].later);
   return city;
 }
 
 /** How far a point is from the middle of the nearest street. */
 export const fromStreet = (c: City, x: number, z: number): number => { let d2 = Infinity; for (const l of c.streets) for (const [px, pz] of l) d2 = Math.min(d2, (px - x) ** 2 + (pz - z) ** 2); return Math.sqrt(d2); };
 
-/** The nearest free place at the square for the portal, rather ahead of somebody who arrives than behind them, and not before any house. It looks at the square. */
-function portalOf(c: City): Door {
+/** The nearest free place at the square for the notice board, rather ahead of somebody who arrives than behind them, and not before any house. It looks at the square. */
+function infoOf(c: City): Door {
   for (let r = SQUARE + 3.5; ; r += 1.5) for (let i = 0; i < 48; i++) {
     const a = Math.PI - (i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI / 24, x = Math.sin(a) * r, z = Math.cos(a) * r, face = a + Math.PI;
-    const sx = x + Math.sin(face) * STAND_PORTAL, sz = z + Math.cos(face) * STAND_PORTAL, open = (px: number, pz: number, room: number) => Math.hypot(px - c.lake.x, pz - c.lake.z) > c.lake.r + room && c.buildings.every((b) => fromHouse(b, px, pz) > room && b.doors.every((d) => Math.hypot(d.sx - px, d.sz - pz) > room + 1.5));
-    if (fromStreet(c, x, z) > STREET + 2.6 && open(x, z, 7) && open(sx, sz, 1)) return { app: PORTAL_APP, x, z, a: face, sx, sz };
+    const sx = x + Math.sin(face) * STAND_INFO, sz = z + Math.cos(face) * STAND_INFO, open = (px: number, pz: number, room: number) => Math.hypot(px - c.lake.x, pz - c.lake.z) > c.lake.r + room && c.buildings.every((b) => fromHouse(b, px, pz) > room && b.doors.every((d) => Math.hypot(d.sx - px, d.sz - pz) > room + 1.5));
+    if (fromStreet(c, x, z) > STREET + 2.6 && open(x, z, 7) && open(sx, sz, 1)) return { app: INFO_APP, x, z, a: face, sx, sz };
   }
+}
+
+/** Whether a house stands between two points. */
+export const covered = (c: City, ax: number, az: number, bx: number, bz: number): boolean => c.buildings.some((b) => {
+  const [px, pz] = into(b, ax, az), [qx, qz] = into(b, bx, bz); let t0 = 0, t1 = 1;
+  for (const [p, d, h] of [[px, qx - px, b.w / 2], [pz, qz - pz, b.d / 2]]) { if (Math.abs(d) < 1e-9) { if (Math.abs(p) > h) return false; continue; } const u = (-h - p) / d, v = (h - p) / d; t0 = Math.max(t0, Math.min(u, v)); t1 = Math.min(t1, Math.max(u, v)); }
+  return t0 < t1;
+});
+/**
+ * Where the portals stand: one has to look for them. Far from the square, off the streets, and where as little as
+ * possible of the square and the streets has a view of them, best behind a house; and far from each other. One place for each of PORTALS.
+ */
+function hidden(c: City): Door[] {
+  const eyes: [number, number][] = [[0, 9], [0, 0], [12, 0], [-12, 0], [0, -12], ...c.streets.flatMap((l) => l.filter((_, i) => i % 9 === 4))];
+  const open = (x: number, z: number, room: number) => Math.hypot(x, z) < c.edge - 2 - room && Math.hypot(x - c.lake.x, z - c.lake.z) > c.lake.r + room && fromStreet(c, x, z) > STREET + room && c.buildings.every((b) => fromHouse(b, x, z) > room && b.doors.every((d) => Math.hypot(d.sx - x, d.sz - z) > room + 2));
+  const found: (Door & { seen: number; far: number })[] = [];
+  for (let r = c.edge - 7; r > SQUARE + 4; r -= 3) for (let i = 0, n = Math.ceil(r / 1.6); i < n; i++) {
+    const w = i / n * Math.PI * 2, x = Math.sin(w) * r, z = Math.cos(w) * r; if (!open(x, z, 3.4)) continue;
+    // Along the rim or looking out, so that its light does not shine into the village; and with room to come out of it.
+    for (const turn of [Math.PI / 2, -Math.PI / 2, 0.6, -0.6, Math.PI]) {
+      const a = w + turn, at = (d: number): [number, number] => [x + Math.sin(a) * d, z + Math.cos(a) * d], [sx, sz] = at(STAND_PORTAL);
+      if (!open(sx, sz, 1.2) || !open(...at(OUT_PORTAL), 1.2)) continue;
+      found.push({ app: GATE_APP, x, z, a, sx, sz, seen: eyes.filter(([ex, ez]) => !covered(c, ex, ez, x, z)).length / eyes.length, far: r }); break;
+    }
+  }
+  const spots: Door[] = [];
+  for (const { app } of PORTALS) {
+    const apart = (d: Door) => Math.min(60, ...spots.map((s) => Math.hypot(s.x - d.x, s.z - d.z)));
+    const worth = (d: (typeof found)[number]) => apart(d) / 20 - d.seen * 4 + d.far / c.edge, best = found.reduce((p, q) => (worth(q) > worth(p) ? q : p));
+    spots.push({ app, x: best.x, z: best.z, a: best.a, sx: best.sx, sz: best.sz });
+  }
+  return spots;
 }
 
 /**
  * What stands about. A thing is put only where it is in nobody's way: off the paths from the square to the houses,
  * away from every door and from where one arrives, clear of the walls and of the other things.
  */
-function thingsOf(c: City): Thing[] {
+function thingsOf(c: City, portals: Door[]): Thing[] {
   const things: Thing[] = [];
   const free = (x: number, z: number, r: number, wall = 1.4) => {
     if (Math.hypot(x, z) > c.edge - r - 1 || Math.hypot(x, z) < POST + POST_R + r + 2.2) return false;
     if (Math.abs(x) < 2.6 + r && Math.abs(z) < LAMPS + 2) return false;
     if (Math.hypot(x - c.lake.x, z - c.lake.z) < c.lake.r + r + 0.6 || fromStreet(c, x, z) < STREET + r + 0.4) return false;
-    if (Math.hypot(x - c.portal.x, z - c.portal.z) < r + 3.4 || Math.hypot(x - c.portal.sx, z - c.portal.sz) < r + 2.6) return false;
+    if (Math.hypot(x - c.info.x, z - c.info.z) < r + 3 || Math.hypot(x - c.info.sx, z - c.info.sz) < r + 3) return false;
+    if (portals.some((p) => Math.hypot(x - p.x, z - p.z) < r + 3.4 || [STAND_PORTAL, OUT_PORTAL].some((d) => Math.hypot(x - p.x - Math.sin(p.a) * d, z - p.z - Math.cos(p.a) * d) < r + 2.6))) return false;
     for (const b of c.buildings) {
       if (fromHouse(b, x, z) < r + wall) return false;
       for (const d of b.doors) if (Math.hypot(d.sx - x, d.sz - z) < r + 2.6) return false;
@@ -228,8 +281,9 @@ function thingsOf(c: City): Thing[] {
   return things;
 }
 
-export const allDoors = (c: City): Door[] => [...c.buildings.flatMap((b) => b.doors), c.gate, c.portal];
-export const doorOf = (c: City, id: string): Door | undefined => allDoors(c).find((d) => d.app.id === id);
+export const allDoors = (c: City): Door[] => [...c.buildings.flatMap((b) => b.doors), c.gate, c.info, ...c.portals];
+/** The door of an app, or the gate. Not a portal: nobody is led there. */
+export const doorOf = (c: City, id: string): Door | undefined => allDoors(c).find((d) => d.app.id === id && !c.portals.includes(d));
 
 /** The door somebody at (x, z) has reached, if any: the nearest one within REACH of where one stands for it. */
 export function doorAt(c: City, x: number, z: number): Door | null {
@@ -243,7 +297,7 @@ export function doorAt(c: City, x: number, z: number): Door | null {
 /** Where somebody is, in words: by the nearest house, on the square or at the lake. Never at which door: that would tell the whole room which app somebody has open. */
 export function nearestTo(c: City, x: number, z: number): string {
   if (Math.hypot(x - c.gate.sx, z - c.gate.sz) < REACH) return 'at the gate';
-  if (Math.hypot(x - c.portal.sx, z - c.portal.sz) < REACH) return 'at the portal';
+  if (Math.hypot(x - c.info.sx, z - c.info.sz) < REACH) return 'at the info point';
   if (Math.hypot(x, z) < SQUARE) return 'on the square';
   if (Math.hypot(x - c.lake.x, z - c.lake.z) < c.lake.r + 7) return 'at the lake';
   let best: Building | null = null, d = Infinity;
@@ -266,7 +320,8 @@ export function settle(c: City, x: number, z: number): [number, number] {
       if (d < r) { const k = r / (d || 1); x = px + (dx || 0.01) * k; z = (z || 0.01) * k; }
     }
   }
-  for (const s of [-1, 1]) { const px = c.portal.x + Math.cos(c.portal.a) * 2.25 * s, pz = c.portal.z - Math.sin(c.portal.a) * 2.25 * s, dz = z - pz, dx = x - px || (dz ? 0 : 0.01), d = Math.hypot(dx, dz), r = 0.55 + BODY * 0.6; if (d < r) { x = px + dx * r / d; z = pz + dz * r / d; } }
+  for (const p of c.portals) for (const s of [-1, 1]) { const px = p.x + Math.cos(p.a) * 2.25 * s, pz = p.z - Math.sin(p.a) * 2.25 * s, dz = z - pz, dx = x - px || (dz ? 0 : 0.01), d = Math.hypot(dx, dz), r = 0.55 + BODY * 0.6; if (d < r) { x = px + dx * r / d; z = pz + dz * r / d; } }
+  for (const s of [-1.1, 0, 1.1]) { const px = c.info.x + Math.cos(c.info.a) * s, pz = c.info.z - Math.sin(c.info.a) * s, dz = z - pz, dx = x - px || (dz ? 0 : 0.01), d = Math.hypot(dx, dz), r = 0.4 + BODY * 0.6; if (d < r) { x = px + dx * r / d; z = pz + dz * r / d; } }
   // Round what stands about: pushed out and a little sideways, so that walking straight at a tree leads past it.
   for (const t of c.things) {
     const dx = x - t.x, dz = z - t.z, d = Math.hypot(dx, dz), r = t.r + BODY * 0.6;

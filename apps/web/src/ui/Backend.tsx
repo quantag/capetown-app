@@ -10,7 +10,7 @@ const EVERY_MS = 10_000;
 /** The monitor checks every 30 s; a picture older than this means the monitor itself is silent. */
 const MONITOR_SILENT_MS = 3 * 60_000;
 
-function Meter({ label, used, text, lv }: { label: string; used: number; text: string; lv: Level }) {
+export function Meter({ label, used, text, lv }: { label: string; used: number; text: string; lv: Level }) {
   return (
     <div className="bemeter">
       <span className="belabel">{label}</span>
@@ -20,8 +20,8 @@ function Meter({ label, used, text, lv }: { label: string; used: number; text: s
   );
 }
 
-const Dot = ({ lv }: { lv: Level | 'off' }) => <i className={`bedot lv-${lv}`} aria-hidden="true" />;
-const Line = ({ label, value, lv, name }: { label: string; value: string; lv?: Level | 'off'; name?: string }) => (
+export const Dot = ({ lv }: { lv: Level | 'off' }) => <i className={`bedot lv-${lv}`} aria-hidden="true" />;
+export const Line = ({ label, value, lv, name }: { label: string; value: string; lv?: Level | 'off'; name?: string }) => (
   <div className="beline" data-line={name}><span>{lv && <Dot lv={lv} />}{label}</span><b>{value}</b></div>
 );
 

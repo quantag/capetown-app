@@ -277,7 +277,7 @@ function ClaimGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?:
   const status = !hud ? '' : over ? 'No life left.' : hud.paused ? 'Paused.' : hud.phase === 'ready' ? 'Swipe or press an arrow key to start.' : 'Swipe or use the arrow keys. Leave the land to draw a line, and get back before a ball touches it.';
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal claim" onClick={(e) => e.stopPropagation()} data-claim={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
+      <div className="modal gamemodal gside claim" onClick={(e) => e.stopPropagation()} data-claim={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
         <GameHead game="claim" duel={!!duel} title={duel ? 'Honix challenge' : 'Honix'} about={<>{duel ? 'A challenge: everyone in the chat plays from level 1 with the same balls. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Claim {TARGET}% of the water to finish a level; each level adds a ball, and later crawlers walk the land. The game and your best score stay on this device, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {hud && <>

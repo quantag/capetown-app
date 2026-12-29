@@ -67,7 +67,66 @@ try {
     signs.push(steps === 1 && named.length >= 3 && (await plain.locator('.map g:visible').count()) === 1 && on.length === named.length && named.every((x) => on.includes(x)));
   }
   check('a way that is picked shows its steps and lights its apps on the map', ways === 7 && signs.every(Boolean), signs.join());
-  check('every folder of Apps stands on the home page', (await plain.locator('.shelf h3').allTextContents()).join() === 'Messenger,Games,Productivity,AI,Development,Life,Media,Music,Business,VR,Tools' && hrefs.includes('/apps/tools/tuner/'));
+  check('every folder of Apps stands on the home page', (await plain.locator('.shelf h3').allTextContents()).join() === 'Messenger,Games,Productivity,Office,AI,Development,Life,Media,Music,Business,VR,Tools' && hrefs.includes('/apps/tools/tuner/'));
+  // ---------- the languages (info/languages.ts): a menu of links with flags, and a page of its own per language ----------
+  const LANGS = 'en,fr,es,de,it,uk,ar,hi,zh';
+  check('the header has a menu with nine languages, each with its flag', (await plain.$$eval('.langs a', (l) => l.map((x) => x.lang).join())) === LANGS && (await plain.locator('.langs a svg').count()) === 9);
+  check('and names every language for search engines', (await plain.$$eval('link[rel=alternate][hreflang]', (l) => l.map((x) => x.hreflang).join())) === `${LANGS},x-default`);
+  const tongues = readFileSync(join(dir, 'sitemap.xml'), 'utf8');
+  for (const [code, says] of [['fr', 'Accueil|Messagerie'], ['es', 'Mensajer'], ['de', 'Hilfe'], ['it', 'Guida|Aiuto'], ['uk', 'Месенджер'], ['ar', 'المساعدة'], ['hi', 'सहायता'], ['zh', '帮助']]) {
+    await plain.goto(`${SITE}/${code}/`);
+    const own = await plain.evaluate(() => ({ lang: document.documentElement.lang, dir: document.documentElement.dir, canon: document.querySelector('link[rel=canonical]').href, wide: document.documentElement.scrollWidth - innerWidth, inner: [...document.querySelectorAll('a[href^="/"]')].map((x) => new URL(x.href).pathname) }));
+    const text = await plain.textContent('body');
+    check(`/${code}/ is the home page in that language`, own.lang === code && (own.dir === 'rtl') === (code === 'ar') && own.canon === `${INFO}/${code}/` && new RegExp(says).test(text) && !/Everything for work/.test(text) && tongues.includes(`<loc>${INFO}/${code}/</loc>`) && own.wide <= 0, JSON.stringify({ ...own, inner: 0 }));
+    check(`/${code}/: its links find their pages`, own.inner.every((x) => existsSync(join(dir, x))), own.inner.filter((x) => !existsSync(join(dir, x))).join(' '));
+    for (const width of [320, 390, 820]) {
+      await plain.setViewportSize({ width, height: 800 });
+      const bad = await plain.evaluate(() => {
+        const [brand, btn, menu] = ['.top .brand', '.top .btn', '.top .langs'].map((x) => document.querySelector(x).getBoundingClientRect()), apart = (p, q) => p.right <= q.left + 1 || q.right <= p.left + 1;
+        return document.documentElement.scrollWidth > innerWidth || !apart(brand, btn) || !apart(btn, menu) || menu.top > brand.bottom;
+      });
+      if (bad) check(`/${code}/: the header fits a screen of ${width}`, false);
+    }
+    await plain.setViewportSize({ width: 320, height: 800 });
+    await plain.goto(`${SITE}/${code}/`); await plain.click('.what a');
+    const spec = await plain.evaluate(() => ({ path: location.pathname, wide: document.documentElement.scrollWidth - innerWidth, text: document.querySelector('main').textContent }));
+    check(`/${code}/: "What is it?" leads to the specification in that language`, spec.path === `/${code}/specification/` && spec.wide <= 0 && /RFC 9420/.test(spec.text) && !/Everything for work|off by default/.test(spec.text), `${spec.path} ${spec.wide}`);
+    await plain.goto(`${SITE}/${code}/help/`);
+    const help = await plain.evaluate(() => ({ path: location.pathname, wide: document.documentElement.scrollWidth - innerWidth, text: document.querySelector('main').textContent }));
+    check(`/${code}/help/ is Help in that language`, help.path === `/${code}/help/` && help.wide <= 0 && /Settings, Devices/.test(help.text) && !/How do I|Install GateCape|Updating and removing/.test(help.text), `${help.path} ${help.wide}`);
+    for (const path of ['/apps/', '/apps/games/', '/apps/tools/', '/apps/games/puzzles/', '/apps/development/']) {
+      await plain.goto(`${SITE}/${code}${path}`);
+      const list = await plain.evaluate(() => ({ path: location.pathname, wide: document.documentElement.scrollWidth - innerWidth, flags: document.querySelectorAll('.langs a svg').length, text: document.querySelector('.gsite')?.textContent ?? '', inner: [...document.querySelectorAll('a[href^="/"]')].map((x) => new URL(x.href).pathname) }));
+      if (list.path !== `/${code}${path}` || list.wide > 0 || list.flags !== 9 || /Nothing to install|for one player|See more|{app}/.test(list.text) || !list.inner.includes(`/${code}/`) || !list.inner.every((x) => existsSync(join(dir, x)))) check(`/${code}${path} is there in that language`, false, JSON.stringify({ ...list, text: 0, inner: list.inner.filter((x) => !existsSync(join(dir, x))) }));
+    }
+    // The pages of the fifteen translated apps: all in the language, and only Play and Try lead to the English page.
+    for (const path of ['chess', 'sudoku', 'solitaire', 'mines', 'snake'].map((x) => `/apps/games/${x}/`).concat(['calendar', 'tasks', 'mail', 'documents', 'spreadsheet', 'pdfs', 'disk', 'vault', 'translator', 'weather'].map((x) => `/apps/tools/${x}/`))) {
+      await plain.goto(`${SITE}/${code}${path}`);
+      const page = await plain.evaluate(() => ({ path: location.pathname, wide: document.documentElement.scrollWidth - innerWidth, text: document.querySelector('.gsite')?.textContent ?? '', open: [...document.querySelectorAll('a[href]')].map((x) => x.getAttribute('href')).filter((x) => /#(play|try)$/.test(x)) }));
+      if (page.path !== `/${code}${path}` || page.wide > 0 || /Nothing to install|Screenshots|Works in|{app}|Sign in to/.test(page.text) || !page.open.length || !page.open.every((x) => x.startsWith(path))) check(`/${code}${path} is there in that language`, false, JSON.stringify({ ...page, text: 0 }));
+    }
+    await plain.setViewportSize({ width: 1280, height: 720 });
+  }
+  const german = await b.newContext({ locale: 'de-DE' }), g = await german.newPage();
+  await g.goto(`${SITE}/`);
+  check('a German browser is offered German once, and stays in English until then', at(g) === '/' && (await g.locator('.offer').count()) === 1);
+  await g.click('.offer a'); await g.waitForURL(`${SITE}/de/`);
+  await g.goto(`${SITE}/messenger/`); await g.waitForURL(`${SITE}/de/messenger/`);
+  check('the choice holds for the next page', (await g.locator('.offer').count()) === 0);
+  await g.click('.langs summary'); await g.click('.langs a[lang=en]'); await g.waitForURL(`${SITE}/messenger/`);
+  await g.goto(`${SITE}/`);
+  check('English again, and it is not asked again', at(g) === '/' && (await g.locator('.offer').count()) === 0);
+  // The pages of the apps are a program of their own in English, and plain pages in the other languages.
+  await g.click('.lhead [data-nav-apps], .top nav a[href="/apps/"]'); await g.waitForSelector('.gsite .langs');
+  check('English stays English on the pages of the apps', at(g) === '/apps/' && (await g.locator('.offer').count()) === 0);
+  await g.click('.langs summary'); await g.click('.langs a[lang=de]'); await g.waitForURL(`${SITE}/de/apps/`);
+  await g.click('a.gfolder[href="/de/apps/games/"]'); await g.waitForURL(`${SITE}/de/apps/games/`);
+  await g.goto(`${SITE}/apps/tools/`); await g.waitForURL(`${SITE}/de/apps/tools/`);
+  await g.goto(`${SITE}/apps/games/mines/#play`); await g.waitForSelector('.backdrop');
+  check('the chosen language holds on the pages of the apps, and an app itself opens in English', at(g).startsWith('/apps/games/mines/'));
+  await g.goto(`${SITE}/apps/games/checkers/`); await g.click('.apcrumbs a[href="/apps/games/"]'); await g.waitForURL(`${SITE}/de/apps/games/`);
+  check('from a page that is English only the way back is German', true);
+  await german.close();
   await plain.goto(`${SITE}/messenger/`);
   hrefs.push(...await plain.$$eval('a[href^="/"]', (l) => l.map((x) => new URL(x.href).pathname)));
   check('the messenger has a page of its own, with the terms of the post-quantum encryption', /Most secure messenger/.test(await plain.textContent('h1')) && /optional and off by default/.test(await plain.textContent('body')) && ['/apps/tools/calendar/', '/apps/tools/mail/', '/apps/tools/vault/', '/apps/tools/ssh-client/', '/apps/tools/translator/', '/apps/games/builder/'].every((x) => hrefs.includes(x)));
@@ -78,10 +137,18 @@ try {
   // ---------- the documentation: one page, Help ----------
   await plain.goto(`${SITE}/help/`);
   const helpText = await plain.textContent('main'), ids = await plain.$$eval('[id]', (l) => l.map((x) => x.id));
-  check('Help holds the whole documentation', (await plain.textContent('h1')) === 'Help' && ['install', 'windows', 'mac', 'linux', 'freebsd', 'iphone', 'android', 'questions', 'terminal', 'terminal-send-from-scripts', 'specifications', 'platform', 'together', 'chats', 'calls', 'pq', 'server', 'limits', 'report'].every((x) => ids.includes(x)) && new Set(ids).size === ids.length, ids.join(' '));
+  check('Help holds the whole documentation', (await plain.textContent('h1')) === 'Help' && ['install', 'windows', 'mac', 'linux', 'freebsd', 'iphone', 'android', 'questions', 'terminal', 'terminal-send-from-scripts', 'specifications', 'report'].every((x) => ids.includes(x)) && new Set(ids).size === ids.length, ids.join(' '));
   check('a tab for each of the six systems, FreeBSD apart from Linux', (await plain.locator('.tabs label').allTextContents()).join() === 'Windows,macOS,Linux,FreeBSD,iPhone and iPad,Android' && (await plain.locator('.tabs .panel').count()) === 6 && /have not tested a browser on FreeBSD/.test(await plain.textContent('.p-freebsd')));
-  check('Specifications says what the platform gives, and which app uses the Disk', /One account/.test(helpText) && /Documents, Spreadsheet, PDFs, PhotoEdit, Convert and the Code editor open files from the Disk/.test(helpText) && /A letter becomes a plan/.test(helpText));
-  check('Specifications names the standard and keeps the terms of the post-quantum encryption', /RFC 9420/.test(helpText) && /MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519/.test(helpText) && /optional and off by default/.test(helpText) && /perfect security/.test(helpText) && !/sign in with Google\b/i.test(helpText));
+  // ---------- "What is it?" on the home page leads to the specification ----------
+  await plain.goto(`${SITE}/`); await plain.click('.what a'); await plain.waitForURL(`${SITE}/specification/`);
+  const specText = await plain.textContent('main'), specIds = await plain.$$eval('[id]', (l) => l.map((x) => x.id)), specLinks = await plain.$$eval('main a[href]', (l) => l.map((x) => x.getAttribute('href')));
+  check('What is it? opens the specification, with all its parts', (await plain.textContent('h1')) === 'What is GateCape?' && ['open-source', 'work', 'rest', 'technical', 'platform', 'together', 'chats', 'pq', 'files', 'calls', 'devices', 'account', 'vault', 'disk', 'lines', 'formats', 'connection', 'programs', 'server', 'open', 'limits'].every((x) => specIds.includes(x)) && new Set(specIds).size === specIds.length, specIds.join(' '));
+  check('it says: work and rest, open source, not only games', /Everything for work and everything for rest/.test(specText) && /open source/.test(specText) && /not only games/.test(specText) && specLinks.some((x) => /^https:\/\/github\.com\//.test(x)));
+  check('every folder of Apps and every tool stands in it', ['Messenger', 'Productivity', 'Office', 'AI', 'Development', 'Business', 'Tools', 'Games', 'Life', 'Media', 'Music', 'VR'].join() === (await plain.locator('#work ~ table:not(#technical ~ *) th').allTextContents()).join() && ['/apps/tools/tuner/', '/apps/tools/vault/', '/apps/games/chess/'].every((x) => specLinks.includes(x)));
+  check('its links inside the page find their parts, those to the site their pages', specLinks.every((x) => (x.startsWith('#') ? specIds.includes(x.slice(1)) : !x.startsWith('/') || existsSync(join(dir, x.replace(/#.*/, ''))))), specLinks.join(' '));
+  check('it says what is not covered, and promises nothing it cannot keep', ['for example', 'Ordinary mail', 'MultiAI', 'PC', 'Village', 'moderators', 'Privacy'].every((x) => specText.slice(specText.indexOf('What is not end-to-end encrypted')).includes(x)) && !/100\s?%|never be|GmbH|unbreakable|audit/i.test(specText));
+  check('Specifications says what the platform gives, and which app uses the Disk', /One account/.test(specText) && /Documents, Spreadsheet, Slides, PDFs, PhotoEdit, BoomEditor, the Sticker maker, Convert and the Code editor open files from the Disk/.test(specText) && /A letter becomes a plan/.test(specText));
+  check('Specifications names the standard and keeps the terms of the post-quantum encryption', /RFC 9420/.test(specText) && /MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519/.test(specText) && /optional and off by default/.test(specText) && /perfect security/.test(specText) && !/sign in with Google\b/i.test(specText + helpText));
   const foot = await plain.$$eval('.foot a', (l) => l.map((x) => `${x.textContent}=${new URL(x.href).pathname}`));
   check('the bottom of the site has one word for all of it', foot.filter((x) => x.endsWith('=/help/')).join() === 'Help=/help/' && !(await plain.locator('.foot h2').allTextContents()).some((x) => /Platforms|Learn/.test(x)), foot.join(' '));
   // ---------- Privacy and Support, linked in the last row of every page. Privacy may still wait (PRIVACY_READY, info/legal.ts) ----------
@@ -101,24 +168,24 @@ try {
   check('the home page has the row too', (await legalRow()) === legal);
   await plain.goto(`${SITE}/support/`);
   const support = await plain.textContent('main'), supportLinks = await plain.$$eval('main a[href^="/"]', (l) => l.map((x) => new URL(x.href)).map((u) => u.pathname + u.hash));
-  check('Support tells the ways to reach us', (await plain.textContent('h1')) === 'Support' && /Contact support/.test(support) && /Discussions/.test(support) && /do not describe it in public/.test(support) && ['/help/', '/help/#questions', ...(hasPrivacy ? ['/privacy/', '/privacy/#reports-and-moderation'] : ['/help/#server'])].every((x) => supportLinks.includes(x)), supportLinks.join(' '));
+  check('Support tells the ways to reach us', (await plain.textContent('h1')) === 'Support' && /Contact support/.test(support) && /Discussions/.test(support) && /do not describe it in public/.test(support) && ['/help/', '/help/#questions', ...(hasPrivacy ? ['/privacy/', '/privacy/#reports-and-moderation'] : ['/specification/#server'])].every((x) => supportLinks.includes(x)), supportLinks.join(' '));
   check('nothing leads to a Privacy page that is not there', legal.split(',').every((x) => map.includes(`<loc>${INFO}${x}</loc>`)) && (hasPrivacy || ![helpText, support].some((x) => /Privacy page/.test(x)) && !map.includes('/privacy/') && !supportLinks.some((x) => x.startsWith('/privacy/'))));
   if (hasPrivacy) {
     await plain.goto(`${SITE}/privacy/`);
     const privacy = await plain.textContent('main'), privacyLinks = await plain.$$eval('main a[href^="/"]', (l) => l.map((x) => new URL(x.href)).map((u) => u.pathname + u.hash));
     check('Privacy tells what is kept, part by part, and what is switched off', (await plain.textContent('h1')) === 'Privacy' && /Last changed: \d+ \w+ \d{4}/.test(privacy) && ['Market', 'business page', 'Disk', 'Mail', 'Food', 'MET Norway', 'CelesTrak', 'Monobank', 'Google, Microsoft or ORCID', 'hall of fame', 'Hide from others', 'An administrator sees it, also when you are hidden from others', '14 days', '30 days'].every((x) => privacy.includes(x)) && /On our server it is switched off/.test(privacy) && /administrators can see, by your name, which of our apps you open, when and for how long, but never what is in them/.test(privacy) && /Settings, Privacy and Security, App Use/.test(privacy) && /sets no cookies/.test(privacy) && /If that changes, this page changes/.test(privacy) && /exact email/.test(privacy), privacy.slice(0, 200));
-    check('it promises nothing it cannot keep and names nobody', !/perfect|100\s?%|never be|GmbH|@[a-z0-9-]+\.[a-z]{2,}/i.test(privacy) && privacyLinks.includes('/help/#specifications') && ids.includes('specifications'));
+    check('it promises nothing it cannot keep and names nobody', !/perfect|100\s?%|never be|GmbH|@[a-z0-9-]+\.[a-z]{2,}/i.test(privacy) && privacyLinks.includes('/specification/#technical') && specIds.includes('technical'));
     check('the links of Support into Privacy find their headings', (await plain.locator('#reports-and-moderation').count()) === 1);
   }
-  for (const [from, at] of [['/security/', 'specifications'], ['/platforms/', 'install'], ['/windows/', 'windows'], ['/mac/', 'mac'], ['/iphone/', 'iphone'], ['/android/', 'android'], ['/terminal/', 'terminal'], ['/linux/', 'terminal']]) {
+  for (const [from, at, to = '/help/'] of [['/security/', 'technical', '/specification/'], ['/platforms/', 'install'], ['/windows/', 'windows'], ['/mac/', 'mac'], ['/iphone/', 'iphone'], ['/android/', 'android'], ['/terminal/', 'terminal'], ['/linux/', 'terminal']]) {
     const t = existsSync(join(dir, from, 'index.html')) ? readFileSync(join(dir, from, 'index.html'), 'utf8') : '';
-    check(`${from} leads to its part of Help`, t.includes(`<link rel="canonical" href="${INFO}/help/">`) && t.includes(`content="0; url=/help/#${at}"`) && ids.includes(at) && !map.includes(`<loc>${INFO}${from}</loc>`), t.slice(0, 300));
+    check(`${from} leads to its part of ${to}`, t.includes(`<link rel="canonical" href="${INFO}${to}">`) && t.includes(`content="0; url=${to}#${at}"`) && (to === '/help/' ? ids : specIds).includes(at) && !map.includes(`<loc>${INFO}${from}</loc>`), t.slice(0, 300));
   }
-  check('the installer of the terminal program stays where installed programs ask', ['terminal', 'linux'].every((d) => existsSync(join(dir, d, 'install.sh')) && existsSync(join(dir, d, 'version.json'))) && map.includes(`<loc>${INFO}/help/</loc>`));
+  check('the installer of the terminal program stays where installed programs ask', ['terminal', 'linux'].every((d) => existsSync(join(dir, d, 'install.sh')) && existsSync(join(dir, d, 'version.json'))) && map.includes(`<loc>${INFO}/help/</loc>`) && map.includes(`<loc>${INFO}/specification/</loc>`));
   {
     const q = await b.newPage();
-    for (const [from, to] of [['/security/#server', '/help/#server'], ['/terminal/#send-from-scripts', '/help/#terminal-send-from-scripts'], ['/windows/', '/help/#windows']]) {
-      await q.goto(SITE + from); await q.waitForURL((u) => u.pathname === '/help/', { timeout: 10000 }).catch(() => {});
+    for (const [from, to] of [['/security/#server', '/specification/#server'], ['/help/#calls', '/specification/#calls'], ['/terminal/#send-from-scripts', '/help/#terminal-send-from-scripts'], ['/windows/', '/help/#windows']]) {
+      await q.goto(SITE + from); await q.waitForURL((u) => u.pathname + u.hash === to, { timeout: 10000 }).catch(() => {});
       const u = new URL(q.url());
       check(`an old link ${from} opens ${to}`, u.pathname + u.hash === to && await q.evaluate((h) => !!document.getElementById(h), u.hash.slice(1)), q.url());
     }
@@ -132,19 +199,20 @@ try {
   for (const [name, opts] of [['desktop', { viewport: { width: 1280, height: 860 } }], ['phone', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }]]) {
     const ctx = await b.newContext({ ...opts, deviceScaleFactor: 2, acceptDownloads: true }), p = await ctx.newPage(), asked = [];
     await ctx.route('https://api.capetown-app.site/**', (r) => r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{}' }));
-    p.setDefaultTimeout(15000); p.on('pageerror', (e) => errors.push(e.message)); p.on('request', (r) => asked.push(r.url()));
+    p.setDefaultTimeout(15000); p.on('pageerror', (e) => { if (e.message !== 'gis is not defined') errors.push(e.message); }); // Google's script may not load on a test machine
+    p.on('request', (r) => asked.push(r.url()));
     p.on('console', (m) => { if (/Content Security Policy/.test(m.text())) errors.push(m.text()); });
     const fits = () => p.evaluate(() => document.querySelector('.gsite').scrollWidth <= innerWidth && [...document.querySelectorAll('.lhead nav a')].every((a) => { const r = a.getBoundingClientRect(); return !r.width || (r.left >= 0 && r.right <= innerWidth); }));
     await p.goto(`${SITE}/apps/`); await p.waitForSelector('[data-folder=tools]'); await p.waitForTimeout(300);
-    check(`${name}: /apps/ shows Games and a folder for each kind of tool`, (await p.locator('[data-folder]').evaluateAll((els) => els.map((e) => e.dataset.folder).join())) === 'games,productivity,ai,development,life,media,music,business,vr,tools' && await fits()); await shot(p, `apps-${name}`);
+    check(`${name}: /apps/ shows Games and a folder for each kind of tool`, (await p.locator('[data-folder]').evaluateAll((els) => els.map((e) => e.dataset.folder).join())) === 'games,productivity,office,ai,development,life,media,music,business,vr,tools' && await fits()); await shot(p, `apps-${name}`);
     await p.click('[data-folder=games]'); await p.waitForSelector('a[data-game=chess]');
     check(`${name}: Games opens under its address`, at(p) === '/apps/games/' && await fits());
-    check(`${name}: the menu has one way to the apps`, (await p.locator('.lhead nav a').allTextContents()).join() === 'Apps,Messenger');
+    check(`${name}: the menu has one way to the apps`, (await p.locator('.lhead nav > a').allTextContents()).join() === 'Apps,Messenger');
     await p.click('a[data-nav-apps]'); await p.waitForSelector('[data-folder=productivity]'); check(`${name}: Apps in the menu leads to the folders`, at(p) === '/apps/');
-    await p.click('[data-folder=productivity]'); await p.waitForSelector('a[data-tool=sheet]'); await p.waitForTimeout(300);
-    check(`${name}: a folder has a page of its own`, at(p) === '/apps/productivity/' && await fits());
+    await p.click('[data-folder=office]'); await p.waitForSelector('a[data-tool=sheet]'); await p.waitForTimeout(300);
+    check(`${name}: a folder has a page of its own`, at(p) === '/apps/office/' && await fits());
     await p.click('.gothers a'); await p.waitForSelector('[data-group=productivity]');
-    check(`${name}: Tools has its thirty-four cards`, at(p) === '/apps/tools/' && (await p.locator('a[data-tool]').count()) === 34 && await fits() && (await p.getAttribute('a[data-tool=shareit]', 'href')) === 'https://share-it.site/'); await shot(p, `tools-${name}`);
+    check(`${name}: Tools has its thirty-eight cards`, at(p) === '/apps/tools/' && (await p.locator('a[data-tool]').count()) === 38 && await fits() && (await p.getAttribute('a[data-tool=shareit]', 'href')) === 'https://share-it.site/'); await shot(p, `tools-${name}`);
     check(`${name}: who has an account finds the way`, (await p.getAttribute('[data-inapp]', 'href')) === `${APP}/apps/tools/`);
 
     await p.click('a[data-tool=sheet]'); await p.locator('[data-try=sheet]').first().click(); await p.click('button[name=sheet-new]'); await p.waitForSelector('.shgrid');
@@ -260,7 +328,7 @@ try {
   check('closed, it stays closed in the Games folder', !(await p.$('.gamemodal')) && (await p.textContent('.tabhead h1')) === 'Puzzles');
   await p.click('button[name=folderback]').then(() => p.click('button[name=folderback]')); await p.click('button[name=folder-games]').then(() => p.click('button[name=sub-all]')); await p.waitForTimeout(300);
   check('and does not open again with the folder', !(await p.$('.gamemodal')));
-  for (const [path, wait, head] of [['/apps/', '.appfolders', 'Apps'], ['/apps/games/', 'button[name=sub-board]', 'Games'], ['/apps/tools', 'button[name=folder-productivity]', 'Apps'], ['/apps/tools/sheet/', '.shshelf', 'Productivity'], ['/apps/tools/spreadsheet/', '.shshelf', 'Productivity'], ['/apps/music/', '.appfolders', 'Apps'], ['/apps/tools/synth/', '.pxkeys', 'Music'], ['/apps/games/synth/', '.pxkeys', 'Music'], ['/apps/games/nothing/', 'button[name=sub-board]', 'Games'], ['/apps/tools/shareit/', 'a[data-tool=shareit]', 'Tools']]) {
+  for (const [path, wait, head] of [['/apps/', '.appfolders', 'Apps'], ['/apps/games/', 'button[name=sub-board]', 'Games'], ['/apps/tools', 'button[name=folder-productivity]', 'Apps'], ['/apps/tools/sheet/', '.shshelf', 'Office'], ['/apps/tools/spreadsheet/', '.shshelf', 'Office'], ['/apps/music/', '.appfolders', 'Apps'], ['/apps/tools/synth/', '.pxkeys', 'Music'], ['/apps/games/synth/', '.pxkeys', 'Music'], ['/apps/games/nothing/', 'button[name=sub-board]', 'Games'], ['/apps/tools/shareit/', 'a[data-tool=shareit]', 'Tools']]) {
     await p.goto(APP + path); await p.waitForSelector(wait).catch(() => {});
     check(`${path} opens in the account`, !!(await p.$(wait)) && (await p.textContent('.tabhead h1')) === head && at(p) === '/', at(p));
   }

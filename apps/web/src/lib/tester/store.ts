@@ -53,7 +53,11 @@ export interface Suite { id: string; v?: number; name: string; vars: Var[]; step
 /** How a request went at the last run. Nothing of the answer itself. */
 export interface StepLast { ok: boolean; status?: number; ms?: number; /** The failed checks or the error, in words. */ failed: string[] }
 export interface Last { at: number; steps: Record<string, StepLast> }
-export interface Kept { suites: Suite[]; gone: Record<string, number>; last: Record<string, Last> }
+export interface Kept { suites: Suite[]; gone: Record<string, number>; /** By lastKey(). */ last: Record<string, Last> }
+/** Under what the last run of a suite is kept: the suite alone, or the suite against an environment of a project (lib/projects). */
+export const lastKey = (suite: string, env?: string): string => (env ? `${suite}@${env}` : suite);
+const suiteOfKey = (key: string) => key.split('@')[0];
+const LASTS_MAX = 400;
 
 export const SUITES_MAX = 40, STEPS_MAX = 60, VARS_MAX = 40, CHECKS_MAX = 20, HEADERS_MAX = 40, BODY_KEPT = 20_000, URL_MAX = 2000;
 const NAME = 'tester';
@@ -77,7 +81,7 @@ function readStep(s: any): Step | null {
     ...(readAuth(s.auth) ? { auth: readAuth(s.auth) } : {}),
   };
 }
-function readVar(v: any, vaultToo: boolean): Var | null {
+export function readVar(v: any, vaultToo: boolean): Var | null {
   if (!v || !VAR.test(v.name)) return null;
   if (v.secret === true || v.vault !== undefined) return { name: v.name, secret: true, ...(vaultToo && isId(v.vault) ? { vault: v.vault } : {}) };
   return { name: v.name, value: line(v.value, 4000) ? v.value : '' };
@@ -102,12 +106,12 @@ export async function read(): Promise<Kept> {
   if (!x || typeof x !== 'object') return k;
   for (const s of Array.isArray(x.suites) ? x.suites.slice(0, SUITES_MAX) : []) { const r = readSuite(s?.id, s); if (r) { if (Number.isInteger(s.v) && s.v > 0) r.v = s.v; k.suites.push(r); } }
   for (const [id, v] of Object.entries(x.gone && typeof x.gone === 'object' ? x.gone : {})) if (isId(id) && typeof v === 'number') k.gone[id] = v;
-  for (const s of k.suites) {
-    const l = x.last?.[s.id];
-    if (!l || typeof l.at !== 'number' || !l.steps || typeof l.steps !== 'object') continue;
+  for (const [key, l] of Object.entries<any>(x.last && typeof x.last === 'object' ? x.last : {}).slice(0, LASTS_MAX)) {
+    const s = k.suites.find((y) => y.id === suiteOfKey(key));
+    if (!s || !l || typeof l.at !== 'number' || !l.steps || typeof l.steps !== 'object') continue;
     const steps: Record<string, StepLast> = {};
     for (const st of s.steps) { const r = l.steps[st.id]; if (r && typeof r.ok === 'boolean') steps[st.id] = { ok: r.ok, ...(Number.isInteger(r.status) ? { status: r.status } : {}), ...(Number.isFinite(r.ms) ? { ms: r.ms } : {}), failed: (Array.isArray(r.failed) ? r.failed : []).filter((f: unknown) => typeof f === 'string').slice(0, CHECKS_MAX + 2).map((f: string) => f.slice(0, 400)) }; }
-    k.last[s.id] = { at: l.at, steps };
+    k.last[key] = { at: l.at, steps };
   }
   return k;
 }
@@ -125,11 +129,16 @@ export const change = (f: (k: Kept) => void): Promise<Kept> => alter((k) => {
   const was = structuredClone(k.suites);
   f(k);
   k.suites = k.suites.slice(0, SUITES_MAX);
-  for (const id of Object.keys(k.last)) if (!k.suites.some((s) => s.id === id)) delete k.last[id];
+  for (const id of Object.keys(k.last)) if (!k.suites.some((s) => s.id === suiteOfKey(id))) delete k.last[id];
   return stamp(was, k.suites, k.gone, pub);
 });
-/** Keeps how a run went. Stays on this device. */
-export const keepLast = (suite: string, l: Last): Promise<Kept> => alter((k) => { if (k.suites.some((s) => s.id === suite)) k.last[suite] = l; });
+/** Keeps how a run went, in an environment if it ran against one. Stays on this device; the oldest make room. */
+export const keepLast = (suite: string, l: Last, env?: string): Promise<Kept> => alter((k) => {
+  if (!k.suites.some((s) => s.id === suite)) return;
+  k.last[lastKey(suite, env)] = l;
+  const keys = Object.keys(k.last).sort((a, b) => k.last[b].at - k.last[a].at);
+  for (const old of keys.slice(LASTS_MAX)) delete k.last[old];
+});
 
 export const testerItems = async (): Promise<ToolItem[]> => { const k = await read(); return itemsOf('tester.suite', k.suites, k.gone, pub); };
 /** Suites of another device of mine; the newest version of each wins. True: something changed. */
@@ -140,7 +149,7 @@ export async function takeTester(items: ToolItem[]): Promise<boolean> {
   await alter((k) => {
     const r = merge(k.suites, k.gone, mine, SUITES_MAX, (id, d) => readSuite(id, d));
     k.suites = r.list; changed = r.changed;
-    for (const id of Object.keys(k.last)) if (!k.suites.some((s) => s.id === id)) delete k.last[id];
+    for (const id of Object.keys(k.last)) if (!k.suites.some((s) => s.id === suiteOfKey(id))) delete k.last[id];
   });
   if (changed) arrived();
   return changed;

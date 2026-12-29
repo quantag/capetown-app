@@ -58,7 +58,7 @@ try {
   // An ordinary person opens a tool and a game: both are noted for the account, and they see no Admin card
   await apps(A.p); await A.p.click('button[name=folder-tools]'); await A.p.waitForSelector('button[name=tool-math]');
   check('an ordinary user has no Admin card', (await A.p.$('button[name=tool-admin]')) === null);
-  await A.p.click('button[name=folderback]'); await A.p.click('button[name=folder-productivity]'); await A.p.click('button[name=tool-sheet]'); await A.p.waitForSelector('.backdrop.top .modal, .gamemodal, .sheet', { timeout: 20000 });
+  await A.p.click('button[name=folderback]'); await A.p.click('button[name=folder-office]'); await A.p.click('button[name=tool-sheet]'); await A.p.waitForSelector('.backdrop.top .modal, .gamemodal, .sheet', { timeout: 20000 });
   check('opening a tool is noted', !!(await until(async () => (await useOf(A.id)).some((r) => r.app === 't:sheet'))));
   await A.p.goto(URL + '/app'); await A.p.waitForSelector('.sidebar');
   await apps(A.p); await A.p.click('button[name=folder-games]').then(() => A.p.click('button[name=sub-all]')); await A.p.click('.apps button[name=app-mines]'); await A.p.waitForSelector('.mines .mfc', { timeout: 20000 });

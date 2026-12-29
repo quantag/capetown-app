@@ -11,3 +11,15 @@ html .landing.gsite { background: #010a0f; }
 .gsite > .lfoot { background: #00060a; }
 :is(.gsite, .gsite > .appage) > section a.gbtn { background: #ffd08a; color: #2b1a00; font-weight: 680; border-radius: 14px; }
 :is(.gsite, .gsite > .appage) > section a.gbtn.second { background: none; color: var(--text); }
+/* The languages, as on the other pages (info.css): in the header, and the question asked once. */
+.gsite .langs { position: relative; } .gsite .langs summary { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 15px; font-weight: 620; color: #cfe4e8; list-style: none; border-radius: 10px; white-space: nowrap; cursor: pointer; } .gsite .langs summary::-webkit-details-marker { display: none; } .gsite .langs summary:hover, .gsite .langs[open] summary { background: #ffffff14; color: #fff; }
+.gsite .langs summary::after { content: ""; width: 7px; height: 7px; margin-top: -4px; border: solid currentColor; border-width: 0 1.8px 1.8px 0; rotate: 45deg; } .gsite .langs[open] summary::after { rotate: 225deg; margin-top: 4px; }
+.gsite .flagbox { display: flex; } .gsite .flag { flex: none; width: 24px; height: 16px; border-radius: 3px; box-shadow: 0 0 0 1px #ffffff40; }
+.gsite .langs > div { position: absolute; z-index: 6; top: calc(100% + 8px); inset-inline-end: 0; width: 210px; padding: 8px; border-radius: 14px; background: #071c25; box-shadow: 0 0 0 1px #ffffff26, 0 24px 50px -10px #000c; max-height: calc(100vh - 90px); overflow-y: auto; }
+.gsite .lhead nav .langs > div a { display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 9px; color: #dcecef; opacity: 1; font-size: 15px; line-height: 1.5; } .gsite .lhead nav .langs > div a:hover { background: #ffffff17; color: #fff; } .gsite .lhead nav .langs a[aria-current] { background: #ffffff0f; color: #fff; }
+.gsite .offer { background: #0a3442; color: #fff; font-family: "Mona Sans", system-ui, sans-serif; } .gsite .offer .lwrap { display: flex; align-items: center; justify-content: center; gap: 6px 14px; min-height: 52px; } .gsite .offer a { display: flex; align-items: center; gap: 12px; padding: 10px 0; color: #fff; font-weight: 620; text-decoration: none; } .gsite .offer button { padding: 8px 12px; border: 0; border-radius: 10px; background: none; color: #cfe4e8; font: inherit; cursor: pointer; }
+:is([lang=ar], [lang=hi]) .gsite :is(h1, h2, h3, .gbtn, .leyebrow) { letter-spacing: 0; line-height: 1.35; } :lang(zh) .gsite :is(h1, h2) { letter-spacing: 0; line-height: 1.25; }
+:is(:lang(de), :lang(fr), :lang(es), :lang(it), :lang(uk)) .gsite :is(h1, h2, h3) { overflow-wrap: break-word; }
+@media (max-width: 520px) { .gsite .langs summary { padding: 8px 4px 8px 6px; } .gsite .langs summary > span:last-child:not(.flagbox) { display: none; } }
+@media (max-width: 520px) { html:not([lang=en]) .gsite .gplayrow { flex-wrap: wrap; } html:not([lang=en]) .gsite .gplayrow h3 { flex: 1 1 100%; } }
+@media (max-width: 350px) { .gsite .gfolder .gplayrow { flex-wrap: wrap; } .gsite .gfolder .gplayrow h3 { flex: 1 1 100%; } }

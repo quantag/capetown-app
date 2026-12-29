@@ -6,7 +6,7 @@ import { api } from './api';
 /** Services a person with a public profile offers and needs, and "open to work". Public and readable by the server. */
 export interface Services { offers: string[]; needs: string[]; openToWork: boolean }
 /** What the server tells of a public profile for its card: the services, and the date of birth if its owner shows it to everyone. */
-export interface Shown extends Services { birth?: string }
+export interface Shown extends Services { birth?: string; /** Their coins: a step such as "50+", or the number if they want it seen. */ coins?: string }
 export const SERVICES_MAX = 8;
 export const SERVICE_LEN = 60;
 export const noServices = (s: Services | null | undefined) => !s || (!s.openToWork && !s.offers.length && !s.needs.length);

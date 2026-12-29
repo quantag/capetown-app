@@ -13,7 +13,7 @@ import type { Entry, Place } from './place';
  * apps. After a step the list here is brought up to date by hand, so that many files do not ask the server for the
  * whole list each time; again() reads it anew when the work is done.
  */
-const entry = (i: Item): Entry => ({ id: i.id, name: i.name, folder: i.folder, size: i.size, time: i.time, type: i.mime });
+const entry = (i: Item): Entry => ({ id: i.id, name: i.name, folder: i.folder, size: i.size, time: i.time, type: i.mime, ...(i.meta.c ? { chat: true as const } : {}) });
 const at = (dir: string): string | null => dir || null;
 
 export class DiskPlace implements Place {
@@ -28,6 +28,7 @@ export class DiskPlace implements Place {
   private async edit<T>(f: () => Promise<T>): Promise<T> { this.edits++; try { return await f(); } finally { this.edits++; } }
   private item(e: Entry): Item { const i = this.now.items.find((x) => x.id === e.id); if (!i) throw new Error(`"${e.name}" is no longer on the Disk.`); return i; }
   private set(items: Item[]) { this.now = { ...this.now, items }; }
+  get max() { return Math.floor(this.now.fileMax * 0.999); }
   get free() { return this.now.free.bytes; }
   async list(dir: string) { return childrenOf(this.now.items, at(dir)).map(entry); }
   has(dir: string) { return !dir || this.now.items.some((i) => i.folder && i.id === dir); }
@@ -35,12 +36,13 @@ export class DiskPlace implements Place {
   path(dir: string) { return pathText(this.now.items, at(dir)); }
   same(a: string, b: string) { return a.toLowerCase() === b.toLowerCase(); }
   clean(name: string) { return cleanName(name); }
+  async look(e: Entry) { await this.again(); const i = this.now.items.find((x) => x.id === e.id); return i ? entry(i) : null; }
   async read(e: Entry) { const f = await readFile(this.item(e)); return new Blob([f.bytes], { type: f.type }); }
-  write(dir: string, name: string, data: Blob, instead?: Entry, onProgress?: (p: number) => void) { return this.edit(async () => {
-    if (instead) { this.now = (await putFile(this.now, at(dir), name, data, this.item(instead), onProgress)).now; return; }
+  write(dir: string, name: string, data: Blob, instead?: Entry, onProgress?: (p: number) => void, _mode?: number, chat?: true) { return this.edit(async () => {
+    if (instead) { this.now = (await putFile(this.now, at(dir), name, data, this.item(instead), onProgress, chat)).now; return; }
     if (data.size > this.now.fileMax * 0.999) throw new Error(`"${name}" is larger than a file on the Disk may be (${Math.floor(this.now.fileMax / 1_048_576)} MB).`);
-    const id = await upload(this.now.open, this.now.items, at(dir), new File([data], name, { type: data.type, lastModified: data instanceof File ? data.lastModified : Date.now() }), onProgress);
-    this.set([...this.now.items, { id, name, parent: at(dir), folder: false, size: data.size, time: Date.now(), mime: data.type, v: 1, meta: { n: name, p: at(dir) } }]);
+    const id = await upload(this.now.open, this.now.items, at(dir), new File([data], name, { type: data.type, lastModified: data instanceof File ? data.lastModified : Date.now() }), onProgress, chat);
+    this.set([...this.now.items, { id, name, parent: at(dir), folder: false, size: data.size, time: Date.now(), mime: data.type, v: 1, meta: { n: name, p: at(dir), ...(chat ? { c: 1 as const } : {}) } }]);
   }); }
   makeFolder(dir: string, name: string) { return this.edit(async () => {
     const id = await newFolder(this.now.open, this.now.items, at(dir), name), n = cleanName(name)!;

@@ -2,19 +2,21 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * A small reader for the XML inside .docx and .odt files, the same in the browser and in tests without one.
+ * A small reader for the XML inside .docx, .odt and .pptx files, the same in the browser and in tests without one.
  *
  * It is written for files from strangers: it knows the five named signs and numbered ones, and nothing that a file
  * could define itself, so no file can make it grow text out of nothing or fetch something. A DOCTYPE is stepped over.
  * How deep and how large a file may be is limited.
  *
- * Names come out with a fixed prefix for the namespaces the two formats use (w:p, text:p), whatever prefix the file
+ * Names come out with a fixed prefix for the namespaces these formats use (w:p, text:p), whatever prefix the file
  * chose for them.
  */
 export interface El { name: string; attrs: Record<string, string>; kids: (El | string)[] }
 
 const KNOWN: Record<string, string> = {
   'http://schemas.openxmlformats.org/wordprocessingml/2006/main': 'w',
+  'http://schemas.openxmlformats.org/presentationml/2006/main': 'p',
+  'http://purl.oclc.org/ooxml/presentationml/main': 'p',
   'http://purl.oclc.org/ooxml/wordprocessingml/main': 'w',
   'http://schemas.openxmlformats.org/officeDocument/2006/relationships': 'r',
   'http://purl.oclc.org/ooxml/officeDocument/relationships': 'r',

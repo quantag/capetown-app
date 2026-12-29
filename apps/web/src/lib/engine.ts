@@ -11,7 +11,7 @@ import { isAged, isBirth, type BirthFor } from './birth';
 import { NET_MOVE_MAX } from './games/salvoNet';
 import { DOUBLE_WINDOW, endAfter, gameName, isGameKind, lastMover, legalNext, LEFT_AFTER, MAX_MOVES, toMove, type Game, type GameKind } from './games';
 import { duelFrom, duelName, duelSpec, PROG_EVERY, LIVE_MAX_MEMBERS, LIVE_MAX_SENDS, liveFrom, MAX_SCORES, newSeed, optName, resultFrom, resultText, type Duel, type DuelGameId, type DuelResult, type Live } from './games/duel';
-import { BEACH, MAZE, SEA, isRaceTrack, isTable, newRaceId, raceFrom, raceResultFrom, type Race, type RaceRow, type RaceTrack } from './games/race';
+import { BEACH, ISLE, MAZE, SEA, isRaceTrack, isTable, newRaceId, raceFrom, raceResultFrom, type Race, type RaceRow, type RaceTrack } from './games/race';
 import { TRACKS, clock as raceClock } from './games/buggies';
 import type { RaceLabel } from './raceLink';
 import { clock } from './time';
@@ -22,7 +22,7 @@ import { PRIVATE_FOR_CONTACTS, GALLERY_BATCH, GALLERY_CACHE, GALLERY_MAX, cleanC
 import { forgetPositions } from './scrollpos';
 import { dropShared } from './share';
 import { signOutLater } from './signout';
-import { activeSlot, dbName, forgetActive, isBackground } from './accounts';
+import { activeSlot, dbName, forgetActive, isBackground, ownKey } from './accounts';
 import { onUseChange, pingFrame } from './screentime';
 import { confirmWithPasskey, passkeyAssertion, withConfirm } from './passkeys';
 import { isLocked } from './applock';
@@ -301,6 +301,8 @@ export interface Profile {
   /** My date of birth (lib/birth.ts). It stays on my devices unless `birthShown`: then the people I chat with get it. */
   birth?: string;
   birthShown?: boolean;
+  /** About or a date was written before any photo was chosen or removed: the sign-in picture may still become the photo. */
+  open?: boolean;
 }
 export const ABOUT_MAX = 100;
 /** One emoji (it may be made of several code points), nothing else. */
@@ -452,6 +454,8 @@ export interface Message {
   album?: string;
   /** A round video message: length in seconds. */
   round?: { dur: number };
+  /** The file is a sticker somebody made (the Sticker maker in Apps): it is shown by itself, with no bubble. */
+  mysticker?: true;
   /** View-once: the recipient can open it one time; then the content is erased on their devices. */
   /** Disappearing: the moment this device deletes it (send time plus the chat's timer). */
   expires?: number;
@@ -504,7 +508,7 @@ export interface GalleryUpload { full: File; thumb: File; caption?: string; dur?
 
 /** Payload inside an MLS application message. Sender identity comes from the MLS credential, never from here. */
 type Wire =
-  | { t: 'text'; id: string; at: number; text: string; replyTo?: string; story?: string; once?: boolean; loc?: Place; card?: Card; fwd?: Fwd; fwdFrom?: string; sticker?: string; game?: { kind: GameKind; white: string; prev?: string; code?: string }; duel?: { game: DuelGameId; opt: string; seed: string }; race?: { id: string; track: string; code?: string }; sched?: { when: number; mins?: number; video: boolean; topic?: string }; todo?: { title: string; due?: string; note?: string }; ttl?: number }
+  | { t: 'text'; id: string; at: number; text: string; replyTo?: string; story?: string; once?: boolean; loc?: Place; card?: Card; fwd?: Fwd; fwdFrom?: string; sticker?: string; game?: { kind: GameKind; white: string; prev?: string; code?: string }; duel?: { game: DuelGameId; opt: string; seed: string }; race?: { id: string; track: string; code?: string; host?: string }; sched?: { when: number; mins?: number; video: boolean; topic?: string }; todo?: { title: string; due?: string; note?: string }; ttl?: number }
   | { t: 'sched-change'; target: string; at: number; when?: number; mins?: number; video?: boolean; topic?: string | null; cancel?: boolean }
   | { t: 'sched-rsvp'; target: string; going: boolean }
   /** A task in a chat was ticked, or the tick was taken away. */
@@ -513,7 +517,7 @@ type Wire =
   | { t: 'channel'; owner: string; admins: string[]; v: number; by: string; sig: string; nonce: string; pub?: number }
   /** In a public channel, from those who run it, for people who just joined: the name, picture and latest posts, as an encrypted file. */
   | { t: 'recap'; for: string[]; file: FileRef }
-  | { t: 'file'; id: string; at: number; file: FileRef; text?: string; replyTo?: string; once?: boolean; voice?: { dur: number; wave: number[] }; round?: { dur: number }; album?: string; fwd?: Fwd; fwdFrom?: string; ttl?: number }
+  | { t: 'file'; id: string; at: number; file: FileRef; text?: string; replyTo?: string; once?: boolean; voice?: { dur: number; wave: number[] }; round?: { dur: number }; album?: string; mysticker?: true; fwd?: Fwd; fwdFrom?: string; ttl?: number }
   | { t: 'timer'; secs: number }
   | { t: 'move'; target: string; n: number; mv?: string; act?: 'resign' | 'offer' | 'accept' | 'decline' | 'drop'; at?: number }
   /** My result in a challenge (the card is `target`). */
@@ -538,7 +542,7 @@ type Wire =
   /** The picture of a group or channel (null: removed). `v` is when it was set; the newer one wins. */
   | { t: 'icon'; icon: string | null; v: number }
   | { t: 'call'; id: string; at: number; action: 'invite' | 'end' | 'move'; callId: string; video: boolean; to?: string; toCallId?: string; mode?: CallMode }
-  | { t: 'profile'; avatar: string | null; v: number; about?: string | null; status?: string | null; /** Left out where it is not for this chat to know. */ birth?: string | null; /** The version of the profile `birth` is from. */ birthV?: number; /** To my own devices only. */ birthShown?: boolean }
+  | { t: 'profile'; avatar: string | null; v: number; about?: string | null; status?: string | null; /** Left out where it is not for this chat to know. */ birth?: string | null; /** The version of the profile `birth` is from. */ birthV?: number; /** To my own devices only. */ birthShown?: boolean; open?: boolean }
   | { t: 'history'; for: string; file: FileRef }
   /** To my own devices only: whom I hide my stories and photos from. `v` 0: chosen before the devices told each other. `ask`: send me yours. */
   | { t: 'hidden'; v: number; ids: string[]; ask?: boolean }
@@ -1099,7 +1103,7 @@ export class Engine {
     const erase = tasks ? () => tasks.forgetTasks(wipeAll) : wipeAll;
     if (kept) await kept.forgetCalendar(erase); else await erase();
     // The mark and the view last open (it can hold the id of an own list) go too.
-    try { for (const k of [`${dbName()}.tasks`, `${dbName()}.tasks.view`]) localStorage.removeItem(k); } catch { /* private mode */ }
+    try { for (const k of [`${dbName()}.tasks`, `${dbName()}.tasks.view`, ownKey('capetown.opened'), ownKey('capetown.favorites'), ownKey('capetown.favorites.told'), ownKey('capetown.figure'), ownKey('capetown.city.told'), ownKey('capetown.city.open'), ownKey('capetown.city.notalk'), `${dbName()}.coinwins`, `${dbName()}.coinbests`]) localStorage.removeItem(k); } catch { /* private mode */ }
     this.schedIds = null;
     this.todoIds = null;
     this.calendarAsked = 0;
@@ -1300,10 +1304,11 @@ export class Engine {
   async sendAppeal(text: string): Promise<void> { await api('POST', '/me/appeal', { text }); }
   /**
    * Reports a person to GateCape's moderators. `messageIds` are messages from the chat with them that I choose
-   * to disclose: their text is sent readable. Nothing else of the chat leaves this device.
+   * to disclose: their text is sent readable. Nothing else of the chat leaves this device. `lines` are the same out
+   * of the room of a game, which keeps none of them.
    */
-  async report(userId: string, reason: string, note: string, messageIds: string[], media?: string): Promise<void> {
-    const evidence: { text: string; at: number; mine: boolean }[] = [];
+  async report(userId: string, reason: string, note: string, messageIds: string[], media?: string, lines: { text: string; at: number; mine: boolean }[] = []): Promise<void> {
+    const evidence: { text: string; at: number; mine: boolean }[] = lines.slice(0, 5).map((l) => ({ text: l.text.slice(0, 1000), at: l.at, mine: l.mine }));
     for (const id of messageIds.slice(0, 5)) {
       const m = await getMessage<Message>(id);
       if (m && (m.from === userId || m.mine) && typeof m.text === 'string' && m.text && !m.once) evidence.push({ text: m.text.slice(0, 1000), at: m.at, mine: m.mine });
@@ -1533,7 +1538,7 @@ export class Engine {
         this.checkPendingDevices().catch(console.error);
         if (this.session?.approved) this.resolvePqMove().catch(console.error);
         // Pick up anything that arrived while we were disconnected (e.g. a call invite while iOS had the tab suspended).
-        if (this.session?.approved) this.sync().then(() => this.flushOutbox()).then(() => { this.sendVault().catch(console.warn); this.sendCalendar().catch(console.warn); if (this.hasTasks()) this.sendTasks().catch(console.warn); this.sendTools().then(() => this.askTools()).catch(console.warn); this.serveJoins().catch(console.error); this.syncBusiness().catch(console.error); this.resumeJoins(); void this.takeHistory(); this.checkListings().catch(console.error); this.screenUnproven().catch(console.error); this.dropUploads(); sweepBig(bigConfig(this.config)).catch(console.warn); }).catch(console.error);
+        if (this.session?.approved) this.sync().then(() => this.flushOutbox()).then(() => { this.sendVault().catch(console.warn); this.sendCalendar().catch(console.warn); if (this.hasTasks()) this.sendTasks().catch(console.warn); this.sendTools().then(() => this.askTools()).catch(console.warn); this.serveJoins().catch(console.error); this.syncBusiness().catch(console.error); this.resumeJoins(); void this.takeHistory(); void this.stores().then((s) => s.diskChats.flush()).catch(console.warn); this.checkListings().catch(console.error); this.screenUnproven().catch(console.error); this.dropUploads(); sweepBig(bigConfig(this.config)).catch(console.warn); }).catch(console.error);
       } else if (m.t === 'inbox') {
         if (this.session?.approved) this.sync().catch(console.error);
       } else if (m.t === 'business') {
@@ -1546,6 +1551,8 @@ export class Engine {
         // Another device of mine changed the Disk: an open Disk window reads its list again.
         // Said as an event of the page: nothing of the Disk is loaded before the person opens it (lib/disk/changed.ts).
         try { globalThis.dispatchEvent?.(new Event('gatecape-disk')); } catch { /* no page here (the terminal) */ }
+        // Files of chats that found no room may find some now.
+        void this.stores().then(async (s) => { if (await s.diskChats.waiting()) s.diskChats.roomMade(); }).catch(console.warn);
       } else if (m.t === 'link-used') {
         this.linkUsedAt = Date.now();
         notifyLocal('', undefined, 'A sign-in code for this account was used just now. Open GateCape to check.', 'capetown-device');
@@ -1710,8 +1717,12 @@ export class Engine {
 
   /** Public profile + photo visible to everyone: show my own photo in Browse (unencrypted, by that choice). */
   private async publishPublicAvatar() {
+    // With no profile yet, or none that says anything of a photo, this device may be a new one that knows nothing of
+    // the photo chosen before it: it must not tell the server that there is none. Past this the photo is my own word,
+    // also when I removed it: the server gives the sign-in picture to nobody any more.
+    if (!this.profile.v || (this.profile.open && !this.profile.avatar)) return;
     const show = !!this.me?.public && this.privacy.photo === 'everyone';
-    await api('POST', '/me/public-avatar', { avatar: show ? this.profile.avatar : null, custom: !!this.profile.avatar || this.privacy.photo !== 'everyone' }).catch(console.warn);
+    await api('POST', '/me/public-avatar', { avatar: show ? this.profile.avatar : null, custom: true }).catch(console.warn);
   }
 
   async setUsername(username: string | null): Promise<void> {
@@ -1861,6 +1872,7 @@ export class Engine {
           // Taken out by a commit earlier and added again now: the chat is back. A chat I left myself stays left,
           // unless I asked to join it again.
           if (conv.left && (conv.evicted || asked)) { conv.left = false; conv.evicted = undefined; }
+          else if (conv.left && conv.kind === 'direct' && !conv.hidden && !conv.saved) await this.writtenAgain(conv, it.senderDevice);
           if (!have || asked) { conv.joinedAt = Date.now(); conv.recapped = false; }
           if (asked) {
             // The name from the catalogue, until the channel's own (sent by those who run it) arrives.
@@ -2316,7 +2328,7 @@ export class Engine {
           id: w.id, conv: convId, at: Math.min(w.at, Date.parse(serverAt) + 60_000), from: userId, fromDevice: deviceId,
           type: w.t, reactions: {}, readBy: [], mine,
           ...(w.t === 'text' ? { text: words ?? '', replyTo: answers, story: typeof w.story === 'string' ? w.story.slice(0, 200) : undefined, ...extras(w) } : {}),
-          ...(w.t === 'file' ? { file, text: words, replyTo: answers, ...mediaNote(w) } : {}),
+          ...(w.t === 'file' ? { file, text: words, replyTo: answers, ...mediaNote(w), ...(!words && w.once !== true && stickerNote(w, file!) ? { mysticker: true as const } : {}) } : {}),
           ...(w.t === 'call' ? { call: { action: w.action, callId: w.callId, video: w.video, to: w.to, toCallId: w.toCallId, ...(callMode ? { mode: callMode } : {}) } } : {}),
         };
         if (await getMessage(msg.id)) return;
@@ -2358,6 +2370,7 @@ export class Engine {
           }
         }
         await putMessage(msg);
+        if (msg.file && this.forDisk(msg)) this.toDisk([msg.id]);
         if (msg.sched) this.indexSched(c, msg);
         if (msg.todo) this.todoIds?.add(msg.id);
         if (msg.game) { await this.listGame(msg); await this.settleDoubles(msg); }
@@ -2396,7 +2409,7 @@ export class Engine {
       case 'edit': {
         // Only the author can edit, and only the text of a normal message or a caption.
         const m = await getMessage<Message>(w.target);
-        if (!m || m.conv !== convId || m.from !== userId || m.once || m.voice || m.round || m.loc || m.card || m.sched || m.todo || m.game || m.duel || m.race) return;
+        if (!m || m.conv !== convId || m.from !== userId || m.once || m.voice || m.round || m.mysticker || m.loc || m.card || m.sched || m.todo || m.game || m.duel || m.race) return;
         if (m.type !== 'text' && m.type !== 'file') return;
         const text = typeof w.text === 'string' ? w.text.slice(0, 16_000) : '';
         if (m.type === 'text' && !text.trim()) return;
@@ -2417,6 +2430,7 @@ export class Engine {
           m = await getMessage<Message>(w.target); // the import of old messages may have brought it just before the note
         }
         if (!m || m.conv !== convId || m.from !== userId) return;
+        this.offDisk([m]);
         await this.dropMessage(m);
         break;
       }
@@ -2426,7 +2440,9 @@ export class Engine {
         if (mine || c.kind !== 'direct' || c.hidden || typeof w.upTo !== 'number') return;
         // Noted first: an import of old messages that runs now either sees the note or has already saved its message.
         await this.noteTakenAway({ conv: convId, from: userId, upTo: w.upTo });
-        for (const m of await listMessages<Message>(convId)) if (m.from === userId && m.at <= w.upTo) await this.dropMessage(m);
+        const back = (await listMessages<Message>(convId)).filter((m) => m.from === userId && m.at <= (w.upTo as number));
+        this.offDisk(back);
+        for (const m of back) await this.dropMessage(m);
         break;
       }
       case 'rejoin': {
@@ -2917,6 +2933,14 @@ export class Engine {
       case 'profile': {
         const ct = this.contacts.get(userId);
         const okImage = w.avatar === null || (typeof w.avatar === 'string' && /^data:image\/(jpeg|png|webp);base64,/.test(w.avatar) && w.avatar.length < 200_000);
+        if (mine && c.hidden && deviceId !== this.session?.deviceId && w.v < this.profile.v) {
+          // That device did not know of my newer profile, and may have told people its own: mine goes out once more.
+          // Where something was sent, "again" and not nothing: what is still to be taken back there must not be taken for never sent.
+          for (const x of this.conversations.values()) if (x.hidden) x.profileSent = undefined; else if (/^\d+:(1|0b)/.test(x.profileSent ?? '')) x.profileSent = 'again';
+          await this.saveConversations();
+          setTimeout(() => this.shareProfile().catch(console.error), 0);
+          break;
+        }
         if (mine && c.hidden && okImage && w.v > this.profile.v) {
           // Set on my other device: use it here too.
           // An older app version on that device doesn't know about and status: keep mine then.
@@ -2925,6 +2949,7 @@ export class Engine {
             about: w.about === undefined ? this.profile.about : cleanAbout(w.about),
             status: w.status === undefined ? this.profile.status : isOneEmoji(w.status) ? w.status : undefined,
             ...(w.birth === undefined ? { birth: this.profile.birth, birthShown: this.profile.birthShown } : isBirth(w.birth) ? { birth: w.birth, birthShown: w.birthShown === true } : {}),
+            ...(w.open === true && !w.avatar ? { open: true } : {}),
           };
           await secureSet('profile', this.profile);
           this.emit();
@@ -2973,9 +2998,10 @@ export class Engine {
           // A device that was away reads this late, perhaps after the person has come back (joined a public
           // channel again, or was invited again): then the old goodbye must not take them out a second time.
           const epochThen = this.mls!.hasGroup(convId) ? this.mls!.epoch(convId) : 0;
+          if (c.kind === 'direct' && !c.hidden) { this.goodbyes.add(convId); c.peer = userId; }
           setTimeout(() => {
-            if ((this.lastAdded.get(`${convId}:${userId}`) ?? -1) > epochThen) return;
-            this.removeUser(convId, userId).catch(() => {});
+            if ((this.lastAdded.get(`${convId}:${userId}`) ?? -1) > epochThen) { this.goodbyes.delete(convId); return; }
+            this.removeUser(convId, userId).then(() => this.goodbyes.delete(convId)).catch(() => {});
           }, c.isChannel && !this.canPost(c) ? 8000 + Math.random() * 30_000 : Math.random() * 2000);
         }
         break;
@@ -3027,7 +3053,8 @@ export class Engine {
       if (old) for (const c of convs) messages.push(...(await listMessages<Message>(c.id)).filter((m) => !m.expires || m.expires > this.now()).map(withoutOnceContent));
       const bundle = {
         v: 1,
-        conversations: convs.map(({ id, kind, title, userIds, lastAt, lastText, saved, archived, timer, icon, iconV }) => ({ id, kind, title, userIds, lastAt, lastText: old ? lastText : '', saved, archived, timer, icon, iconV })),
+        // A request that I have not accepted is one on the new device too (it would else be told about me, and read, as if I had).
+        conversations: convs.map(({ id, kind, title, userIds, lastAt, lastText, saved, archived, timer, icon, iconV, request, requestFrom }) => ({ id, kind, title, userIds, lastAt, lastText: old ? lastText : '', saved, archived, timer, icon, iconV, ...(request ? { request, requestFrom } : {}) })),
         contacts: [...this.contacts.values()],
         profile: this.profile,
         gallery: { v: this.gallery.v, file: this.gallery.file, list: this.gallery.list, gone: this.gallery.gone },
@@ -3093,7 +3120,7 @@ export class Engine {
   private async importHistory(blob: Blob): Promise<void> {
     const b = JSON.parse(await blob.text()) as {
       v: number;
-      conversations: Pick<Conversation, 'id' | 'kind' | 'title' | 'userIds' | 'lastAt' | 'lastText' | 'saved' | 'archived' | 'timer' | 'icon' | 'iconV'>[];
+      conversations: Pick<Conversation, 'id' | 'kind' | 'title' | 'userIds' | 'lastAt' | 'lastText' | 'saved' | 'archived' | 'timer' | 'icon' | 'iconV' | 'request' | 'requestFrom'>[];
       contacts: Contact[];
       profile: Profile;
       gallery?: { v: number; file: FileRef | null; list: GalleryPhoto[]; gone: string[] };
@@ -3149,6 +3176,7 @@ export class Engine {
         if (iconOk && cv.iconV! > (have.iconV ?? 0)) { have.icon = cv.icon; have.iconV = cv.iconV; }
         if (cv.saved && have.userIds.every((u) => u === this.me?.id)) have.saved = true;
         if (cv.archived) have.archived = true;
+        if (cv.request === true && typeof cv.requestFrom === 'string' && have.request === undefined && !have.saved && !have.hidden && !this.contacts.get(cv.requestFrom)?.saved) { have.request = true; have.requestFrom = cv.requestFrom; }
         if (cv.timer && !have.timer && !have.saved && validTtl(cv.timer.secs)) have.timer = cv.timer;
         have.lastAt = have.lastMsgAt === undefined && !have.lastText ? cv.lastAt : Math.max(have.lastAt, cv.lastAt);
         have.lastText ??= cv.lastText;
@@ -3289,6 +3317,8 @@ export class Engine {
     if (!viaLink) await this.tellMet(convId);
     if (!viaLink && c.kind === 'direct' && c.requestFrom) await this.updateContact(c.requestFrom, { saved: true });
     this.emit();
+    // The files that came with the request.
+    this.toDisk((await listMessages<Message>(convId)).filter((m) => this.forDisk(m)).map((m) => m.id));
     if (c.kind === 'direct') this.tidyTwins();
     // The request was read on screen before it was accepted, but nothing is told to the sender while it is only a
     // request. Now it is: without this their first message stayed on one tick until the next one was read.
@@ -3599,10 +3629,38 @@ export class Engine {
         const self = this.ownDevicesGroup();
         return self && this.me ? new Set((this.mls!.members(self.id) as Member[]).map((m) => parseIdentity(m.identity)).filter((d) => d.userId === this.me!.id).map((d) => d.deviceId)) : null;
       };
+      s.diskChats.chat.message = (id) => getMessage<Message>(id);
+      s.diskChats.chat.fits = (m) => this.forDisk(m);
+      s.diskChats.chat.recent = async (since) => {
+        const out: Message[] = [];
+        for (const c of this.conversations.values()) if (!c.hidden) out.push(...(await listMessages<Message>(c.id)).filter((m) => m.at >= since && this.forDisk(m)));
+        return out.sort((a, b) => a.at - b.at).map((m) => m.id);
+      };
       s.vault.own.self = () => this.session?.deviceId ?? null;
       s.vault.own.send = async (w) => { const self = this.ownDevicesGroup(); if (self) await this.sendWire(self.id, w); else throw new Error('You have no other device in your account yet.'); };
       return s;
     }).catch((e) => { this.storesLoading = null; throw e; }));
+  }
+  // ---------- the files of chats on the Disk (lib/disk/chats.ts) ----------
+  /**
+   * Whether the file of this message goes to the person's Disk by itself. Not what is meant to go away (view once,
+   * disappearing messages), not what somebody unknown or blocked sends, not what is posted in public channels, and
+   * not a recording made in the chat (voice, round video) or a sticker. A large file lies elsewhere. What I forward, or keep in
+   * Saved Messages from another chat, is a copy of a file that came before.
+   */
+  private forDisk(m: Message): boolean {
+    const c = this.conversations.get(this.homeOf(m.conv));
+    if (!c || c.hidden || c.request || c.channel?.pub || m.type !== 'file' || !m.file || m.file.big) return false;
+    if (m.once || m.expires || m.voice || m.round || m.mysticker || m.fwd || (m.mine && m.fwdFrom)) return false;
+    return m.mine || !this.blocked.has(m.from);
+  }
+  private toDisk(ids: string[]): void {
+    if (ids.length) void this.stores().then((s) => s.diskChats.note(ids)).catch((e) => console.warn('files for the Disk', e));
+  }
+  /** Files that were deleted for everybody leave the Disk too. */
+  private offDisk(list: Message[]): void {
+    const files = list.flatMap((m) => (m.type === 'file' && m.file && !m.voice && !m.round ? [{ from: m.from, id: m.file.id }] : []));
+    if (files.length) void this.stores().then((s) => s.diskChats.takenBack(files)).catch((e) => console.warn('files for the Disk', e));
   }
   // ---------- the Vault ----------
   private vaultSending: Promise<void> = Promise.resolve();
@@ -3754,6 +3812,13 @@ export class Engine {
     this.blocked = new Set(w.blocked);
     await secureSet('blocked', [...this.blocked]);
     await this.saveContacts();
+    // A message request that I accepted on my other device (that saves the person) is accepted here too.
+    const yes = [...this.conversations.values()].filter((c) => c.kind === 'direct' && c.request && c.requestFrom && listed.get(c.requestFrom)?.saved && !this.blocked.has(c.requestFrom));
+    if (yes.length) {
+      for (const c of yes) c.request = false;
+      await this.saveConversations();
+      for (const c of yes) this.toDisk((await listMessages<Message>(c.id)).filter((m) => this.forDisk(m)).map((m) => m.id));
+    }
     this.emit();
     this.shareProfile().catch(console.error); // a block or unblock made on my other device changes what they get from here too
     this.syncQuietChats().catch(console.error);
@@ -3807,7 +3872,7 @@ export class Engine {
 
   /** Photo to show for a user: the one they shared end-to-end encrypted, else their Google photo, else initials. */
   avatarOf(userId: string): string | undefined {
-    if (userId === this.me?.id) return this.profile.avatar ?? this.me?.picture ?? undefined;
+    if (userId === this.me?.id) return this.profile.avatar ?? ((this.photoOpen && !this.photoHeld && this.me?.picture) || undefined); // as others see me
     const c = this.contacts.get(userId);
     if (!c) return undefined;
     if (c.myPhoto) return c.myPhoto;
@@ -3821,31 +3886,60 @@ export class Engine {
    * (which would tell Google when I am being looked at). Does nothing if I chose or removed a photo myself.
    */
   private async adoptGooglePhoto() {
-    // Only on the device that holds the identity key: a newly linked device gets my photo from the others.
-    if (this.profile.v || !this.me?.picture || !this.session?.approved || !(await this.hasIdentityKey()) || (await kvGet('googlePhotoTried'))) return;
-    await kvSet('googlePhotoTried', Date.now());
+    if (!this.photoOpen || !this.me?.picture || !this.session?.approved || Date.now() - this.googlePhotoAt < 3_600_000) return;
+    this.googlePhotoAt = Date.now();
     try {
-      const res = await fetch(this.me.picture, { referrerPolicy: 'no-referrer', credentials: 'omit' });
-      if (!res.ok) return;
-      const bmp = await createImageBitmap(await res.blob());
-      const side = Math.min(bmp.width, bmp.height);
-      const canvas = document.createElement('canvas');
-      canvas.width = canvas.height = 192;
-      canvas.getContext('2d')!.drawImage(bmp, (bmp.width - side) / 2, (bmp.height - side) / 2, side, side, 0, 0, 192, 192);
-      bmp.close();
-      if (!this.profile.v) await this.setAvatar(canvas.toDataURL('image/jpeg', 0.82));
+      // The device with the identity key is the account's first, or one that started over. A linked one gets my photo
+      // from the others, and they may be long gone: it takes the picture once everything it was to be given has been read.
+      const first = await this.hasIdentityKey();
+      if (!first && (!this.ownDevicesGroup() || (await secureGet<FileRef | null>('historyIn')))) return;
+      // The server knows whether a photo was ever chosen, also by a device that is gone. One that does not say so: wait.
+      const { customPhoto } = (await api<{ user: { customPhoto?: boolean } }>('GET', '/me')).user;
+      if (this.me && this.me.customPhoto !== customPhoto) { this.me.customPhoto = customPhoto; this.emit(); }
+      if (customPhoto === undefined || (customPhoto && !first) || this.photoHeld) return;
+      const avatar = await this.googlePicture();
+      if (!this.photoOpen) return;
+      // The lowest version there is (or just above the About it joins): whatever I chose on any device wins over it.
+      this.profile = { ...this.profile, avatar, v: this.profile.v + 1, open: undefined };
+      await this.profileChanged();
     } catch (e) {
-      console.warn('could not copy the Google photo', e);
+      console.warn('could not copy the Google photo', e); // tried again later
     }
   }
+  private async googlePicture(): Promise<string> {
+    // As a picture, not with fetch(): the site's rules (connect-src) let the page show pictures from there and
+    // nothing else, so a fetch never got it and nobody was ever sent the photo.
+    const img = new Image();
+    img.crossOrigin = 'anonymous'; img.referrerPolicy = 'no-referrer';
+    await new Promise<void>((ok, no) => { img.onload = () => ok(); img.onerror = () => no(new Error('The picture could not be loaded. Try again later.')); img.src = this.me!.picture; });
+    const side = Math.min(img.naturalWidth, img.naturalHeight);
+    if (!side) throw new Error('The picture could not be loaded. Try again later.');
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 192;
+    canvas.getContext('2d')!.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 192, 192);
+    return canvas.toDataURL('image/jpeg', 0.82);
+  }
+  /**
+   * A profile without a photo where the sign-in has a picture. Older versions did not note whether the photo was
+   * removed or never sent, so it is not sent by itself: its owner presses for it. The same after starting over.
+   */
+  get canUseGooglePhoto(): boolean { return !this.profile.avatar && !!this.me?.picture && (!this.photoOpen || this.photoHeld); }
+  /** No photo was chosen or removed as far as this device knows. */
+  private get photoOpen(): boolean { return !this.profile.v || (!!this.profile.open && !this.profile.avatar); }
+  /** The server knows of a photo chosen or hidden before, this device does not: nothing is sent without a press. */
+  private get photoHeld(): boolean { return this.photoOpen && !!this.me?.customPhoto && this.privacy.photo === 'everyone'; }
+  async useGooglePhoto() { await this.setAvatar(await this.googlePicture()); }
+  private googlePhotoAt = 0;
 
+  /** Kept through a change of About or birth date: no photo was ever chosen or removed here. */
+  private stillOpen(): true | undefined { return !this.profile.avatar && (!this.profile.v || this.profile.open) ? true : undefined; }
   /** Always above the last one, also when that came from a device of mine whose clock is ahead. */
   private nextProfileV(): number { return Math.max(Date.now(), this.profile.v + 1); }
 
   /** My "about" line and emoji status. They go to the same people as my photo, by the same privacy rule. */
   async setAbout(about: string, status: string | null) {
     if (status && !isOneEmoji(status)) throw new Error('The status is one emoji.');
-    this.profile = { ...this.profile, about: cleanAbout(about), status: status || undefined, v: this.nextProfileV() };
+    this.profile = { ...this.profile, about: cleanAbout(about), status: status || undefined, open: this.stillOpen(), v: this.nextProfileV() };
     await secureSet('profile', this.profile);
     this.emit();
     await this.shareProfile();
@@ -3866,7 +3960,7 @@ export class Engine {
     if (birth && who === 'everyone' && !(this.config.profileBirth && this.me?.public && this.me.username)) throw new Error('Everyone can see it only on a public profile with a @username.');
     // Always asked, also when this device believes the profile is private: it may not have heard of a change yet.
     if (this.config.profileBirth) await api('POST', '/me/birth', { birth: who === 'everyone' ? birth : null });
-    this.profile = { ...this.profile, birth: birth ?? undefined, birthShown: !!birth && who !== 'me', v: this.nextProfileV() };
+    this.profile = { ...this.profile, birth: birth ?? undefined, birthShown: !!birth && who !== 'me', open: this.stillOpen(), v: this.nextProfileV() };
     await secureSet('profile', this.profile);
     this.emit();
     await this.shareProfile();
@@ -3885,7 +3979,10 @@ export class Engine {
   }
 
   async setAvatar(avatar: string | null) {
-    this.profile = { ...this.profile, avatar, v: this.nextProfileV() };
+    this.profile = { ...this.profile, avatar, v: this.nextProfileV(), open: undefined };
+    await this.profileChanged();
+  }
+  private async profileChanged() {
     await secureSet('profile', this.profile);
     this.emit();
     await this.publishPublicAvatar();
@@ -3909,7 +4006,11 @@ export class Engine {
         if (c.isChannel && !this.canPost(c)) continue;
         const allowed = this.photoAllowed(c);
         const birth = this.birthAllowed(c);
-        const key = `${this.profile.v}:${allowed ? 1 : 0}${birth ? 'b' : ''}:${[...c.userIds].sort().join(',')}`;
+        // In a chat of two the other's devices count, not only the person: somebody who starts over on a new device
+        // is the same person with nothing of mine. Where nothing of mine may go, a new device changes nothing.
+        const to = c.kind === 'direct' && (allowed || birth) && this.mls!.hasGroup(c.id)
+          ? (this.mls!.members(c.id) as Member[]).map((m) => m.identity).filter((i) => parseIdentity(i).userId !== this.me!.id) : c.userIds;
+        const key = `${this.profile.v}:${allowed ? 1 : 0}${birth ? 'b' : ''}:${[...to].sort().join(',')}`;
         if (c.profileSent === key) continue;
         if (!allowed && !birth && !c.profileSent) {
           c.profileSent = key; // never sent here: nothing to withdraw
@@ -3935,7 +4036,7 @@ export class Engine {
   private async syncProfile(): Promise<void> {
     const self = this.ownDevicesGroup(), p = this.profile, key = `own:${p.v}`;
     if (!self || self.profileSent === key) return;
-    await this.sendWire(self.id, { t: 'profile', avatar: p.avatar, about: p.about ?? null, status: p.status ?? null, birth: p.birth ?? null, birthShown: !!p.birthShown, v: p.v });
+    await this.sendWire(self.id, { t: 'profile', avatar: p.avatar, about: p.about ?? null, status: p.status ?? null, birth: p.birth ?? null, birthShown: !!p.birthShown, ...(p.open ? { open: true } : {}), v: p.v });
     self.profileSent = key;
     await this.saveConversations();
   }
@@ -4146,6 +4247,9 @@ export class Engine {
       const c = this.conversations.get(id);
       if (c) {
         if (c.left) throw new Error('You deleted this chat earlier. Ask them to start a new one.');
+        // They may have deleted it, or never got in: then they are brought in now. If that has to wait, what I
+        // write waits too (see withPeer).
+        if (kind === 'direct' && this.isLonely(c)) { c.peer ??= userIds[0]; await this.withPeer(id, true); await this.saveConversations(); }
         return this.homeOf(id);
       }
       throw new Error('This chat is still being set up on the other side. Try again in a moment.');
@@ -4161,7 +4265,7 @@ export class Engine {
       this.mls!.createGroup(id, pq);
       await this.saveMls();
     });
-    this.conversations.set(id, { id, kind, title, userIds: [this.me!.id], lastAt: Date.now(), unread: 0, lastUpdate: Date.now(), sentSinceUpdate: 0, ...(channel ? {} : { met: true }), ...(pq ? { pq } : {}), ...(partner ? { viaLink: true } : {}), ...(channel ? { isChannel: true, channelOwner: this.me!.id } : {}), ...(biz ? { biz: { id: biz.id, name: biz.name, ...(biz.team ? {} : { customer: this.me!.id }) } } : {}) });
+    this.conversations.set(id, { id, kind, title, userIds: [this.me!.id], lastAt: Date.now(), unread: 0, lastUpdate: Date.now(), sentSinceUpdate: 0, ...(channel ? {} : { met: true }), ...(pq ? { pq } : {}), ...(partner ? { viaLink: true } : {}), ...(kind === 'direct' ? { peer: userIds[0] } : {}), ...(channel ? { isChannel: true, channelOwner: this.me!.id } : {}), ...(biz ? { biz: { id: biz.id, name: biz.name, ...(biz.team ? {} : { customer: this.me!.id }) } } : {}) });
     if (channel) this.conversations.get(id)!.channel = this.signCharter(id, [], nonce);
     await this.saveConversations();
     this.emit();
@@ -4883,6 +4987,7 @@ export class Engine {
       try { await this.sendWire(convId, { t: 'unsend-all', upTo: Date.now() }); }
       catch (e: any) { throw new Error(`The chat was not deleted: ${e?.message ?? 'the request could not be sent'}`); }
       // My files leave the server too, as with "delete for everyone".
+      this.offDisk(old.filter((m) => m.mine));
       for (const m of old) { const f = m.mine ? m.file?.id ?? m.onceFile : undefined; if (f) this.removeUpload(f); }
     }
     await this.sendWire(convId, { t: 'leave' }).catch(() => {});
@@ -4898,6 +5003,62 @@ export class Engine {
     if (c && wipe) { c.lastText = ''; c.pins = undefined; c.unread = 0; c.news = undefined; }
     await this.saveConversations();
     this.emit();
+  }
+
+  // ---------- a 1:1 chat that the other person is not in ----------
+  /** Chats whose other person has said goodbye and is being taken out of the group: what is sent now reaches nobody. */
+  private goodbyes = new Set<string>();
+  /** When to try next to bring the other person into a chat (see withPeer). */
+  private peerTry = new Map<string, { n: number; at: number }>();
+  private peerTimer?: ReturnType<typeof setTimeout>;
+
+  /**
+   * A 1:1 chat with nobody but me in its group: the other person deleted it, or their devices could not be added
+   * when it was made. The server takes a message for such a chat like any other, and nobody ever gets it.
+   */
+  isLonely(c: Conversation | undefined): boolean {
+    if (!c || c.kind !== 'direct' || c.hidden || c.saved || c.left || c.into || c.biz || !this.mls?.hasGroup(c.id) || this.isOutside(c)) return false;
+    return this.goodbyes.has(c.id) || (this.mls.members(c.id) as Member[]).every((m) => parseIdentity(m.identity).userId === this.me!.id);
+  }
+
+  /**
+   * Makes sure that the other person is in a 1:1 chat before something is sent there; brings them (back) in if not.
+   * False: not possible now (none of their devices has a key left for a new chat until their app is opened again), so
+   * the message must wait. `now`: I have just written, so don't wait for the next planned try.
+   */
+  private async withPeer(convId: string, now = false): Promise<boolean> {
+    const c = this.conversations.get(convId);
+    if (!this.isLonely(c)) return true;
+    const peer = c!.peer;
+    if (!peer) throw new Error('The other person is not in this chat any more. Open their profile and press Message.');
+    if (this.blocked.has(peer)) throw new Error(`You blocked ${this.nameOf(peer)}.`);
+    const planned = this.peerTry.get(convId);
+    if (!now && planned && planned.at > Date.now()) return false;
+    if (!(await this.directory([peer])).has(peer)) throw new Error(`${this.nameOf(peer)} has no account here any more.`);
+    if (this.goodbyes.has(convId)) { await this.removeUser(convId, peer); this.goodbyes.delete(convId); }
+    await this.addUsers(convId, [peer]);
+    if (!this.isLonely(this.conversations.get(convId))) { this.peerTry.delete(convId); return true; }
+    const n = planned?.n ?? 0;
+    this.peerTry.set(convId, { n: n + 1, at: Date.now() + [20, 60, 180, 600, 1200][Math.min(n, 4)] * 1000 });
+    return false;
+  }
+
+  /** The person whose app has to be opened before what I wrote in this chat can go out. */
+  waitsFor(c: Conversation): string | undefined {
+    return c.peer && this.outbox.some((o) => o.convId === c.id) && this.isLonely(c) ? this.nameOf(c.peer) : undefined;
+  }
+
+  /**
+   * I deleted this chat, and the other person has written to me again: it comes back, empty, and is looked at like a
+   * new chat (a request if I don't know them, nothing if I blocked them). Only they can bring it back, not a late
+   * message of my own devices.
+   */
+  private async writtenAgain(c: Conversation, senderDevice: string | null) {
+    const members = (this.mls!.members(c.id) as Member[]).map((m) => parseIdentity(m.identity));
+    const adder = members.find((m) => m.deviceId === senderDevice)?.userId;
+    if (!adder || adder === this.me!.id || members.some((m) => m.userId !== adder && m.userId !== this.me!.id)) return;
+    if (!this.blocked.has(adder)) Object.assign(c, { left: false, into: undefined, peer: adder, request: undefined, requestFrom: undefined, viaLink: undefined, archived: undefined });
+    this.screenNewConversation(c, senderDevice);
   }
 
   // ---------- messaging ----------
@@ -5014,10 +5175,14 @@ export class Engine {
     if (this.flushing || !this.outbox.length || this.status !== 'online') return;
     this.flushing = true;
     try {
-      while (this.outbox.length) {
-        const { convId, w } = this.outbox[0];
+      const waiting = new Set<string>();
+      for (;;) {
+        const next = this.outbox.find((o) => !waiting.has(o.convId));
+        if (!next) break;
+        const { w } = next, convId = this.homeOf(next.convId);
         let failed = false;
         try {
+          if (!(await this.withPeer(convId))) { waiting.add(next.convId); continue; }
           // The receiver ignores a message id it already has, so a send whose answer was lost can't duplicate.
           await this.sendWire(convId, w, false, false, this.mayGo(w.id));
         } catch (e) {
@@ -5040,6 +5205,9 @@ export class Engine {
         }
         this.emit();
       }
+      clearTimeout(this.peerTimer);
+      const soonest = Math.min(...[...waiting].map((id) => this.peerTry.get(this.homeOf(id))?.at ?? Infinity));
+      if (soonest < Infinity) this.peerTimer = setTimeout(() => this.flushOutbox().catch(console.error), Math.max(1000, soonest - Date.now()));
     } finally {
       this.flushing = false;
     }
@@ -5062,10 +5230,12 @@ export class Engine {
       }
       this.emit();
       // Behind earlier queued messages, or offline: queue. Otherwise send now and queue only if the network fails.
-      let queued = this.outbox.length > 0 || this.status !== 'online';
+      // What waits in another chat for its person holds nothing up here.
+      let queued = this.status !== 'online' || this.outbox.some((o) => o.convId === convId || !this.peerTry.has(o.convId));
       if (!queued) {
         try {
-          await this.sendWire(convId, w, false, false, this.mayGo(w.id));
+          if (await this.withPeer(convId, true)) await this.sendWire(convId, w, false, false, this.mayGo(w.id));
+          else queued = true;
         } catch (e) {
           if (!(e instanceof NetworkError)) {
             // The server refused it: it leaves the chat again and the person is told why.
@@ -5094,6 +5264,9 @@ export class Engine {
       await this.saveConversations();
       this.emit();
       return;
+    }
+    if ((w.t === 'file' || w.action === 'invite') && !(await this.withPeer(convId, true))) {
+      throw new Error(`${this.nameOf(ch!.peer!)} can't get this yet: their app has to be opened once first. Write a message instead: it waits here and goes out by itself.`);
     }
     await this.sendWire(convId, w);
     await this.applyWire(convId, this.myIdentity, w, new Date().toISOString());
@@ -5711,7 +5884,7 @@ export class Engine {
       .filter((m) => (m.type === 'text' || m.type === 'file') && m.at >= since && !m.once && !m.expires && !m.pending && !m.failed && !m.sched && !m.game && !m.duel && !m.race && !m.loc?.live
         && this.canPost(c, m.from) && (m.type === 'text' || (!!m.file && m.at >= fileSince)))
       .sort((a, b) => a.at - b.at).slice(-RECAP_POSTS)
-      .map(({ id, at, from, fromDevice, type, text, file, replyTo, edited, sticker, voice, round, album, loc, card, fwdFrom }) => ({ id, at, from, fromDevice, type, text, file, replyTo, edited, sticker, voice, round, album, loc, card, fwdFrom }));
+      .map(({ id, at, from, fromDevice, type, text, file, replyTo, edited, sticker, voice, round, album, mysticker, loc, card, fwdFrom }) => ({ id, at, from, fromDevice, type, text, file, replyTo, edited, sticker, voice, round, album, mysticker, loc, card, fwdFrom }));
     const bundle = { v: 1, title: c.title ?? '', icon: this.iconOf(c) ?? null, iconV: c.iconV ?? 0, posts };
     const ref = await encryptAndUpload(new File([JSON.stringify(bundle)], 'recap.json', { type: 'application/json' }), undefined, 7 * 86_400);
     for (const u of users) this.recapSeen.set(`${convId}:${u}`, Date.now());
@@ -5749,6 +5922,7 @@ export class Engine {
         ...(file && wave && typeof p.voice.dur === 'number' && p.voice.dur >= 0 && p.voice.dur < 7200 ? { voice: { dur: p.voice.dur, wave } } : {}),
         ...(file && typeof p.round?.dur === 'number' && p.round.dur >= 0 && p.round.dur < 7200 ? { round: { dur: p.round.dur } } : {}),
         ...(file && validAlbum(p.album) ? { album: p.album } : {}),
+        ...(file && !text && stickerNote(p, file) ? { mysticker: true as const } : {}),
         ...(loc ? { loc } : {}), ...(card ? { card } : {}),
         ...(str(p.fwdFrom, 80)?.trim() ? { fwdFrom: p.fwdFrom.trim() } : {}),
       };
@@ -6021,7 +6195,7 @@ export class Engine {
       // An own copy that the server keeps: the original upload is removed after 30 days, or when its sender deletes it.
       const blob = await downloadAndDecrypt(m.file);
       const file = await encryptAndUpload(new File([blob], m.file.name, { type: m.file.mime }), undefined, undefined, true);
-      await this.sendStored(to, { t: 'file', ...base, file, text: m.text, ...(m.voice ? { voice: m.voice } : {}), ...(m.round ? { round: m.round } : {}), ...(album ? { album } : {}) });
+      await this.sendStored(to, { t: 'file', ...base, file, text: m.text, ...(m.voice ? { voice: m.voice } : {}), ...(m.round ? { round: m.round } : {}), ...(m.mysticker ? { mysticker: true as const } : {}), ...(album ? { album } : {}) });
     } else await this.sendStored(to, { t: 'text', ...base, text: m.text ?? '', ...(m.loc ? { loc: { lat: m.loc.lat, lon: m.loc.lon, acc: m.loc.acc } } : {}), ...(m.card ? { card: m.card } : {}) });
   }
 
@@ -6067,7 +6241,7 @@ export class Engine {
       const blob = await downloadAndDecrypt(m.file);
       const file = await encryptAndUpload(new File([blob], m.file.name, { type: m.file.mime }), undefined, this.uploadTtl(to));
       if (validThumb(m.file.thumb)) file.thumb = m.file.thumb;
-      await this.sendStored(to, { t: 'file', ...base, file, text: m.text, ...(m.voice ? { voice: m.voice } : {}), ...(m.round ? { round: m.round } : {}), ...(album ? { album } : {}) });
+      await this.sendStored(to, { t: 'file', ...base, file, text: m.text, ...(m.voice ? { voice: m.voice } : {}), ...(m.round ? { round: m.round } : {}), ...(m.mysticker ? { mysticker: true as const } : {}), ...(album ? { album } : {}) });
     } else await this.sendStored(to, { t: 'text', ...base, text: m.text ?? '', ...(m.loc ? { loc: { lat: m.loc.lat, lon: m.loc.lon, acc: m.loc.acc } } : {}), ...(m.card ? { card: m.card } : {}), ...(m.sticker ? { sticker: m.sticker } : {}) });
   }
 
@@ -6396,7 +6570,7 @@ export class Engine {
     if (isTable(track) && c.userIds.length < 3) throw new Error('Preferans needs three people: choose a group.');
     if (this.withBlocked(c)) throw new Error('Unblock this person to race them.');
     const id = uuid();
-    await this.sendStored(convId, { t: 'text', id, at: Date.now(), text: track === SEA ? 'Pirates, a battle at sea: open GateCape to join' : track === MAZE ? 'Bomber, a maze with bombs: open GateCape to join' : track === BEACH ? 'Volleyball on the beach: open GateCape to join' : isTable(track) ? 'Preferans for three: open GateCape to join' : `Rally (${TRACKS.find((t) => t.id === track)!.name}): open GateCape to join`, race: { id: newRaceId(), track, ...(code && GAME_CODE.test(code) ? { code } : {}) } });
+    await this.sendStored(convId, { t: 'text', id, at: Date.now(), text: track === SEA ? 'Pirates, a battle at sea: open GateCape to join' : track === MAZE ? 'Bomber, a maze with bombs: open GateCape to join' : track === BEACH ? 'Volleyball on the beach: open GateCape to join' : track === ISLE ? 'Builder, an island of cubes: open GateCape to join' : isTable(track) ? 'Preferans for three: open GateCape to join' : `Rally (${TRACKS.find((t) => t.id === track)!.name}): open GateCape to join`, race: { id: newRaceId(), track, ...(track === ISLE ? { host: this.myIdentity } : {}), ...(code && GAME_CODE.test(code) ? { code } : {}) } });
     return id;
   }
   /** The race is over: its result goes to the chat, once. Sent by the device that drove the computer's cars. */
@@ -6487,6 +6661,11 @@ export class Engine {
     if (once && file.thumb) { file = { ...file }; delete file.thumb; }
     const { id, ...note } = media ?? {};
     await this.sendStored(convId, { t: 'file', id: id ?? uuid(), at: Date.now(), file, text, ...(once ? { once: true } : {}), ...note });
+  }
+
+  /** A sticker the person made (the Sticker maker). An older version of the app shows it as a photo. */
+  async sendMySticker(convId: string, file: FileRef) {
+    await this.sendStored(convId, { t: 'file', id: uuid(), at: Date.now(), file, mysticker: true });
   }
 
   /**
@@ -6592,6 +6771,7 @@ export class Engine {
           await this.sendWire(m.conv, { t: 'delete', target: m.id });
           const fileId = m.file?.id ?? m.onceFile;
           if (fileId) this.removeUpload(fileId);
+          this.offDisk([m]);
         }
         await this.dropMessage(m);
       }
@@ -6614,7 +6794,7 @@ export class Engine {
     for (const id of convs) {
       for (const m of await listMessages<Message>(id)) {
         if (m.once || (m.type !== 'text' && m.type !== 'file')) continue;
-        if (m.text?.toLowerCase().includes(q) || (m.file && !m.voice && !m.round && m.file.name.toLowerCase().includes(q))) out.push(m);
+        if (m.text?.toLowerCase().includes(q) || (m.file && !m.voice && !m.round && !m.mysticker && m.file.name.toLowerCase().includes(q))) out.push(m);
       }
     }
     return out.sort((a, b) => b.at - a.at).slice(0, limit);
@@ -6950,7 +7130,9 @@ export class Engine {
    */
   async syncQuietChats(): Promise<void> {
     if (!this.config.quietChats || !this.session?.approved) return;
-    const ids = [...this.conversations.values()].filter((c) => !c.left && this.withBlocked(c)).map((c) => c.id).sort();
+    // Also chats I deleted and those the person has left: a message of theirs can bring one back (withPeer), and
+    // whoever is blocked wakes no closed app with it.
+    const ids = [...this.conversations.values()].filter((c) => this.withBlocked(c) || (c.kind === 'direct' && !c.hidden && !!c.peer && this.blocked.has(c.peer) && c.userIds.every((u) => u === this.me!.id))).map((c) => c.id).sort().slice(0, 500);
     const sig = ids.join(',');
     if (((await kvGet<string>('quietPosted')) ?? '') === sig) return;
     await api('PUT', '/me/quiet-chats', { ids });
@@ -7054,6 +7236,11 @@ function mediaNote(w: { voice?: unknown; round?: unknown; album?: unknown; once?
   return {};
 }
 
+/** Whether a received file may stand in the chat as a sticker: said so by its sender, and a small picture. Anything else is shown as the file it is. */
+/** The largest file that is shown as a sticker. */
+export const STICKER_FILE_MAX = 1_000_000;
+const stickerNote = (w: { mysticker?: unknown }, f: FileRef): boolean => w.mysticker === true && !f.big && f.size > 0 && f.size <= STICKER_FILE_MAX && (f.mime === 'image/webp' || f.mime === 'image/png');
+
 /** Checks the optional place or contact card of a received text message. */
 export const VIEWS_MAX_PEOPLE = 20;
 const VIEWS_PER_EPOCH = 1000;
@@ -7102,7 +7289,7 @@ function validWhen(x: unknown): x is number {
 const tidyTopic = (x: unknown) => (typeof x === 'string' ? x.replace(/\s+/g, ' ').trim().slice(0, SCHED_TOPIC_MAX) || undefined : undefined);
 const SCHED_MINS_MAX = 1440;
 const tidyMins = (x: unknown) => (typeof x === 'number' && Number.isInteger(x) && x >= 5 && x <= SCHED_MINS_MAX ? x : undefined);
-const raceName = (r: Race) => (r.track === SEA ? 'Pirate battle' : r.track === MAZE ? 'Bomber' : r.track === BEACH ? 'Volleyball' : isTable(r.track) ? 'Preferans' : 'Rally');
+const raceName = (r: Race) => (r.track === SEA ? 'Pirate battle' : r.track === MAZE ? 'Bomber' : r.track === BEACH ? 'Volleyball' : r.track === ISLE ? 'Builder' : isTable(r.track) ? 'Preferans' : 'Rally');
 /** 64 bytes in base64. */
 const SEAT_KEY = /^[A-Za-z0-9+/]{86}==$/;
 function extras(w: { loc?: unknown; card?: unknown; sticker?: unknown; sched?: unknown; todo?: unknown; game?: unknown; duel?: unknown; race?: unknown }): { loc?: Place; card?: Card; sticker?: string; sched?: Sched; todo?: Todo; game?: Game; duel?: Duel; race?: Race } {
@@ -7135,7 +7322,7 @@ function extras(w: { loc?: unknown; card?: unknown; sticker?: unknown; sched?: u
 function pinText(m: Message): string {
   if (m.sched) return 'Scheduled call';
   if (m.todo) return 'Task';
-  if (m.sticker) return 'Sticker';
+  if (m.sticker || m.mysticker) return 'Sticker';
   if (m.game) return gameName(m.game.kind);
   if (m.duel) return `${duelName(m.duel.game)} challenge`;
   if (m.race) return raceName(m.race);
@@ -7157,7 +7344,7 @@ function withoutOnceContent(m: Message): Message {
 function previewOf(m: Message, name: string): string {
   if (m.sched) return `${name}: ${m.sched.cancelled ? 'Cancelled call' : 'Scheduled call'}`;
   if (m.todo) return `${name}: Task`;
-  if (m.sticker) return `${name}: Sticker`;
+  if (m.sticker || m.mysticker) return `${name}: Sticker`;
   if (m.game) return `${name}: ${gameName(m.game.kind)}`;
   if (m.duel) return `${name}: ${duelName(m.duel.game)} challenge`;
   if (m.race) return `${name}: ${raceName(m.race)}`;

@@ -59,7 +59,7 @@ export async function hasPasskeys(userId: string): Promise<boolean> {
 /** Passkeys from before there was a second domain are of the first. Run at every start, after the tables are there. */
 export async function nameOldPasskeys(): Promise<void> { await pool.query('UPDATE passkeys SET rp_id=$1 WHERE rp_id IS NULL', [config.webauthn.rpId]); }
 /** The domain this account's passkeys belong to; for one without passkeys, the domain a first one gets. */
-async function rpOf(userId: string): Promise<string> {
+export async function rpOf(userId: string): Promise<string> {
   const { rows } = await pool.query(`SELECT rp_id AS rp FROM passkeys WHERE user_id=$1 ORDER BY created_at, id LIMIT 1`, [userId]);
   return rows[0] ? rows[0].rp || config.webauthn.rpId : config.webauthn.newRpId;
 }
@@ -180,7 +180,7 @@ export async function verifyNew(response: any, kind: string, fits: (t: { userId:
 }
 
 /** Verifies an assertion against a stored passkey. `userId` set: the passkey must belong to that account. */
-async function verifyAssertion(response: any, kind: 'login' | 'confirm', userId: string | null): Promise<{ userId: string; passkey: string } | null> {
+export async function verifyAssertion(response: any, kind: 'login' | 'confirm' | 'control', userId: string | null): Promise<{ userId: string; passkey: string; data: any } | null> {
   if (typeof response?.id !== 'string') return null;
   const { rows } = await pool.query('SELECT id, user_id, public_key, counter, transports, rp_id FROM passkeys WHERE id=$1', [response.id]);
   const pk = rows[0];
@@ -204,7 +204,7 @@ async function verifyAssertion(response: any, kind: 'login' | 'confirm', userId:
   // Nor one made for another domain. One without a domain is from before there were two.
   if ((b?.data?.rp ?? config.webauthn.rpId) !== (pk.rp_id || config.webauthn.rpId)) return null;
   await pool.query('UPDATE passkeys SET counter=$2, last_used=now() WHERE id=$1', [pk.id, result.authenticationInfo.newCounter]);
-  return { userId: pk.user_id, passkey: pk.id };
+  return { userId: pk.user_id, passkey: pk.id, data: b?.data ?? null };
 }
 
 export function passkeyRoutes(app: FastifyInstance, userInfo: (id: string) => Promise<unknown>) {

@@ -10,6 +10,7 @@ import { dropEntries, loadTasks, onTasks, putEntries, setPrefs, taskEntries, tas
 import { dueText, inView, isList, isSmart, NAME_MAX, NOTE_MAX, planned, SMART, SMART_NAME, SORT_NAME, sorted, STEPS_MAX, tick, TITLE_MAX, LISTS_MAX, type Entry, type Repeat, type Smart, type Sort, type Step, type Task, type TaskList } from '../lib/tasks/tasks';
 import { clock } from '../lib/time';
 import { needAccount } from '../lib/guest';
+import { Full } from './Full';
 import { Avatar } from './Avatar';
 import { I, Icon } from './icons';
 import { convAvatar, convTitle } from './convNames';
@@ -182,6 +183,7 @@ export default function Tasks({ guest = false, onClose }: { /** On the public pa
             {wide && <div className="seg" role="radiogroup" aria-label="View">
               {(['grid', 'list'] as Mode[]).map((m) => <button key={m} type="button" role="radio" aria-checked={mode === m} className={mode === m ? 'on' : ''} name={`tk-${m}`} onClick={() => { setPicked(m); run(setPrefs({ mode: m })); }}><Icon d={m === 'grid' ? T.grid : T.rows} size={18} />{m === 'grid' ? 'Grid' : 'List'}</button>)}
             </div>}
+            <Full app="tasks" wide />
             <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
           </header>
           {error && <p className="error small tkerr" role="alert">{error}</p>}

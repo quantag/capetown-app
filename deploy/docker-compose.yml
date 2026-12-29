@@ -111,6 +111,8 @@ services:
       # The same kind of line for the Calendar's calendars of other services (subscriptions by address): all, admin or
       # off. Port 443 alone, counts and record of its own (apps/server/src/tester.ts, CALENDAR).
       CALENDAR_RELAY: ${CALENDAR_RELAY:-all}
+      # And for the pictures of a letter in Mail, when the person asks for them (tester.ts, PICTURES).
+      PICTURE_RELAY: ${PICTURE_RELAY:-all}
       # And for MultiAI's services of a person's own choice: longer lines, five services a day (tester.ts, AI).
       AI_RELAY: ${AI_RELAY:-all}
       GIT_RELAY: ${GIT_RELAY:-all}
@@ -156,7 +158,9 @@ services:
       FILE_STORE: ${FILE_STORE:-main}
       NODE_URL: ${NODE_URL:-}
       NODE_PEERS: ${NODE_PEERS:-}
-    volumes: [attachments:/data/attachments, "monitor_state:/state:ro", "/var/lib/capetown-watch:/host-attacks:ro", "pc_door:/pc:ro"]
+    volumes: [attachments:/data/attachments, "monitor_state:/state:ro", "/var/lib/capetown-watch:/host-attacks:ro", "pc_door:/pc:ro",
+      # The app "Server" (control.py): the folder to ask in and the one with the answers.
+      "/var/lib/capetown-control/ask:/control/ask", "/var/lib/capetown-control/state:/control/state:ro"]
     # "Ready" means this node reaches the database. Docker only shows it (docker compose ps); whatever shares
     # requests out among several nodes asks the same address, /ready.
     healthcheck:
@@ -191,7 +195,8 @@ services:
       - "${DOMAIN}:host-gateway"
       - "api.${DOMAIN}:host-gateway"
       - "livekit.${DOMAIN}:host-gateway"
-    volumes: [monitor_state:/state]
+    # The second: what was done from the app "Server" (control.py), which it tells the support account's devices.
+    volumes: [monitor_state:/state, "/var/lib/capetown-control/state:/control/state:ro"]
 
   postgres:
     image: postgres:16

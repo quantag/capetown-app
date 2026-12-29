@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build && node test/first-load.mjs",
     "build:info": "vite build --config vite.info.config.ts",
+    "langs": "node info/lang/run.mjs",
     "preview": "vite preview",
     "test": "node test/run.mjs"
   },

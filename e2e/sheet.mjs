@@ -16,7 +16,7 @@ const s = Date.now();
 const mk = async (email, opts) => { const p = await (await b.newContext(opts)).newPage(); p.setDefaultTimeout(10_000); p.on('pageerror', (e) => errors.push(e.message)); await p.goto(URL); await p.fill('input[type=email]', email); await p.click('.devlogin button:has-text("Sign in")'); await p.click('.welcome button:has-text("Continue")'); await p.waitForSelector('.sidebar'); return p; };
 const tool = async (p, phone) => {
   if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
-  await p.click('button[name=folder-productivity]'); await p.click('button[name=tool-sheet]'); await p.waitForSelector('.shshelf');
+  await p.click('button[name=folder-office]'); await p.click('button[name=tool-sheet]'); await p.waitForSelector('.shshelf');
 };
 const cell = (p, k) => p.textContent(`.shc[data-k=${k}]`);
 const raw = async (p, k) => { await p.click(`.shc[data-k=${k}]`); return p.inputValue('input[name=sheet-bar]'); };

@@ -10,6 +10,7 @@ import { A4_MAX, A4_MIN, IN_TUNE, INSTRUMENTS, advice, centsFrom, hzOf, instrume
 import { steady } from '../lib/tuner/pitch';
 import { read, write } from '../lib/tuner/store';
 import { hush, pluck, sounding } from '../lib/tuner/tone';
+import { Full } from './Full';
 import { I, Icon } from './icons';
 import './tuner.css';
 
@@ -117,6 +118,7 @@ export default function Tuner({ guest = false, onClose }: { guest?: boolean; onC
         <header>
           <b>Tuner</b>
           {choice && <button className="round flat" name="tuner-sound" aria-pressed={choice.sound} aria-label="Play the note of a string when it is pressed" title={choice.sound ? 'The strings play their note' : 'The strings are silent'} onClick={() => { if (choice.sound) hush(); change((c) => ({ ...c, sound: !c.sound })); }}><Icon d={choice.sound ? I.speaker : <><path d="M4 9v6h4l5 4V5L8 9H4z" /><path d="m16.500 9.500 5 5M21.500 9.500l-5 5" /></>} /></button>}
+          <Full app="tuner" />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         {choice && <div className="body">

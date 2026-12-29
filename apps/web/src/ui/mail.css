@@ -8,14 +8,22 @@
 .mlwin > header { padding: 6px 8px; gap: 4px; justify-content: flex-start; } .mlwin > header .grow, .mlbox > header .grow, .mlwrite > header .grow { flex: 1; min-width: 0; }
 .mlline { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .mlmenu { display: none; }
-.mlbody { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: 240px minmax(280px, 380px) minmax(0, 1fr); }
+/* The person draws the borders of the columns (ui/MailCols.tsx, with the same limits); without that, the usual widths. */
+.mlbody { flex: 1 1 0; min-height: 0; position: relative; display: grid; grid-template-rows: minmax(0, 1fr); --side: clamp(140px, var(--mlside, 240px), 30%); --list: clamp(200px, var(--mllist, 380px), 45%); grid-template-columns: var(--side) var(--list) minmax(0, 1fr); }
+.mlgrip { position: absolute; z-index: 1; top: 0; bottom: 0; left: -4px; width: 10px; cursor: col-resize; touch-action: none; } .mlgrip[data-grip="0"] { grid-column: 2; } .mlgrip[data-grip="1"] { grid-column: 3; }
+.mlgrip::after { content: ""; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; } .mlgrip:hover::after, .mlgrip:active::after, .mlgrip:focus-visible::after { background: var(--accent-2); } .mlgrip:focus-visible { outline: none; }
 .mlside, .mllist, .mlread { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .mlside { display: flex; flex-direction: column; gap: 2px; padding: 8px; border-right: 1px solid var(--border); }
 .mllist { display: flex; flex-direction: column; border-right: 1px solid var(--border); } .mllist > p { margin: 8px 12px; }
 .mlrowbtn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 10px; border-radius: 10px; background: none; color: var(--text); font-size: 14.5px; text-align: left; min-width: 0; }
 .mlrowbtn:hover { background: var(--hover); } .mlrowbtn.on { background: var(--hover); font-weight: 600; } .mlrowbtn svg { flex: none; color: var(--muted); }
 .mlacc { display: flex; align-items: center; border-radius: 10px; } .mlacc .mlrowbtn { font-weight: 600; } .mlacc.on .mlrowbtn svg { color: var(--accent); } .mlacc > .round { flex: none; }
-.mlfolder { padding-left: 22px; } .mladd { color: var(--muted); margin-top: 6px; }
+/* The tree of folders (ui/MailFolders.tsx): an arrow where a folder holds others, the same room where it holds none. */
+.mlbranch { display: flex; align-items: center; flex: none; border-radius: 10px; padding-left: calc(var(--deep) * 14px); } .mlbranch .mlfolder { flex: 1; padding-left: 2px; }
+.mlfold { flex: none; width: 24px; align-self: stretch; display: grid; place-items: center; padding: 0; background: none; color: var(--muted); border-radius: 8px; } button.mlfold:hover { color: var(--text); } .mlfold svg { transition: transform .12s; } .mlfold.out svg { transform: rotate(90deg); }
+.mlbranch:hover, .mlbranch.on { background: var(--hover); } .mlbranch.on .mlfolder, .mlbranch.in .mlfolder { font-weight: 600; } .mlbranch .mlrowbtn { background: none; }
+@media (pointer: coarse) { .mlfold { width: 34px; } }
+.mladd { color: var(--muted); margin-top: 6px; }
 .mlfind { padding: 8px 10px 4px; } .mlfind input { width: 100%; }
 .mlnote { padding: 8px 12px; border-radius: 10px; background: var(--hover); cursor: pointer; }
 .mlwait { padding: 24px 16px; text-align: center; }
@@ -28,12 +36,16 @@
 .mlrow.new .mlwho { font-weight: 700; } .mlrow.new .mlsub { color: var(--text); font-weight: 600; }
 .mlrow.new .mlwho::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
 .mlstar { color: #e0a418 !important; } .mlstar svg { fill: currentColor; }
-.mlmore { margin: 12px; }
+.mlmoreat { display: flex; flex-direction: column; } .mlmore { margin: 12px; }
+/* A letter moves aside under a finger, as a chat does (SwipeRow.tsx). */
+.mlrows { list-style: none; margin: 0; padding: 0; } .mlswipe { position: relative; overflow: hidden; touch-action: pan-y; } .mlswipe .swipebody { padding: 0; background: var(--panel); } .mlswipe .swipeacts .star { background: #b98512; }
+.toast.mlundo { z-index: 60; bottom: calc(20px + env(safe-area-inset-bottom)); white-space: nowrap; } .mlpick { display: flex; flex-direction: column; gap: 2px; max-height: 60vh; overflow-y: auto; }
 .mlletter { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 24px; min-width: 0; }
 .mlsubject { margin: 0; font-size: 19px; line-height: 1.3; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .mlfrom { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; } .mlfrom, .mlto { user-select: text; -webkit-user-select: text; overflow-wrap: anywhere; } .mlto { margin: 0; }
 .mlacts { display: flex; flex-wrap: wrap; gap: 6px; } .mlacts button, .mlacts select { display: inline-flex; align-items: center; gap: 6px; padding: 7px 11px; font-size: 13.5px; }
 .mlacts select { font: inherit; font-size: 13.5px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); max-width: 150px; }
+.mlblocked .link { display: inline; padding: 0; font: inherit; white-space: nowrap; }
 .mlblocked { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--hover); }
 /* A letter is written for white paper, whatever the skin. */
 .mlframe { width: 100%; min-height: 120px; border: 1px solid var(--border); border-radius: 12px; background: #fff; display: block; }
@@ -50,13 +62,13 @@
 .mlfield { display: flex; align-items: center; gap: 10px; } .mlfield > span { flex: none; width: 92px; font-size: 14px; color: var(--muted); } .mlfield > input { flex: 1; min-width: 0; }
 .mlpaper { flex: 1 1 160px !important; min-height: 160px; max-height: none; resize: none; font: inherit; font-size: max(16px, 1em); line-height: 1.45; }
 .mlsend { display: flex; justify-content: space-between; gap: 10px; } .mlsend button { display: inline-flex; align-items: center; gap: 8px; }
-@media (max-width: 1000px) { .mlbody { grid-template-columns: 200px minmax(240px, 320px) minmax(0, 1fr); } }
+@media (max-width: 1000px) { .mlbody { --side: clamp(140px, var(--mlside, 200px), 30%); --list: clamp(200px, var(--mllist, 320px), 45%); } }
 @media (max-width: 760px) {
   .backdrop.mlback, .backdrop.mlover { padding: 0; }
   .modal.mlwin, .modal.mlwrite, .modal.mlbox { border: 0; border-radius: 0; max-width: none; height: 100%; max-height: none; padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
   .mlmenu { display: grid; }
   .mlbody { grid-template-columns: minmax(0, 1fr); }
-  .mlside, .mllist, .mlread { display: none; border: 0; }
+  .mlside, .mllist, .mlread, .mlgrip { display: none; border: 0; }
   .mlwin[data-pane="side"] .mlside, .mlwin[data-pane="list"] .mllist { display: flex; } .mlwin[data-pane="read"] .mlread { display: block; }
   .mlfield > span { width: 74px; } .mlserver { grid-template-columns: 1fr 70px; } .mlserver > label:first-child { grid-column: 1 / -1; }
   .mlletter { padding: 14px 14px 24px; }
@@ -67,3 +79,6 @@
 .mlhow a { font-weight: 600; }
 .mlhow ol { margin: 6px 0 0; padding-left: 1.3em; }
 .mlhow p { margin: 6px 0 0; }
+/* Adding a mailbox: at whom it is. */
+.mlkinds { display: flex; flex-direction: column; gap: 2px; } .mlkinds .rowbtn { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 8px; border-radius: 10px; text-align: left; } .mlkinds .rowbtn:hover { background: var(--hover); }
+.mlkinds .grow { display: flex; flex-direction: column; min-width: 0; } .mlkinds .rowbtn svg { flex: none; color: var(--muted); } .mlkinds > p { margin: 10px 8px 0; }

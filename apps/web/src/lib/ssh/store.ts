@@ -112,6 +112,8 @@ export const vaultNeed = (s: Server, keys: Key[]) => ({ id: s.auth === 'key' ? k
 export const hostId = (s: Pick<Server, 'host' | 'port' | 'via'>) => `${s.host}:${s.port}${s.via ? `@${s.via}` : ''}`;
 /** The same for reading: without the profile's id. */
 export const hostName = (s: Pick<Server, 'host' | 'port'>) => `${s.host}:${s.port}`;
+/** The entry of the Vault for a server's password. */
+export const passwordEntry = (s: Pick<Server, 'name' | 'user' | 'host' | 'port' | 'via'>, secret: string) => ({ kind: 'password' as const, name: `SSH ${s.name || `${s.user}@${s.host}`}`, user: s.user, site: vaultSite(s), note: `SSH server ${hostName(s)}${s.via ? ', inside a VPN' : ''}`, secret });
 export const title = (s: Server) => s.name || `${s.user}@${s.host}`;
 
 /** Reads what people paste: "ssh root@server -p 2222", "root@server:2222", "[2a01::1]:22", or just a name. */

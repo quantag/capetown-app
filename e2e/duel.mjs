@@ -66,7 +66,7 @@ try {
 
   // Doubles: A challenges the group from the game and plays first.
   await apps(A);
-  check('the list holds the twenty games that can be a challenge, Rally, Helicopter, Pirates, Bomber, Volleyball, Kingdoms, Empires, Preferans, Builder, Pizza Driver and Penguins', /challenge/i.test(await A.textContent('.apps h3.sect:nth-of-type(2)')) && (await A.$$eval('.apps h3.sect:nth-of-type(2) + .gamegrid button', (els) => els.length)) === 31);
+  check('the list holds the games that can be a challenge, Rally, Helicopter, Pirates, Bomber, Volleyball, Kingdoms, Empires, Preferans, Builder, Pizza Driver and Penguins', /challenge/i.test(await A.textContent('.apps h3.sect:nth-of-type(2)')) && (await A.$$eval('.apps h3.sect:nth-of-type(2) + .gamegrid button[name^=app-]', (els) => els.length)) === 32);
   await A.click('.apps button[name=app-doubles]'); await A.waitForSelector('.doubles .dbltile');
   // The move and the new tile must have settled before the board is read (60 ms was a race on a busy machine).
   // Left does nothing when both first tiles already stand at the left edge, and an unmoved board is not kept; right then moves for sure.
@@ -278,6 +278,25 @@ try {
   check('Trains: the same land and trains for both', (await railway(A)) === (await railway(B)));
   for (const p of [A, B]) { await p.click('.trains button[name=duel-finish]'); await p.click('.trains button[name=duel-finish-yes]'); await p.waitForSelector('.trains[data-duel=done]'); await p.click('.trains button[name=duel-close]'); }
   check('Trains: both results are on the card', await scores(C, 2, '.card2.duel[data-duel=trains]'));
+
+  // Fashion: the same three themes for both, and both results on the card.
+  await A.click('.apps button[name=app-fashion]'); await A.waitForSelector('.fashion [name=fs-duel]');
+  await A.click('.fashion [name=fs-duel]'); await A.click(`[data-duelstart=fashion] .picklist li:has-text("${GR}")`);
+  await A.waitForSelector('.fashion[data-duel=play]');
+  await B.waitForSelector('.card2.duel[data-duel=fashion] button[name=duelplay]', { timeout: 15000 }); await B.click('.card2.duel[data-duel=fashion] button[name=duelplay]');
+  await B.waitForSelector('.fashion[data-duel=play]');
+  const wanted = (p) => p.waitForFunction(() => window.__fashion?.st.current?.show?.themes?.join()).then((h) => h.jsonValue());
+  const themes = [await wanted(A), await wanted(B)];
+  check(`Fashion: the same themes for both (${themes[0]})`, !!themes[0] && themes[0] === themes[1]);
+  for (const p of [A, B]) {
+    for (let i = 0; i < 3; i++) {
+      await p.click('.fashion [name=fs-open]'); await p.waitForSelector('.fashion [name=fs-done]');
+      await p.click('.fashion [name=fs-cat-dresses]'); await p.click('.fashion [name=fs-w-sundress]');
+      await p.click('.fashion [name=fs-done]'); await p.click('.fashion [name=fs-next]');
+    }
+    await p.waitForSelector('.fashion[data-duel=done]'); await p.click('.fashion button[name=duel-close]');
+  }
+  check('Fashion: both results are on the card', await scores(C, 2, '.card2.duel[data-duel=fashion]'));
   // Coconuts: the same palms in the same order for both, also when one of them misses, and both results on the card.
   await A.click('.apps button[name=app-coconuts]'); await A.waitForSelector('.coconuts canvas'); await A.click('.coconuts button[name=cn-mode-4]');
   await A.click('.coconuts button[name=cn-duel]'); await A.click(`[data-duelstart=coconuts] .picklist li:has-text("${GR}")`);

@@ -13,7 +13,6 @@ import * as site from '../src/lib/site';
 import { GAMES_PATH, SITE_GAMES } from '../src/lib/gamesSite';
 import { siteTool, toolPath } from '../src/lib/toolsSite';
 import { cityLists } from '../src/lib/citySite';
-import { HELP_PATH } from './platforms';
 
 const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
@@ -98,7 +97,7 @@ export const wholePart = () => `
   <div class="secs">
     <div><h3>The same on every device</h3><p>Your chats, calendar, tasks, contacts and settings are there on your phone and on your computer. Begin on one, go on with the other. Your files lie on one Disk, where Documents, PDFs, PhotoEdit and the other tools open and save them.</p></div>
     <div><h3>One Vault for every key</h3><p>The passwords for your mailboxes, servers and databases, and the key to your Disk, lie in one locked place. Each app asks there.</p></div>
-    <div><h3>Private from the ground up</h3><p>Chats, calls and what your apps keep in step are encrypted on your devices, and our server cannot read them. What you publish, such as a listing in the Market, is there for everybody. <a href="${HELP_PATH}#server">What the server knows</a></p></div>
+    <div><h3>Private from the ground up</h3><p>Chats, calls and what your apps keep in step are encrypted on your devices, and our server cannot read them. What you publish, such as a listing in the Market, is there for everybody. <a href="/specification/#server">What the server knows</a></p></div>
     ${site.OPEN ? `<div><h3>Open to look inside</h3><p>The code of the apps, the server and the encryption is public, so anyone can check how it works. <a href="${site.SOURCE_URL}">Read the code</a></p></div>` : ''}
   </div>
   <p class="acts"><a class="btn" href="${site.APP_OPEN_URL}">Open GateCape</a></p>

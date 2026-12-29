@@ -26,6 +26,9 @@ import { onToolsArrived } from '../lib/tools/changed';
 import { pairs } from '../lib/db/cert';
 import { copyPlain } from '../lib/vault/clip';
 import { VaultClosed, vaultChoose, vaultKeep, vaultRemoveIf } from '../lib/vault/apps';
+import type { Opened } from '../lib/projects/start';
+import { EnvTag } from './EnvTag';
+import { Full } from './Full';
 import { CommitRow, DiffView, G, Path, Sign, plural } from './GitParts';
 import { I, Icon } from './icons';
 import { CloseX, ToolBox, TYPED, type Unsaved } from './ToolBox';
@@ -50,7 +53,7 @@ type Page = { is: 'list' } | { is: 'clone'; address?: string } | { is: 'accounts
 /** What the X asks while something runs. */
 const RUNNING: Unsaved = { title: 'Stop and close Git?', text: 'It is still at work. What is not finished is stopped.', yes: 'Stop and close' };
 
-const Box = (p: { name: string; onBack?: () => void; onClose: () => void; unsaved?: Unsaved | false | null; children: ReactNode }) => <ToolBox back="git-back" over="" box="shshelf gtbox" {...p} />;
+const Box = (p: { name: string; onBack?: () => void; onClose: () => void; unsaved?: Unsaved | false | null; children: ReactNode }) => <ToolBox back="git-back" over="" box="shshelf gtbox" full="git" {...p} />;
 const Ask = ({ onClose, children }: { onClose: () => void; children: ReactNode }) => (
   <div className="backdrop top" onClick={(e) => { e.stopPropagation(); onClose(); }}><div className="modal confirm gtask" role="dialog" onClick={(e) => e.stopPropagation()}>{children}</div></div>
 );
@@ -64,7 +67,7 @@ function accountFor(book: Book, r: Remote, id?: string): Account | undefined {
   return fit.find((a) => a.id === id) ?? fit[0];
 }
 
-export default function Git({ onClose }: { onClose: () => void }) {
+export default function Git({ onClose, start }: Opened) {
   const [now, setNow] = useState<DiskNow | null>(null);
   const [shut, setShut] = useState<string | null>(null);
   const [book, setBook] = useState<Book | null>(null);
@@ -139,6 +142,14 @@ export default function Git({ onClose }: { onClose: () => void }) {
       if (live.current) setRepo(r); else r.close();
     } catch (e) { if (live.current) setErr(words(e)); } finally { if (live.current) setStep(null); }
   };
+  // Opened from Projects at one repository, once the Disk is open.
+  const begun = useRef(false);
+  useEffect(() => {
+    if (!now || begun.current || start?.is !== 'open') return;
+    begun.current = true;
+    const f = reposOn(now).find((x) => x.root.id === start.id);
+    if (f && !f.unfinished) void open(f); else setErr('This repository is not on the Disk any more.');
+  }, [now]);
   const back = (said?: string) => { repoR.current?.close(); setRepo(null); setPage({ is: 'list' }); setErr(said ?? null); void load(); };
 
   const over = <>
@@ -157,7 +168,7 @@ export default function Git({ onClose }: { onClose: () => void }) {
   if (repo) return <><Work key={repo.root.id} repo={repo} may={may} step={step} setStep={setStep} note={err} setNote={setErr} author={author} onBack={back} onClose={onClose} onAccounts={() => { back(); setPage({ is: 'accounts' }); }}
     reopen={async () => { const n = await diskNow(), root = n.items.find((i) => i.id === repo.root.id); if (!root) throw new Error('This repository is not on the Disk any more.'); const r = await Repo.open(n, root, { say, door: (p) => waysFor(repo.remote, () => repo.account).door(p) }); if (live.current) setRepo(r); else r.close(); return r; }} />{over}</>;
   if (page.is === 'accounts' && book) return <><Accounts book={book} may={may} need={page.need} onBook={loadAccounts} onBack={() => setPage(page.need ? { is: 'clone', address: page.need.address } : { is: 'list' })} onClose={onClose} />{over}</>;
-  if (page.is === 'clone' && book && now) return <><Clone now={now} book={book} address={page.address} step={step} setStep={setStep} waysFor={waysFor} onAccounts={(need) => setPage({ is: 'accounts', need })} onBack={() => { setPage({ is: 'list' }); void load(); }} onClose={onClose} onDone={(r) => { setErr(null); setRepo(r); }} />{over}</>;
+  if (page.is === 'clone' && book && now) return <><Clone now={now} book={book} address={page.address} step={step} setStep={setStep} waysFor={waysFor} onAccounts={(need) => setPage({ is: 'accounts', need })} onBack={() => { setPage({ is: 'list' }); void load(); }} onClose={onClose} onDone={(r) => { setErr(null); if (start?.is === 'pick') { start.done(r.root.id, r.root.name); r.close(); } else setRepo(r); }} />{over}</>;
 
   const list = now ? reposOn(now) : [];
   return (
@@ -174,13 +185,14 @@ export default function Git({ onClose }: { onClose: () => void }) {
       {err && <p className="error small" role="alert">{err}</p>}
       {list.map((f) => (
         <div key={f.root.id} className="shrow" data-repo={f.root.name}>
-          <button className="rowbtn" name="git-open" disabled={!!step} onClick={() => (f.unfinished ? setGone(f) : void open(f))}>
+          <button className="rowbtn" name="git-open" disabled={!!step} onClick={() => (f.unfinished ? setGone(f) : start?.is === 'pick' ? start.done(f.root.id, f.root.name) : void open(f))}>
             <span className="shmark gtmark" aria-hidden="true"><Icon d={G.mark} size={22} /></span>
-            <span className="grow"><span className="rowtitle">{f.root.name}</span><span className="small muted sxline">{f.unfinished ? 'This clone broke off. Delete it and clone again.' : `Disk: ${f.path}, ${dateTime(f.at)}`}</span></span>
+            <span className="grow"><span className="rowtitle">{f.root.name}<EnvTag kind="git" id={f.root.id} /></span><span className="small muted sxline">{f.unfinished ? 'This clone broke off. Delete it and clone again.' : `Disk: ${f.path}, ${dateTime(f.at)}`}</span></span>
           </button>
           <button className="round flat" name="git-delete" aria-label={`Delete ${f.root.name}`} title="Delete" disabled={!!step} onClick={() => setGone(f)}><Icon d={I.trash} size={20} /></button>
         </div>
       ))}
+      {start?.is === 'pick' && now && list.length > 0 && <p className="small muted" data-pick>Press a repository to add it to the project, or clone another one.</p>}
       {now && !list.length && <p className="small" data-empty>No repository yet. Clone one from GitHub or another git server: it becomes a folder on your Disk, the same on all your devices.</p>}
       <p className="small muted">For repositories on GitHub and other git servers. The files lie encrypted on your Disk and open in the Code editor and the other apps. Git works on this device: GateCape passes the encrypted connection on and cannot read it, no token, no name of a repository, no code. Tokens and SSH keys are kept in your Vault. For 14 days GateCape keeps a sealed mark of which account connected to which git server, to answer complaints about abuse.</p>
       {gone && now && <Ask onClose={() => setGone(null)}>
@@ -433,6 +445,7 @@ function Work({ repo, may, step, setStep, note, setNote, author, reopen, onBack,
           <button className="secondary" name="git-pull" disabled={busy || !may || !!merge} onClick={() => void pull()}><Icon d={G.down} size={17} /> Pull{where.behind > 0 && <span className="gtcount">{where.behind}</span>}</button>
           <button name="git-push" disabled={busy || !may || !!merge || !where.head || (where.ahead === 0 && !!where.remote)} onClick={() => setDlg({ is: 'push' })}><Icon d={G.up} size={17} /> Push{where.ahead > 0 && <span className="gtcount">{where.ahead}</span>}</button>
           <button className="round flat" name="git-more" aria-label="More" aria-expanded={menu} disabled={busy} onClick={() => setMenu(!menu)}><Icon d={G.more} /></button>
+          <Full app="git" wide />
           <CloseX onClose={onClose} unsaved={busy ? RUNNING : msg.trim() ? { title: 'Close without committing?', text: 'The message you typed for your commit is lost. Your changed files stay as they are.', yes: 'Close' } : null} />
         </header>
         {menu && <div className="gtmenu" role="menu" onClick={() => setMenu(false)}>

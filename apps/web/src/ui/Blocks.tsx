@@ -215,7 +215,7 @@ function BlocksGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?
   const status = !hud ? '' : done ? 'Your result is in the chat.' : over ? 'No room for the next piece.' : hud.paused ? (hud.fresh ? 'Tap the field or press Space to start.' : 'Paused.') : 'Fill a row from side to side and it vanishes.';
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal blocks" onClick={(e) => e.stopPropagation()} data-blocks={hud ? (over ? 'over' : hud.paused ? 'paused' : 'play') : ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
+      <div className="modal gamemodal gside blocks" onClick={(e) => e.stopPropagation()} data-blocks={hud ? (over ? 'over' : hud.paused ? 'paused' : 'play') : ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
         <GameHead game="blocks" duel={!!duel} title={duel ? 'Blocks challenge' : 'Blocks'} about={<>{duel ? 'A challenge: everyone in the chat gets the same pieces in the same order. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Arrow keys move and turn the piece, Space lets it fall; on a phone tap to turn, drag to move, swipe down to let it fall. The game and your best score stay on this device, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {hud && <>

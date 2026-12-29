@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { dropWork, heldWork, noteKept, onWork, workLink, type Work } from '../lib/handOver';
 import { Icon } from './icons';
 
-const WORD = { sheet: 'table', synth: 'tune', docs: 'document', code: 'file' } as const, HOME = { sheet: 'Spreadsheet', synth: 'Pocket Synth', docs: 'Documents', code: 'Code editor' } as const, FILE = { sheet: 'Save as a CSV file', synth: 'Save as a sound file', docs: 'Save as a Word file', code: 'Save as a file' } as const;
+const WORD = { sheet: 'table', synth: 'tune', docs: 'document', code: 'file', slides: 'presentation', boomedit: 'map' } as const, HOME = { sheet: 'Spreadsheet', synth: 'Pocket Synth', docs: 'Documents', code: 'Code editor', slides: 'Slides', boomedit: 'BoomEditor' } as const, FILE = { sheet: 'Save as a CSV file', synth: 'Save as a sound file', docs: 'Save as a Word file', code: 'Save as a file', slides: 'Save as a presentation file', boomedit: 'Save as a file' } as const;
 const mark = <Icon d={<path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14" />} size={20} stroke={2.2} />;
 
 /** On the public pages, behind Save: into the messenger with the work, or a file. */
@@ -51,13 +51,13 @@ export function WorkOffer({ onKept }: { onKept: (tool: Work['tool']) => void }) 
   const word = WORD[work.tool], close = () => { dropWork(); setWork(null); setErr(null); };
   const keep = () => {
     setBusy(true); setErr(null);
-    (work.tool === 'sheet' ? import('../lib/sheet/sheet').then((m) => m.saveSheet(work.doc)) : work.tool === 'docs' ? import('../lib/paper/store').then((m) => m.savePaper(work.doc)) : work.tool === 'code' ? import('../lib/code/store').then((m) => m.saveFile(work.doc)) : import('../lib/synth/store').then((m) => m.saveTape(work.doc))).then(() => { if (work.tool !== 'synth') noteKept(work.doc.id); close(); onKept(work.tool); }).catch((e) => setErr(`Could not save: ${e.message}`)).finally(() => setBusy(false));
+    (work.tool === 'sheet' ? import('../lib/sheet/sheet').then((m) => m.saveSheet(work.doc)) : work.tool === 'docs' ? import('../lib/paper/store').then((m) => m.savePaper(work.doc)) : work.tool === 'slides' ? import('../lib/slides/store').then((m) => m.saveDeck(work.doc)) : work.tool === 'boomedit' ? import('../lib/boomedit/store').then((m) => m.saveMap(work.doc)) : work.tool === 'code' ? import('../lib/code/store').then((m) => m.saveFile(work.doc)) : import('../lib/synth/store').then((m) => m.saveTape(work.doc))).then(() => { if (work.tool !== 'synth') noteKept(work.doc.id); close(); onKept(work.tool); }).catch((e) => setErr(`Could not save: ${e.message}`)).finally(() => setBusy(false));
   };
   return (
     <div className="backdrop top" onClick={() => { if (!busy) close(); }}>
       <div className="modal confirm keepwork" role="dialog" aria-label="Keep it" onClick={(e) => e.stopPropagation()} data-work={work.tool}>
         <b>Keep "{work.doc.name}"?</b>
-        <p className="small muted">This {word} came with the link you opened. It will be in Apps, {folderName(toolFolderOf(work.tool), null)}, {HOME[work.tool]}, encrypted on this device only.</p>
+        <p className="small muted">This {word} came with the link you opened. It will be in Apps, {folderName(toolFolderOf(work.tool), null)}, {HOME[work.tool]}, {work.tool === 'code' ? 'encrypted on this device only' : 'encrypted on your devices only'}.</p>
         {err && <p className="error small" role="alert">{err}</p>}
         <button name="work-keep" disabled={busy} onClick={keep}>Keep it</button>
         <button className="secondary" name="work-no" disabled={busy} onClick={close}>No, thanks</button>

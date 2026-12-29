@@ -1,0 +1,49 @@
+// Copyright 2026 Quantag IT Solutions GmbH
+// SPDX-License-Identifier: Apache-2.0
+
+import { useEffect, useRef, useState } from 'react';
+import { encryptAndUpload } from '../lib/attachments';
+import { engine } from '../lib/engine';
+import { Avatar } from './Avatar';
+import { convAvatar, convTitle } from './Main';
+import { I, Icon } from './icons';
+import './photoedit.css';
+
+export interface SendProps { file: File; onClose: () => void; onSent: (chat: string) => void }
+
+/** Sends a picture that a tool has made (PhotoEdit, the Sticker maker) to a chat the person chooses. `sticker`: it stands in the chat as a sticker, with no bubble around it. */
+export function SendToChat({ file, onClose, onSent, sticker }: SendProps & { sticker?: boolean }) {
+  const [to, setTo] = useState<string | null>(null), [q, setQ] = useState(''), [busy, setBusy] = useState<string | null>(null), [err, setErr] = useState<string | null>(null);
+  const alive = useRef(true); useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const chats = [...engine.conversations.values()].filter((c) => engine.canForwardTo(c) && !engine.isSpareSaved(c) && convTitle(c).toLowerCase().includes(q.trim().toLowerCase())).sort((a, b) => b.lastAt - a.lastAt), saved = [...engine.conversations.values()].some((c) => c.saved);
+  const chosen = to ? engine.conversations.get(to) : undefined;
+  const fail = (e: any) => { if (alive.current) { setErr(e?.message ?? 'That did not work.'); setBusy(null); } };
+  const send = async () => {
+    if (!chosen) return;
+    try {
+      setErr(null); setBusy('Sending…');
+      const ref = await encryptAndUpload(file, (p) => alive.current && setBusy(`Sending ${Math.round(p * 100)}%`), engine.uploadTtl(chosen.id), !!chosen.saved);
+      await (sticker ? engine.sendMySticker(chosen.id, ref) : engine.sendFile(chosen.id, ref));
+      if (alive.current) onSent(convTitle(chosen));
+    } catch (e) { fail(e); }
+  };
+  return (
+    <div className="backdrop top" onClick={(e) => { e.stopPropagation(); if (!busy) onClose(); }}>
+      <div className="modal sharepick forwardpick pesendto" onClick={(e) => e.stopPropagation()}>
+        <header><b>{sticker ? 'Send the sticker' : `Send "${file.name}"`}</b><button className="round flat" aria-label="Close" disabled={!!busy} onClick={onClose}><Icon d={I.close} /></button></header>
+        <label className="search"><Icon d={I.search} size={18} /><input name="sendsearch" placeholder="Search chats" value={q} onChange={(e) => setQ(e.target.value)} /></label>
+        <ul className="convlist body">{chats.map((c) => (
+          <li key={c.id} className={c.id === to ? 'active' : ''} data-chat={convTitle(c)} onClick={() => !busy && setTo(c.id)}>
+            {c.saved ? <span className="archicon savedicon"><Icon d={I.bookmark} size={22} /></span> : <Avatar name={convTitle(c)} src={convAvatar(c)} size={44} group={c.kind === 'group'} />}
+            <div className="meta"><span className="title">{convTitle(c)}</span></div>{c.id === to && <Icon d={I.tick} size={22} />}
+          </li>
+        ))}
+          {/* Saved Messages has no chat yet before its first use: this row makes it. */}
+          {!saved && 'saved messages'.includes(q.trim().toLowerCase()) && <li data-chat="Saved Messages" onClick={() => { if (!busy) engine.openSaved().then(setTo).catch(fail); }}><span className="archicon savedicon"><Icon d={I.bookmark} size={22} /></span><div className="meta"><span className="title">Saved Messages</span></div></li>}
+          {!chats.length && saved && <li className="muted small">No chats found.</li>}</ul>
+        {err && <p className="error small" role="alert">{err}</p>}
+        <div className="pesendacts"><button name="pe-send-go" disabled={!chosen || !!busy} onClick={send}>{busy ?? (chosen ? `Send to ${convTitle(chosen)}` : 'Choose a chat')}</button></div>
+      </div>
+    </div>
+  );
+}

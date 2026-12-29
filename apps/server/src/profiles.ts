@@ -6,6 +6,7 @@ import { settledAccount } from './newcomer.js';
 import { z } from 'zod';
 import { NAME_SQL, PUBLIC_PHOTO_SQL, signAttachment, USERNAME } from './api.js';
 import { businessCover, publicBusiness } from './business.js';
+import { coinsShown } from './coins.js';
 import { config } from './config.js';
 import { requireDevice, requireUser } from './auth.js';
 import { pool } from './db.js';
@@ -30,12 +31,13 @@ import { activeRole } from './mod.js';
 
 /**
  * The parts of a page, each with its switch. A part with no saved choice is shown, as it was before the switches
- * came, except the online mark, which nobody outside saw before and which needs the owner's own yes.
+ * came, except the online mark, which nobody outside saw before and which needs the owner's own yes, and the exact
+ * number of coins (coins.ts: without it others see a step).
  * Gifts are not a part yet; they would be one more key here and a table of their own.
  */
-export const PARTS = ['name', 'photo', 'about', 'status', 'online', 'links', 'offers', 'needs', 'games', 'gallery'] as const;
+export const PARTS = ['name', 'photo', 'about', 'status', 'online', 'links', 'offers', 'needs', 'games', 'gallery', 'coins', 'coinsexact'] as const;
 export type Part = (typeof PARTS)[number];
-export const shows = (page: any, part: Part): boolean => (typeof page?.show?.[part] === 'boolean' ? page.show[part] : part !== 'online');
+export const shows = (page: any, part: Part): boolean => (typeof page?.show?.[part] === 'boolean' ? page.show[part] : part !== 'online' && part !== 'coinsexact');
 /** The same in SQL, for what signed-in people get: offers and needs in the lists, name and photo of somebody they share no chat with. */
 export const SHOWS_SQL = (part: Part, u = 'u') => `COALESCE((${u}.page->'show'->>'${part}')::boolean, true)`;
 
@@ -120,6 +122,14 @@ const strip = (f: Record<string, unknown>) => ({ ...f, name: '' });
 const ONLINE_KEPT_MS = 3 * 60_000;
 const onlineKept = new Map<string, { at: number; online: boolean }>();
 
+/** The 3D person and the photo a public, listed profile shows, or null. */
+export async function figureOf(name: string): Promise<{ id: string; figure: string; picture: string } | null> {
+  const u = USERNAME.test(name) ? (await pool.query(
+    `SELECT u.id, ${PUBLIC_PHOTO_SQL} AS picture, u.page FROM users u WHERE lower(u.username)=lower($1) AND u.public AND NOT u.unlisted AND u.identity_key IS NOT NULL
+        AND NOT COALESCE(u.suspended_until > now(), false)`, [name])).rows[0] : undefined;
+  return u ? { id: u.id, figure: typeof u.page?.figure === 'string' && LOOK.test(u.page.figure) ? u.page.figure : '', picture: shows(u.page, 'photo') ? u.picture ?? '' : '' } : null;
+}
+
 export function profileRoutes(app: FastifyInstance) {
   if (!config.publicProfiles) return;
 
@@ -162,15 +172,11 @@ export function profileRoutes(app: FastifyInstance) {
   });
   // How somebody looks in the village, with no account, as the page itself: only of a listed public profile that is
   // not suspended. Their figure, and their photo if everyone may see it and their page shows it. Nothing else.
-  app.get('/looks/:username', async (req, reply) => {
+  // In no log: a line for each would show whom an address met in the village.
+  app.get('/looks/:username', { logLevel: 'silent' }, async (req, reply) => {
     reply.header('cache-control', 'no-store').header('x-robots-tag', 'noindex');
-    const name = z.object({ username: z.string().max(64) }).parse(req.params).username;
-    const u = USERNAME.test(name) ? (await pool.query(
-      `SELECT ${PUBLIC_PHOTO_SQL} AS picture, u.page FROM users u WHERE lower(u.username)=lower($1) AND u.public AND NOT u.unlisted AND u.identity_key IS NOT NULL
-          AND NOT COALESCE(u.suspended_until > now(), false)`, [name])).rows[0] : undefined;
-    if (!u) return reply.code(404).send({ error: 'Not found' });
-    const figure = typeof u.page?.figure === 'string' && LOOK.test(u.page.figure) ? u.page.figure : '';
-    return { figure, picture: shows(u.page, 'photo') ? u.picture ?? '' : '' };
+    const u = await figureOf(z.object({ username: z.string().max(64) }).parse(req.params).username);
+    return u ? { figure: u.figure, picture: u.picture } : reply.code(404).send({ error: 'Not found' });
   });
   // My date of birth for everyone, or null: not on my page. Kept only with a listed public profile, erased with the page.
   app.post('/me/birth', { preHandler: requireDevice }, async (req, reply) => {
@@ -244,6 +250,7 @@ export function profileRoutes(app: FastifyInstance) {
       about: show('about') ? page?.about ?? '' : '', status: show('status') ? page?.status ?? '' : '',
       ...(online ? { online } : {}),
       ...birthOf(page),
+      ...(show('coins') ? await coinsShown(u.id, show('coinsexact')) : {}),
       ...(u.cover_at ? { cover: Number(u.cover_at) } : {}),
       links: show('links') ? page?.links ?? {} : {}, games: show('games') ? page?.games ?? [] : [],
       services: { offers: show('offers') ? u.offers ?? [] : [], needs: show('needs') ? u.needs ?? [] : [], openToWork: !!u.open_to_work && show('offers') },

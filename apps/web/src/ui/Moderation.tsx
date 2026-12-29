@@ -2,9 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { dateTime } from '../lib/time';
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { engine } from '../lib/engine';
 import {
+  removeHouse,
   REASONS, reasonLabel, modMe, answerInvite, listReports, closeChannel, removeMedia, removeListing, removeBusiness, listingPhoto, closeReports, listSuspended, liftSuspension, listTeam, inviteModerator, removeFromTeam, listLog, totals,
   type ModMe, type ReportedAccount, type SuspendedAccount, type TeamMember, type LogRow, type Totals,
 } from '../lib/moderation';
@@ -14,12 +15,15 @@ import { Avatar } from './Avatar';
 import { GalleryMedia } from './Gallery';
 import { AllScreenTime } from './ScreenTime';
 
+const HouseShown = lazy(() => import('./city/HouseShown'));
+
 const when = (iso: string | number) => dateTime(iso);
 const ACTIONS: Record<string, string> = {
-  dismiss: 'Dismissed reports about', unlist: 'Removed from Browse:', suspend: 'Suspended', lift: 'Lifted the suspension of', 'lift-and-relist': 'Lifted and listed again:',
+  dismiss: 'Dismissed reports about', unlist: 'Removed from Browse:', 'remove-house': 'Took down the house of', suspend: 'Suspended', lift: 'Lifted the suspension of', 'lift-and-relist': 'Lifted and listed again:',
   'moderator-invited': 'Invited as moderator:', 'moderator-accepted': 'Became a moderator:', 'moderator-declined': 'Declined the invitation:', 'moderator-removed': 'Removed moderator',
   'invite-withdrawn': 'Withdrew the invitation of', 'admin-granted': 'Made admin:', 'role-removed': 'Removed the role of',
   'screentime-viewed': 'Looked at the screen time of everyone',
+  'server-restart': 'Restarted on the server:', 'server-out': 'Took out a node:', 'server-in': 'Put back a node:', 'server-count': 'Changed the number of nodes to',
 };
 
 /**
@@ -152,6 +156,13 @@ function Reports() {
               )}
               {x.media && <ReportedMedia media={x.media} onRemove={() => confirm('Take this down? The files are deleted. The owner sees that a moderator removed it, and the reason.') && act(removeMedia(r.target.id, r.reports.filter((y) => y.media?.id === x.media!.id).map((y) => y.id), x.media!.id, x.reason))} />}
               {x.listing && <ReportedListing listing={x.listing} onRemove={() => confirm('Take this listing down? Its photos are deleted. The owner sees that a moderator removed it, and the reason.') && act(removeListing(r.target.id, r.reports.filter((y) => y.listing?.id === x.listing!.id).map((y) => y.id), x.listing!.id, x.reason))} />}
+              {x.house && (
+                <div className="modchannel" data-modhouse={x.house.plot}>
+                  <span className="muted small">About their house on the kind planet, plot {x.house.plot}{x.house.up ? '' : ' (not theirs any more)'}:</span>
+                  {x.house.body ? <Suspense fallback={null}><HouseShown body={x.house.body} /></Suspense> : <p className="muted small">What the reporter saw was empty, or it was erased after 30 days.</p>}
+                  <button className="danger" name="removehouse" onClick={() => confirm('Take this house down? It is gone for good, and its owner can take no plot for 30 days. They see the reason.') && act(removeHouse(r.target.id, r.reports.filter((y) => y.house).map((y) => y.id), x.reason))}>Take the house down</button>
+                </div>
+              )}
               {x.business && (x.business.username
                 ? <div className="modchannel" data-modbusiness={x.business.username}>
                     <span className="muted small">About their business{x.business.removed ? ' (taken down already)' : ''}:</span>

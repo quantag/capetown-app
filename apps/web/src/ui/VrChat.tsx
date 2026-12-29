@@ -11,6 +11,7 @@ import { KINECT_URL, VR_GUIDE } from '../lib/vr/guide';
 import type { Join, Meeting, Other } from '../lib/vr/meet';
 import { POSE_MS, type Pose } from '../lib/vr/pose';
 import type { Kind, Pair, World } from '../lib/vr/world';
+import { Full } from './Full';
 import { Avatar } from './Avatar';
 import { convAvatar, convTitle } from './convNames';
 import { I, Icon } from './icons';
@@ -242,6 +243,7 @@ export default function VrChat({ guest = false, onClose, join, invite }: { guest
           {room && <button className="round flat" name="vr-leave" aria-label="Leave the room" title="Leave the room" onClick={() => leave()}><Icon d={I.back} /></button>}
           <b>{room ? room.title : 'VR chat'}</b>
           {room && room.conv !== null && <button className="vrcount" name="vr-people" aria-pressed={panel === 'people'} title="Who is here" onClick={() => setPanel(panel === 'people' ? null : 'people')}><Icon d={V.people} size={18} /> {here + 1}</button>}
+          {room && <Full app="vr" wide />}
           <button className="round flat" aria-label="Close" onClick={() => { leave(); onClose(); }}><Icon d={I.close} /></button>
         </header>
         {!room && <div className="body vrstart">

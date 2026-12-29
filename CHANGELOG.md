@@ -3,6 +3,213 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.308.0 (2026-12-29)
+- Mail: the pictures of a letter that lie at other sites can be loaded with Load pictures, for the letter you are reading. Without it nothing is loaded, as before.
+- Such pictures come through GateCape's server: the sender may learn that you opened the letter, and that it was through GateCape, but not your address. Counters of one pixel are never loaded.
+
+## 1.307.0 (2026-12-29)
+- New in Apps, Development: BoomEditor, for maps of your own for the game Boom. Draw rooms from above with a pen, rectangles and fill; every floor has its height, light and look, and a stairs tool joins two of them. Put in doors with keys, gates, lifts, secret doors, ambushes, monsters, weapons and treasure.
+- BoomEditor says what still keeps a map from being finished, such as a key behind its own door, and shows the place. Play starts the map at once, from its start or from any place.
+- Your maps are the same on all your devices. A map can be sent to a chat, saved as a file (.boommap) or on the Disk. Every level of Boom can be opened as a beginning.
+- Boom has a button that opens BoomEditor.
+
+## 1.306.0 (2026-12-29)
+- Two small open cars and three electric scooters stand scattered along the streets of GateCape Village. Come near one, get in and drive: W and S, A and D, the arrows, a gamepad or the stick on a phone. The others see you drive. Where you leave it, the next one can take it.
+- An administrator who can be seen in the village floats half a metre above the ground.
+
+## 1.305.0 (2026-12-29)
+- GateCape Village: come near somebody and Talk appears over their head. They are asked first; after a yes the two of you write to each other in a small window. The talk is encrypted between your two browsers, GateCape does not save it, and it is gone when one of you leaves.
+- Visitors can meet others in the village too. They are called Guest and a number, and one sees at a glance who is a guest: a traveller with a sun hat, an orange scarf and an orange pack, under an orange name. "Walk alone" keeps a visitor by themselves, and Places has "No talks with guests".
+- Whoever bothers you can be blocked in the village, and reported if you have an account.
+- For administrators: Analytics has the tab Village, with how many visitors and how many accounts were there each hour. Numbers only.
+
+## 1.304.0 (2026-12-29)
+- Boom looks much better: finer walls and floors with depth, coloured light with real shadows, a red evening sky, larger monsters drawn from eight sides, new weapons and an iron status bar. On a slow phone the picture gets coarser by itself, so the game stays quick.
+- Boom has six new large levels in place of four small ones: Pithead, Winding house, Galleries, The crypt, The foundry and The furnace, with slanted walls, pools of slag, lamps that flicker, walls that open behind you, and more secrets. All of our own making.
+- Boom has two new monsters: the Foreman with a gun of many barrels, and the Shrike, which flies and spits.
+
+## 1.303.0 (2026-12-29)
+- gatecape.com: the pages of fifteen apps are in all nine languages: Calendar, Tasks, Mail, Documents, Spreadsheet, PDFs, Disk, Vault, Translator, Weather, Chess, Sudoku, Solitaire, Mines and Snake. The pages of the other apps are in English for now.
+
+## 1.302.0 (2026-12-29)
+- gatecape.com: Help, Apps, Games, Tools and the pages of their folders are now in all nine languages too, and the menu with the flags stands on the pages of the apps as well. The page of a single app is still in English, and so are the apps themselves.
+
+## 1.301.0 (2026-12-29)
+- A new app in Office: Slides, for presentations. Eight themes and eight layouts, text with lists, colours and links, pictures, shapes, lines and arrows. Things catch on the middle and the edges, and every step can be taken back.
+- Slides shows a presentation on the whole screen, on a computer, a tablet or a phone: with a press, a swipe, the arrows or a presenter. Notes are not shown, and a slide can be left out.
+- Slides opens and saves presentation files (.pptx), makes a PDF, and works with your Disk. In a chat it goes without your notes and the slides you left out, unless you say otherwise. You are told what of a file could not be kept.
+- Your presentations are the same on all your devices, sent end-to-end encrypted. On gatecape.com Slides can be tried, and what you made there comes along when you sign in.
+
+## 1.300.0 (2026-12-29)
+- The photos, videos and files of your chats, sent and received, now come to your Disk by themselves, into the folder Attachments. It starts when you open the Disk once, and then also takes what your chats got in the last 30 days. The Vault is not asked for this, and nothing is uploaded a second time.
+- Left out are view-once and disappearing messages, voice and round video messages, stickers, public channels, files over 100 MB and requests you have not accepted. A message deleted for everyone also leaves the Disk, unless you renamed or moved its file. Attachments takes up to half of the Disk. You can switch it off in the Disk.
+- My Profile shows how large your Disk is and how much of it is used. Only you see it, and a press opens the Disk.
+- The Disk and FM ask before they save a file from a chat that can run a program.
+- Fixed: a newly linked device took a message request you had not accepted for an accepted one. Now it stays a request there, and accepting it on one device counts on the others.
+
+## 1.299.0 (2026-12-29)
+- Projects, a new app in Apps, Development: everything that belongs to a project in one place. Dev and Prod have their own servers, VPN, databases and web addresses; what they share, such as the Git repository or a development server, is there once.
+- Projects: a new server, VPN profile, database, repository, check or test suite is written down right there, one time, and is in the SSH client, VPN, DB, Git, Monitor and Tester too. What you have already is added with a press.
+- Projects: a press opens the terminal, the files, the database or the repository. A new server of an environment goes through that environment's VPN by itself.
+- Tests in Projects: a suite of the Tester runs against Dev or Prod with the values and secrets of that environment, and shell commands on a server count as tests too. The last result is kept for each environment. Before anything runs on Prod you are asked. A command that was written or changed on another of your devices is shown as a whole before it runs.
+- What belongs to an environment shows its name and colour in the SSH client, DB, VPN, Git and Monitor. Prod is red, also across an open terminal and database.
+- Passwords, keys and tokens of a project are only in your Vault.
+- Fixed in Monitor: the look inside a server behind a VPN did not go through that VPN.
+
+## 1.298.0 (2026-12-29)
+- GateCape Village: every house now looks like its folder. Games is a palace of toys with a giant gamepad on its roof, Productivity a factory with smoking chimneys, Office an office block, AI a laboratory, Development a hall of servers, Media a cinema, Music a concert hall under a grand piano, Business a bank with a dome, VR a giant headset, Tools a carpenter's box. The doors are where they were.
+- Fixed: in the village the small scroll at a game's door stayed after you had opened the game and only read its rules.
+
+## 1.297.0 (2026-12-29)
+- FM opens the files of your PC. Choose PC in the menu of places (Alt+F1, Alt+F2): F5 then copies between the PC, your Disk, your servers and a folder of this computer, so a program that was built on the PC goes to a server in one step. F4 edits a file there. PC is for administrators for now, as before.
+- PC: "Install Java and Maven" installs the version of Java you choose (8, 11, 17, 21 or 25) in a new terminal.
+- Fixed in PC: it did not turn itself off half an hour after its last terminal was closed, only after three hours without a key pressed.
+
+## 1.296.0 (2026-12-29)
+- Apps, Tools has a new app for the administrator: Server. It shows at a glance whether everything works, and then the load, memory and disks, every API node with its version, connections and time since its start, the database, Redis, calls, the monitor and the mirror of the files, and the last alerts. It refreshes itself.
+- The administrator can restart a node, the calls or the monitor there, take a node out and bring it back, and have more or fewer nodes. Every press says first what it will do, asks for the passkey and is written into the staff log. The last working node can't be taken out.
+
+## 1.295.0 (2026-12-29)
+- FM works with servers. Each panel now has a place of its own: your Disk, a server over SFTP, or a folder of this computer (in Chrome and Edge). Alt+F1 and Alt+F2 open the menu of places for the left and the right panel; Shift+F1 and Shift+F2, or a press on the panel's title, do the same.
+- FM: add a server with its address, user and password or key. The password goes into your Vault. The servers are the same as in the SSH client. The key of a server is shown before any password is sent.
+- FM: F5 and F6 copy and move between any two places, F2 uploads, F7 makes a folder, F8 deletes, and F4 edits a file on the server and saves it in its place, with its rights kept. A file that somebody changed meanwhile is not written over without a question.
+- FM: whole folders can be dropped into a panel, not only files.
+- Fixed in FM: with an unsaved text open while the Disk was let go, the keys of the editor did nothing until the next press on it.
+
+## 1.294.0 (2026-12-29)
+- gatecape.com speaks nine languages: English, French, Spanish, German, Italian, Ukrainian, Arabic, Hindi and Chinese. A menu with flags stands at the right of the header, at the left in Arabic, which reads from right to left.
+- Each language has addresses of its own, such as gatecape.com/de/, so search engines find them too. The first visit offers the language of the browser once; the choice is remembered in that browser only.
+- The first pages are the home page, the Specification behind "What is it?", Messenger, Support and the pages about open source, post-quantum encryption and secure calls. A page that is not translated yet opens in English.
+
+## 1.293.0 (2026-12-29)
+- Uploaded files (photos and files in chats, the Disk) can have a second copy on another server of ours, encrypted as they are. If a drive breaks, they come back from there. What you delete is gone from the copy seven days later, after a very large deletion some weeks later; Privacy says so.
+
+## 1.292.0 (2026-12-29)
+- gatecape.com: "What is it?" under Enter leads to a new page, Specification. It tells what GateCape is, everything for work and everything for rest, and that it is open source, with every app in it.
+- The same page is the whole technical description: the protocols, how chats, calls, files, the Vault and the Disk are encrypted, how Mail, SSH, VPN, DB and Git reach other servers, which files the tools open, what the server knows and what is not end-to-end encrypted. It was a part of Help before; old links lead to it.
+
+## 1.291.0 (2026-12-29)
+- A second hidden portal in GateCape Village leads to a kind planet: a green morning with a rainbow, islands in the sky, a great old tree with lights and round creatures that hop beside you.
+- There you build a house of your own. Take a free plot and put it together piece by piece, 48 kinds in 16 colours: walls, roofs, windows, doors, furniture, floors and a garden. Two presses lay a whole row or the walls of a room. If you like, begin with a ready cottage or tower and change it. Everything is saved by itself.
+- Everybody can walk through all houses, also without an account. You decide whether the board shows your @username. Houses stay while their owners are away.
+- A house can be reported; moderators see it as it was at that moment.
+
+## 1.290.0 (2026-12-29)
+- Fixed: a profile photo that came with your Google sign-in was shown to you, but some of the people you chat with saw only a letter. It now goes to them end-to-end encrypted, like a photo you choose yourself, and only to those your privacy setting allows.
+- If you wrote a line about yourself or a date of birth earlier and never chose a photo, your own picture is now a letter too, as others see it. "Use My Sign-in Photo" in My Profile sends the picture.
+- After Remove Photo nobody gets the picture of your sign-in any more, neither in chats nor in Browse.
+- Fixed: somebody who started over on a new device did not get the photos of the people in their chats of two again.
+
+## 1.289.0 (2026-12-29)
+- Apps has a new folder, Office. Documents and Spreadsheet have moved there from Productivity, on gatecape.com too. Their addresses are the same as before.
+- GateCape Village has a house for it: the Office, with a page and a chart on its roof and a screen beside the door. Some of the other houses stand at new places in the streets.
+
+## 1.288.0 (2026-12-29)
+- The page of every game and tool on gatecape.com says how many people have it in Favorites. The number is renewed once a day and shows nobody's name. App Use in Settings switches your part of it off.
+
+## 1.287.0 (2026-12-29)
+- Apps: every game and tool has a star. The ones you give a star are in Favorites, a new folder at the very beginning. It appears with the first star and goes with the last.
+- Your stars are the same on all your devices, sent end-to-end encrypted.
+
+## 1.286.0 (2026-12-29)
+- The other planet looks far richer: wet stone and standing water that mirror the two suns, thick grass and ferns that bend round you, moss, mist, and on a computer shafts of light and a soft glow. Its deer have a proper body now. Phones get a lighter picture of the same place.
+- When the way through the portal takes longer, it says how much has arrived.
+
+## 1.285.0 (2026-12-29)
+- Mail on a phone: swipe a letter to the left for Read or Unread, Star, Move and Delete.
+- Mail: a deleted letter goes to the trash after a few seconds, and until then Undo brings it back.
+
+## 1.284.0 (2026-12-29)
+- "Choose a password", where Mail, the SSH client, DB and Git take one from the Vault, has a plus: type a new password there, it is kept in the Vault and used at once.
+- If the Vault shuts itself while you look through that list, it asks again instead of failing.
+
+## 1.283.0 (2026-12-29)
+- Builder: play together. While you play, press Friends and choose a chat: it gets a card with a Join button, and up to three others come to your island. You see each other walk, dig and build on the same island.
+- From a group you let each person in yourself, with one press and without leaving the game. In a chat of two your friend comes straight in.
+- The island stays yours. You decide whether guests may dig and build and whether they may open your chests. You can put somebody out, block or report them, and take back what one of them did.
+- After a visit the menu offers to put the whole island back as it was before the others came.
+- Whoever visits has a bag of their own there, which waits for the next visit. The game's chat and voice call work on the island too.
+
+## 1.282.0 (2026-12-29)
+- Mail: "Add a mailbox" asks first where the mailbox is: Microsoft, Google or Other. For Microsoft (Outlook, Hotmail, Microsoft 365, also with a domain of your own) type the address and press "Sign in with Microsoft": no password, no servers.
+- Mail shows folders as a tree. A folder with folders inside is one row that opens and closes, at any depth, and stays as you left it on all your devices. Gmail's own folders stand under Inbox without "[Gmail]".
+- Mail on a computer: drag the borders between the folders, the list and the letter to make a column wider or narrower. A double click brings the usual width back.
+- Tools in Apps have a button beside the X that fills the whole window of the browser, and brings the tool back. Each tool keeps its own choice, on all your devices.
+- Fixed: in the Vault's question for the number on the other device, the words lay on the frame of the field. In "Choose a password" long names lay over the next row.
+
+## 1.281.0 (2026-12-29)
+- Fixed: a message could show the tick although nobody got it. It happened when the other person had deleted the chat before, or when their app had to be opened once before a new chat could reach it. Now the person is brought back into the chat first, and if that has to wait, the message keeps its clock, says "Not sent yet" and goes out by itself.
+- Whoever deleted a chat and is written to again gets it as a new chat, empty, and as a request if they don't know the person. Somebody they blocked still can't come back.
+- From "Message" on a public profile each step now says where you are: first who you are, then "Nothing sent yet" in the open chat, then "Sent to" and the name. If the chat can't be opened, it says that nothing was sent, and "Try again" leads into the chat.
+
+## 1.280.0 (2026-12-29)
+- Ten coins lie on the other planet every day, always in new places. Walk over one to pick it up. Whoever is there finds their own, so nobody takes yours.
+
+## 1.279.0 (2026-12-29)
+- GateCape has coins of its own. A game you win gives one coin, up to three a day from each game and twenty a day in all. In games that only ever end, beating your own best counts as a win.
+- A place in the top ten of a hall of fame gives a little chest with 20 coins, and another one when you climb higher than ever before in that table, up to three chests a day. Places you already hold are paid once.
+- The coin and the chest appear on the screen when you win them. You see how many coins you have in Settings.
+- Your public profile shows your coins as a step, such as 50+, renewed once a day. My Profile has a switch that hides it, and one that shows the exact number.
+- Coins cannot be bought, paid out or given to others.
+- Leaving the halls of fame keeps your coins.
+
+## 1.278.0 (2026-12-29)
+- GateCape Village has an info point on the square: a notice board that says what this world is, what is encrypted end to end and what is not.
+- The portal to the other planet moved away from the square and is hidden now. Neither the map nor Places tells where it is.
+- Now and then a fox, a hare, a cat or a hedgehog wanders through the village, and birds fly over or come down for a while.
+
+## 1.277.0 (2026-12-29)
+- Builder has more islands. From the beach you see the nearest ones on the horizon: Palm Ring, Fire Mountain, Ice Island, Green Forest, Stone Needles, Mushroom Island, Red Dunes and the Old Village. Each looks different and has its own ground, plants and animals. There are eighty on the chart.
+- Builder: a boat, made of eight planks beside the workbench. Put it on the water, get in and row; a small chart shows where you are and where home is. What you build stays on every island.
+- Builder: fourteen kinds of buildings to find: huts, houses, huts on stilts, wrecks, towers, lighthouses, mines, a temple, a pyramid, a windmill, igloos, a fort, rings of stones and mushroom houses. In each kind other things lie in the chests.
+- Builder: new cubes and things from the islands, such as black rock, embers, ice, marble, coral, gold, an ice lantern, banners, anchors and vases, and coconuts and bread to eat. All cubes are there in Free building too, where you can also fly to the other islands.
+- An island you already have stays exactly as it is; the others lie around it. A new game has buildings on its first island too.
+
+## 1.276.0 (2026-12-29)
+- New in Apps, Games, Create and learn: Fashion, an outfit game. You get a theme and three minutes, pick from 110 clothes, shoes, bags, jewels, hats, hair and more, dye them in 22 colours and 7 patterns, and lay the outfit out on a board. The jury says how well it fits the theme, whether it is complete and whether the colours go together. Three themes make a show.
+- Fashion: Dress freely has no clock and no jury. The outfits you like go into a lookbook and can be saved as a picture. Everything in the wardrobe is there from the start; there is nothing to buy.
+- Fashion: a challenge gives a whole chat the same three themes. The hall of fame takes the points of a show. Your best show and your lookbook are the same on all your devices.
+- Fashion: outfits kept on two devices, also while one had no connection, stand together in one lookbook.
+- gatecape.com/apps/games/fashion/ has the game to play.
+
+## 1.275.1 (2026-12-29)
+- Sticker maker: a picture that is larger than its sender says is shown as a file. All stickers together take up to 60 MB on a device. The window does nothing while the app is locked.
+
+## 1.275.0 (2026-12-29)
+- New in Apps, Media: Sticker maker. Choose a photo, and what it shows is cut out of its background on your device; the photo goes to no server. Correct the edge with a brush, or cut out a circle, a square, a heart or a star. Add words and emoji and an outline.
+- Your stickers are kept in packs, are the same on all your devices, and stand at the top of the emoji panel of every chat. A sticker lies in the chat by itself, with no bubble around it; an older version of the app shows it as a photo.
+- A sticker somebody sent you: press it long, and "Add to my stickers" makes it one of yours.
+
+## 1.274.0 (2026-12-29)
+- Games on a phone held sideways: the field takes the whole height of the screen. The name, the numbers, the hints and the buttons stand in columns to the left and right of it. This holds for Bricks, Chess, Checkers, Reversi, Numbers, Mines, Sudoku, Maze, Blocks, 3D Blocks, Honix, Paratrooper, Lines, Solitaire, Snake, Treasure, Artillery, Runner, Boom and Helicopter.
+- Held sideways, Runner, Boom and Helicopter have the walking and flying controls under the left thumb and the rest under the right one.
+
+## 1.273.1 (2026-12-29)
+- The other planet has no more animals on many thin legs. Calm giants with a long neck and a small garden on their back walk there instead.
+- Fixed: Enter on gatecape.com led everybody to the public village, which does not know your 3D person. If you have an account in this browser, it now opens the village of the messenger, where you are yourself.
+- Fixed: whoever had seen you in GateCape Village went on seeing your old 3D person after you changed it. A change made on another device now shows at once too, and a new device no longer replaces your figure with the standard one.
+- With several accounts in one browser, each has its own 3D person and its own choice to hide from others. Signing out removes the 3D person from the browser.
+
+## 1.273.0 (2026-12-29)
+- Builder has the bag people know from such games: a grid of places with stacks and their numbers, the bar as its lowest row, and making things in the same window. Drag things about, or tap one and then a place. The right button takes half, Shift sends a stack over. Chests have places too.
+- Builder: Q throws out what you hold, Shift and Q the whole stack. On a phone drag it out of the window. What lies on the ground is picked up by walking over it.
+- Builder: hens, sheep and penguins can be hit. They squeak and run, and beaten ones leave meat, feathers, wool or fish. New ones come after a while. Meat and fish are cooked in the kiln, and feathers make a bed.
+- Builder: wood takes longer to break, and everything harder longer still. Bare hands only break stone to dust: the first pick is now made of wood.
+- Builder: picks, swords and shields lie in the bag, wear out and break. The line on them shows how much is left, and better ones last longer.
+- Builder: eight hearts and eight signs of food. Under water the air runs out. Who is hungry is told where food is.
+- Builder: mushrooms grow only on earth and grass.
+- Builder fills the whole window on a computer. U, or the button at the top, makes it the full screen.
+- Islands people already have stay as they built them, with everything in the bag and the chests.
+
+## 1.272.0 (2026-12-29)
+- My 3D person: you choose a man or a woman. A beard, hair or clothes no longer change the body or the height. A person you already made keeps the body it had.
+- People in GateCape Village move more like people: they put weight into a step, lean into a run, take small steps when they turn, breathe, shift from one foot to the other, look about, blink and smile now and then. Faces are friendlier and hands hang loosely.
+
+## 1.271.0 (2026-12-29)
+- GateCape Village: at the door of a game or tool you have never opened, a small paper scroll says what it is. The door opens as before, and the scroll goes when you walk on or have opened the app, on all your devices.
+- On a computer A and D step to the left and to the right, and the mouse looks around. The arrow keys go on turning.
+- Fixed: pressing "To the village" twice on the other planet led back to the planet.
+
 ## 1.270.0 (2026-12-29)
 - GateCape Village has a portal, a ring of old stones beside the square. It leads to another planet with two suns, trees that curl, mushrooms as high as houses and strange animals. It is a little scary there, but nothing hurts you. A portal and a button lead back.
 - People who are there together see each other, and the map of the village tells who has gone.

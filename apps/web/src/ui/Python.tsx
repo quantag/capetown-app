@@ -237,7 +237,7 @@ function PythonGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?
   const status = !hud ? '' : over ? (hud.full ? 'The field is full.' : 'The snake ran into something.') : hud.paused ? 'Paused.' : hud.phase === 'ready' ? 'Swipe or press an arrow key to start.' : hud.berry ? `A golden berry: ${BERRY} points, but it does not lie there for long.` : 'Swipe or use the arrow keys to turn. Out on one side, back in on the other. Keep away from the stones and your own tail.';
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal python" onClick={(e) => e.stopPropagation()} data-python={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-len={hud?.len ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
+      <div className="modal gamemodal gside python" onClick={(e) => e.stopPropagation()} data-python={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-len={hud?.len ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
         <GameHead game="python" duel={!!duel} title={duel ? 'Snake challenge' : 'Snake'} about={<>{duel ? 'A challenge: everyone in the chat starts with the same snake, and apples, berries and stones come from the same row of numbers. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}An apple is 10 points and makes the snake longer and faster; a golden berry is {BERRY}. Every eighth apple brings a stone. The field has no wall: a snake that leaves it on one side comes back in on the opposite side. The game ends at a stone or at its own body. The game and your best score stay on this device, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {hud && <>

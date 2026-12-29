@@ -17,6 +17,7 @@ import { lockConfig } from '../lib/applock';
 import { useEffect, useRef, useState, type ReactNode, Suspense, lazy } from 'react';
 import { nativeApp } from '../lib/nativeApp';
 import { PageForm, Vis } from './PageForm';
+import { MyCoins } from './Coins';
 import { profileLink } from '../lib/profileLink';
 import { api, type Privacy as PrivacyT, type Who } from '../lib/api';
 import { ABOUT_MAX, URGENT_PER_HOUR, engine } from '../lib/engine';
@@ -36,6 +37,8 @@ import { Moderation } from './Moderation';
 import { Backend } from './Backend';
 import { ScreenTime } from './ScreenTime';
 import { modMe } from '../lib/moderation';
+import type { DiskRoom } from '../lib/disk/room';
+import { go } from './profileBus';
 import { DevicePicker } from './DevicePicker';
 import { StaffMark } from './StaffMark';
 import { Avatar } from './Avatar';
@@ -175,8 +178,10 @@ export function Settings({ onTab, start, onOpenChat, business }: { onTab?: (t: S
       <div className="group">
         <button className="rowbtn" onClick={() => photoInput.current?.click()}><Tile d={I.camera} color="#3390ec" /><span>Change Profile Photo</span></button>
         {engine.profile.avatar && <button className="rowbtn danger" onClick={() => engine.setAvatar(null).catch((e) => setError(e.message))}><Tile d={I.close} color="#e5484d" /><span>Remove Photo</span></button>}
+        {engine.canUseGooglePhoto && <button className="rowbtn" onClick={() => engine.useGooglePhoto().catch((e) => setError(e.message))}><Tile d={I.camera} color="#3390ec" /><span>Use My Sign-in Photo</span></button>}
       </div>
       <p className="groupnote">Your photo goes to the people you chat with, end-to-end encrypted. Who sees it is set in Privacy and Security.</p>
+      {engine.config.disk && <DiskRow />}
       <h5 className="grouptitle">3D person <Vis kind={me.public && me.username ? 'public' : 'me'} /></h5>
       <div className="group">
         <button className="rowbtn" name="figure-edit" onClick={() => setFigure(true)}><Tile d={I.user} color="#ff9d4a" /><span>Edit my 3D person</span></button>
@@ -389,6 +394,7 @@ export function Settings({ onTab, start, onOpenChat, business }: { onTab?: (t: S
         <h2>{me.name}</h2>
         <div className="muted">{[me.username && `@${me.username}`, me.email].filter(Boolean).join(' · ')}</div>
         <StaffMark userId={me.id} />
+        <MyCoins />
       </div>
       <div className="group">
         <button className="rowbtn accent" onClick={() => photoInput.current?.click()}><span className="plainicon"><Icon d={I.camera} /></span><span>Change Profile Photo</span></button>
@@ -597,6 +603,36 @@ function DeleteAccount() {
         <button className="dangerbtn" disabled={typed.trim() !== 'DELETE' || busy} onClick={go}>{busy ? 'Deleting…' : 'Delete My Account'}</button>
         {error && <p className="error">{error}</p>}
       </div>
+    </>
+  );
+}
+
+/** In My Profile, for me alone: how large my Disk is and how much of it is used. The server knows both, so the Vault is not asked. */
+function DiskRow() {
+  const [room, setRoom] = useState<DiskRoom | null>(null);
+  const [says, setSays] = useState('');
+  useEffect(() => {
+    let live = true, off = () => {};
+    // Fetched with this row, not with the messenger.
+    void import('../lib/disk/room').then(({ diskRoom, sizeText, onDiskChanged }) => {
+      if (!live) return;
+      const look = () => void diskRoom().then((r) => { if (live) { setRoom(r); setSays(`${sizeText(r.used)} of ${sizeText(r.limit)} used`); } }, () => {});
+      look();
+      off = onDiskChanged(look);
+    }, () => {});
+    return () => { live = false; off(); };
+  }, []);
+  const part = room ? Math.min(100, (room.used / room.limit) * 100) : 0;
+  return (
+    <>
+      <h5 className="grouptitle">Disk <Vis kind="me" /></h5>
+      <div className="group">
+        <button className="rowbtn diskroom" name="profile-disk" data-used={room?.used} data-limit={room?.limit} onClick={() => go({ to: 'disk' })}>
+          <Tile d={I.folder} color="#3a78c2" />
+          <span><span>{room ? says : 'Your Disk'}</span>{room && <i className="diskbar" role="img" aria-label={says}><i style={{ width: `${part}%` }} /></i>}</span>
+        </button>
+      </div>
+      <p className="groupnote">{room && !room.made ? 'You have not made your Disk yet. Press to make it: then your files, and the files of your chats, are kept there.' : 'Your files and the files of your chats. Press to open it.'}</p>
     </>
   );
 }

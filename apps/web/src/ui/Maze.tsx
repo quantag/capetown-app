@@ -155,7 +155,7 @@ function MazeGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?: 
   const status = !hud ? '' : done ? 'Your result is in the chat.' : over ? 'No life left.' : hud.paused ? 'Paused.' : hud.phase === 'ready' ? 'Swipe or press an arrow key to set off.' : hud.frozen ? 'The chasers are frozen: touch one to send it back.' : 'Pick up every dot. Keep away from the chasers.';
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal maze" onClick={(e) => e.stopPropagation()} data-maze={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
+      <div className="modal gamemodal gside maze" onClick={(e) => e.stopPropagation()} data-maze={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
         <GameHead game="maze" duel={!!duel} title={duel ? 'Maze challenge' : 'Maze'} about={<>{duel ? 'A challenge: everyone in the chat plays from level 1 with the same chasers. You have one try; your score goes into the chat, end-to-end encrypted.' : 'A star freezes the chasers for a few seconds. The game and your best score stay on this device, so it works with no connection too. With "Challenge" your friends play the same game and the chat ranks the scores.'}</>} onClose={onClose} />
         <div className="body">
           {hud && <>

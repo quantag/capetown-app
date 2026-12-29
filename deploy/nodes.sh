@@ -10,6 +10,8 @@
 #   node cancel            calls off a line that was printed and is still waited for
 #   node remove <name>     takes that node out: its files are copied to the others, then it cleans up on its server
 #   node sync              brings all nodes to what the first one runs ("apply" does it at its end)
+#   node hold <name>       a node gets no requests any more, until: node unhold <name>
+#   node restart <name>    starts a node of this server again (api-1, api-2 ...)
 #   node pause             stops the further nodes on this server until the next sync
 #
 # What a node is: one more container of the API on the same database and Redis (README.md, "Several API nodes").
@@ -37,7 +39,7 @@ LOCAL_FIRST=8381 LOCAL_MAX=8
 POOL=20 POOL_AWAY=30 SPARE=30
 # What nodes on other servers do not get: lines and checks to addresses people choose, which must not leave from there, and
 # what brings files in (config.away in apps/server/src/config.ts). Uploads of attachments are named in write_apache.
-HOME_ONLY="/ssh /vpn /mail /tester /calendar-line /git-line /ai-line /pg /pc /probe /beat /disk"
+HOME_ONLY="/ssh /vpn /mail /tester /calendar-line /git-line /ai-line /picture-line /pg /pc /probe /beat /disk /control"
 
 say() { printf '%s\n' "$*"; }
 ok() { say "OK    $*"; }
@@ -63,7 +65,7 @@ remotes() { [ -f "$LIST" ] && awk '$7==0{print $1}' "$LIST"; }
 listed() { [ -f "$LIST" ] && awk -v now="$(date +%s)" '$7==0||$7>now{print $1}' "$LIST"; }
 field() { awk -v n="$1" -v f="$2" '$1==n{print $f}' "$LIST"; }
 net() { local n; n=$(cat "$S/net" 2>/dev/null); echo "${n:-10.77.0}"; }
-ready_at() { curl -fsS -m 4 "$1/ready" >/dev/null 2>&1; }
+ready_at() { [ "$(curl -sS -m 4 -o /dev/null -w '%{http_code}' "$1/ready" 2>/dev/null)" = 200 ]; }
 wait_ready() { local i; for ((i = 0; i < $2; i += 2)); do ready_at "$1" && return 0; sleep 2; done; return 1; }
 
 need_main() {
@@ -79,28 +81,40 @@ put() {
   rm -f "$t"; bad "$1 cannot be written (disk full?); it is as it was"; return 1
 }
 # One change at a time.
-lock() { exec 8>"$S/lock"; flock -w 600 8 || die "another change of the nodes is under way"; }
+lock() { exec 8>"$S/lock"; flock -w "${NODES_WAIT:-600}" 8 || { bad "another change of the nodes is under way"; exit 7; }; }
+
+# Whether a node other than $1 among the first $2 of this server answers and gets requests. What only this server's nodes
+# answer (HOME_ONLY) needs one of them, also when others elsewhere are left.
+one_left() { local i; for ((i = 1; i <= $2; i++)); do [ "api-$i" = "$1" ] || held "api-$i" || ! ready_at "http://127.0.0.1:$(home_port $i)" || return 0; done; return 1; }
 
 # Room at the database for $1 nodes here and $2 elsewhere.
 room_for() {
   local max need=$(( $1 * POOL + $2 * POOL_AWAY + SPARE )); max=$(compose exec -T postgres psql -X -At -U capetown -d capetown -c 'SHOW max_connections' 2>/dev/null)
   [[ "$max" =~ ^[0-9]+$ ]] || die "the database does not answer"
-  [ "$need" -le "$max" ] || die "the database takes $max connections, and so many nodes need $need. More: DB_CONNECTIONS in deploy/.env, then \"server-setup.sh apply\"."
+  [ "$need" -le "$max" ] || { bad "the database takes $max connections, and so many nodes need $need. More: DB_CONNECTIONS in deploy/.env, then \"server-setup.sh apply\"."; exit 5; }
 }
 
 # ---------- Apache ----------
 # With no further node the file is not there and the site asks the one API directly, as ever (apache/capetown-backend-ssl.conf).
+# Nodes that somebody took out ("node hold") are left out until they are put back, whatever happens meanwhile. If that
+# would leave none on this server, all of them count.
+held() { [ -f "$S/held/$1" ]; }
+home_port() { [ "$1" = 1 ] && echo "$MAIN_PORT" || echo $((LOCAL_FIRST + $1 - 2)); }
 home_members() {
-  say "http://127.0.0.1:$MAIN_PORT"
-  local i; for ((i = 0; i < $(local_count); i++)); do say "http://127.0.0.1:$((LOCAL_FIRST + i))"; done
+  local i all="" in=""
+  for ((i = 1; i <= $(local_count) + 1; i++)); do
+    all="$all http://127.0.0.1:$(home_port $i)"; held "api-$i" || in="$in http://127.0.0.1:$(home_port $i)"
+  done
+  printf '%s\n' ${in:-$all}
 }
 apache_members() {
   home_members
-  local n; for n in $(remotes); do [ -f "$S/out/$n" ] || say "http://$(net).$(field "$n" 2):8380"; done
+  local n; for n in $(remotes); do [ -f "$S/out/$n" ] || held "$n" || say "http://$(net).$(field "$n" 2):8380"; done
 }
 write_apache() {
   local which m t p text
-  if [ "$(apache_members | wc -l)" -le 1 ]; then
+  # Not when only one is left of several: without the file the site asks api-1, which may be the one that is out.
+  if [ "$(local_count)" = 0 ] && [ -z "$(remotes)" ]; then
     [ -f "$APACHE_FILE" ] || return 0
     mv "$APACHE_FILE" "$S/apache.before"
   else
@@ -175,10 +189,19 @@ set_local() {
   need_main; lock
   local was i; was=$(local_count)
   room_for $((1 + $1)) "$(listed | wc -l)"
+  if [ "$1" -gt "$was" ]; then
+    # A server without memory takes the database down too.
+    i=$(awk '/^MemAvailable/{print int($2 / 1024)}' /proc/meminfo)
+    [ "$i" -ge $((1000 + 500 * ($1 - was))) ] || { bad "$i MB of memory are free; $((1000 + 500 * ($1 - was))) are needed for so many more nodes"; exit 6; }
+  fi
+  [ "$1" -ge "$was" ] || one_left "" $((1 + $1)) || { bad "none of the nodes that would be left answers and gets requests: put one back first (node unhold)"; exit 3; }
   for ((i = was; i < $1; i++)); do
     ss -ltn | awk '{print $4}' | grep -qE "[:.]$((LOCAL_FIRST + i))\$" && die "port $((LOCAL_FIRST + i)) is used by something else on this server"
   done
   echo "$1" > "$S/local"
+  # A node that comes later under the same name is a new one.
+  for ((i = $1 + 2; i <= LOCAL_MAX + 1; i++)); do rm -f "$S/held/api-$i"; done
+  [ "$1" -gt 0 ] || rm -f "$S/held/api-1"
   if [ "$1" -lt "$was" ]; then
     # Apache first, so that nothing is sent to a node that stops.
     write_apache; sleep 2; sync_local
@@ -354,7 +377,7 @@ add() {
     shift 2
   done
   [[ "$files" =~ ^(/[A-Za-z0-9._-]+)*$ ]] && [[ ! "$files/" =~ /\.\.?/ ]] || die "--files takes the path of a drive's mount point on the new server"
-  [[ "$name" =~ ^[a-z][a-z0-9-]{0,20}$ ]] && [ "$name" != main ] || die "usage: node add <name> [--files <drive there>] [--at <address of this server>]   (the name: small letters, digits and dashes)"
+  [[ "$name" =~ ^[a-z][a-z0-9-]{0,20}$ ]] && [ "$name" != main ] && [[ ! "$name" =~ ^api-[0-9]+$ ]] || die "usage: node add <name> [--files <drive there>] [--at <address of this server>]   (the name: small letters, digits and dashes; not api-<number>, which are the nodes here)"
   need_main; lock
   [ -n "$(env_get DB_APP_USER)" ] || die "the API still uses the database's administrative account: run \"db-roles.sh apply\" first"
   [ -n "$(env_get REDIS_PASSWORD)" ] || die "Redis has no password yet: run \"server-setup.sh apply\" first"
@@ -553,6 +576,7 @@ remove() {
     fi
     rm -f "$S/depot/leave"*".$addr"* "$S/inbox/$addr.left"
   fi
+  rm -f "$S/held/$name"
   drop_lines "$name" || die "$name is still in the list: make room on the disk, then: node remove $name --lost"
   rm -f "$S/inbox/$addr.script"
   write_link; write_door_list
@@ -571,15 +595,15 @@ remove() {
 list() {
   need_main
   local i n all files hs
-  say "api-1  this server  $(ready_at "http://127.0.0.1:$MAIN_PORT" && echo ready || echo 'NOT READY')"
-  for ((i = 0; i < $(local_count); i++)); do say "api-$((i + 2))  this server  $(ready_at "http://127.0.0.1:$((LOCAL_FIRST + i))" && echo ready || echo 'NOT READY')"; done
+  say "api-1  this server  $(ready_at "http://127.0.0.1:$MAIN_PORT" && echo ready || echo 'NOT READY')$(! held api-1 || echo '  (taken out)')"
+  for ((i = 0; i < $(local_count); i++)); do say "api-$((i + 2))  this server  $(ready_at "http://127.0.0.1:$((LOCAL_FIRST + i))" && echo ready || echo 'NOT READY')$(held "api-$((i + 2))" && echo '  (taken out)')"; done
   [ -n "$(remotes)" ] || return 0
   all=$(sql "SELECT count(*) FROM attachments WHERE deleted_at IS NULL AND stores <> '{}'")
   for n in $(remotes); do
     files=$(sql "SELECT count(*) FROM attachments WHERE deleted_at IS NULL AND '$n' = ANY(stores)")
     hs=$(wg show "$WG" latest-handshakes 2>/dev/null | awk -v k="$(field "$n" 3)" '$1==k{print $2}')
     [ "${hs:-0}" -gt 0 ] 2>/dev/null && hs="last heard of $(( $(date +%s) - hs )) s ago" || hs="not heard of"
-    say "$n  $(net).$(field "$n" 2)  $(ready_at "http://$(net).$(field "$n" 2):8380" && echo ready || echo 'NOT READY')  link: $hs  files: $files of $all$([ -f "$S/out/$n" ] && echo '  (gets no requests)')"
+    say "$n  $(net).$(field "$n" 2)  $(ready_at "http://$(net).$(field "$n" 2):8380" && echo ready || echo 'NOT READY')  link: $hs  files: $files of $all$([ -f "$S/out/$n" ] && echo '  (gets no requests)')$(held "$n" && echo '  (taken out)')"
     n="$S/inbox/$(net).$(field "$n" 2).script"
     [ -f "$n" ] && [ "$(tr -dc 0-9 < "$n" | head -c 6)" -lt "$(sed -n 's/^SCRIPT=//p' "$DEPLOY/node-remote.sh")" ] && say "    needs a newer script to take new versions. There: sudo bash /opt/capetown-node/node.sh update"
   done
@@ -593,6 +617,48 @@ sync_cmd() {
   sync_all
 }
 pause() { local n; for n in $(locals); do docker stop -t 15 "$n" >/dev/null && ok "$n is stopped until the next sync"; done; }
+
+# ---------- one node, by hand or from the admin's app "Server" (control.py) ----------
+# Exit 3: refused, because no other node of this server would answer. Exit 4: there is no such node. Exit 5 (room_for,
+# "node local"): the database has no room for so many. Exit 6: too little memory for them. Exit 7: another change is under way.
+here() { [[ "$1" =~ ^api-([1-9])$ ]] && [ "${BASH_REMATCH[1]}" -le $(($(local_count) + 1)) ]; }
+hold() {
+  local name="${1:-}"
+  need_main; lock
+  here "$name" || remotes | grep -qx -- "$name" || { bad "there is no node \"$name\" (node list)"; exit 4; }
+  held "$name" && { ok "$name is out already"; return 0; }
+  one_left "$name" $(($(local_count) + 1)) || { bad "$name stays: no other node of this server answers"; exit 3; }
+  mkdir -p "$S/held" && put "$S/held/$name" "$(date +%s)" || exit 1
+  write_apache || { rm -f "$S/held/$name"; exit 1; }
+  ok "$name gets no new requests. Connections that are open stay until they end. Back again: node unhold $name"
+}
+unhold() {
+  local name="${1:-}"
+  need_main; lock
+  here "$name" || remotes | grep -qx -- "$name" || { bad "there is no node \"$name\" (node list)"; exit 4; }
+  held "$name" || { ok "$name is not out"; return 0; }
+  rm -f "$S/held/$name"
+  write_apache || { put "$S/held/$name" "$(date +%s)"; exit 1; }
+  ok "$name gets requests again"
+}
+# The container as it is, with the settings it has. Requests go to the other nodes meanwhile; with one node the service
+# is away for some seconds.
+restart() {
+  local name="${1:-}" n id
+  # Not need_main: this is also for the first node when it does not run.
+  [ "$(id -u)" = 0 ] && [ -f "$ENV_FILE" ] || die "run this as root (sudo), after \"server-setup.sh apply\""
+  mkdir -p "$S" && chmod 700 "$S"; lock
+  here "$name" || { bad "there is no node \"$name\" on this server (node list)"; exit 4; }
+  n=${name#api-}
+  # The only one there is may go away for these seconds. Of several, not the last one that works.
+  if [ "$(local_count)" -gt 0 ] && ! held "$name" && ready_at "http://127.0.0.1:$(home_port "$n")" && ! one_left "$name" $(($(local_count) + 1)); then
+    bad "$name goes on: no other node of this server answers and gets requests"; exit 3
+  fi
+  if [ "$n" = 1 ]; then id=$(compose ps -aq api 2>/dev/null | head -1); else id="capetown-api-$n"; fi
+  [ -n "$id" ] && docker restart -t 15 "$id" >/dev/null || die "$name does not start"
+  wait_ready "http://127.0.0.1:$(home_port "$n")" 90 || die "$name started but does not answer"
+  ok "$name runs again"
+}
 
 # Adding and removing restart the API. Whoever sits in GateCape's own SSH client is cut off then, so these run in a
 # session of their own, with their output in a file that is shown meanwhile.
@@ -618,9 +684,12 @@ case "${1:-list}" in
   local) if [ -n "${NODES_DETACHED:-}" ]; then set_local "${2:-}"; else detached local "${2:-}"; fi ;;
   add) if [ -n "${NODES_DETACHED:-}" ]; then add "${@:2}"; else detached add "${@:2}"; fi ;;
   remove) if [ -n "${NODES_DETACHED:-}" ]; then remove "${2:-}" "${3:-}"; else detached remove "${2:-}" "${3:-}"; fi ;;
+  hold) hold "${2:-}" ;;
+  unhold) unhold "${2:-}" ;;
+  restart) if [ -n "${NODES_DETACHED:-}" ]; then restart "${2:-}"; else detached restart "${2:-}"; fi ;;
   sync) sync_cmd ;;
   line) cat "$S/line" 2>/dev/null || say "no line is waiting for its server" ;;
   cancel) touch "$S/cancel" 2>/dev/null; say "a line that still waits for its server is called off" ;;
   pause) pause ;;
-  *) say "usage: node list | local <count> | add <name> [--files <drive>] [--at <address>] | remove <name> [--lost] | line | cancel | sync | pause"; exit 2 ;;
+  *) say "usage: node list | local <count> | add <name> [--files <drive>] [--at <address>] | remove <name> [--lost] | line | cancel | hold <name> | unhold <name> | restart <name> | sync | pause"; exit 2 ;;
 esac

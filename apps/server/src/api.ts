@@ -18,7 +18,7 @@ import { signInBy, signInRoutes, SUSPENDED_WAY_SQL } from './signins.js';
 import { OUTSIDE_KINDS, OUTSIDE_PROOF, outsideIdentity, outsideOn, outsideRoutes } from './oidc.js';
 import { b64, deviceCertMessage, linkCode, parseChainCert, unb64, verifyDeviceChain, verifyEd25519 } from './crypto.js';
 import { notify, isOnline } from './hub.js';
-import { birthOf, SHOWS_SQL } from './profiles.js';
+import { birthOf, shows, SHOWS_SQL } from './profiles.js';
 import { hasPasskeys, passkeyRoutes, passkeyTicket, requireFresh } from './passkeys.js';
 import { activeRole, logAction, modRoutes } from './mod.js';
 import { sha256 } from './crypto.js';
@@ -28,12 +28,13 @@ import { devicesToPush, mayRing, phoneCallId } from './wakeup.js';
 import { kickUntilGone } from './calls.js';
 import { cancelReset, pendingReset, resetGate } from './resets.js';
 import { STAFF_MESSAGE_MAX, staffMessageAllowed, channelRoutes, joinsServed, keptOut, mayChangeMembers } from './channels.js';
-import { fameRoutes } from './fame.js';
+import { fameRoutes, placesOf } from './fame.js';
 import { playsRoutes } from './plays.js';
 import { appUseRoutes } from './appuse.js';
+import { dropStars, favoritesRoutes } from './favorites.js';
 import { attackRoutes } from './attacks.js';
 import { noteSignIn, visitRoutes } from './visits.js';
-import { cityRoutes } from './city.js';
+import { cityRoutes, resetCity } from './city.js';
 import { resetWeather, weatherRoutes } from './weather.js';
 import { resetSky, skyRoutes } from './sky.js';
 import { sweep as sweepWatches } from './watch.js';
@@ -42,7 +43,9 @@ import { galleryRoutes } from './gallery.js';
 import { diskRoom, diskRoutes } from './disk.js';
 import { shareRoutes } from './shares.js';
 import { profileRoutes } from './profiles.js';
+import { coinRoutes, coinsShown } from './coins.js';
 import { keepShopListings, marketRoutes } from './market.js';
+import { houseRoutes } from './houses.js';
 import { screenTimeRoutes } from './screentime.js';
 import { backendRoutes } from './backend.js';
 import { adminRoutes } from './admin.js';
@@ -242,13 +245,13 @@ async function usersConnected(userIds: string[]): Promise<Set<string>> {
 
 async function userInfo(userId: string) {
   const { rows } = await pool.query(
-    `SELECT id, email, name, picture, username, public, privacy, identity_key, identity_epoch, official,
+    `SELECT id, email, name, picture, username, public, privacy, custom_avatar, identity_key, identity_epoch, official,
             EXISTS (SELECT 1 FROM sign_ins w WHERE w.user_id=users.id AND w.kind='passkey') AS own,
             official AND NOT EXISTS (SELECT 1 FROM passkeys p WHERE p.user_id = users.id) AS needs_passkey
        FROM users WHERE id=$1`, [userId]);
   const u = rows[0];
   return u && {
-    id: u.id, email: u.email, name: u.name, picture: u.picture, username: u.username, public: u.public, privacy: u.privacy, identityKey: u.identity_key ? b64(u.identity_key) : null, identityEpoch: u.identity_epoch, ...(u.own ? { own: true } : {}),
+    id: u.id, email: u.email, name: u.name, picture: u.picture, username: u.username, public: u.public, privacy: u.privacy, customPhoto: !!u.custom_avatar, identityKey: u.identity_key ? b64(u.identity_key) : null, identityEpoch: u.identity_epoch, ...(u.own ? { own: true } : {}),
     // Only the official account's own devices get these: they switch on its stricter rules in the app.
     ...(u.official ? { official: true, needsPasskey: u.needs_passkey } : {}),
   };
@@ -312,7 +315,7 @@ export async function api(app: FastifyInstance) {
   if (config.devLogin) {
     app.log.warn('DEV_LOGIN is enabled: anyone can log in as any email');
     // The browser tests all come from one address and would use up each other's limits (e2e/run-all.sh).
-    app.post('/dev/reset-limits', async () => { await resetRateLimits(); await resetSeats(); await resetSshLimits(); await resetMailLimits(); await resetVpnLimits(); await resetTesterLimits(); await resetDbLimits(); await resetWeather(); await resetSky(); return { ok: true }; });
+    app.post('/dev/reset-limits', async () => { await resetRateLimits(); await resetSeats(); await resetCity(); await resetSshLimits(); await resetMailLimits(); await resetVpnLimits(); await resetTesterLimits(); await resetDbLimits(); await resetWeather(); await resetSky(); return { ok: true }; });
     // e2e/wake.mjs: which devices the server decided to wake by push since the last look (nothing is sent in a test).
     // e2e/monitor.mjs: every watch of the Monitor is due at once and is checked, without the wait between two checks and
     // without what another watch of the same address learned a moment ago.
@@ -354,7 +357,8 @@ export async function api(app: FastifyInstance) {
     microsoft: outsideOn('microsoft') || undefined, orcid: outsideOn('orcid') || undefined,
     // The server can reach the iPhone app through Apple, and takes `ring` on a message.
     nativePush: nativePushOn() || undefined, ring: true,
-    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, softSend: true, staffSend: true, fame: true, seek: true, city: true, screenTime: config.screenTime, backend: true, adminApp: true, analytics: true, appUse: config.appUse, disk: config.disk.on || undefined, publicGallery: config.publicGallery, galleryShares: true, publicProfiles: config.publicProfiles, profilePage: config.publicProfiles, profileBirth: config.publicProfiles, market: config.market.on || undefined, businesses: config.businesses || undefined, qrLink: true, ssh: config.sshRelay === 'off' ? undefined : config.sshRelay, mail: config.mailRelay === 'off' ? undefined : config.mailRelay, tester: config.testerRelay === 'off' ? undefined : config.testerRelay, db: config.dbRelay === 'off' ? undefined : config.dbRelay, calendarLine: config.calendarRelay === 'off' ? undefined : config.calendarRelay, gitLine: config.gitRelay === 'off' ? undefined : config.gitRelay, diskPack: config.disk.on || undefined, pc: config.pc.who === 'off' ? undefined : config.pc.who, checks: config.checks === 'off' ? undefined : config.checks, vpn: config.vpnRelay === 'off' ? undefined : config.vpnRelay, sky: config.sky.on || undefined,
+    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, softSend: true, staffSend: true, fame: true, coins: true, seek: true, city: true, screenTime: config.screenTime, backend: true, adminApp: true, serverApp: true, analytics: true, appUse: config.appUse, favorites: config.appUse || undefined, disk: config.disk.on || undefined, publicGallery: config.publicGallery, galleryShares: true, publicProfiles: config.publicProfiles, profilePage: config.publicProfiles, profileBirth: config.publicProfiles, market: config.market.on || undefined, houses: config.houses || undefined, businesses: config.businesses || undefined, qrLink: true, ssh: config.sshRelay === 'off' ? undefined : config.sshRelay, mail: config.mailRelay === 'off' ? undefined : config.mailRelay, pictures: config.pictureRelay !== 'off',
+    tester: config.testerRelay === 'off' ? undefined : config.testerRelay, db: config.dbRelay === 'off' ? undefined : config.dbRelay, calendarLine: config.calendarRelay === 'off' ? undefined : config.calendarRelay, gitLine: config.gitRelay === 'off' ? undefined : config.gitRelay, diskPack: config.disk.on || undefined, pc: config.pc.who === 'off' ? undefined : config.pc.who, checks: config.checks === 'off' ? undefined : config.checks, vpn: config.vpnRelay === 'off' ? undefined : config.vpnRelay, sky: config.sky.on || undefined,
     // A little under the limit: the sealed file is larger than the file itself.
     bigFiles: config.bigFilesUrl ? { url: config.bigFilesUrl, over: Math.floor(config.maxAttachmentBytes * 0.999), max: config.maxBigFileBytes } : undefined,
     // This server keeps post-quantum key packages apart from classical ones. An app must see this before it
@@ -368,10 +372,12 @@ export async function api(app: FastifyInstance) {
   await modRoutes(app);
   channelRoutes(app);
   fameRoutes(app);
+  coinRoutes(app, placesOf);
   playsRoutes(app);
   visitRoutes(app);
   attackRoutes(app);
   appUseRoutes(app);
+  favoritesRoutes(app);
   cityRoutes(app);
   weatherRoutes(app);
   skyRoutes(app);
@@ -384,6 +390,7 @@ export async function api(app: FastifyInstance) {
   profileRoutes(app);
   businessRoutes(app);
   marketRoutes(app);
+  houseRoutes(app);
   seekRoutes(app);
   officialRoutes(app, userInfo, createSession, requireDevice);
   qrLinkRoutes(app, userInfo, createSession);
@@ -722,6 +729,7 @@ export async function api(app: FastifyInstance) {
       heirs = await handOverBusinesses(c, userId);
       await keepShopListings(c, userId);
       await c.query('DELETE FROM users WHERE id=$1', [userId]); // cascades to devices, sessions, key packages, memberships
+      await dropStars(c, userId);
     });
     for (const d of devices) notify(d, { t: 'revoked' });
     await tellBusinessPeople(heirs).catch(() => {});
@@ -788,7 +796,7 @@ export async function api(app: FastifyInstance) {
       `SELECT CASE WHEN ${SHOWS_SQL('offers')} THEN u.offers ELSE '{}' END AS offers, CASE WHEN ${SHOWS_SQL('needs')} THEN u.needs ELSE '{}' END AS needs,
               u.open_to_work AND ${SHOWS_SQL('offers')} AS open_to_work, u.page
          FROM users u WHERE u.id=$1 AND u.public AND u.username IS NOT NULL AND NOT u.unlisted AND NOT COALESCE(u.suspended_until > now(), false)`, [id])).rows[0];
-    return { offers: r?.offers ?? [], needs: r?.needs ?? [], openToWork: !!r?.open_to_work, ...(config.publicProfiles ? birthOf(r?.page) : {}) };
+    return { offers: r?.offers ?? [], needs: r?.needs ?? [], openToWork: !!r?.open_to_work, ...(config.publicProfiles ? birthOf(r?.page) : {}), ...(r && shows(r.page, 'coins') ? await coinsShown(id, shows(r.page, 'coinsexact')) : {}) };
   });
 
   // "Admin" or "Moderator" on a profile, for everybody to see. The role that counts right now, so none without a

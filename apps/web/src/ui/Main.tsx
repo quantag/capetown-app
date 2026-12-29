@@ -25,10 +25,15 @@ import { Browse } from './Browse';
 import { Channels } from './Channels';
 import { Contacts } from './Contacts';
 import { Calls } from './Calls';
+import { SwipeRow } from './SwipeRow';
 import { I, Icon } from './icons';
 import { AppFolders, type AppFolder } from './AppFolders';
+import { useFavorites } from '../lib/favorites';
+import { tellFavorites } from '../lib/favoritesTold';
 import { canFind, folderName, gameGroupOf, toolFolderOf } from '../lib/appGroups';
 import { fameStart } from '../lib/fame';
+import { coinsStart } from '../lib/coins';
+import { CoinsWon } from './Coins';
 import { InlinePage, Modal } from './Modal';
 import { Settings } from './Settings';
 import { Profile } from './Profile';
@@ -151,6 +156,8 @@ export function Main() {
   // Halls of fame of the games: only with a server that has them.
   const fameOk = !!engine.config?.fame, fameWho = engine.me?.id ?? '';
   useEffect(() => { if (fameWho) fameStart(fameOk, fameWho); }, [fameOk, fameWho]);
+  const coinsOk = !!engine.config?.coins && !engine.me?.official;
+  useEffect(() => { if (fameWho) coinsStart(coinsOk); }, [coinsOk, fameWho]);
   const [settingsStart, setSettingsStart] = useState<'profile' | 'help' | 'devices' | 'signins' | 'passkeys' | 'business' | undefined>(() => (outsideBack('add') ? 'signins' : undefined));
   // A business's page, opened by its address or from one of its chats; and the one to manage in Settings.
   const [bizCard, setBizCard] = useState<BizShown | null>(null);
@@ -160,6 +167,8 @@ export function Main() {
   const [installDlg, setInstallDlg] = useState(false);
   const [installHidden, setInstallHidden] = useState(() => { try { return localStorage.getItem('capetown.install.hide') === '1'; } catch { return false; } });
   const [bgChat, setBgChat] = useState<string | null>(null);
+  const stars = useFavorites();
+  useEffect(() => (engine.config?.favorites ? tellFavorites() : undefined), [stars, engine.config?.favorites]);
   useEffect(() => onBackground(setBgChat), []);
   const [reporting, setReporting] = useState<ReportAsk | null>(null);
   useEffect(() => onReport(setReporting), []);
@@ -194,12 +203,17 @@ export function Main() {
   const [profile, setProfile] = useState<string | null>(null);
   useEffect(() => onProfile(setProfile), []);
   // The address of a profile (/profiles/<username>), opened in the browser or pressed in a chat.
-  const [noProfile, setNoProfile] = useState<{ name: string; error?: string } | null>(null);
+  const [noProfile, setNoProfile] = useState<{ name: string; error?: string; chat?: boolean; opening?: boolean } | null>(null);
   const openByName = async (name: string, chat = false) => {
-    setNoProfile(null);
+    // The chat can take a few seconds to open: until then the list of chats alone would look like the end of the way.
+    setNoProfile(chat ? { name, chat, opening: true } : null);
+    if (await openNamed(name, chat)) setNoProfile(null);
+  };
+  /** False: a window about it stays open. */
+  const openNamed = async (name: string, chat: boolean): Promise<unknown> => {
     const same = (u?: string | null) => !!u && u.toLowerCase() === name.toLowerCase();
-    if (name === '') return setModal('browse');
-    if (same(engine.me?.username)) { setProfile(null); setSettingsStart('profile'); return setTab('settings'); }
+    if (name === '') { setModal('browse'); return true; }
+    if (same(engine.me?.username)) { setProfile(null); setSettingsStart('profile'); setTab('settings'); return true; }
     try {
       const found = await engine.lookupUser(`@${name}`).catch((e) => { if (e?.status === 404 || e?.status === 400) return null; throw e; });
       // Not a public profile. It can still be somebody I know; ask again whether the name is still theirs.
@@ -207,16 +221,17 @@ export function Main() {
       if (!found && engine.config.businesses) {
         const b = await businessByName(name).catch((e) => { if (e?.status === 404 || e?.status === 400) return null; throw e; });
         if (b) {
-          if (chat && b.state !== 'member') { const conv = await engine.businessChat(b.id); setProfile(null); setTab('chats'); return setOpen(conv); }
-          return setBizCard(b);
+          if (chat && b.state !== 'member') { const conv = await engine.businessChat(b.id); setProfile(null); setTab('chats'); setOpen(conv); return true; }
+          setBizCard(b); return true;
         }
       }
       const id = found?.id ?? [...engine.contacts.values()].find((c) => same(c.username))?.id;
       const d = id ? (await engine.directory([id])).get(id) : undefined;
-      if (!d || !same(d.user.username)) return setNoProfile({ name });
+      if (!d || !same(d.user.username)) { setNoProfile({ name }); return false; }
       // "Message" on their public page, pressed before the sign-in: straight into the chat with them.
       if (chat && id !== engine.me?.id) { const conv = await engine.createConversation('direct', [id!]); setProfile(null); setTab('chats'); setOpen(conv); } else setProfile(id!);
-    } catch (e: any) { setNoProfile({ name, error: e.message }); }
+      return true;
+    } catch (e: any) { setNoProfile({ name, chat, error: e.message }); return false; }
   };
   useEffect(() => { const name = takeProfileLink(); if (name !== null) void openByName(name, takeWantChat(name)); return onProfileLink((n) => openByName(n)); }, []);
   // Arrived through someone's invite link: open their profile so the two can start a chat. A link that invites to
@@ -866,6 +881,7 @@ export function Main() {
           <div className="center muted emptypane"><span>Select a chat. Everything here is end-to-end encrypted.</span>{!wrapped() && <button className="link" name="gohome" onClick={goHome}>About GateCape</button>}</div>
         )}
       </main>
+      {coinsOk && <CoinsWon page={!!engine.me?.public && !!engine.me.username} />}
       {installDlg && <InstallDialog onClose={() => setInstallDlg(false)} onHelp={() => { setSettingsStart('help'); setTab('settings'); }} />}
       {folderDlg && <FolderDialog conv={folderDlg.conv ? engine.conversations.get(folderDlg.conv) : undefined} title={folderDlg.conv && engine.conversations.get(folderDlg.conv) ? convTitle(engine.conversations.get(folderDlg.conv)!) : undefined} onClose={() => setFolderDlg(null)} />}
       {rowMenu && engine.conversations.get(rowMenu.id) && (
@@ -1053,9 +1069,10 @@ export function Main() {
         </div>
       )}
       {noProfile && (
-        <Modal title="Profile" onClose={() => setNoProfile(null)}>
-          <p style={{ margin: 0 }} data-noprofile>{noProfile.error ?? (noProfile.name === '?' ? 'There is no profile at this address.' : `There is no profile @${noProfile.name}. Check the name, or find the person by their exact email in Contacts.`)}</p>
-          {noProfile.error && <button onClick={() => openByName(noProfile.name)}>Try again</button>}
+        <Modal title={noProfile.chat ? `Message to @${noProfile.name}` : 'Profile'} onClose={() => setNoProfile(null)}>
+          {noProfile.chat && noProfile.error && <p style={{ margin: 0 }}><b>The chat did not open, and nothing was sent.</b></p>}
+          <p style={{ margin: 0 }} data-noprofile>{noProfile.opening ? 'Opening the chat…' : noProfile.error ?? (noProfile.name === '?' ? 'There is no profile at this address.' : `There is no profile @${noProfile.name}. Check the name, or find the person by their exact email in Contacts.`)}</p>
+          {noProfile.error && <button onClick={() => openByName(noProfile.name, noProfile.chat)}>Try again</button>}
         </Modal>
       )}
       <SeekSign />
@@ -1233,48 +1250,3 @@ function Marked({ text, q }: { text: string; q: string }) {
   return <>{from > 0 ? '…' : ''}{text.slice(from, i)}<mark>{text.slice(i, i + q.length)}</mark>{text.slice(i + q.length, i + q.length + 90)}</>;
 }
 
-/** A chat row: swipe left on a touch screen to reveal its actions, right-click on a computer for the same menu. */
-function SwipeRow({ className, onClick, onMenu, actions, children, drop }: {
-  drop?: { over: (e: React.DragEvent) => void; leave: () => void; drop: (e: React.DragEvent) => void };
-  className: string; onClick: () => void; onMenu: (x: number, y: number) => void;
-  actions: { label: string; icon: ReactNode; cls: string; run: () => void }[]; children: ReactNode;
-}) {
-  const W = actions.length * 76;
-  const [dx, setDx] = useState(0);
-  const [drag, setDrag] = useState(false);
-  const cur = useRef(0);
-  const start = useRef<{ x: number; y: number; from: number; horiz: boolean | null } | null>(null);
-  // Holding a row on a touch screen opens the same menu as a right-click.
-  const hold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const held = useRef(false);
-  return (
-    <li className={`swiperow ${className} ${dx ? 'swiped' : ''}`}
-      onDragOver={drop?.over} onDragLeave={drop && ((e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) drop.leave(); })} onDrop={drop?.drop}
-      onContextMenu={(e) => { e.preventDefault(); onMenu(e.clientX, e.clientY); }}
-      onClick={() => { if (held.current) { held.current = false; return; } dx ? setDx(0) : onClick(); }}
-      onTouchStart={(e) => {
-        const t = e.touches[0]; start.current = { x: t.clientX, y: t.clientY, from: dx, horiz: null };
-        held.current = false; clearTimeout(hold.current);
-        const { clientX, clientY } = t;
-        hold.current = setTimeout(() => { if (start.current && start.current.horiz === null) { held.current = true; onMenu(clientX, clientY); } }, 550);
-      }}
-      onTouchMove={(e) => {
-        const s = start.current; if (!s) return;
-        const t = e.touches[0]; const mx = t.clientX - s.x, my = t.clientY - s.y;
-        if (s.horiz === null && Math.abs(mx) + Math.abs(my) > 8) s.horiz = Math.abs(mx) > Math.abs(my);
-        if (s.horiz !== null) clearTimeout(hold.current);
-        if (!s.horiz) return;
-        setDrag(true);
-        cur.current = Math.max(-W, Math.min(0, s.from + mx));
-        setDx(cur.current);
-      }}
-      onTouchEnd={(e) => { clearTimeout(hold.current); if (held.current) { e.preventDefault(); setTimeout(() => { held.current = false; }, 400); } if (start.current?.horiz) setDx(cur.current < -W / 2 ? -W : 0); setDrag(false); start.current = null; }}>
-      <div className="swipebody" style={{ transform: `translateX(${dx}px)`, transition: drag ? 'none' : 'transform .18s' }}>{children}</div>
-      <div className="swipeacts" style={{ width: W }} aria-hidden={dx === 0}>
-        {actions.map((a) => (
-          <button key={a.label} className={a.cls} tabIndex={dx ? 0 : -1} onClick={(e) => { e.stopPropagation(); setDx(0); a.run(); }}><Icon d={a.icon} size={22} />{a.label}</button>
-        ))}
-      </div>
-    </li>
-  );
-}

@@ -19,7 +19,7 @@ const s = Date.now();
 const mk = async (email, opts) => { const p = await (await b.newContext(opts)).newPage(); p.setDefaultTimeout(10_000); p.on('pageerror', (e) => errors.push(e.message)); await p.goto(URL); await p.fill('input[type=email]', email); await p.click('.devlogin button:has-text("Sign in")'); await p.click('.welcome button:has-text("Continue")'); await p.waitForSelector('.sidebar'); return p; };
 const tool = async (p, phone) => {
   if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
-  await p.click('button[name=folder-productivity]'); await p.click('button[name=tool-docs]'); await p.waitForSelector('.ppshelf');
+  await p.click('button[name=folder-office]'); await p.click('button[name=tool-docs]'); await p.waitForSelector('.ppshelf');
 };
 const doc = (p) => p.evaluate(() => window.__paper.state.doc.toJSON());
 const flat = async (p) => JSON.stringify(await doc(p));

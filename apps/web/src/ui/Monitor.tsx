@@ -17,6 +17,9 @@ import { loadBook, title as serverTitle, type Server } from '../lib/ssh/store';
 import { clock, dateTime } from '../lib/time';
 import { isGuest, needAccount } from '../lib/guest';
 import { onToolsArrived } from '../lib/tools/changed';
+import type { Opened } from '../lib/projects/start';
+import { EnvTag } from './EnvTag';
+import { Full } from './Full';
 import { I, Icon } from './icons';
 import './monitor.css';
 
@@ -51,10 +54,10 @@ const formOf = (w: Watched, servers: Server[]): Form => (w.kind === 'web' ? { ..
   : w.kind === 'api' ? { ...blank('api'), id: w.id, name: w.name, url: w.url, status: w.want.status ? String(w.want.status) : '', ms: w.want.ms ? String(w.want.ms) : '', how: w.want.text !== undefined ? 'text' : w.want.path !== undefined ? 'json' : 'none', text: w.want.text ?? '', path: w.want.path ?? 'status', equals: w.want.equals ?? '' }
   : { ...blank('ssh'), id: w.id, name: w.name, host: w.host, port: String(w.port), ssh: w.ssh && servers.some((s) => s.id === w.ssh) ? w.ssh : '', via: w.via ?? '' });
 
-export default function Monitor({ onClose }: { onClose: () => void }) {
+export default function Monitor({ onClose, start }: Opened) {
   const [kept, setKept] = useState<Kept | null>(null);
-  const [at, setAt] = useState<string | null>(null);
-  const [form, setForm] = useState<Form | null>(null);
+  const [at, setAt] = useState<string | null>(start?.is === 'open' ? start.id : null);
+  const [form, setForm] = useState<Form | null>(() => (start?.is === 'add' ? blank('web') : null));
   const [busy, setBusy] = useState<Set<string>>(new Set());
   const [err, setErr] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -161,6 +164,7 @@ export default function Monitor({ onClose }: { onClose: () => void }) {
     if (watched?.list.has(id)) await (w.kind === 'ssh' && w.via ? watchOff(id) : watchOn(w)).then(() => refresh(), () => {});
     // The label that an alert of a reporting server shows follows a new name.
     if (reports?.list.has(id)) void reload().catch(() => {});
+    if (start?.is === 'add' && !f.id) { start.done(id, titleOf(w)); return null; }
     setForm(null); setAt(f.id ? id : null);
     return null;
   };
@@ -178,7 +182,7 @@ export default function Monitor({ onClose }: { onClose: () => void }) {
 
   const one = kept?.list.find((w) => w.id === at) ?? null;
   const state = !kept ? 'wait' : form ? 'form' : one ? 'one' : kept.list.length ? 'list' : 'empty';
-  const back = form ? () => setForm(null) : one ? () => setAt(null) : null;
+  const back = start && (form ? !form.id : one) ? onClose : form ? () => setForm(null) : one ? () => setAt(null) : null;
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal monitor" role="dialog" aria-label="Monitor" data-monitor={state} onClick={(e) => e.stopPropagation()}>
@@ -186,6 +190,7 @@ export default function Monitor({ onClose }: { onClose: () => void }) {
           {back && <button className="round flat" name="mon-back" aria-label="Back" title="Back" onClick={back}><Icon d={I.back} /></button>}
           <b>{form ? (form.id ? 'Change' : 'Add to the Monitor') : one ? titleOf(one) : 'Monitor'}</b>
           {state === 'list' && <button className="round flat" name="mon-add" aria-label="Add" title="Add a web site, a server or an API" onClick={() => setForm(blank('web'))}><Icon d={I.plus} /></button>}
+          <Full app="monitor" />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <div className="body">
@@ -243,7 +248,7 @@ function List({ kept, busy, now, may, watched, reports, onPick, onAll, onEvery }
       return <button key={w.id} className="monrow" name="mon-row" data-id={w.id} data-level={level} data-busy={busy.has(w.id) || undefined} onClick={() => onPick(w.id)}>
         <span className="mondot" data-level={level} role="img" aria-label={WORD[level]} />
         <span className="grow">
-          <span className="rowtitle">{titleOf(w)}{(watched?.list.has(w.id) || reports?.list.has(w.id)) && <span className="monbell" role="img" aria-label="Alerts are on" title="Alerts are on"><Icon d={S.bell} size={14} stroke={2} /></span>}</span>
+          <span className="rowtitle">{titleOf(w)}<EnvTag kind="check" id={w.id} />{(watched?.list.has(w.id) || reports?.list.has(w.id)) && <span className="monbell" role="img" aria-label="Alerts are on" title="Alerts are on"><Icon d={S.bell} size={14} stroke={2} /></span>}</span>
           <span className="small muted monwhere"><Icon d={w.kind === 'web' ? S.globe : w.kind === 'api' ? S.api : S.box} size={13} stroke={2} />{whereOf(w).replace(/^https:\/\//, '')}</span>
           {m?.note && <span className={`small monnote m${level}`}>{m.note}</span>}
         </span>

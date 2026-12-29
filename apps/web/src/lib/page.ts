@@ -10,7 +10,7 @@ import { seekName, type SeekGame } from './seek';
  * links and wanted games, and for every part the owner's switch "show on my public page". The server keeps it and
  * leaves out what is switched off (apps/server/src/profiles.ts); nothing here is encrypted, by the owner's choice.
  */
-export const PARTS = ['name', 'photo', 'about', 'status', 'online', 'links', 'offers', 'needs', 'games', 'gallery'] as const;
+export const PARTS = ['name', 'photo', 'about', 'status', 'online', 'links', 'offers', 'needs', 'games', 'gallery', 'coins', 'coinsexact'] as const;
 export type Part = (typeof PARTS)[number];
 export interface Page { about: string; status: string; links: Record<string, string>; games: string[]; show: Record<Part, boolean> }
 export const ABOUT_LEN = 200, STATUS_LEN = 80;

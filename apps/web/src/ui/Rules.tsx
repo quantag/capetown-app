@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { siteGame } from '../lib/gamesSite';
 import { sfx } from '../lib/gameSound';
+import { markOpened } from '../lib/opened';
 import { RULES } from '../lib/games/rules';
 import { CardArt } from './cardArt';
 import type { GameId } from './GameKit';
@@ -43,6 +44,8 @@ export function withRules<P extends object>(game: GameId, Game: ComponentType<P>
 function Scroll({ game, onDone }: { game: GameId; onDone: () => void }) {
   const go = useRef<HTMLButtonElement>(null);
   useEffect(() => { go.current?.focus({ preventScroll: true }); }, []);
+  // Whoever reads this and goes back has been here: the village need not tell them at the door what the game is.
+  useEffect(() => { markOpened('g', game); }, [game]);
   const r = RULES[game], touch = matchMedia('(hover: none), (pointer: coarse)').matches;
   const how = typeof r.how === 'string' ? r.how : touch ? r.how.touch : r.how.keys;
   return (

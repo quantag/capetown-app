@@ -77,7 +77,7 @@ export async function signIn(clientId: string, address: string, hosts: string[])
     const channel = new BroadcastChannel('gatecape-mail-signin');
     const answer = new Promise<URLSearchParams>((done, fail) => {
       const end = (f: () => void) => { clearInterval(look); clearTimeout(late); channel.close(); f(); };
-      const look = setInterval(() => { if (w.closed) setTimeout(() => end(() => fail(new SignInAgain('The sign-in window was closed.'))), 600); }, 500);
+      const look = setInterval(() => { if (w.closed) setTimeout(() => end(() => fail(new SignInAgain(`The sign-in window was closed.${location.hostname === 'capetown-app.site' ? ` If ${p.name} wrote there about a redirect address: this older address of GateCape is not registered for the sign-in. Open Mail at gatecape.app instead.` : ''}`))), 600); }, 500);
       const late = setTimeout(() => end(() => fail(new SignInAgain('The sign-in took too long.'))), WAIT_MS);
       channel.onmessage = (e) => {
         const got = new URLSearchParams(typeof e.data === 'string' ? e.data : '');

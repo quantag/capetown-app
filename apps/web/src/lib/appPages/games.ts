@@ -169,9 +169,9 @@ export const GAME_PAGES: Record<string, AppWords> = {
       { title: 'Down into the mine', text: 'An abandoned mine, bad light, and something that lives there. Find the coloured keys, open the doors, ride the lifts and reach the last switch of each level. Secret rooms hide weapons and gold.' },
       { title: 'In the style of the early shooters', text: 'Everything is drawn in the coarse pictures of the first shooters, by our own hand and with our own monsters. Five weapons from an iron bar to a launcher, barrels that blow up, and a small map in the corner.' },
     ],
-    points: ['Four levels: Pithead, Winding house, Galleries and The furnace.', 'Five weapons: iron bar, pistol, shotgun, ripper and launcher.', 'Keys, lifts, switches and secret rooms.', 'Points for kills, gold, secrets and a fast way out.', 'On a phone with a stick and buttons, on a computer with keys and mouse.'],
+    points: ['Six levels: Pithead, Winding house, Galleries, The crypt, The foundry and The furnace.', 'Five weapons: iron bar, pistol, shotgun, ripper and launcher.', 'Keys, lifts, switches and secret rooms.', 'Points for kills, gold, secrets and a fast way out.', 'On a phone with a stick and buttons, on a computer with keys and mouse.'],
     steps: ['Walk with W A S D and look round with the mouse. On a phone the left thumb walks.', 'Pick up weapons, shells and keys.', 'Open the coloured doors and throw the last switch.'],
-    spec: [ONE, DUEL, ['Age', 'From 16: blood and monsters'], ['Levels', '4'], ['Weapons', '5'], HAND, ['Kept', 'Your best result and the level you reached stay in this browser']],
+    spec: [ONE, DUEL, ['Age', 'From 16: blood and monsters'], ['Levels', '6'], ['Weapons', '5'], HAND, ['Kept', 'Your best result and the level you reached stay in this browser']],
     faq: [{ q: 'Is this game for children?', a: 'No. It shows blood and monsters and is meant for players from 16.' }, { q: 'Which key opens which door?', a: 'Red, blue and yellow doors want the key of their colour. A closed door tells you which one.' }, FREE],
   },
   crates: {
@@ -193,6 +193,17 @@ export const GAME_PAGES: Record<string, AppWords> = {
     steps: ['Press Go and watch where they walk.', 'Pick a job under the field, then press a penguin.', 'Bring enough of them to the nest with the flag.'],
     spec: [ONE, ['Levels', '12'], ['Jobs', '6'], ['Controls', 'Mouse or touch. Keys 1 to 6 pick a job, Space stops the clock, F is fast'], ['Kept', 'The level and your best results stay in this browser']],
     faq: [{ q: 'How deep may a penguin fall?', a: 'Three blocks. Deeper is too deep, unless it can glide.' }, { q: 'What cannot be dug?', a: 'Rock. Snow can be dug and bored.' }, FREE],
+  },
+  fashion: {
+    about: [
+      { title: 'A theme, a clock and a full wardrobe', text: 'A walk in the snow, the big premiere, an old photograph: every round has a theme and three minutes. You lay clothes, shoes, bags, jewels, hair and more on a board, the way stylists lay out an outfit before a shoot, and move, turn and size every piece as you like.' },
+      { title: 'A jury that says why', text: 'The jury gives points for three things: does it fit the theme, is the outfit complete, and do the colours go together. It is not luck: the same outfit always gets the same points, and the jury says what was missing. Three themes make a show.' },
+      { title: 'Nothing to buy', text: 'There is no shop. Every piece, every dye and every pattern is there from the first minute, for everybody.' },
+    ],
+    points: ['110 things in eleven parts of the wardrobe, all our own drawings.', '22 dyes and 7 patterns for every piece.', '23 themes, from a day at the beach to a rainbow.', '12 boards to lay the outfit on.', 'Dress freely with no clock, and keep your best outfits in a lookbook.'],
+    steps: ['Read the theme and open the wardrobe.', 'Press pieces to put them on the board, drag them, and press one again to dye it.', 'Press Done and hear what the jury says.'],
+    spec: [ONE, DUEL, ['Show', '3 themes, 3 minutes each'], ['Points', 'Up to 115 for a theme, 345 for a show'], ['Controls', 'Mouse or touch, two fingers turn and size. Keys: arrows, plus, minus, R, Delete, Ctrl+Z'], ['Kept', 'Your best show, the show you have begun and up to 40 outfits stay in this browser']],
+    faq: [{ q: 'How do I get all the points?', a: 'Six pieces that suit the theme, something on top and below, shoes, two kinds of small things, and no more than three colours. White, grey, black, cream, silver and gold do not count as colours.' }, { q: 'Does anything cost money?', a: 'No. There is no shop in the game.' }, { q: 'Can I keep a picture of my outfit?', a: 'Yes, as a PNG file, with a free account.' }, FREE],
   },
   salvo: {
     about: [

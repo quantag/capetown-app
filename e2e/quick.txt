@@ -31,6 +31,7 @@ block
 applock
 privacy
 profile-link
+profile-message
 vault
 ws-hostile
 wake
@@ -46,23 +47,35 @@ limits
 @ ^apps/web/src/lib/(vault|ssh|mail|vpn|tools)(/|\.) : vault ssh mail vpn settings-transfer docs-transfer code-server db
 # Git: its line, the way of many files to the Disk, and the program for SSH.
 @ ^(apps/server/src/(tester|disk|files)\.ts|apps/web/src/lib/(git|disk|ssh)/|apps/web/src/ui/Git|crates/(ssh|tls)-wasm/) : git git-cert disk-pack disk code-disk
+# The app Server: its routes, the passkey's answer for one action, and what it shares with Backend.
+@ ^(deploy/(control\.py|nodes\.sh)|apps/server/src/(control|backend|passkeys|monitor)\.ts|apps/web/src/(lib/(server/|backend)|ui/(Server|Backend)\.)) : server backend admin alerts passkeys
 # The window of the small tools, with its arrow and its X.
-@ ^(apps/server/src/pc\.ts|apps/web/src/(lib/pc/|ui/(Pc|TermScreen)\.)) : pc ssh
+@ ^(apps/server/src/pc\.ts|deploy/pc/|apps/web/src/(lib/pc/|ui/(Pc|TermScreen)\.)) : pc ssh fm-server
 @ ^apps/web/src/ui/ToolBox\. : git-cert git ssh vpn contacts
 # DB: the PostgreSQL client, its line on the server, TLS and the SSH tunnel.
 @ ^(apps/server/src/pg\.ts|apps/web/src/lib/db/|apps/web/src/ui/Db\.|crates/(tls|ssh)-wasm/) : db settings-transfer ssh mail
 # The code editor: its files on the device, and on servers through the SSH client.
 @ ^apps/web/src/lib/(code|files)/ : code code-server code-disk paper
+# Slides: presentations, their files, the show, and the way of one to other devices and to a chat.
+@ ^apps/web/src/(lib/slides/|ui/Slide) : slides docs-transfer disk-apps
 # PDFs: reading with PDF.js, writing, the public page's example, a PDF opened from a chat, signatures on all devices.
 @ ^apps/web/src/(lib/pdf/|ui/Pdf) : pdf tools-try settings-transfer
 @ ^apps/web/(src/ui/ChatView\.tsx|vite(\.info)?\.config\.ts|package\.json)$ : pdf
 # PhotoEdit: its work on pixels, its 3D part and the files the build puts beside the site.
 @ ^apps/web/(src/lib/photoedit/|vite\.depth\.ts$|models/) : photoedit tools-try
+# The Sticker maker: its cut-out, the packs, stickers in a chat. PhotoEdit's 3D runs its model with the same program.
+@ ^apps/web/(src/(lib/(stickers|photoedit)/|ui/(Sticker|MyStickers|SendToChat|EmojiPicker))|vite\.depth\.ts$|models/) : stickers photoedit
 # The Disk's files are opened by the other tools too, through one pair of windows.
-@ ^apps/web/src/(lib/disk/|ui/(DiskFiles|useDisk)\.) : disk code-disk disk-apps mail
-@ ^apps/web/src/ui/(Paper|Sheet|Pdf|PhotoEdit|Ebook|Convert|Dj)\.tsx$ : disk-apps
+@ ^apps/web/src/(lib/disk/|ui/(DiskFiles|useDisk)\.) : disk code-disk disk-apps mail disk-chats
+@ ^apps/(server/src/(disk|files)\.ts|web/src/lib/attachments\.ts) : disk-chats
+@ ^apps/web/src/ui/(Paper|Sheet|Pdf|PhotoEdit|Ebook|Convert|Dj|BoomEdit)\.tsx$ : disk-apps
+# BoomEditor builds on the game's own rules and pictures.
+@ ^apps/web/src/(lib/(boomedit/|games/cellars)|ui/(BoomEdit|boomMapView|boomedit|Cellars|cellars)) : boomedit cellars
 # FM: its panels, its work on files, and what the public page shows of it.
 @ ^apps/web/src/(lib/(fm|disk|code)/|ui/Fm) : fm
+@ ^apps/web/src/(lib/(fm|ssh)/|lib/code/server|ui/(Fm|SshServer|SshAsk)) : fm-server
+# Projects opens the other tools, and they show the sign of its environments.
+@ ^apps/web/src/(lib/(projects|tester)/|ui/(Projects|EnvTag|Tester)|lib/ssh/once) : projects tester monitor
 # The Calendar fetches calendars by address through a kind of the Tester's line.
 @ ^(apps/server/src/tester\.ts|apps/web/src/lib/(tester|calendar)/) : tester calendar-subs calendar-file
 # eBook: the readers of the formats and the page that shows a book.
@@ -96,12 +109,15 @@ limits
 ! session-end
 ! limits
 ! profile-link
+! profile-message
 ! api-hostile 900
 ! ssh
 ! code-server
 ! mail
 ! seek
 ! fame-site
+# coins empties the halls' tables, which fame and fame-site fill.
+! coins
 ! record
 # wake counts the pushes of its own devices against the clock and passed only alone, on two machines.
 ! wake
@@ -109,7 +125,12 @@ limits
 # Tests that draw 3D or a whole field of a game: a build's machine has no graphics card and draws them with the
 # processor, so beside others they fail and are run twice. The number is the limit in seconds (300 without one).
 ! city 600
+! builder-together 900
 ! city-people 900
+! city-talk 900
+! city-rides 600
+! coins-planet 600
+! houses 600
 ! cellars 600
 ! empires 600
 ! vr 600
@@ -126,5 +147,9 @@ signout-no-stores
 # Analytics: the visits, on the plain pages, the games and tools, and the messenger.
 @ ^apps/(server/src/(attacks|attack-sql|ratelimit)\.ts|web/src/(lib/analytics/|ui/Analytics)) : attacks alerts analytics
 @ ^apps/(server/src/(visits|zones|appuse|admin)\.ts|web/(info/info\.js|src/(lib/(visit|appUse|plays)\.ts|ui/(Admin|Analytics|AppUse|adminKit)|lib/(games|tools)Site\.ts))) : analytics admin app-use games-site new-address
+# Coins: the halls that pay them, the pages that show them.
+@ ^apps/(server/src/(coins|fame|profiles)\.ts|web/src/(lib/(coins|fame|page)\.ts|ui/(Coins|GameKit|PageForm|ProfilePage)\.tsx)) : coins fame profile-link
 # The city of apps: the town on gatecape.com, and signed-in people who see each other in it.
-@ (lib/city|ui/city|ui/City|lib/citySite|server/src/city\.ts) : city city-people
+@ (lib/city|ui/city|ui/City|lib/citySite|server/src/city\.ts) : city city-people city-talk city-rides coins-planet
+# The kind planet and the houses people build there.
+@ (lib/city/(kind|house|houses|ownHouse)|ui/city/(kind|pieces|KindPanel|HouseShown|worlds)|server/src/(houses|mod)\.ts) : houses moderation

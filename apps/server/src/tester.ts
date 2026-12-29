@@ -46,6 +46,12 @@ import { HOST, OwnAddresses, addresses, barred, lineMark, ownNames } from './ssh
  * minutes before its first word and then write for minutes, so a line of this kind lives and may be silent longer, and
  * carries a little more up (a question with the text of files). In return an account reaches fewer services with it.
  *
+ * Mail uses it for the pictures of a letter that lie at other sites, when the person asks for them (/picture-line,
+ * PICTURE_RELAY, picture_lines), port 443 alone. A letter can have dozens, each a line of its own, from sites that
+ * change with every sender: so more lines and more places, but next to nothing up. That is still room for guessing at
+ * a sign-in, so the whole day of an account is no more than the reading of some twenty letters. The address comes from
+ * the letter, so from a stranger: nobody's line of this kind reaches this server itself, an admin's neither.
+ *
  * Git (Apps, Development) is a kind too: /git-line, GIT_RELAY, git_lines, port 443 alone. A clone or a push is one
  * large answer or request, so its lines may be larger and live longer; for that, there are fewer of them at once and
  * fewer different servers a day.
@@ -65,13 +71,19 @@ const ALL_PER_DAY = 50_000;
 const WAITING_PER_ADDRESS = 12, ALL_OPEN = 300;
 const MB = 1024 ** 2, GB = 1024 ** 3;
 /** What one kind of line may carry: per account, for an admin, per caller address, and each line by itself. */
-interface Room { anybody: Limits; admin: Limits; address: Limits; /** The whole line, bytes a day. */ allBytes: number; sent: number; got: number; quietMs: number; lifeMs: number }
+interface Room { anybody: Limits; admin: Limits; address: Limits; /** The whole line, bytes a day. */ allBytes: number; sent: number; got: number; quietMs: number; lifeMs: number; /** The pieces a day's bytes are taken in, where a line usually carries far less than the usual ones. */ slab?: number; outSlab?: number }
 const SMALL: Room = { anybody: ANYBODY, admin: ADMIN, address: ONE_ADDRESS, allBytes: 10 * GB, sent: MB, got: 8 * MB, quietMs: 30_000, lifeMs: 60_000 };
 const PACKS: Room = {
   anybody: { minute: 30, day: 600, places: 6, bytes: 500 * MB, open: 3, out: 100 * MB },
   admin: { minute: 180, day: 6000, places: 90, bytes: 3 * GB, open: 12, out: GB },
   address: { minute: 60, day: 2000, places: 20, bytes: 1536 * MB, open: 9, out: 300 * MB },
   allBytes: 20 * GB, sent: 60 * MB, got: 110 * MB, quietMs: 60_000, lifeMs: 10 * MIN,
+};
+const LOOKS: Room = {
+  ...SMALL,
+  anybody: { minute: 90, day: 900, places: 60, bytes: 150 * MB, open: 6, out: 4 * MB },
+  address: { minute: 180, day: 3000, places: 200, bytes: 500 * MB, open: 12, out: 12 * MB },
+  sent: 32 * 1024, slab: 64 * 1024, outSlab: 4 * 1024,
 };
 const ANSWERS: Room = { ...SMALL, anybody: { ...ANYBODY, places: 5 }, sent: 2 * MB, quietMs: 3 * MIN, lifeMs: 10 * MIN };
 /** Bytes of a day's budget are taken in pieces of this size, not with every frame. */
@@ -83,7 +95,7 @@ export const tlsHello = (b: Buffer): boolean => b.length >= 6 && b[0] === 0x16 &
 export const testerPort = (port: unknown): port is number => typeof port === 'number' && Number.isInteger(port) && (port === 443 || (port >= 1024 && port <= 65535));
 
 /** One use of the line. `name` begins every count of it, so the kinds share none. */
-export interface Kind { name: string; path: string; relay: () => 'admin' | 'all' | 'off'; port: (p: unknown) => p is number; table: 'tester_lines' | 'calendar_lines' | 'git_lines' | 'ai_lines'; room: Room }
+export interface Kind { name: string; path: string; relay: () => 'admin' | 'all' | 'off'; port: (p: unknown) => p is number; table: 'tester_lines' | 'calendar_lines' | 'git_lines' | 'ai_lines' | 'picture_lines'; room: Room; /** Somebody else names the address (the sender of a letter): then an admin's line does not reach this server either. */ strangers?: true }
 /** Port 443 alone. The browser tests play a calendar's site on this machine, at whatever port is free: only with the switch that lets a line reach this machine at all (SSH_RELAY_PRIVATE, never in production). */
 export const calendarPort = (port: unknown): port is number => port === 443 || (config.sshRelayPrivate && testerPort(port));
 export const TESTER: Kind = { name: 'tester', path: '/tester', relay: () => config.testerRelay, port: testerPort, table: 'tester_lines', room: SMALL };
@@ -92,7 +104,9 @@ export const CALENDAR: Kind = { name: 'calendar', path: '/calendar-line', relay:
 export const GIT: Kind = { name: 'git', path: '/git-line', relay: () => config.gitRelay, port: calendarPort, table: 'git_lines', room: PACKS };
 /** The Tester's ports: a service of a person's own can stand at any. */
 export const AI: Kind = { name: 'ai', path: '/ai-line', relay: () => config.aiRelay, port: testerPort, table: 'ai_lines', room: ANSWERS };
-const KINDS = [TESTER, CALENDAR, GIT, AI];
+/** Port 443 alone, as the Calendar's. */
+export const PICTURES: Kind = { name: 'pictures', path: '/picture-line', relay: () => config.pictureRelay, port: calendarPort, table: 'picture_lines', room: LOOKS, strangers: true };
+const KINDS = [TESTER, CALENDAR, GIT, AI, PICTURES];
 
 const open = new Map<string, number>(), waiting = new Map<string, number>();
 const bump = (m: Map<string, number>, k: string, d: number) => { const n = (m.get(k) ?? 0) + d; if (n > 0) m.set(k, n); else m.delete(k); };
@@ -175,7 +189,7 @@ export async function tester(app: FastifyInstance) {
       if (over) return;
       if (!found.length) return end('name');
       // Every address is checked, not only the one that is used: a name that leads inside as well is not a public one.
-      const no = config.sshRelayPrivate ? null : barred(found, admin, own.known);
+      const no = config.sshRelayPrivate ? null : barred(found, admin && !kind.strangers, own.known);
       if (no) return end(no);
       const dest = found.find((a) => isIP(a) === 4) ?? found[0];
 
@@ -189,14 +203,14 @@ export async function tester(app: FastifyInstance) {
       mayCarry = async (n, out) => {
         if (out && who.some(([, max]) => max.out)) {
           if (n > leftOut) {
-            const piece = Math.max(OUT_SLAB, n);
+            const piece = Math.max(room.outSlab ?? OUT_SLAB, n);
             for (const [k, max] of who) if (max.out && !(await take(`${kind.name}-o:${k}`, max.out, DAY, piece))) return false;
             leftOut += piece;
           }
           leftOut -= n;
         }
         if (n <= left) { left -= n; return true; }
-        const piece = Math.max(SLAB, n);
+        const piece = Math.max(room.slab ?? SLAB, n);
         for (const [k, max] of who) if (!(await take(`${n}-b:${k}`, max.bytes, DAY, piece))) return false;
         if (!(await take(`${n}-b:all`, room.allBytes, DAY, piece))) return false;
         left += piece - n;

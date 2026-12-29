@@ -1,6 +1,8 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { ownKey } from '../accounts';
+
 /**
  * How somebody's figure in 3D looks: build, skin, hair, clothes, hat, glasses. Plain data, no drawing (that is
  * ui/figure3d.ts), so the server's rule for it and the tests read the same list.
@@ -17,6 +19,7 @@ export const SHOES = ['#2b2b30', '#f3efe6', '#7a4a2a', '#e5484d', '#4a7dff'];
 
 export interface Choice { id: string; name: string }
 const named = (...names: string[]): Choice[] => names.map((name) => ({ id: name.toLowerCase().replace(/[^a-z]+/g, '-'), name }));
+export const BODIES = named('Man', 'Woman');
 export const BUILDS = named('Slim', 'Regular', 'Broad');
 export const HEIGHTS = named('Short', 'Medium', 'Tall');
 export const HAIR_STYLES = named('None', 'Short', 'Bob', 'Long', 'Bun', 'Curls', 'Ponytail', 'Spiky');
@@ -43,8 +46,17 @@ export const PARTS = [
   { key: 'hatColour', name: 'Hat colour', n: CLOTHS.length, colours: CLOTHS },
   { key: 'glasses', name: 'Glasses', n: GLASSES.length, of: GLASSES },
 ] as const satisfies readonly { key: string; name: string; n: number; of?: Choice[]; colours?: string[] }[];
-export type LookKey = (typeof PARTS)[number]['key'];
+type SignKey = (typeof PARTS)[number]['key'];
+export type LookKey = 'body' | SignKey;
+/** What the editor offers: the body first. In the written look it has no sign of its own but shares the one of `build`. */
+export const CHOICES = [{ key: 'body', name: 'Body', n: BODIES.length, of: BODIES }, ...PARTS] as const;
 export type Look = Record<LookKey, number>;
+
+/**
+ * Until 1.272 nobody chose the body: hair, skirt and beard decided it, unasked, and with it the height. Looks written
+ * then keep the body they were shown with (signs 0 to 2 of `build`); new ones say it: 3 to 5 a man, 6 to 8 a woman.
+ */
+const bodyThen = (l: Omit<Look, 'body'>): number => (!l.beard && (l.bottom >= 2 || [2, 3, 4, 6].includes(l.hair)) ? 1 : 0);
 
 /** The pattern of a written look, also the server's (apps/server/src/profiles.ts). */
 export const LOOK = new RegExp(`^[0-9a-z]{${PARTS.length}}$`);
@@ -54,9 +66,12 @@ export const lookOf = (word: string): Look | null => {
   if (!LOOK.test(word)) return null;
   const look = {} as Look;
   PARTS.forEach((p, i) => { const v = SIGNS.indexOf(word[i]); look[p.key] = v < p.n ? v : 0; });
+  const b = SIGNS.indexOf(word[0]);
+  if (b >= 3 && b < 9) { look.build = b % 3; look.body = Math.floor(b / 3) - 1; } else look.body = bodyThen(look);
   return look;
 };
-export const wordOf = (look: Look): string => PARTS.map((p) => SIGNS[Math.min(p.n - 1, Math.max(0, look[p.key] | 0))]).join('');
+const within = (v: number, n: number) => Math.min(n - 1, Math.max(0, v | 0));
+export const wordOf = (look: Look): string => PARTS.map((p) => SIGNS[within(look[p.key], p.n) + (p.key === 'build' ? 3 + 3 * within(look.body, 2) : 0)]).join('');
 
 /** A look out of any word, always the same for the same word: for somebody who chose none, and for people with no name. */
 export function lookFor(seed: string): Look {
@@ -69,14 +84,17 @@ export function lookFor(seed: string): Look {
   if (next() < 0.6) look.hat = 0;
   if (next() < 0.7) look.glasses = 0;
   if (next() < 0.75) look.beard = 0;
+  look.body = bodyThen(look);
   // Hair in the colours hair has, mostly.
   if (next() < 0.85) look.hairColour = look.hairColour % 6;
   return look;
 }
 /** The figure everybody has before choosing: the orange coat of the first city. */
-export const FIRST_LOOK: Look = { build: 1, height: 1, skin: 1, hair: 1, hairColour: 0, beard: 0, top: 0, topColour: 0, bottom: 0, bottomColour: 11, shoes: 0, hat: 0, hatColour: 0, glasses: 0 };
+export const FIRST_LOOK: Look = { body: 0, build: 1, height: 1, skin: 1, hair: 1, hairColour: 0, beard: 0, top: 0, topColour: 0, bottom: 0, bottomColour: 11, shoes: 0, hat: 0, hatColour: 0, glasses: 0 };
 
-/** Where my own look is kept on this device; it travels to my other devices with the other settings (lib/tools/kept.ts). */
-export const LOOK_KEY = 'capetown.figure';
+/** Where my own look is kept on this device; it travels to my other devices with the other settings (lib/tools/kept.ts). Every account has its own. */
+export const LOOK_KEY = ownKey('capetown.figure');
+/** Whether a look was chosen here, or came from another device. */
+export const choseLook = (): boolean => { try { return !!lookOf(localStorage.getItem(LOOK_KEY) ?? ''); } catch { return false; } };
 export function myLook(): Look { try { return lookOf(localStorage.getItem(LOOK_KEY) ?? '') ?? FIRST_LOOK; } catch { return FIRST_LOOK; } }
 export function keepLook(look: Look) { try { localStorage.setItem(LOOK_KEY, wordOf(look)); } catch { /* not kept then */ } window.dispatchEvent(new Event('capetown-figure')); }

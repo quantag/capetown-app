@@ -24,12 +24,21 @@ export const CITY_ENTER = 'Enter';
 export const CITY_NAME = 'GateCape Village';
 export const CITY_SEO_TITLE = 'GateCape Village: walk to every game and tool in 3D';
 export const CITY_LEAD = 'A village in 3D, in your browser. Every folder of apps is a house, and every game and tool has a door of its own: walk up to it and open it.';
-export const CITY_HOW = 'Walk with W A S D or the arrow keys and drag to look around; on a phone use the stick under your thumb. A click or a tap on a door walks you there. The gate in the middle of the square leads to the messenger.';
+export const CITY_HOW = 'Walk with W A S D, where A and D step to the side, and drag with the mouse to look around; the arrow keys walk and turn. On a phone use the stick under your thumb. A click or a tap on a door walks you there. The gate in the middle of the square leads to the messenger.';
 /** The same for somebody who has just arrived, by the device in their hands. */
-export const CITY_HOW_KEYS = 'Walk with W A S D or the arrow keys, drag to look around. Click a door to walk there.';
+export const CITY_HOW_KEYS = 'Walk with W A S D and drag with the mouse to look around, or walk and turn with the arrow keys. Click a door to walk there.';
 export const CITY_HOW_HAND = 'Push the stick to walk, drag to look around. Tap a door to walk there.';
-/** Said to somebody who has come through the portal. */
-export const PLANET_NOTE = 'Another planet, with two suns. Something here is watching you, but nothing will hurt you. The portal behind you leads back.';
+/** On the notice board on the square (ui/city/village.ts) and its scroll (ui/city/InfoScroll.tsx). Every line must be true and match Help and Privacy. */
+export const CITY_INFO_TITLE = 'Not only games';
+export const CITY_INFO: [head: string, text: string][] = [
+  ['Serious apps', 'A messenger, calls, mail, a calendar, documents, spreadsheets, a disk, a password vault and tools for developers. Free, with no ads.'],
+  ['Safe', 'Chats, calls and your Disk are end-to-end encrypted: our server has no key to them. Passwords lie in the Vault, sealed on your devices.'],
+  ['Not end-to-end encrypted', 'For example what you publish, ordinary mail, questions to an AI, the Linux PC and where you walk in this village. Privacy has the whole list.'],
+];
+/** In Places: that there is a portal, and nothing of where. */
+export const PORTAL_HINT = 'And somewhere in the village two portals are hidden, to two other planets. Nobody will tell you where.';
+/** Under it: what one can drive (lib/city/ride.ts). */
+export const RIDES_HINT = 'Two cars and three electric scooters stand along the streets. Come near one and drive off.';
 export const CITY_KEYWORDS = ['3D village of apps', 'browser games in a 3D village', 'WebGL village', 'free browser games', 'free online tools'];
 
 export interface CityListApp { id: string; name: string; kind: 'game' | 'tool'; path: string; /** A site of its own. */ out?: boolean }

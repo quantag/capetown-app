@@ -71,6 +71,7 @@ export const I = {
   homeguard: <><path d="M4 11 12 4l8 7M6 9.500V20h12V9.500" /><path d="M12 4v6M9.500 10.500h5l-.7 4h-3.600z" /></>,
   synth: <><rect x="3" y="5" width="18" height="14" rx="2.500" /><path d="M3 12h18M8 12v7M12.500 12v7M17 12v7" /><circle cx="7" cy="8.500" r="1" /><circle cx="11" cy="8.500" r="1" /><path d="M15 8.500h3" /></>,
   penguins: <><path d="M12 3.500c3.300 0 5.500 2.700 5.500 7.500 0 5-1.500 9.500-5.500 9.500S6.500 16 6.500 11c0-4.800 2.200-7.500 5.500-7.500z" /><path d="M12 9.500c1.900 0 3 2 3 5s-1.100 6-3 6-3-3-3-6 1.100-5 3-5zM6.700 12 4 15.500M17.300 12l2.700 3.500M10.500 7h.01M13.500 7h.01" /></>,
+  fashion: <path d="M8.500 3.500c.7 2 6.300 2 7 0L21 7l-2.500 4-2-1v10.500h-9V10l-2 1L3 7z" />,
   hanoi: <><path d="M12 3.500v5M3.500 20.500h17" /><rect x="8.500" y="8.500" width="7" height="4" rx="2" /><rect x="6.500" y="12.500" width="11" height="4" rx="2" /><rect x="4.500" y="16.500" width="15" height="4" rx="2" /></>,
   pitSide: <><path d="M20 12c0-2.200-3.600-4-8-4s-8 1.800-8 4 3.600 4 8 4" /><path d="M9.500 13.500 12 16l-2.500 2.500" /></>,
   pitOver: <><path d="M12 4c-2.200 0-4 3.600-4 8s1.800 8 4 8 4-3.600 4-8" /><path d="M13.500 9.500 16 12l2.500-2.500" /></>,
@@ -137,7 +138,7 @@ export const I = {
 };
 
 export function Icon({ d, size = 24, stroke = 1.8 }: { d: ReactNode; size?: number; stroke?: number }) {
-  useSyncExternalStore(onTheme, iconSet);
+  useSyncExternalStore(onTheme, iconSet, iconSet);
   return (
     <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       {iconFor(d)}

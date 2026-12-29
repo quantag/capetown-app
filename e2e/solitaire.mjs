@@ -164,7 +164,7 @@ try {
   await A.click('button[name=sol-finish]');
   await A.waitForSelector('.solitaire[data-done="1"]');
   check('Finish plays out the rest, the stock too', (await attr(A, 'data-home')) === '52');
-  check('the win is told and counted', (await text(A, '[data-solstatus]')).startsWith('Solved in') && (await text(A, '[data-won]')).startsWith('Solved: 1'));
+  check('the win is told and counted', (await text(A, '[data-solstatus]')).startsWith('Solved in') && (await text(A, '.gamemodal [data-won]')).startsWith('Solved: 1'));
   await A.waitForTimeout(300);
   const k1 = await kept(A);
   check('the win and the best results are kept on the device', k1.won[1] === 1 && k1.best[1].m > 0 && k1.best[1].t >= 5);
@@ -192,7 +192,7 @@ try {
   const bad = JSON.parse(JSON.stringify(k2)); bad.game.w = [...bad.game.w, bad.game.w[0]]; bad.won = { 1: 'many', 3: -4 }; bad.best = { 1: { t: 'x', m: 1.5 } };
   await keep(A, bad);
   await A.click('.apps button[name=app-solitaire]'); await A.waitForSelector('.solitaire .solcard');
-  check('a broken stored game is dropped for a new deal, broken numbers count as nothing', (await attr(A, 'data-moves')) === '0' && (await A.getAttribute('button[name=sol-stock]', 'data-stock')) === '24' && (await A.locator('[data-won]').count()) === 0 && (await text(A, '[data-best]')) === '–');
+  check('a broken stored game is dropped for a new deal, broken numbers count as nothing', (await attr(A, 'data-moves')) === '0' && (await A.getAttribute('button[name=sol-stock]', 'data-stock')) === '24' && (await A.locator('.gamemodal [data-won]').count()) === 0 && (await text(A, '[data-best]')) === '–');
 
   // Every skin, Night Mode on and off: the cards keep their light faces, and nothing spills out of the table.
   await setGame(A, table({ draw: 3, found: [3, 1, 0, 2], waste: [C('9', 'H'), C('J', 'S'), C('4', 'D')], piles: [{ up: [C('K', 'S'), C('Q', 'H'), C('J', 'C'), C('10', 'D'), C('9', 'S'), C('8', 'D'), C('7', 'S'), C('6', 'D'), C('5', 'C'), C('4', 'H'), C('3', 'C'), C('2', 'D')] }, { down: [C('5', 'S')], up: [C('10', 'H')] }, { down: [C('6', 'S'), C('7', 'D')], up: [C('Q', 'S'), C('J', 'D')] }, {}, { down: [C('8', 'C'), C('8', 'S'), C('9', 'C'), C('K', 'C')], up: [C('5', 'H')] }, { down: [C('2', 'H'), C('3', 'H'), C('6', 'H'), C('7', 'H'), C('8', 'H')], up: [C('K', 'D'), C('Q', 'C')] }, { down: [C('3', 'D'), C('5', 'D'), C('9', 'D'), C('Q', 'D'), C('K', 'H'), C('J', 'H')], up: [C('10', 'S')] }] }));
@@ -239,7 +239,7 @@ try {
     await P.tap('button[name=sol-stock]');
     for (const su of 'SHDC') await P.tap(`.solcard[data-c="${C('K', su)}"]`);
     await P.waitForSelector('.solitaire[data-done="1"]');
-    check(`${w}×${h}: the game is won by taps, with no connection`, (await text(P, '[data-won]')).startsWith('Solved: 1'));
+    check(`${w}×${h}: the game is won by taps, with no connection`, (await text(P, '.gamemodal [data-won]')).startsWith('Solved: 1'));
     await ctx.setOffline(false);
     await ctx.close();
   }

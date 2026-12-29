@@ -7,6 +7,13 @@
 // mark the page so that they stay hidden. The same rules as src/lib/place.ts.
 // www. is only a way to the address without it: accounts and keys belong to one address.
 if (/^www\.(gatecape|getcapetown)\.app$/.test(location.hostname)) location.replace('https://' + location.hostname.slice(4) + location.pathname + location.search + location.hash);
+// "Enter" on gatecape.com leads here first (info/info.js): whoever has an account in this browser walks in its own village, as
+// themselves; anybody else goes on to the public one. The public site learns nothing by it: it is only opened, or not.
+if (location.hash === '#enter' && /^\/city\/?$/.test(location.pathname)) {
+  var mine = false;
+  try { mine = (localStorage.getItem('capetown.accounts') || '[]') !== '[]'; } catch (e) { /* storage blocked: nobody is signed in */ }
+  if (mine) history.replaceState(null, '', location.pathname); else location.replace('https://gatecape.com/city/');
+}
 try {
   var has = (localStorage.getItem('capetown.accounts') || '[]') !== '[]';
   var installed = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;

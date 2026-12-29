@@ -1,8 +1,8 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, Color, ConeGeometry, CylinderGeometry, DataArrayTexture, DoubleSide, EdgesGeometry, Group, HemisphereLight, DirectionalLight, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, LineBasicMaterial, LineSegments, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Object3D, PerspectiveCamera, RGBAFormat, Scene, ShaderMaterial, Sphere, SphereGeometry, SRGBColorSpace, CanvasTexture, PlaneGeometry, Vector3, WebGLRenderer, type Material } from 'three';
-import { ACROSS, CHUNK, DAY_S, EYE, SEA, SIZE, WATER, at, cell, daylight, hold, inside, isCube, isDoor, isNight, isPlant, look, type Game, type Happened, type Kind } from '../../lib/games/builder';
+import { BackSide, BoxGeometry, BufferAttribute, BufferGeometry, CapsuleGeometry, Color, ConeGeometry, CylinderGeometry, DataArrayTexture, DoubleSide, EdgesGeometry, Group, HemisphereLight, DirectionalLight, InstancedMesh, LinearFilter, LinearMipmapLinearFilter, LineBasicMaterial, LineSegments, LinearSRGBColorSpace, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Sprite, SpriteMaterial, Object3D, PerspectiveCamera, RGBAFormat, Scene, ShaderMaterial, Sphere, SphereGeometry, SRGBColorSpace, CanvasTexture, PlaneGeometry, Vector3, WebGLRenderer, type Material } from 'three';
+import { ACROSS, CHUNK, DAY_S, EYE, OUT, SEA, SIZE, WATER, at, cell, daylight, hold, inside, isCube, isDoor, isNight, isPlant, look, tool as toolNow, toolOf, CHART, ISLES, isleAt, type Game, type Happened, type Kind } from '../../lib/games/builder';
 import { TILE, TILES, DUSTY, signCanvas, tileData, toolCanvas } from './tiles';
 import { oneCube, partOf } from './mesh';
 
@@ -11,7 +11,10 @@ import { oneCube, partOf } from './mesh';
  * by the rules (lib/games/builder.ts), so nothing here casts a shadow and an ordinary phone keeps up. Creatures are
  * round, made of a few simple shapes with a dark line around them.
  */
-export interface View { draw: (g: Game, dt: number, input: { dig: boolean; dir: [number, number, number] | null }, still: boolean) => void; happened: (g: Game, o: Happened) => void; fit: () => void; ray: (x: number, y: number) => [number, number, number]; world: (g: Game, told: (done: number) => boolean) => Promise<boolean>; dispose: () => void }
+/** Somebody else on the island. `n` gives the colour. */
+export interface Friend { n: number; id: string; name: string; x: number; y: number; z: number; yaw: number; pitch: number; boat: boolean; out: boolean; hurt: boolean; digs: boolean; hold: number; step: number }
+export const FRIENDS = ['#ff7a59', '#2f9ff0', '#8a63e0', '#2fae5a'];
+export interface View { /** The others who play here. */ friends: Friend[]; draw: (g: Game, dt: number, input: { dig: boolean; dir: [number, number, number] | null }, still: boolean) => void; happened: (g: Game, o: Happened) => void; fit: () => void; ray: (x: number, y: number) => [number, number, number]; world: (g: Game, told: (done: number) => boolean) => Promise<boolean>; dispose: () => void }
 /** A colour for the shaders here, whose numbers go to the screen as they are. */
 const raw = (c: string) => new Color().setStyle(c, LinearSRGBColorSpace);
 const wait = () => new Promise<void>((r) => setTimeout(r));
@@ -162,6 +165,30 @@ export async function builder3d(canvas: HTMLCanvasElement, gl: WebGL2RenderingCo
     }));
     pair((s) => { to.add(limb('lid', [s * 0.155, 0.7, 0.325], (add) => add('ball', fur, [0, 0, 0], [0.135, 0.06, 0.09], 0, [0, 0, s * 0.35])), limb('arm', [s * 0.41, 0.48, 0.02], (add) => add('ball', fur, [s * 0.05, -0.09, 0], [0.075, 0.15, 0.075], 0.022)), limb('foot', [s * 0.18, 0.09, 0.03], (add) => add('ball', foot, [0, 0, 0.03], [0.12, 0.085, 0.16], 0.022))); });
   }
+  /** A person: a round head under a wide hat, a jacket and boots. The jacket and the band of the hat have the player's colour. */
+  function person(to: Group, col: string) {
+    to.add(limb('body', [0, 0, 0], (add) => {
+      add('pill', col, [0, 0.82, 0], [0.24, 0.22, 0.19], 0.026); add('box', '#7a4a2a', [0, 0.62, 0], [0.47, 0.08, 0.38], 0.016); add('box', '#ffd34d', [0, 0.62, 0.19], [0.1, 0.09, 0.03]);
+      add('ball', '#f2c19a', [0, 1.35, 0], [0.27, 0.27, 0.26], 0.026); add('ball', '#5b3420', [0, 1.4, -0.07], [0.275, 0.24, 0.225]);
+      pair((s) => { add('ball', W1, [s * 0.1, 1.37, 0.22], [0.065, 0.075, 0.04]); add('ball', B1, [s * 0.095, 1.365, 0.253], [0.03, 0.04, 0.015]); add('ball', '#f2a184', [s * 0.17, 1.27, 0.19], [0.045, 0.03, 0.03]); }); add('ball', '#e0a27a', [0, 1.31, 0.26], [0.035, 0.03, 0.035]); add('ball', '#8a3b34', [0, 1.225, 0.23], [0.06, 0.018, 0.02]);
+      add('ring', '#d9a55a', [0, 1.53, 0], [0.4, 0.045, 0.4], 0.022); add('ball', '#d9a55a', [0, 1.55, 0], [0.24, 0.2, 0.24], 0.022); add('ring', col, [0, 1.585, 0], [0.245, 0.07, 0.245]);
+    }));
+    pair((s) => { to.add(limb('arm', [s * 0.27, 1.02, 0], (add) => { add('pill', col, [s * 0.03, -0.16, 0], [0.07, 0.17, 0.07], 0.02); add('ball', '#f2c19a', [s * 0.03, -0.36, 0], [0.075, 0.075, 0.075], 0.018); }), limb('foot', [s * 0.12, 0.5, 0], (add) => { add('pill', '#4a5b8a', [0, -0.17, 0], [0.095, 0.17, 0.095], 0.02); add('ball', '#5b3420', [0, -0.42, 0.04], [0.105, 0.08, 0.15], 0.02); })); });
+  }
+  const mates = new Map<string, { all: Group; body: Object3D; arms: Object3D[]; feet: Object3D[]; tag: Sprite; held: Sprite; n: number; name: string }>(), people = new Map<number, Group>();
+  const tagOf = (name: string, col: string) => { const q = document.createElement('canvas'); q.width = 256; q.height = 56; const c = q.getContext('2d')!; c.font = '800 30px system-ui, sans-serif'; let t = [...name].slice(0, 22).join(''); while (t.length > 1 && c.measureText(t).width > 216) t = t.slice(0, -1); const w = c.measureText(t).width + 30; c.fillStyle = 'rgba(28,24,48,.8)'; c.beginPath(); c.roundRect(128 - w / 2, 4, w, 46, 14); c.fill(); c.fillStyle = col; c.fillRect(128 - w / 2 + 12, 43, w - 24, 4); c.fillStyle = '#fff'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(t, 128, 25); const x = new CanvasTexture(q); x.colorSpace = SRGBColorSpace; const s = new Sprite(new SpriteMaterial({ map: x, transparent: true, depthWrite: false, fog: false })); s.renderOrder = 4; s.position.y = 2.02; return s; };
+  const dropMate = (id: string) => { const d = mates.get(id); if (!d) return; scene.remove(d.all); const m = d.tag.material; m.map?.dispose(); m.dispose(); mates.delete(id); };
+  const drawMates = (list: Friend[], me: Game['me'], t: number) => {
+    for (const id of [...mates.keys()]) if (!list.some((f) => f.id === id)) dropMate(id);
+    for (const f of list) {
+      let d = mates.get(f.id); if (d && (d.n !== f.n || d.name !== f.name)) { dropMate(f.id); d = undefined; }
+      if (!d) { let model = people.get(f.n); if (!model) { model = new Group(); person(model, FRIENDS[f.n] ?? FRIENDS[0]); people.set(f.n, model); } const all = new Group(); all.add(...model.clone(true).children); const of = (n: string) => all.children.filter((c) => c.name === n), tag = tagOf(f.name, FRIENDS[f.n] ?? FRIENDS[0]), held = new Sprite(); held.scale.setScalar(0.42); held.position.set(-0.36, 0.72, 0.3); held.visible = false; all.add(tag, held); mates.set(f.id, d = { all, body: of('body')[0], arms: of('arm'), feet: of('foot'), tag, held, n: f.n, name: f.name }); scene.add(all); }
+      const far1 = Math.hypot(f.x - me.x, f.z - me.z), go = f.boat || f.out ? 0 : Math.sin(f.step * 2.6) * 0.75; d.all.position.set(f.x, f.y + (f.boat ? 0.05 : 0), f.z); d.all.rotation.set(f.out ? -Math.PI / 2 : 0, f.yaw + Math.PI, 0, 'YXZ');
+      d.feet.forEach((q, i) => { q.rotation.x = f.boat ? -1.35 : (i ? 1 : -1) * go; }); d.arms.forEach((q, i) => { q.rotation.x = f.digs && !i ? -1.3 + Math.sin(t * 16) * 0.5 : f.boat ? -0.9 + Math.sin(f.step * 2) * 0.3 : (i ? -1 : 1) * go * 0.7 - (f.hold && !i ? 0.7 : 0); }); d.body.rotation.x = f.boat ? 0 : Math.max(-0.25, Math.min(0.25, -f.pitch * 0.25)); d.body.scale.setScalar(f.hurt ? 1.06 : 1);
+      // The name keeps its size from afar, so that friends find each other.
+      const w = Math.max(1.1, far1 * 0.13); d.tag.scale.set(w, w * 56 / 256, 1); d.tag.position.y = f.out ? 0.6 : 1.9 + w * 0.12; d.tag.visible = far1 < 200; d.held.visible = f.hold > 0 && far1 < 30 && !f.boat && !f.out; if (d.held.visible) d.held.material = signM(f.hold);
+    }
+  };
   interface Doll { all: Group; size: number; body: Object3D; feet: Object3D[]; arms: Object3D[]; wings: Object3D[]; lids: Object3D[]; coil?: Object3D; gift?: Object3D; face?: Object3D; home: number[] }
   const kinds = new Map<Kind, Group>();
   const doll = (kind: Kind): Doll => {
@@ -171,8 +198,31 @@ export async function builder3d(canvas: HTMLCanvasElement, gl: WebGL2RenderingCo
   };
   const dolls = new Map<number, Doll>();
 
+  // Boats: a hull of planks, two benches and the oars.
+  const boatModel = new Group(); {
+    boatModel.add(limb('body', [0, 0, 0], (add) => {
+      add('box', '#c98f4e', [0, 0.02, 0], [0.86, 0.12, 1.5], 0.03); add('box', '#b97f42', [0, 0.05, -0.9], [0.68, 0.12, 0.42], 0.03);
+      pair((s) => { add('box', '#dfa964', [s * 0.45, 0.2, 0.02], [0.1, 0.34, 1.52], 0.03); add('box', '#e5b270', [s * 0.47, 0.39, 0.02], [0.16, 0.07, 1.56], 0.025); add('box', '#dfa964', [s * 0.24, 0.22, -0.98], [0.1, 0.34, 0.66], 0.03, [0, -s * 0.72, 0]); });
+      add('box', '#dfa964', [0, 0.2, 0.78], [0.9, 0.36, 0.1], 0.03); add('box', '#8a5a2c', [0, 0.26, 0.42], [0.84, 0.06, 0.24], 0.02); add('box', '#8a5a2c', [0, 0.26, -0.42], [0.84, 0.06, 0.2], 0.02); add('box', '#ea4f47', [0, 0.42, -1.2], [0.1, 0.16, 0.1], 0.025);
+    }));
+    pair((s) => boatModel.add(limb('oar', [s * 0.5, 0.44, 0], (add) => { add('ring', '#8a5a2c', [s * 0.42, -0.1, 0], [0.035, 1.25, 0.035], 0.016, [0, 0, s * 1.35]); add('box', '#e5b270', [s * 1.05, -0.25, 0], [0.34, 0.05, 0.17], 0.02, [0, 0, -s * 0.22]); })));
+  }
+  const boats: { all: Group; oars: Object3D[] }[] = []; let oarT = 0;
+  // The next islands on the horizon: flat pictures in the haze, each at its true place, so that it grows as one comes nearer.
+  const horizon = [[0, -1], [1, 0], [0, 1], [-1, 0]].map(([dx, dz]) => { const far1 = SIZE / 2 + SIZE + 2 * OUT - 40, m = new MeshBasicMaterial({ transparent: true, depthWrite: false, fog: false }), q = new Mesh(new PlaneGeometry(1, 1), m); q.position.set(SIZE / 2 + dx * far1, 0, SIZE / 2 + dz * far1); q.rotation.y = dx ? -dx * Math.PI / 2 : dz > 0 ? Math.PI : 0; q.renderOrder = -1; q.visible = false; scene.add(q); return { q, m, dx, dz }; });
+  const horizons = (g: Game) => horizon.forEach(({ q, m, dx, dz }) => {
+    const x = g.world.isle[0] + dx, z = g.world.isle[1] + dz; m.map?.dispose(); m.map = null; q.visible = Math.max(Math.abs(x), Math.abs(z)) <= CHART; if (!q.visible) return;
+    const is = ISLES[isleAt(g.world.seed, x, z)], c = document.createElement('canvas'); c.width = 256; c.height = 64; const p = c.getContext('2d')!; let s = (g.world.seed ^ (x * 7919 + z * 104729)) >>> 0; const r = () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 2 ** 32, kind = isleAt(g.world.seed, x, z), line = Array.from({ length: 65 }, (_, i) => { const e = Math.min(1, Math.min(i, 64 - i) / 14), u = Math.abs(i - 32) / 32; return e * (kind === 'fire' ? Math.max(0.12, 1 - u * 1.9 + (u < 0.07 ? -0.14 : 0)) : kind === 'needles' ? (i % 9 < 4 ? 0.5 + r() * 0.1 + (i % 4) * 0.12 : 0.06) : kind === 'dunes' && u < 0.24 ? 1 - u * 3.4 : kind === 'home' ? (i > 18 && i < 40 ? 0.95 : 0.35) : 0.35 + r() * 0.3 + (1 - u) * 0.3); });
+    const draw1 = (k: number, col: string) => { p.fillStyle = col; p.beginPath(); p.moveTo(0, 64); line.forEach((h, i) => p.lineTo(i * 4, 64 - h * 58 * k)); p.lineTo(256, 64); p.fill(); }; draw1(1, is.top); draw1(0.62, is.low);
+    const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace; m.map = t; m.needsUpdate = true; q.scale.set(108, is.high * 1.12, 1); q.position.y = SEA + 0.8 + is.high * 0.56;
+  });
+
   // Pebbles and spores in the air.
   const shots = new InstancedMesh(G3.ball, new MeshBasicMaterial(), 16); shots.frustumCulled = false; scene.add(shots); for (let i = 0; i < 16; i++) shots.setColorAt(i, new Color());
+
+  // What lies on the ground: the sign of the thing, always turned to the eyes. One material for each kind.
+  const lying: Sprite[] = [], signs = new Map<number, SpriteMaterial>();
+  const signM = (k: number) => { let m = signs.get(k); if (!m) { const t = new CanvasTexture(signCanvas(k)); t.colorSpace = SRGBColorSpace; signs.set(k, m = new SpriteMaterial({ map: t, alphaTest: 0.35 })); } return m; };
 
   // Crumbs that fly, the frame round the cube one looks at, and its cracks.
   const crumbs = new InstancedMesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial(), 90); crumbs.frustumCulled = false; scene.add(crumbs);
@@ -228,7 +278,15 @@ export async function builder3d(canvas: HTMLCanvasElement, gl: WebGL2RenderingCo
       d.wings.forEach((q, i) => { q.rotation.z = (i ? 1 : -1) * Math.sin(m.t * 22) * 0.75; });
       if (d.coil) { const up = m.ground ? 1 - Math.max(0, 0.35 - m.gift) * 1.4 : 1 + Math.min(0.9, Math.abs(m.vy) * 0.1); d.coil.scale.y = up; d.body.position.y = (up - 1) * 0.28; } else { d.body.rotation.z = go * (bird ? 0.16 : 0.07); d.body.position.y = Math.abs(go) * 0.05; if (m.kind !== 'rockling') d.body.scale.y = 1 + Math.sin(m.t * 3) * 0.015; if (d.gift && m.kind === 'sheep') { d.gift.position.y = d.body.position.y; d.gift.rotation.z = d.body.rotation.z; } }
     }
+    drawMates(self.friends, me, shared.uTime.value);
+    // Boats rock on the waves; the oars go while one rows.
+    oarT += dt * Math.min(9, Math.abs(me.boat?.v ?? 0)) * 0.55;
+    g.boats.forEach((q, i) => { let d = boats[i]; if (!d) { const all = boatModel.clone(true); boats.push(d = { all, oars: all.children.filter((c) => c.name === 'oar') }); scene.add(all); } const w = Math.sin(shared.uTime.value * 1.5 + q.id) * 0.03; d.all.visible = Math.hypot(q.x - me.x, q.z - me.z) < 90; d.all.position.set(q.x, SEA + 0.78 + w, q.z); d.all.rotation.set(w * 0.8, q.h, w * 1.2); d.oars.forEach((o, n) => { const s = n ? 1 : -1, mine = q === me.boat || self.friends.some((f) => f.boat && Math.hypot(f.x - q.x, f.z - q.z) < 0.9); o.rotation.set(0, mine ? Math.sin(oarT) * 0.5 * s : 0.5 * s, mine ? Math.cos(oarT) * 0.22 * s : 0.16 * s); }); });
+    for (let i = g.boats.length; i < boats.length; i++) boats[i].all.visible = false;
+    for (const { m, q } of horizon) if (q.visible) { m.color.copy(shared.uDay.value); m.opacity = wet ? 0 : 0.3 + Math.max(0, 1 - Math.hypot(q.position.x - me.x, q.position.z - me.z) / 260) * 0.9; }
     for (let i = 0; i < 16; i++) { const q = g.shots[i]; o3.rotation.set(0, 0, 0); o3.position.set(q?.x ?? 0, q?.y ?? -9, q?.z ?? 0); o3.scale.setScalar(q ? (q.mine ? 0.08 : 0.13 + Math.sin(q.t * 20) * 0.02) : 0); o3.updateMatrix(); shots.setMatrixAt(i, o3.matrix); if (q) shots.setColorAt(i, tint.set(q.mine ? '#dfe3ee' : '#7ff0c8')); } shots.instanceMatrix.needsUpdate = true; if (g.shots.length) shots.instanceColor!.needsUpdate = true;
+    g.drops.forEach((q, i) => { let s = lying[i]; if (!s) { lying.push(s = new Sprite(signM(q.k))); scene.add(s); } s.material = signM(q.k); s.visible = Math.hypot(q.x - me.x, q.z - me.z) < 40; s.position.set(q.x, q.y + 0.27 + Math.sin(q.t * 2.6) * 0.05, q.z); s.scale.setScalar(q.n > 1 ? 0.46 : 0.38); });
+    for (let i = g.drops.length; i < lying.length; i++) lying[i].visible = false; for (const m of signs.values()) m.color.setScalar(0.42 + l * 0.58);
     // What is too far away to be seen is not drawn.
     parts.forEach((p, i) => { const on = Math.hypot((i % ACROSS + 0.5) * CHUNK - me.x, (Math.floor(i / ACROSS) + 0.5) * CHUNK - me.z) < far + 12; p.solid.visible = on && p.solid.geometry.drawRange.count > 0; p.water.visible = on && p.water.geometry.drawRange.count > 0; });
 
@@ -241,23 +299,24 @@ export async function builder3d(canvas: HTMLCanvasElement, gl: WebGL2RenderingCo
     // The hand.
     const k = hold(g); if (holding !== k) heldNow(k); swing = Math.max(0, swing - dt * 4.2); if (input.dig && !swing) swing = 1;
     // While one digs or fights, the pick or the sword is in the hand. On a phone the bar shows what one holds.
-    tool = input.dig ? 0.35 : Math.max(0, tool - dt); const level = fight && g.tools.sword ? g.tools.sword : g.tools.pick, work = tool > 0 && level > 0 && g.mode === 'adventure', thing = !work && !coarse && k > 0;
-    heldMesh.visible = thing && isCube(k); flatThing.visible = work || (thing && !isCube(k)); if (work) show(toolCanvas(fight && g.tools.sword ? 'sword' : 'pick', level)); else if (flatThing.visible) show(signCanvas(k));
+    tool = input.dig ? 0.35 : Math.max(0, tool - dt); const held = toolOf(k), sword = toolNow(g, 'sword').l, level = held?.[0] === 'sword' || (fight && sword) ? sword : toolNow(g, 'pick').l, work = tool > 0 && level > 0 && g.mode === 'adventure', thing = !work && !coarse && k > 0 && !me.boat;
+    heldMesh.visible = thing && isCube(k); flatThing.visible = work || (thing && !isCube(k)); if (work) show(toolCanvas(held?.[0] === 'sword' || (fight && sword) ? 'sword' : 'pick', level)); else if (flatThing.visible) show(signCanvas(k));
     const s = Math.sin(swing * Math.PI), near = Math.min(1, W / H), i = [Math.floor(me.x), Math.floor(me.y + 1), Math.floor(me.z)] as const, here = inside(...i) ? Math.max(l * 0.62 + 0.38, 0) * Math.max(0.35, g.world.sky[at(...i)] / 15) + (g.world.lamp[at(...i)] / 15) * 0.5 : 1;
     (heldSkin.uniforms.uDay.value as Color).setScalar(Math.min(1, here)); hand.position.set(0.36 * near + 0.06 - s * 0.12, -0.33 + bob * 0.5 + s * 0.1, -0.62 - s * 0.16); heldMesh.scale.setScalar(0.17); heldMesh.rotation.set(0.12 - s * 0.7, isPlant(k) || isDoor(k) ? -0.25 : 0.72, 0); flatM.color.setScalar(Math.min(1, here + 0.15)); flatThing.scale.setScalar(work ? 0.36 : 0.24); flatThing.position.set(0, work ? 0.09 : 0.02, 0); flatThing.rotation.set(-s * 0.9, -0.35, work ? 0.5 + s * 0.9 : 0);
     renderer.render(scene, camera);
     if (import.meta.env.DEV) (window as unknown as { __builderInfo?: unknown }).__builderInfo = { ...renderer.info.render, slow, sea: inSea, night: isNight(g.time) };
   };
-  const PUFF: Partial<Record<Kind, string[]>> = { grumble: ['#8b5fd6', '#c9a9ff', '#ffe08a'], king: ['#5a3fc0', '#ffc93f', '#ea4f47', '#ffffff'], sproing: ['#ff8fc4', '#ffd0e6', '#c9cede'], puffcap: ['#3aa79c', '#eafff6', '#fdf0d6'], flit: ['#2b4c7e', '#7fb0e8', '#ffe36a'], rockling: ['#9aa0b1', '#b4bac8', '#b06cf5'] };
-  return {
-    draw, fit,
+  const PUFF: Partial<Record<Kind, string[]>> = { grumble: ['#8b5fd6', '#c9a9ff', '#ffe08a'], king: ['#5a3fc0', '#ffc93f', '#ea4f47', '#ffffff'], sproing: ['#ff8fc4', '#ffd0e6', '#c9cede'], puffcap: ['#3aa79c', '#eafff6', '#fdf0d6'], flit: ['#2b4c7e', '#7fb0e8', '#ffe36a'], rockling: ['#9aa0b1', '#b4bac8', '#b06cf5'], hen: ['#ffb347', '#ffe2ae', '#ffffff'], sheep: ['#ffffff', '#fffaff', '#e7c9dd'], penguin: ['#2f3a55', '#fff8ea', '#bff0ff'] };
+  const self: View = {
+    friends: [], draw, fit,
     happened: (g, o) => {
       if (o.dug && o.at) crumble(o.at[0] + 0.5, o.at[1] + 0.5, o.at[2] + 0.5, DUSTY[o.dug] ?? ['#fff'], 14); else if (o.tick && o.at) { const d = [g.me.x - o.at[0] - 0.5, g.me.y + EYE - o.at[1] - 0.5, g.me.z - o.at[2] - 0.5], m = Math.max(...d.map(Math.abs)); crumble(o.at[0] + 0.5 + d[0] / m * 0.55, o.at[1] + 0.5 + d[1] / m * 0.55, o.at[2] + 0.5 + d[2] / m * 0.55, DUSTY[o.tick] ?? ['#fff'], 3, 0.4, 2); }
       if (o.put || o.ate) swing = 1; for (const q of o.popped ?? []) crumble(q.x, q.y + 0.5, q.z, PUFF[q.kind] ?? ['#fff'], q.kind === 'king' ? 60 : 24, q.kind === 'king' ? 1.8 : 0.7, 5); if (o.hit) fight = true; else if (o.tick || o.dug) fight = false; if (o.shot) swing = 1; if (o.gift && o.at) crumble(o.at[0] + 0.5, o.at[1] + 0.7, o.at[2] + 0.5, DUSTY[o.gift] ?? ['#fff'], 14); if (o.hurt) shake = 1;
       if (o.splash) crumble(g.me.x, SEA + 1, g.me.z, ['#ffffff', '#bff0ff'], 22, 1.2, 5);
     },
     ray: (x, y) => { v3.set(x / W * 2 - 1, 1 - y / H * 2, 0.5).unproject(camera).sub(camera.position).normalize(); return [v3.x, v3.y, v3.z]; },
-    world: async (g, told) => { for (const d of dolls.values()) scene.remove(d.all); dolls.clear(); eyeY = g.me.y; let t0 = performance.now(); for (let i = 0; i < parts.length; i++) { paint(g, i); if (performance.now() - t0 > 24) { if (!told((i + 1) / parts.length)) return false; await wait(); t0 = performance.now(); } } g.world.dirty.clear(); try { await renderer.compileAsync(scene, camera); } catch { /* they are made with the first picture then */ } return told(1); },
-    dispose: () => { canvas.removeEventListener('webglcontextlost', lost); canvas.removeEventListener('webglcontextrestored', found); scene.traverse((q) => { const m = q as Mesh; m.geometry?.dispose?.(); for (const x of [m.material].flat()) (x as Material | undefined)?.dispose?.(); }); for (const t of pictures.values()) t.dispose(); for (const m of kinds.values()) m.traverse((q) => (q as Mesh).geometry?.dispose?.()); for (const q of Object.values(G3)) q.dispose(); tiles.dispose(); renderer.dispose(); gl.getExtension('WEBGL_lose_context')?.loseContext(); },
+    world: async (g, told) => { for (const d of dolls.values()) scene.remove(d.all); dolls.clear(); eyeY = g.me.y; horizons(g); let t0 = performance.now(); for (let i = 0; i < parts.length; i++) { paint(g, i); if (performance.now() - t0 > 24) { if (!told((i + 1) / parts.length)) return false; await wait(); t0 = performance.now(); } } g.world.dirty.clear(); try { await renderer.compileAsync(scene, camera); } catch { /* they are made with the first picture then */ } return told(1); },
+    dispose: () => { canvas.removeEventListener('webglcontextlost', lost); canvas.removeEventListener('webglcontextrestored', found); scene.traverse((q) => { const m = q as Mesh; m.geometry?.dispose?.(); for (const x of [m.material].flat()) (x as Material | undefined)?.dispose?.(); }); for (const t of pictures.values()) t.dispose(); for (const m of signs.values()) { m.map?.dispose(); m.dispose(); } for (const id of [...mates.keys()]) dropMate(id); for (const m of [...kinds.values(), ...people.values()]) m.traverse((q) => (q as Mesh).geometry?.dispose?.()); for (const q of Object.values(G3)) q.dispose(); tiles.dispose(); renderer.dispose(); gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
+  return self;
 }

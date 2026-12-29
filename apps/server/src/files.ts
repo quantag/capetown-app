@@ -4,7 +4,7 @@
 import type { FastifyInstance } from 'fastify';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, readdir, readFile, rename, stat, statfs, unlink, writeFile } from 'node:fs/promises';
+import { copyFile, link, mkdir, readdir, readFile, rename, stat, statfs, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -167,6 +167,28 @@ export async function takeUpload(id: string, body: Readable, size: number): Prom
   }
   await stored(id, size);
   return 'ok';
+}
+
+/**
+ * The bytes of one upload under the id of another one as well (a file of a chat that goes on somebody's Disk). Bytes
+ * never change once they are there, so both names point at the same ones on the disk (a hard link), and they go when
+ * the last name goes. Where the file system cannot do that they are copied. `to` was taken with claimDisk.
+ */
+export async function sameBytes(from: string, to: string, size: number): Promise<boolean> {
+  if (config.away) return false;
+  if (!(await stat(blobPath(from)).catch(() => null)) && !(several && (await pull(from)))) return false;
+  if ((await stat(blobPath(from)).catch(() => null))?.size !== size) return false;
+  const tmp = `${blobPath(to)}.part`;
+  try {
+    await link(blobPath(from), blobPath(to)).catch(async (e) => {
+      if (e?.code === 'ENOENT' || e?.code === 'EEXIST') throw e;
+      await copyFile(blobPath(from), tmp);
+      if ((await stat(tmp)).size !== size) throw new Error('size mismatch');
+      await rename(tmp, blobPath(to));
+    });
+  } catch { await gone(tmp); return false; }
+  await stored(to, size);
+  return true;
 }
 
 /** The file for a download: from this store, or fetched from another one first. Null: there is no such file. */
@@ -339,6 +361,8 @@ export async function expire(): Promise<number> {
   // closed before the list was written) is not a file of the Disk. Nothing that is in a list is ever touched here.
   await pool.query(`UPDATE attachments a SET deleted_at = now() WHERE a.disk AND a.deleted_at IS NULL AND a.created_at < now() - interval '1 day'
                       AND NOT EXISTS (SELECT 1 FROM disk_items i WHERE i.file = a.id)`);
+  // The mark of a chat's file that is no longer on a Disk: the file itself has left the chat's storage by then (30 days).
+  await pool.query(`DELETE FROM disk_tags t WHERE NOT t.keep AND t.at < now() - interval '70 days' AND NOT EXISTS (SELECT 1 FROM disk_items i WHERE i.id = t.item)`);
   // The row of a deleted file stays for 35 days, longer than any left-over of it can, so that nothing brings it back.
   await pool.query(`DELETE FROM attachments WHERE deleted_at < now() - interval '35 days' AND stores = '{}'`);
   return Number((await pool.query(`SELECT count(*)::int AS n FROM attachments WHERE deleted_at < now() - interval '1 day' AND stores <> '{}'`)).rows[0].n);

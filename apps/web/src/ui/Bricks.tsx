@@ -216,7 +216,7 @@ function BricksGame({ onClose, duel, onChallenge }: { onClose: () => void; duel?
   const status = !hud ? '' : done ? 'Your result is in the chat.' : over ? 'No life left.' : hud.paused ? 'Paused.' : hud.phase === 'ready' ? 'Tap, click or press Space to start the ball.' : 'Move the bar with your finger, the mouse or the arrow keys.';
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal bricks" onClick={(e) => e.stopPropagation()} data-bricks={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
+      <div className="modal gamemodal gside bricks" onClick={(e) => e.stopPropagation()} data-bricks={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-level={hud?.level ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
         <GameHead game="bricks" duel={!!duel} title={duel ? 'Bricks challenge' : 'Bricks'} about={<>{duel ? 'A challenge: everyone in the chat plays from level 1 with three lives and the same bonuses. You have one try; your score goes into the chat, end-to-end encrypted.' : 'Some bricks drop a bonus: catch it with the bar. A red prize brick always drops the gun: for a few seconds the bar shoots at the bricks by itself. The game and your best score stay on this device, so it works with no connection too. With "Challenge" your friends play the same game and the chat ranks the scores.'}</>} onClose={onClose} />
         <div className="body">
           {hud && <>

@@ -4,7 +4,7 @@
 // Boom (code id "cellars"), the first-person shooter for one player, on its public page, which is the same window as
 // in the account: keys and the mouse on a computer, the stick and the buttons on a phone (two thumbs at once, and
 // the page must not scroll), weapons, doors, pause, what is kept on the device, the end of a level and of a game.
-// The rules themselves and all four levels, walked by a test player, are in apps/web/test/cellars.test.ts.
+// The rules themselves and all six levels, walked by a test player, are in apps/web/test/cellars.test.ts.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
@@ -98,13 +98,13 @@ try {
   check('a click goes on after a pause, without a shot', (await game(A)).cool === 0);
 
   // A key door, and the way out.
-  await stand(A, 1, 13.5, 10.5, 0);
+  await stand(A, 1, 12.5, 17.5, Math.PI);
   await A.keyboard.down('w'); await until(A, () => document.querySelector('.cellars [data-clnote]')?.textContent.includes('Find the red key')); await A.keyboard.up('w');
   check('a key door says which key it wants', true);
   await A.evaluate(() => { window.__cellars.current.keys.red = true; });
-  await A.keyboard.down('w'); await until(A, () => window.__cellars.current.x > 15); await A.keyboard.up('w');
+  await A.keyboard.down('w'); await until(A, () => window.__cellars.current.x < 9.3); await A.keyboard.up('w');
   check('with the key it opens', true);
-  await stand(A, 1, 19.5, 11.5, 0);
+  await stand(A, 1, 1.9, 16.5, Math.PI);
   await A.keyboard.down('w'); await until(A, () => document.querySelector('.cellars')?.dataset.level === '2'); await A.keyboard.up('w');
   check('the last switch opens level 2', /Pithead done: \+\d+/.test(await A.textContent('.cellars')) && (await A.textContent('.cellars')).includes('Winding house'));
   const after = await num(A, 'data-score');
@@ -125,7 +125,7 @@ try {
   check('a game that is over is not kept, the best score is', k2.game === undefined && k2.best >= after);
   await A.click('.cellars button[name=cl-again]'); await inState(A, 'ready');
   check('New game starts at level 1 with nothing', (await num(A, 'data-score')) === 0 && (await A.getAttribute('.cellars', 'data-level')) === '1');
-  await stand(A, 4, 19.5, 13.2, Math.PI / 2);
+  await stand(A, 6, 30.5, 28.9, Math.PI / 2);
   await A.keyboard.down('w'); await inState(A, 'over'); await A.keyboard.up('w');
   check('the last way out: "You made it!"', (await A.textContent('.cellars .mzover')).includes('You made it!') && (await A.getAttribute('.cellars', 'data-won')) === '');
   // The picture is painted, not one flat colour.

@@ -278,6 +278,7 @@ export function Login({ bare }: { bare?: boolean } = {}) {
         {!bare && <>
           <img src="/icon-192.png" width={72} height={72} alt="" />
           <h1 {...(to ? { 'data-opensprofile': '' } : {})}>{to ? `Message @${to}` : 'GateCape'}</h1>
+          {to && <p data-firststep>First say who you are. You write your message in the next step.</p>}
           {!to && <p className="muted">Private chat and calls. Messages, files and calls are end-to-end encrypted: only your devices hold the keys.</p>}
           {!(to && own) && <OpensApp />}
         </>}

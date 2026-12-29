@@ -369,10 +369,50 @@ WITH moved AS (
 INSERT INTO fame_runs (user_id, game, opt, v, ref, at)
 SELECT user_id, game, opt, v, 'best-' || game || '-' || opt, at FROM moved ON CONFLICT DO NOTHING;
 
+-- Coins (coins.ts): sums per account, and what the last day of a change brought. No times, no list of events.
+-- `earned` is all that ever came in, `before` the same as the day began (what others see), `n_before`
+-- the number `n` as the day began (for whoever shows it exactly), `found` a bit per coin
+-- found on the planet that day, `wins` random marks of the games won that day, `fame_before` what the halls had paid
+-- when the account left them, `halls_seen` whether the places from before there were coins were looked at.
+CREATE TABLE IF NOT EXISTS coins (
+  user_id     uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  n           integer NOT NULL DEFAULT 0 CHECK (n >= 0),
+  earned      integer NOT NULL DEFAULT 0,
+  before      integer NOT NULL DEFAULT 0,
+  n_before    integer NOT NULL DEFAULT 0,
+  day         date NOT NULL,
+  found       integer NOT NULL DEFAULT 0,
+  wins        jsonb NOT NULL DEFAULT '{}',
+  chests      integer NOT NULL DEFAULT 0,
+  fame_before integer NOT NULL DEFAULT 0,
+  halls_seen  boolean NOT NULL DEFAULT false
+);
+-- The highest place a table of the halls has paid for, and how much it paid. Erased when the person leaves the halls.
+CREATE TABLE IF NOT EXISTS coins_fame (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  game    text NOT NULL,
+  opt     text NOT NULL DEFAULT '',
+  place   integer NOT NULL,
+  paid    integer NOT NULL,
+  PRIMARY KEY (user_id, game, opt)
+);
+
 -- How often each game was played, by everybody together (plays.ts). Totals only: not who, not when.
 CREATE TABLE IF NOT EXISTS game_plays (
   game text PRIMARY KEY,
   n    bigint NOT NULL
+);
+
+-- How many accounts have an app in their Favorites (favorites.ts). `mark` is a keyed hash of the account and the app, so
+-- that a copy of the table alone names nobody; `key` says which key made it. No time. app_stars_day: the public numbers, drawn once a day.
+CREATE TABLE IF NOT EXISTS app_stars (
+  app  text NOT NULL,
+  mark bytea PRIMARY KEY,
+  key  text NOT NULL
+);
+CREATE TABLE IF NOT EXISTS app_stars_day (
+  day    date PRIMARY KEY,
+  counts jsonb NOT NULL
 );
 
 -- Screen time: how long an account had the app open and in use, one number per day of the person's own calendar
@@ -519,6 +559,15 @@ CREATE TABLE IF NOT EXISTS calendar_lines (
 );
 CREATE INDEX IF NOT EXISTS calendar_lines_target ON calendar_lines (target, at);
 CREATE INDEX IF NOT EXISTS calendar_lines_at ON calendar_lines (at);
+
+-- Lines of Mail to the sites of a letter's pictures (tester.ts, PICTURES), kept the same way and as long.
+CREATE TABLE IF NOT EXISTS picture_lines (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  at      timestamptz NOT NULL DEFAULT now(),
+  target  bytea NOT NULL
+);
+CREATE INDEX IF NOT EXISTS picture_lines_target ON picture_lines (target, at);
+CREATE INDEX IF NOT EXISTS picture_lines_at ON picture_lines (at);
 
 -- Lines of MultiAI to AI services that a person named themselves (tester.ts, AI), kept the same way and as long.
 CREATE TABLE IF NOT EXISTS ai_lines (
@@ -725,6 +774,19 @@ CREATE TABLE IF NOT EXISTS disk_items (
   at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS disk_items_user ON disk_items (user_id);
+-- The files of chats, which the account's devices put on the Disk by themselves. `tag`: which file of a chat a row came
+-- from, in a form only the account's devices can make, so that each file goes in once. The tag outlives its row: what
+-- the person deleted from the Disk, or somebody deleted from the chat, does not come back. `keep`: for as long as the
+-- account is there (a file of Saved Messages, whose upload has no end); the others go once the chat's upload is long gone.
+CREATE TABLE IF NOT EXISTS disk_tags (
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  tag     TEXT NOT NULL,
+  item    UUID,
+  keep    BOOLEAN NOT NULL DEFAULT false,
+  at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, tag)
+);
+CREATE INDEX IF NOT EXISTS disk_tags_at ON disk_tags (at);
 
 -- ---------- business accounts ----------
 -- A business is a page of its own with its own @username, run by several people: whoever made it is its owner and
@@ -838,4 +900,50 @@ CREATE TABLE IF NOT EXISTS way_lifts (
   way_hash bytea PRIMARY KEY,
   user_id  uuid NOT NULL,
   at       timestamptz NOT NULL DEFAULT now()
+);
+-- ---------- houses on the kind planet ----------
+-- What people built on their plot (houses.ts): a list of ready pieces, three bytes each; no text, no picture.
+-- Everybody can see it. `v` is new at every change and never the same twice, on any plot.
+CREATE SEQUENCE IF NOT EXISTS house_v;
+CREATE TABLE IF NOT EXISTS houses (
+  user_id   uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  plot      integer NOT NULL UNIQUE CHECK (plot BETWEEN 1 AND 999),
+  body      bytea NOT NULL CHECK (octet_length(body) <= 3600),
+  v         bigint NOT NULL,
+  show_name boolean NOT NULL DEFAULT false
+);
+-- A moderator took this account's house down: it takes no plot until then. Apart from the plot, so that giving it
+-- back does not undo this.
+CREATE TABLE IF NOT EXISTS house_bans (
+  user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  reason  text NOT NULL,
+  until   timestamptz NOT NULL
+);
+-- A report about a house keeps what was seen, because the owner can rebuild it. Erased when the report is closed.
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS house integer;
+ALTER TABLE reports ADD COLUMN IF NOT EXISTS house_body bytea;
+
+-- GateCape Village (city.ts). How many people were there in an hour, visitors and accounts: two sums, for 90 days.
+CREATE TABLE IF NOT EXISTS city_hours (
+  hour   timestamptz PRIMARY KEY,
+  guests integer NOT NULL DEFAULT 0,
+  users  integer NOT NULL DEFAULT 0
+);
+-- Somebody met there was blocked, perhaps one who shows no name: the two are never put into one room again.
+CREATE TABLE IF NOT EXISTS city_blocks (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  other   uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, other)
+);
+CREATE INDEX IF NOT EXISTS city_blocks_other ON city_blocks (other);
+
+-- The mirror of the uploaded files on another server (deploy/mirror): one row, written by that program, read by the
+-- monitor. No row: there is no mirror.
+CREATE TABLE IF NOT EXISTS file_mirror (
+  id    int PRIMARY KEY CHECK (id = 1),
+  at    timestamptz NOT NULL,             -- when the other server last answered
+  files bigint NOT NULL,
+  bytes bigint NOT NULL,
+  free  bigint NOT NULL,
+  note  text NOT NULL DEFAULT ''          -- what is wrong, if anything is
 );

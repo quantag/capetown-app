@@ -13,6 +13,8 @@ export interface AppGroup { id: string; name: string }
 
 /** The subfolder that shows everything, as the folder did before there were subfolders. */
 export const ALL = 'all';
+/** The folder of the apps with a star (lib/favorites.ts), the first one of Apps while there is one. */
+export const FAVORITES_FOLDER = 'favorites';
 export const OTHER: AppGroup = { id: 'other', name: 'Other' };
 
 export const GAME_GROUPS: AppGroup[] = [
@@ -25,7 +27,7 @@ export const GAME_GROUPS: AppGroup[] = [
 
 export const GAME_GROUP: Record<string, string> = {
   chess: 'board', checkers: 'board', reversi: 'board', solitaire: 'board', preferans: 'board',
-  doubles: 'puzzle', mines: 'puzzle', sudoku: 'puzzle', hanoi: 'puzzle', fives: 'puzzle', crates: 'puzzle', penguins: 'puzzle', blocks: 'puzzle', pit: 'puzzle',
+  fashion: 'create', doubles: 'puzzle', mines: 'puzzle', sudoku: 'puzzle', hanoi: 'puzzle', fives: 'puzzle', crates: 'puzzle', penguins: 'puzzle', blocks: 'puzzle', pit: 'puzzle',
   bricks: 'arcade', maze: 'arcade', python: 'arcade', coconuts: 'arcade', claim: 'arcade', skyguard: 'arcade', rooftops: 'arcade', bomber: 'arcade', volley: 'arcade', trains: 'arcade',
   salvo: 'action', buggies: 'action', rotors: 'action', ahoy: 'action', cellars: 'action', kingdoms: 'action', empires: 'action', homeguard: 'action',
   builder: 'create', pizza: 'create',
@@ -38,6 +40,7 @@ export const GAME_GROUP: Record<string, string> = {
  */
 export const TOOL_GROUPS: AppGroup[] = [
   { id: 'productivity', name: 'Productivity' },
+  { id: 'office', name: 'Office' },
   { id: 'ai', name: 'AI' },
   { id: 'development', name: 'Development' },
   { id: 'life', name: 'Life' },
@@ -49,11 +52,12 @@ export const TOOL_GROUPS: AppGroup[] = [
 export const TOOLS_REST: AppGroup = { id: 'tools', name: 'Tools' };
 
 export const TOOL_GROUP: Record<string, string> = {
-  docs: 'productivity', sheet: 'productivity', pdfs: 'productivity', pdf: 'productivity', calendar: 'productivity', tasks: 'productivity', contacts: 'productivity', mail: 'productivity', disk: 'productivity', fm: 'productivity',
+  docs: 'office', sheet: 'office', slides: 'office',
+  pdfs: 'productivity', pdf: 'productivity', calendar: 'productivity', tasks: 'productivity', contacts: 'productivity', mail: 'productivity', disk: 'productivity', fm: 'productivity',
   multiai: 'ai', cars: 'ai',
-  pc: 'development', code: 'development', git: 'development', ssh: 'development', db: 'development', tester: 'development', monitor: 'development', vpn: 'development',
+  projects: 'development', pc: 'development', code: 'development', git: 'development', ssh: 'development', db: 'development', tester: 'development', monitor: 'development', vpn: 'development', boomedit: 'development',
   weather: 'life', money: 'life', astro: 'life', food: 'life', ebook: 'life',
-  photoedit: 'media', photo: 'media', convert: 'media',
+  photoedit: 'media', photo: 'media', stickers: 'media', convert: 'media',
   synth: 'music', tuner: 'music', dj: 'music',
   business: 'business', market: 'business', termin: 'business',
   vr: 'vr', vrchat: 'vr',
@@ -80,4 +84,4 @@ export const nameFound = (name: string, q: string): boolean => plain(name).inclu
 /** The name over an open folder of Apps ('games' or a folder of tools), or over the subfolder of Games open in it. */
 export const folderName = (folder: string, sub: string | null): string => folder === 'games'
   ? (sub === ALL ? 'All games' : sub ? [...GAME_GROUPS, OTHER].find((g) => g.id === sub)?.name ?? 'Games' : 'Games')
-  : [...TOOL_GROUPS, TOOLS_REST].find((g) => g.id === folder)?.name ?? TOOLS_REST.name;
+  : folder === FAVORITES_FOLDER ? 'Favorites' : [...TOOL_GROUPS, TOOLS_REST].find((g) => g.id === folder)?.name ?? TOOLS_REST.name;

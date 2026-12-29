@@ -4,7 +4,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { config } from '../src/config.js';
 import { resetCounters } from '../src/shared.js';
-import { AI, CALENDAR, calendarPort, GIT, TESTER, resetTesterLimits, takeLine, testerPort, tlsHello } from '../src/tester.js';
+import { AI, CALENDAR, calendarPort, GIT, PICTURES, TESTER, resetTesterLimits, takeLine, testerPort, tlsHello } from '../src/tester.js';
 
 describe('what the Tester line passes', () => {
   it('only the first record of a TLS handshake opens it', () => {
@@ -71,12 +71,19 @@ describe('the numbers of the Tester line', () => {
     expect(await takeLine([['a', L]], 'y:443', GIT)).toBe(null);
     expect(await takeLine([['a', L]], 'z:443', GIT)).toBe('places');
     expect(GIT.port).toBe(calendarPort);
-    expect(new Set([GIT, CALENDAR, AI, TESTER].map((k) => k.table)).size).toBe(4);
+    expect(new Set([GIT, CALENDAR, AI, TESTER, PICTURES].map((k) => k.table)).size).toBe(5);
+    expect(PICTURES.port).toBe(calendarPort);
   });
   it('what each kind may carry', () => {
     const MB = 1024 ** 2, of = (k: typeof AI) => [k.room.anybody.places, k.room.anybody.day, k.room.anybody.bytes / MB, k.room.sent / MB, k.room.got / MB, k.room.quietMs / 1000, k.room.lifeMs / 1000];
     expect(of(TESTER)).toEqual([10, 500, 50, 1, 8, 30, 60]);
     expect(of(CALENDAR)).toEqual(of(TESTER));
+    expect(of(PICTURES)).toEqual([60, 900, 150, 1 / 32, 8, 30, 60]);
+    // Small requests by the hundred: the pieces a day's bytes are taken in must leave room for every line of the day.
+    const a = PICTURES.room.anybody;
+    expect(a.out! / PICTURES.room.outSlab!).toBeGreaterThanOrEqual(a.day);
+    expect(a.bytes / PICTURES.room.slab!).toBeGreaterThanOrEqual(a.day);
+    expect([TESTER, CALENDAR, GIT, AI, PICTURES].filter((k) => k.strangers)).toEqual([PICTURES]);
     expect(of(GIT)).toEqual([6, 600, 500, 60, 110, 60, 600]);
     expect(of(AI)).toEqual([5, 500, 50, 2, 8, 180, 600]);
     expect(AI.room.admin).toBe(TESTER.room.admin);

@@ -109,7 +109,7 @@ export default function FameTable({ game: first, opt: firstOpt, onClose }: { gam
           )}
           {ask === 'leave' && (
             <div className="fameask">
-              <span className="small">Leave the halls of fame? Your name and all your results are erased from every table.</span>
+              <span className="small">Leave the halls of fame? Your name and all your results are erased from every table. Your coins stay.</span>
               <button name="fame-leave-yes" disabled={busy} onClick={() => run(fameLeave)}>Leave</button>
               <button className="secondary" onClick={() => setAsk(null)}>Stay</button>
             </div>

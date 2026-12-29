@@ -8,6 +8,7 @@ import { LEND_MS, offer, onAsked, question, refuse, typed, give, type Asked } fr
 import { FaceCancelled, faceName } from '../lib/vault/face';
 import { endLease } from '../lib/vault/apps';
 import { I, Icon } from './icons';
+import './vault.css';
 
 /**
  * Another device of mine is opening the Vault and needs this one's check (lib/vault/lend.ts). The question appears by

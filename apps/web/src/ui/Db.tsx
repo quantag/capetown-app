@@ -14,6 +14,9 @@ import { saveFile } from '../lib/files/device';
 import { loadBook as loadSsh, title as sshTitle } from '../lib/ssh/store';
 import { VaultClosed, endLease, vaultChoose } from '../lib/vault/apps';
 import { onToolsArrived } from '../lib/tools/changed';
+import type { Opened } from '../lib/projects/start';
+import { EnvBar, EnvTag } from './EnvTag';
+import { Full } from './Full';
 import { Ask, CellView, ColumnForm, Columns, EditGrid, useDraft, useLeave, type Guard } from './DbEdit';
 import { Grid, Paged, Pager, SIZES } from './DbGrid';
 import { I, Icon } from './icons';
@@ -42,9 +45,9 @@ function useSize(): [number, (n: number) => void] {
   return [size, (n) => { set(n); try { localStorage.setItem('capetown.db.rows', String(n)); } catch { /* for this window only */ } }];
 }
 
-export default function Db({ onClose }: { onClose: () => void }) {
+export default function Db({ onClose, start }: Opened) {
   const [book, setBook] = useState<Book | null>(null);
-  const [page, setPage] = useState<Page>({ is: 'list' });
+  const [page, setPage] = useState<Page>(start?.is === 'add' ? { is: 'edit' } : start?.is === 'edit' ? { is: 'edit', id: start.id } : start?.is === 'open' ? { is: 'work', id: start.id } : { is: 'list' });
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [servers, setServers] = useState<{ id: string; title: string }[]>([]);
@@ -53,8 +56,8 @@ export default function Db({ onClose }: { onClose: () => void }) {
   const back = (said?: string) => { setNote(said ?? null); setPage({ is: 'list' }); again(); };
   if (!book) return <Box name="DB" onClose={onClose}>{err ? <p className="error small" role="alert">{err}</p> : <p className="small muted">…</p>}</Box>;
   const one = page.is !== 'list' && page.id ? book.conns.find((c) => c.id === page.id) : undefined;
-  if (page.is === 'edit') return <Edit book={book} conn={one} servers={servers} onBack={back} onClose={onClose} />;
-  if (page.is === 'work' && one) return <Work key={one.id} conn={one} book={book} onBack={() => back()} onClose={onClose} onBook={again} />;
+  if (page.is === 'edit') return <Edit book={book} conn={one} servers={servers} onBack={start ? onClose : back} onClose={onClose} onDone={start?.is === 'add' ? (c) => start.done(c.id, title(c)) : undefined} />;
+  if (page.is === 'work' && one) return <Work key={one.id} conn={one} book={book} onBack={start ? onClose : () => back()} onClose={onClose} onBook={again} />;
   const direct = engine.config.db === 'all' || (engine.config.db === 'admin' && engine.role === 'admin');
   return (
     <Box name="DB" onClose={onClose}>
@@ -66,7 +69,7 @@ export default function Db({ onClose }: { onClose: () => void }) {
         <div key={c.id} className="shrow" data-conn={title(c)}>
           <button className="rowbtn" name="db-open" onClick={() => { setNote(null); setPage({ is: 'work', id: c.id }); }}>
             <span className="shmark dbmark" aria-hidden="true"><Icon d={D.mark} size={22} /></span>
-            <span className="grow"><span className="rowtitle">{title(c)}</span><span className="small muted sxline">{c.user}@{c.host}:{c.port}/{c.database || c.user}{c.ssh ? ` · through ${servers.find((s) => s.id === c.ssh)?.title ?? 'an SSH server'}` : ''}</span></span>
+            <span className="grow"><span className="rowtitle">{title(c)}<EnvTag kind="db" id={c.id} /></span><span className="small muted sxline">{c.user}@{c.host}:{c.port}/{c.database || c.user}{c.ssh ? ` · through ${servers.find((s) => s.id === c.ssh)?.title ?? 'an SSH server'}` : ''}</span></span>
           </button>
           <button className="round flat" name="db-edit" aria-label={`Settings of ${title(c)}`} onClick={() => { setNote(null); setPage({ is: 'edit', id: c.id }); }}><Icon d={I.settings} size={20} /></button>
         </div>
@@ -84,6 +87,7 @@ function Box({ name, onBack, onClose, children }: { name: string; onBack?: () =>
         <header>
           {onBack && <button className="round flat" name="db-back" aria-label="Back" onClick={onBack}><Icon d={I.back} /></button>}
           <b className="grow">{name}</b>
+          <Full app="db" />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <div className="body">{children}</div>
@@ -93,7 +97,7 @@ function Box({ name, onBack, onClose, children }: { name: string; onBack?: () =>
 }
 
 // ---------- a connection's settings ----------
-function Edit({ book, conn, servers, onBack, onClose }: { onClose: () => void; book: Book; conn?: Conn; servers: { id: string; title: string }[]; onBack: (said?: string) => void }) {
+function Edit({ book, conn, servers, onBack, onClose, onDone }: { /** Told of a new one, in place of going back. */ onDone?: (c: Conn) => void; onClose: () => void; book: Book; conn?: Conn; servers: { id: string; title: string }[]; onBack: (said?: string) => void }) {
   const [p, setP] = useState({ name: conn?.name ?? '', host: conn?.host ?? '', port: String(conn?.port ?? 5432), user: conn?.user ?? '', database: conn?.database ?? '', ssh: conn?.ssh ?? '' });
   const [err, setErr] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
@@ -116,12 +120,13 @@ function Edit({ book, conn, servers, onBack, onClose }: { onClose: () => void; b
     if (!p.user.trim()) return setErr('Please enter the user of the database.');
     const id = conn?.id ?? crypto.randomUUID();
     try {
-      await change((b) => {
+      const now = await change((b) => {
         const next: Conn = { id, name: p.name.trim().slice(0, 60), host: h, port, user: p.user.trim(), database: p.database.trim(), ...(p.ssh ? { ssh: p.ssh } : {}) };
         const at = b.conns.findIndex((c) => c.id === id);
         if (at >= 0) b.conns[at] = { ...next, ...(b.conns[at].vault ? { vault: b.conns[at].vault } : {}), v: b.conns[at].v }; else b.conns.push(next);
       });
-      onBack();
+      const made = now.conns.find((c) => c.id === id);
+      if (onDone && made) onDone(made); else onBack();
     } catch (e) { setErr(words(e)); }
   };
   return (
@@ -177,7 +182,7 @@ function PasswordAsk({ conn, q }: { conn: Conn; q: Extract<Question, { is: 'pass
     setPickErr(null);
     try {
       const h = conn.host.toLowerCase(), site = vaultSite(conn);
-      const e = await vaultChoose('password', `To choose the password for ${conn.user}@${conn.host}`, (i) => (i.site === site ? 4 : 0) + (`${i.site} ${i.name}`.toLowerCase().includes(h) ? 2 : 0) + (i.user === conn.user ? 1 : 0));
+      const e = await vaultChoose('password', `To choose the password for ${conn.user}@${conn.host}`, (i) => (i.site === site ? 4 : 0) + (`${i.site} ${i.name}`.toLowerCase().includes(h) ? 2 : 0) + (i.user === conn.user ? 1 : 0), { name: `DB ${conn.name || conn.host}`, user: conn.user });
       if (e) q.done({ password: e.secret, keep: true, from: e.id });
     } catch (e) { setPickErr(e instanceof VaultClosed ? 'The Vault was not opened.' : words(e)); }
   };
@@ -312,11 +317,13 @@ function Work({ conn, book, onBack, onClose, onBook }: { conn: Conn; book: Book;
         <header>
           <button className="round flat" name="db-back" aria-label="Back to the list" onClick={() => leave(onBack)}><Icon d={I.back} /></button>
           <button className="round flat dbtreebtn" name="db-tree" aria-label="Tables" aria-pressed={side} onClick={() => setSide(!side)}><Icon d={D.tree} /></button>
-          <b className="grow dbtitle">{name}</b>
+          <EnvTag kind="db" id={conn.id} /><b className="grow dbtitle">{name}</b>
           {state !== 'I' && live && <span className={`dbbadge${state === 'E' ? ' bad' : ''}`} data-transaction={state}>{state === 'E' ? 'failed transaction: ROLLBACK' : 'in a transaction'}</span>}
           {live && dbs.length > 1 && <select name="db-database" aria-label="Database" value={live.database} onChange={(e) => { const to = e.target.value; leave(() => setDatabase(to)); }}>{dbs.map((d) => <option key={d} value={d}>{d}</option>)}</select>}
+          <Full app="db" wide />
           <button className="round flat" name="db-close" aria-label="Close" onClick={() => leave(onClose)}><Icon d={I.close} /></button>
         </header>
+        <EnvBar kind="db" id={conn.id} />
         {!live ? (
           <div className="dbwait">
             {err ? <><p className="error" role="alert" data-failed>{err}</p><button name="db-again" onClick={() => setRound(round + 1)}>Try again</button><button className="secondary" onClick={onBack}>Back</button></> : <p className="muted" role="status">{said}</p>}

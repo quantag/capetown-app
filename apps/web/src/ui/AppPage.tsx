@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
 import { inApp } from '../lib/site';
 import { FAME_SITE_GAMES, GAMES_PATH, GAMES_PRIVATE, SITE_GAMES, gameFolderPath, famePath, gamePath, gameShot, siteGame } from '../lib/gamesSite';
 import { SITE_TOOLS, TOOLS_PATH, TOOLS_PRIVATE, TOOLS_TRY, siteTool, toolFolderPath, toolPath, toolShot } from '../lib/toolsSite';
@@ -22,6 +22,21 @@ const near = (kind: AppKind, id: string) => {
   return { group, apps: rest.map((x) => (kind === 'game' ? siteGame(x)! : siteTool(x)!)) };
 };
 export const appGroupOf = (kind: AppKind, id: string) => near(kind, id).group;
+
+/** How many people have an app in Favorites: the server's numbers of the day, asked for once, by nobody. */
+let stars: Promise<Record<string, number>> | null = null;
+const readStars = () => (stars ??= (async () => {
+  // Fetched here, not at the top: the build draws this page in Node, where there is no address of a server.
+  const { API_URL } = await import('../lib/apiUrl');
+  const r = await fetch(`${API_URL}/favorites`, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+  return r.ok ? ((await r.json()) as { apps?: Record<string, number> }).apps ?? {} : {};
+})().catch((): Record<string, number> => ({})));
+/** Nothing while nobody has it there, and in the page as the build draws it. */
+function InFavorites({ app }: { app: string }) {
+  const [n, setN] = useState(0);
+  useEffect(() => { let live = true; void readStars().then((all) => { if (live) setN(all[app] ?? 0); }); return () => { live = false; }; }, [app]);
+  return n > 0 ? <p className="apstars" data-stars={n}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="m12 3.6 2.6 5.3 5.8.8-4.2 4.100 1 5.8-5.200-2.700-5.200 2.700 1-5.800-4.200-4.100 5.800-.8z" fill="currentColor" /></svg>{n === 1 ? '1 person has' : `${n.toLocaleString('en')} people have`} this in Favorites</p> : null;
+}
 
 /**
  * The page of one game or tool (lib/appPages). The build draws it into the HTML file of its address (vite.config.ts),
@@ -45,6 +60,7 @@ export function AppPage({ kind, id, sign, style, go }: { kind: AppKind; id: stri
             <p className="apkind">{app.kind[0].toUpperCase() + app.kind.slice(1)}</p>
             <p className="llead">{app.lead}</p>
             <p className="apacts">{button()}{tool?.account && <a className="gbtn second" href={inApp(`tools/${id}/`)} data-needs-account>Open in GateCape</a>}</p>
+            <InFavorites app={`${kind === 'game' ? 'g' : 't'}:${id}`} />
             <p className="apnote">{tool?.account ? `${TOOLS_TRY} ${tool.tries ?? ''}` : 'Free, with no ads. It opens right on this page, on a phone or a computer.'}</p>
           </div>
           <a className="appic" {...to(open)} tabIndex={-1} aria-hidden="true"><img src={pic} alt="" width={812} height={812} /></a>

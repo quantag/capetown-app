@@ -13,6 +13,7 @@ import { first, read, write, type Choice } from '../lib/convert/store';
 import { CODECS, SUMS, Unreadable, codec, decode, encode, readToken, sums, type Out } from '../lib/convert/text';
 import { saveFile } from '../lib/files/device';
 import { onToolsArrived } from '../lib/tools/changed';
+import { Full } from './Full';
 import { useDisk, type DiskDoor } from './useDisk';
 import { I, Icon } from './icons';
 import './convert.css';
@@ -69,6 +70,7 @@ export default function Convert({ guest = false, onClose }: { guest?: boolean; o
       <div className="modal convert" role="dialog" aria-label="Convert" data-convert={choice ? tab : 'wait'} onClick={(e) => e.stopPropagation()}>
         <header>
           <b>Convert</b>
+          <Full app="convert" />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <div className="seg cvtabs" role="tablist" aria-label="What to convert">

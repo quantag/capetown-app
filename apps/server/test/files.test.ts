@@ -84,6 +84,26 @@ check('nobody can upload under its id again', (await files.takeUpload(a, body(10
 await files.removeFilesOf(owner);
 check('an account\'s files go with it, other people\'s stay', (await files.readMeta(old)) === null && (await files.readMeta(c)) === null && (await files.readMeta(b))?.owner === other);
 
+// ---- a file of a chat on somebody's Disk ----
+const chatFile = randomUUID(), onDisk = randomUUID();
+await files.writeMeta(chatFile, { owner: other }); await files.takeUpload(chatFile, body(50), 50);
+check('a second name for the bytes of a file', (await files.claimDisk(b, [{ id: chatFile, size: 50 }])) === false && (await files.claimDisk(other, [{ id: onDisk, size: 50 }])) && (await files.sameBytes(chatFile, onDisk, 50)) && (await stat(join(dir, onDisk))).ino === (await stat(join(dir, chatFile))).ino && (await row(onDisk)).stores.join() === 'here');
+await files.removeAttachment(chatFile);
+const stays = await files.openBlob(onDisk); stays?.stream.destroy();
+check('it stays when the first one is deleted', stays?.size === 50 && !(await exists(chatFile)));
+const none = randomUUID(); await files.claimDisk(other, [{ id: none, size: 50 }]);
+check('there is none for a file that is gone, or of another size', !(await files.sameBytes(chatFile, none, 50)) && !(await files.sameBytes(onDisk, none, 49)) && !(await exists(none)) && (await row(none)).stores.length === 0);
+await files.removeAttachment(onDisk); await files.removeAttachment(none);
+
+// ---- marks of files deleted from chats ----
+const { fewerMarks } = await import('../src/disk.js');
+const mark = (n: number, item: string | null, who = other) => pool.query(`INSERT INTO disk_tags (user_id, tag, item, at) VALUES ($1,$2,$3, now() - $4 * interval '1 minute')`, [who, `m${n}`, item, n]);
+for (const n of [1, 2, 3, 4]) await mark(n, null);
+await mark(9, randomUUID()); await mark(5, null, owner);
+await fewerMarks(pool, other, 2);
+const left = async (who: string) => (await pool.query('SELECT tag FROM disk_tags WHERE user_id=$1 ORDER BY tag', [who])).rows.map((r) => r.tag).join();
+check('of marks without a row only the newest stay; those with a row and other accounts\' are left alone', (await left(other)) === 'm1,m2,m9' && (await left(owner)) === 'm5');
+
 // ---- the clean-up ----
 const e1 = randomUUID(), e2 = randomUUID(), e3 = randomUUID();
 for (const id of [e1, e2, e3]) { await files.writeMeta(id, { owner: other, ...(id === e3 ? { keep: true, size: 3 } : {}) }); await files.takeUpload(id, body(3), 3); }

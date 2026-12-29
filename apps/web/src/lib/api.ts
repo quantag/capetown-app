@@ -66,9 +66,13 @@ export interface ServerConfig {
   market?: boolean;
   /** The server keeps halls of fame for the games (older servers don't send this). */
   fame?: boolean;
+  /** GateCape's own coins (lib/coins.ts). */
+  coins?: boolean;
   /** The server has waiting rooms for the games: finding somebody to play with (older servers don't send this). */
   /** The city of apps hands out passes for meeting others (server's city.ts). */
   city?: boolean;
+  /** The kind planet of the village has houses people build (server's houses.ts). */
+  houses?: boolean;
   seek?: boolean;
   /** The server adds up screen time (older servers don't send this). */
   screenTime?: boolean;
@@ -76,8 +80,12 @@ export interface ServerConfig {
   backend?: boolean;
   /** The server answers the Admin app (its admin.ts). */
   adminApp?: boolean;
+  /** The server answers the app Server (its control.ts). */
+  serverApp?: boolean;
   /** The server notes which game or tool an account opens, for the Admin app (lib/appUse.ts). */
   appUse?: boolean;
+  /** The server counts how many people have an app in Favorites (its favorites.ts). */
+  favorites?: boolean;
   /** The server has the visits for the Analytics app (its visits.ts); whether they are noted is said there. */
   analytics?: boolean;
   /** The server has the Disk of Apps, Tools (its disk.ts). */
@@ -125,6 +133,8 @@ export interface ServerConfig {
   googleClientId: string;
   /** The app's id at Microsoft: Mail signs in to Outlook mailboxes with it (lib/mail/oauth.ts). Public. */
   microsoftClientId?: string;
+  /** The server has a line for the pictures of letters (tester.ts, PICTURES). */
+  pictures?: boolean;
   /** Google's client for the iPhone app, when the server has one: the app signs in with it (lib/nativeApp.ts). */
   googleIosClientId?: string;
   devLogin: boolean;
@@ -165,6 +175,8 @@ export interface Privacy {
 }
 
 export interface UserInfo {
+  /** Only from GET /me: a photo of my own was chosen, or hidden, on some device. */
+  customPhoto?: boolean;
   id: string;
   email: string;
   name: string;

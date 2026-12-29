@@ -9,6 +9,7 @@ import { COLOURS, PENS, drawItems, labelAt, type Item, type Label, type Stroke }
 import { FULL, MIN_CROP, UPRIGHT, cropTo, mirror, sizeOf, soundRect, turnLeft, turnRight, turned, type Rect } from '../lib/photoedit/geom';
 import { FILTERS, NEUTRAL, filterOf, improved, isNeutral, render, type Filter, type Kept, type Look, type Pixels } from '../lib/photoedit/ops';
 import { KINDS, OPEN_BYTES, basePixels, makePicture, openPhoto, outSize, previewSide, toFile, type Doc, type Kind, type Photo, type Size } from '../lib/photoedit/picture';
+import { Full } from './Full';
 import { useDisk } from './useDisk';
 import { I, Icon } from './icons';
 import './photoedit.css';
@@ -16,7 +17,7 @@ import { holdTouch } from './holdTouch';
 
 const View3d = lazy(() => import('./PhotoEdit3d'));
 
-/** In the messenger: the window that sends a finished file to a chat (ui/PhotoEditInChats.tsx). */
+/** In the messenger: the window that sends a finished file to a chat (ui/SendToChat.tsx). */
 export interface SendProps { file: File; onClose: () => void; onSent: (chat: string) => void }
 /**
  * For a place that opens the editor on a photo of its own (a photo in a chat, a file of another tool): the photo to
@@ -290,7 +291,7 @@ export default function PhotoEdit({ guest = false, onClose, Send, given }: { gue
   if (!photo) return (
     <div className="backdrop top" onClick={onClose} onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); takeFile([...e.dataTransfer.files].find((f) => f.type.startsWith('image/')) ?? e.dataTransfer.files[0]); }}>
       <div className="modal pestart" role="dialog" aria-label="PhotoEdit" data-photoedit="start" onClick={(e) => e.stopPropagation()}>
-        <header><b>PhotoEdit</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <header><b>PhotoEdit</b><Full app="photo" /><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
           {given && !err ? <p className="muted" role="status">Opening…</p> : null}
           <button className="pedrop" name="pe-open" hidden={!!given && !err} disabled={!!busy} onClick={browse}><Icon d={I.photo} size={40} stroke={1.5} /><b>{busy ?? 'Open a photo'}</b><span className="small">from this device, or drop or paste one here</span></button>
@@ -317,6 +318,7 @@ export default function PhotoEdit({ guest = false, onClose, Send, given }: { gue
           <button className={`round flat ${compare ? 'on' : ''}`} name="pe-compare" aria-label="Hold to see the photo as it was" title="Hold to see the photo as it was" onPointerDown={() => setCompare(true)} onPointerUp={() => setCompare(false)} onPointerLeave={() => setCompare(false)} onPointerCancel={() => setCompare(false)} onContextMenu={(e) => e.preventDefault()}><Icon d={D.compare} /></button>
           <button className="round flat" name="pe-about" aria-label="About PhotoEdit" title="About PhotoEdit" onClick={() => setAbout(true)}><Icon d={I.info} /></button>
           <button className="pesave" name="pe-save" disabled={!!busy} onClick={askSave}>Save</button>
+          <Full app="photo" wide />
           <button className="round flat" aria-label="Close" onClick={leave('close')}><Icon d={I.close} /></button>
         </header>
         <div className="pemain">

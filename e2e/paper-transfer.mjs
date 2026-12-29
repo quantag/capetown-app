@@ -48,7 +48,7 @@ try {
   check('the server saw none of it in the clear', wires.length > 0 && !wires.some((w) => /letter-in-clear|Dear Ana/.test(w)));
 
   // The window follows: the letter open on the phone shows what the computer wrote.
-  await B.click('.tabbar button:has-text("Apps")'); await B.click('button[name=folder-productivity]'); await B.click('button[name=tool-docs]');
+  await B.click('.tabbar button:has-text("Apps")'); await B.click('button[name=folder-office]'); await B.click('button[name=tool-docs]');
   await B.click('[data-paper="Letter"] button.rowbtn'); await B.waitForSelector('[data-paperopen="Letter"]');
   await write(A, ids.one, 'typed-on-the-computer', 'Letter to Ana');
   check('a change reaches the other device and the open document shows it', await B.waitForSelector('[data-paperopen="Letter to Ana"]', { timeout: 40000 }).then(() => true, () => false) && await until(async () => (await B.textContent('.pppage')).includes('typed-on-the-computer')));

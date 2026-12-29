@@ -5,6 +5,7 @@ import { onToolsArrived } from '../lib/tools/changed';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { engine } from '../lib/host';
 import { cleanName } from '../lib/bigFile';
+import { canRun } from '../lib/files/risky';
 import { keepFile } from '../lib/keepFile';
 import { clock, dateTime } from '../lib/time';
 import { Box, INBOX, type Folder, type Head } from '../lib/mail/box';
@@ -13,11 +14,15 @@ import { Refused } from '../lib/mail/imap';
 import { LineError, type Place as Server, type Secret, type Security } from '../lib/mail/line';
 import { isAddress, person, quoted, readPeople, subjectWith, type Draft, type FileIn, type Letter, type Person } from '../lib/mail/mime';
 import { fresh, signIn, SignInAgain, type Tokens } from '../lib/mail/oauth';
-import { guess, known, usualPort, MICROSOFT_365, MICROSOFT_NOTE, type AppPassword } from '../lib/mail/providers';
+import { GMAIL, atMicrosoft, guess, known, usualPort, MICROSOFT_365, MICROSOFT_NOTE, type AppPassword } from '../lib/mail/providers';
 import { openPassword, openSafe } from '../lib/mail/safe';
 import { change, entryFor, keptBefore, keptFor, loadBook, newId, vaultSite, type Account, type Book } from '../lib/mail/store';
 import { FaceCancelled, faceName } from '../lib/vault/face';
 import { VaultClosed, endLease, vaultChoose, vaultExists, vaultKeep, vaultRead } from '../lib/vault/apps';
+import { Full } from './Full';
+import { useCols } from './MailCols';
+import MailFolders from './MailFolders';
+import { SwipeRow } from './SwipeRow';
 import { useDisk, type DiskDoor } from './useDisk';
 import { I, Icon } from './icons';
 import './sheet.css';
@@ -38,6 +43,7 @@ interface Writing { to: string; cc: string; bcc: string; subject: string; text: 
 
 const M = {
   mail: <><rect x="3" y="5" width="18" height="14" rx="2.500" /><path d="m3.500 7.500 8.500 6 8.500-6" /></>,
+  open: <><path d="M3 10.500 12 4.500l9 6V18a1.500 1.500 0 0 1-1.500 1.500h-15A1.500 1.500 0 0 1 3 18z" /><path d="m3.500 11 8.500 5 8.500-5" /></>,
   refresh: <><path d="M20 11a8 8 0 0 0-14.500-4M4 13a8 8 0 0 0 14.500 4" /><path d="M5 3v4h4M19 21v-4h-4" /></>,
   star: <path d="m12 3.500 2.600 5.400 5.900.800-4.300 4.100 1 5.900L12 16.900 6.800 19.700l1-5.900-4.300-4.100 5.900-.800z" />,
   clip: <path d="M20 11.500 12.500 19a5 5 0 0 1-7-7l8-8a3.400 3.400 0 0 1 4.800 4.800l-8 8a1.800 1.800 0 0 1-2.500-2.500L15 7" />,
@@ -45,7 +51,7 @@ const M = {
   out: <path d="m4 12 16-7-6 15-2.500-6z" />,
   junk: <><circle cx="12" cy="12" r="8.500" /><path d="M6 6l12 12" /></>,
 };
-const sign = (f: Folder) => (f.role === 'inbox' ? M.inbox : f.role === 'sent' ? M.out : f.role === 'trash' ? I.trash : f.role === 'junk' ? M.junk : f.role === 'drafts' ? I.edit : f.role === 'archive' ? I.archive : I.folder);
+const sign = (role: Folder['role']) => (role === 'inbox' ? M.inbox : role === 'sent' ? M.out : role === 'trash' ? I.trash : role === 'junk' ? M.junk : role === 'drafts' ? I.edit : role === 'archive' ? I.archive : I.folder);
 const size = (n: number) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n} B`);
 const when = (ms: number) => {
   if (!ms) return '';
@@ -59,15 +65,15 @@ const words = (e: any): string => (e instanceof VaultClosed ? 'The Vault was not
 const CalendarFile = lazy(() => import('./CalendarFile'));
 import { onGo, takeMailTo } from './profileBus';
 const isCalendar = (f: { name: string; type: string; data: Uint8Array }) => (/\.(ics|ical)$/i.test(f.name) || /^text\/calendar\b/i.test(f.type)) && f.data.length <= 5_000_000;
-const RISKY = /\.(exe|msi|bat|cmd|com|scr|pif|js|jse|vbs|vbe|wsf|ps1|jar|apk|app|dmg|pkg|iso|img|lnk|html?|svg|xhtml|hta|docm|xlsm|pptm|dotm|reg|sh)$/i;
 /** The name of a file in a letter, without signs that are not to be seen or turn it round, and without those a device refuses. */
 const nameIn = (f: { name: string }) => cleanName(f.name).replace(/[:*?"<>|]/g, '_');
 /** Whether a file of this kind can run. Looked for in the name as it is shown and kept; dots and blanks at the end count for nothing on Windows. */
-const isRisky = (f: { name: string }) => RISKY.test(nameIn(f).replace(/[.\s]+$/, ''));
+const isRisky = (f: { name: string }) => canRun(nameIn(f));
 const title = (a: Account) => a.address;
 const empty = (): Writing => ({ to: '', cc: '', bcc: '', subject: '', text: '', files: [] });
 
 export default function Mail({ onClose }: { onClose: () => void }) {
+  const cols = useCols();
   const [book, setBook] = useState<Book | null>(null);
   const [vault, setVault] = useState(false);
   const [form, setForm] = useState<{ account: Account | null } | null>(null);
@@ -99,7 +105,8 @@ export default function Mail({ onClose }: { onClose: () => void }) {
     })().catch((e) => setErr(words(e)));
     // A mailbox that another device of mine added, changed or removed meanwhile.
     const off = onToolsArrived(() => { void loadBook().then((b) => { if (on) setBook(b); }, () => {}); });
-    return () => { on = false; off(); live.current?.close(); live.current = null; };
+    // What was just deleted is moved before the line is closed.
+    return () => { on = false; off(); const b = live.current; live.current = null; void flush().finally(() => b?.close()); };
   }, []);
 
   /** Reads a page of a folder. `quiet`: in the background, with no sign and no word when it fails. */
@@ -131,7 +138,7 @@ export default function Mail({ onClose }: { onClose: () => void }) {
   };
   /** Opens a mailbox with its password, or with the way to its token. */
   const enter = async (account: Account, password: string | (() => Promise<Secret>), then?: () => Promise<void>) => {
-    live.current?.close();
+    { const was = live.current; if (was) void flush().finally(() => was.close()); }
     const b = live.current = new Box(account, password);
     setBox(null); setList(null); setSel(null); setLetter(null); setFound(null); setFind(''); setErr(null); setNote(null); setBusy(true); setCount(PAGE);
     try {
@@ -163,8 +170,8 @@ export default function Mail({ onClose }: { onClose: () => void }) {
   };
   const current = box?.account ?? need?.account ?? null;
 
-  const openFolder = (f: Folder) => { if (!box) return; setFolder(f); setSel(null); setLetter(null); setFound(null); setFind(''); setList(null); setCount(PAGE); setPane('list'); void load(box, f, PAGE); };
-  const refresh = () => { if (box) { setFound(null); setFind(''); void load(box, folder, count); } else if (current) choose(current); };
+  const openFolder = (f: Folder) => { if (!box) return; void flush(); setFolder(f); setSel(null); setLetter(null); setFound(null); setFind(''); setList(null); setCount(PAGE); setPane('list'); void load(box, f, PAGE); };
+  const refresh = () => { void flush(); if (box) { setFound(null); setFind(''); void load(box, folder, count); } else if (current) choose(current); };
   const more = () => { if (box) { const n = count + PAGE; setCount(n); void load(box, folder, n); } };
   const search = async () => {
     if (!box) return;
@@ -192,16 +199,44 @@ export default function Mail({ onClose }: { onClose: () => void }) {
   };
   const act = (what: string, run: () => Promise<unknown>) => { setErr(null); run().catch((e) => setErr(`${what}: ${words(e)}`)); };
   const trash = folders.find((f) => f.role === 'trash'), sent = folders.find((f) => f.role === 'sent');
+  /** A letter on its way to the trash: hidden at once, moved after a few seconds or as soon as something else is done here, so that it can be taken back. */
+  const [leaving, setLeaving] = useState<{ h: Head; folder: string } | null>(null), late = useRef<{ t: ReturnType<typeof setTimeout>; run: () => Promise<void> } | null>(null);
+  const flush = useCallback((): Promise<void> => { const l = late.current; if (!l) return Promise.resolve(); clearTimeout(l.t); late.current = null; return l.run(); }, []);
+  const undo = () => { if (late.current) clearTimeout(late.current.t); late.current = null; setLeaving(null); };
+  useEffect(() => {
+    // A page that goes out of sight may be stopped by the phone.
+    const hidden = () => { if (document.hidden) void flush(); };
+    document.addEventListener('visibilitychange', hidden);
+    return () => document.removeEventListener('visibilitychange', hidden);
+  }, [flush]);
   const remove = (h: Head) => {
     if (!box) return;
-    const go = () => act('Could not delete', async () => { await box.remove(folder.id, [h.id], trash?.id); patch(h.id, null); setLetter(null); setPane('list'); });
+    const b = box, from = folder.id;
     // In the trash, or where there is none, it is gone for good: that is asked first.
-    if (trash && trash.id !== folder.id) go(); else setAsk({ text: box.pop ? 'Delete this letter from the mail server? It cannot be brought back.' : 'Delete this letter for good?', yes: 'Delete', run: go });
+    if (!trash || trash.id === from) return setAsk({ text: b.pop ? 'Delete this letter from the mail server? It cannot be brought back.' : 'Delete this letter for good?', yes: 'Delete', run: () => act('Could not delete', async () => { await b.remove(from, [h.id], undefined); patch(h.id, null); setLetter(null); setPane('list'); }) });
+    void flush();
+    const run = async () => {
+      patch(h.id, null); setLeaving(null);
+      try { await b.remove(from, [h.id], trash.id); } catch (e) { if (live.current === b) { setErr(`Could not delete: ${words(e)}`); void load(b, at.current.folder, at.current.count, true); } }
+    };
+    setErr(null); setLeaving({ h, folder: from }); setLetter(null); setSel((x) => (x?.id === h.id ? null : x)); setPane('list');
+    late.current = { t: setTimeout(() => void flush(), 5000), run };
   };
   const move = (h: Head, to: string) => { if (box) act('Could not move', async () => { await box.move(folder.id, [h.id], to); patch(h.id, null); setLetter(null); setPane('list'); }); };
   // A starred letter is also a task under "Starred mail" in Tasks; without the star the task goes again (lib/tasks/store.ts).
   const starTask = (b: Box, h: Head, on: boolean) => engine.tasksStore().then((t) => t.starredMail({ box: b.account.id, folder: folder.id, id: h.id, ...(h.from ? { from: h.from.name || h.from.address } : {}) }, h.subject, on)).catch(console.warn);
   const flag = (h: Head) => { if (box) { const on = !h.flagged; patch(h.id, { flagged: on }); act('Could not mark', () => box.mark(folder.id, [h.id], 'flagged', on).then(() => { void starTask(box, h, on); }, (e) => { patch(h.id, { flagged: h.flagged }); throw e; })); } };
+  const seen = (h: Head) => { if (box) { patch(h.id, { seen: true }); act('Could not mark', () => box.mark(folder.id, [h.id], 'seen', true)); } };
+  const [moving, setMoving] = useState<Head | null>(null);
+  /** Behind a letter in the list, for a finger: the same as above an open letter. */
+  const swipes = (h: Head) => [
+    { label: h.seen ? 'Unread' : 'Read', icon: h.seen ? M.mail : M.open, cls: 'block', name: 'mail-swipeseen', run: () => (h.seen ? unread(h) : seen(h)) },
+    ...(box?.pop ? [] : [
+      { label: h.flagged ? 'Unstar' : 'Star', icon: M.star, cls: 'star', name: 'mail-swipestar', run: () => flag(h) },
+      { label: 'Move', icon: I.folder, cls: 'archive', name: 'mail-swipemove', run: () => setMoving(h) },
+    ]),
+    { label: 'Delete', icon: I.trash, cls: 'delete', name: 'mail-swipedelete', run: () => remove(h) },
+  ];
   const unread = (h: Head) => { if (box) { patch(h.id, { seen: false }); setSel(null); setLetter(null); setPane('list'); act('Could not mark', () => box.mark(folder.id, [h.id], 'seen', false)); } };
 
   const answer = (kind: 'reply' | 'all' | 'forward') => {
@@ -242,7 +277,7 @@ export default function Mail({ onClose }: { onClose: () => void }) {
     if (b.accounts.length && !live.current) choose(b.accounts[0]);
   };
 
-  const shown = found ?? list?.heads ?? [];
+  const shown = (found ?? list?.heads ?? []).filter((h) => !(leaving && leaving.folder === folder.id && leaving.h.id === h.id));
   const inSent = folder.role === 'sent' || folder.role === 'drafts';
   if (!book) return err ? <Small name="Mail" onClose={onClose}><p className="error" role="alert">{err}</p></Small> : null;
   return <>
@@ -253,9 +288,10 @@ export default function Mail({ onClose }: { onClose: () => void }) {
           <b className="grow mlline">{pane === 'read' && sel ? sel.subject || '(no subject)' : `${folder.name}${current ? ` \u00b7 ${title(current)}` : ''}`}</b>
           <button className="round flat" name="mail-refresh" aria-label="Look for new letters" title="Look for new letters" disabled={busy} onClick={refresh}><Icon d={M.refresh} /></button>
           <button className="round flat" name="mail-write" aria-label="Write a letter" title="Write a letter" disabled={!box} onClick={() => setWrite(empty())}><Icon d={I.compose} /></button>
+          <Full app="mail" wide />
           <button className="round flat" name="mail-close" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
-        <div className="mlbody">
+        <div className="mlbody" style={cols.style}>
           <nav className="mlside">
             {book.accounts.map((a) => (
               <div key={a.id} className={`mlacc${current?.id === a.id ? ' on' : ''}`}>
@@ -263,9 +299,7 @@ export default function Mail({ onClose }: { onClose: () => void }) {
                 <button className="round flat" name="mail-edit" aria-label={`Settings of ${title(a)}`} title="Settings" onClick={() => setForm({ account: a })}><Icon d={I.settings} size={17} /></button>
               </div>
             ))}
-            {box && folders.filter((f) => !f.empty).map((f) => (
-              <button key={f.id} className={`mlrowbtn mlfolder${f.id === folder.id ? ' on' : ''}`} name="mail-folder" data-role={f.role} onClick={() => openFolder(f)}><Icon d={sign(f)} size={18} /><span className="mlline">{f.name}</span></button>
-            ))}
+            {box && <MailFolders mailbox={box.account.id} folders={folders} at={folder.id} sign={sign} onFolder={openFolder} />}
             <button className="mlrowbtn mladd" name="mail-add" onClick={() => setForm({ account: null })}><Icon d={I.plus} size={18} /><span>Add a mailbox</span></button>
           </nav>
           <section className="mllist">
@@ -278,21 +312,22 @@ export default function Mail({ onClose }: { onClose: () => void }) {
             {!box && !busy && !need && !err && book.accounts.length > 0 && <p className="small muted mlwait" data-mailchoose>{write?.to && !write.subject && !write.text ? `Choose the mailbox to write to ${write.to} from.` : 'Choose a mailbox to open it.'}</p>}
             {busy && !shown.length && <p className="small muted mlwait" role="status">One moment…</p>}
             {box && !busy && !shown.length && !err && <p className="small muted mlwait" data-nomail>{found ? 'No letter with these words.' : 'No letters here.'}</p>}
-            <div className="mlrows">
-              {shown.map((h) => (
-                <button key={h.id} className={`mlrow${h.seen ? '' : ' new'}${sel?.id === h.id ? ' on' : ''}`} name="mail-row" data-id={h.id} onClick={() => void show(h)}>
+            <ul className="mlrows">
+              {shown.map((h) => (<SwipeRow key={h.id} className="mlswipe" onClick={() => void show(h)} actions={swipes(h)}>
+                <button type="button" className={`mlrow${h.seen ? '' : ' new'}${sel?.id === h.id ? ' on' : ''}`} name="mail-row" data-id={h.id}>
                   <span className="mlwho"><span className="mlline">{inSent ? `To: ${h.to.map(short).join(', ') || '(nobody)'}` : short(h.from)}</span><span className="mlwhen">{when(h.date)}</span></span>
                   <span className="mlsub"><span className="mlline">{h.subject || '(no subject)'}</span>{h.answered && <Icon d={I.reply} size={14} />}{h.files && <Icon d={M.clip} size={14} />}{h.flagged && <span className="mlstar"><Icon d={M.star} size={14} /></span>}</span>
                 </button>
-              ))}
-              {!found && list && list.heads.length < list.total && <button className="secondary mlmore" name="mail-more" disabled={busy} onClick={more}>{busy ? 'One moment…' : `Older letters (${list.total - list.heads.length})`}</button>}
-            </div>
+              </SwipeRow>))}
+              {!found && list && list.heads.length < list.total && <li className="mlmoreat"><button className="secondary mlmore" name="mail-more" disabled={busy} onClick={more}>{busy ? 'One moment…' : `Older letters (${list.total - list.heads.length})`}</button></li>}
+            </ul>
           </section>
           <section className="mlread">
             {!sel && <p className="small muted mlwait">Choose a letter to read it.</p>}
             {sel && !letter && !err && <p className="small muted mlwait" role="status">{got !== null && sel.size > 300_000 ? `Fetching the letter, ${got}%` : 'Fetching the letter…'}</p>}
             {sel && letter && <Reading disk={disk} head={sel} letter={letter} folders={box?.pop ? [] : folders.filter((f) => !f.empty && f.id !== folder.id)} onAnswer={answer} onDelete={() => remove(sel)} onFlag={() => flag(sel)} onUnread={() => unread(sel)} onMove={(to) => move(sel, to)} onLink={setLink} pop={!!box?.pop} />}
           </section>
+          {cols.grips}
         </div>
       </div>
     </div>
@@ -310,6 +345,10 @@ export default function Mail({ onClose }: { onClose: () => void }) {
       onClose={() => { endLease(); if (book.accounts.length) setForm(null); else onClose(); }}
       onDelete={(a) => setAsk({ text: `Remove the mailbox ${a.address} from Mail on this device? The letters stay on the mail server.`, yes: 'Remove', run: () => void dropAccount(a) })}
       onSaved={(a, password, unkept, t) => { setForm(null); if (t) tokens.current.set(a.id, t); void Promise.resolve(enter(a, t ? token(a) : password)).then(() => { if (unkept) setNote(unkept); }); }} />}
+    {leaving && <div className="toast undo mlundo" role="status">Moved to {trash?.name ?? 'the trash'}<button type="button" name="mail-undo" onClick={undo}>Undo</button></div>}
+    {moving && box && <Small name="Move to" onClose={() => setMoving(null)}><div className="mlpick">
+      <MailFolders pick mailbox={box.account.id} folders={folders} at={folder.id} sign={sign} onFolder={(f) => { const h = moving; setMoving(null); if (f.id !== folder.id) move(h, f.id); }} />
+    </div></Small>}
     {link && <LinkAsk href={link} onClose={() => setLink(null)} onWrite={(to) => { setLink(null); setWrite({ ...empty(), to }); }} />}
     {ask && <Ask onClose={() => setAsk(null)}>
       <b>{ask.text}</b>
@@ -319,11 +358,11 @@ export default function Mail({ onClose }: { onClose: () => void }) {
   </>;
 }
 
-function Small({ name, onClose, children }: { name: string; onClose: () => void; children: ReactNode }) {
+function Small({ name, onClose, onBack, children }: { name: string; onClose: () => void; onBack?: () => void; children: ReactNode }) {
   return (
     <div className="backdrop top mlover">
       <div className="modal mlbox">
-        <header><b className="grow">{name}</b><button className="round flat" name="mail-boxclose" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <header>{onBack && <button className="round flat" name="mail-boxback" aria-label="Back" onClick={onBack}><Icon d={I.back} /></button>}<b className="grow">{name}</b><button className="round flat" name="mail-boxclose" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">{children}</div>
       </div>
     </div>
@@ -346,7 +385,7 @@ function FromVault({ vault, address, user, onPick }: { vault: boolean; address: 
   if (!vault) return null;
   const pick = async () => {
     setErr(null);
-    try { const e = await vaultChoose('password', `To choose the password of ${address.trim() || 'the mailbox'}`, fitFor(address, user)); if (e) onPick(e.secret, e.id, e.name); } catch (e) { setErr(words(e)); }
+    try { const e = await vaultChoose('password', `To choose the password of ${address.trim() || 'the mailbox'}`, fitFor(address, user), { name: address.trim() && `Mail ${address.trim()}`, user: user.trim() || address.trim() }); if (e) onPick(e.secret, e.id, e.name); } catch (e) { setErr(words(e)); }
   };
   return <><button type="button" className="secondary" name="mail-pickvault" onClick={() => void pick()}>Choose from the Vault</button>{err && <p className="error small" role="alert">{err}</p>}</>;
 }
@@ -413,12 +452,25 @@ function Setup({ no, account, book, vault, save, onSaved, onDelete, onClose }: {
   const k = known(address), msId = engine.config.microsoftClientId;
   /** How it signs in: as chosen, else as the address tells. At Microsoft only where this server has that sign-in. */
   const [chosen, setChosen] = useState<'password' | 'microsoft' | null>(account ? (account.oauth ?? 'password') : null);
-  const via = !msId ? 'password' : chosen ?? k?.oauth ?? 'password', stop = via === 'password' ? k?.no : undefined;
+  const via = !msId ? 'password' : atMicrosoft(inn.host) ? 'microsoft' : chosen ?? k?.oauth ?? 'password', stop = via === 'password' ? k?.no : undefined;
+  /** What was chosen first, for a new mailbox: a domain of its own does not tell whose servers it is on. Null: nothing yet. */
+  const [where, setWhere] = useState<'microsoft' | 'google' | 'other' | null>(account ? 'other' : null);
+  const tips = where === 'google' ? GMAIL : k;
+  const microsoft = () => { setChosen('microsoft'); setInn(MICROSOFT_365.in); setOut(MICROSOFT_365.out); setKind('imap'); setPassword(''); setErr(null); };
+  const start = (at: typeof where) => {
+    setWhere(at); setErr(null); setPassword(''); setDetails(false); setChosen(null); setKind('imap'); setUser('');
+    if (at === 'microsoft') microsoft(); else if (at === 'google') { setInn(GMAIL.in); setOut(GMAIL.out); } else { setInn({ host: '', port: 993, security: 'tls' }); setOut({ host: '', port: 465, security: 'tls' }); }
+  };
+  /** Back to a password: Microsoft's servers would take none. */
+  const byPassword = () => { setChosen('password'); if (atMicrosoft(inn.host)) { const g = guess(address.trim(), 'imap'); setInn(g.in); setOut(g.out); setKind('imap'); } setErr(null); };
+  /** The server that was filled in for an address: with another address it gives way, one that the person wrote stays. */
+  const filled = useRef('');
   /** Fills in the servers for an address, as long as the person has not written their own. */
   const fill = (a: string, as: Account['kind']) => {
     if (!isAddress(a)) return;
     const p = known(a) ?? guess(a, as);
-    setInn(as === 'pop3' && known(a) ? guess(a, 'pop3').in : p.in); setOut(p.out); setUser(a);
+    const at = as === 'pop3' && known(a) ? guess(a, 'pop3').in : p.in;
+    filled.current = at.host; setInn(at); setOut(p.out); setUser(a);
     if (!known(a)) setDetails(true);
   };
   const go = async () => {
@@ -428,7 +480,9 @@ function Setup({ no, account, book, vault, save, onSaved, onDelete, onClose }: {
     if (!account && book.accounts.some((x) => x.address.toLowerCase() === a.address.toLowerCase())) return setErr('This mailbox is here already.');
     if (via === 'microsoft') {
       // The provider's window comes first, straight from the press. Its user is the address itself.
-      a.oauth = 'microsoft'; a.user = a.address;
+      a.oauth = 'microsoft'; a.user = a.address; a.kind = 'imap';
+      // A mailbox of Outlook itself sends through another server than one of Microsoft 365.
+      if (known(a.address)?.oauth && a.out.host === MICROSOFT_365.out.host) a.out = known(a.address)!.out;
       setErr(null); setBusy('Waiting for Microsoft…');
       try {
         const t = await signIn(msId!, a.address, [a.in.host, a.out.host]);
@@ -451,7 +505,8 @@ function Setup({ no, account, book, vault, save, onSaved, onDelete, onClose }: {
       onSaved(a, password, unkept);
     } catch (e) {
       if (e instanceof LineError && e.kind !== 'certificate') setDetails(true);
-      setErr(words(e)); setBusy(null);
+      const lost = !account && where === 'other' && !k && e instanceof LineError && e.kind !== 'certificate';
+      setErr(`${words(e)}${lost ? ' If this mailbox is at Microsoft or Google, go back and choose that.' : ''}`); setBusy(null);
     }
   };
   const server = (what: 'in' | 'out', s: Server, set: (s: Server) => void) => (
@@ -464,21 +519,26 @@ function Setup({ no, account, book, vault, save, onSaved, onDelete, onClose }: {
     </div>
   );
   return (
-    <Small name={account ? 'Settings of the mailbox' : 'Add a mailbox'} onClose={onClose}>
+    <Small name={account ? 'Settings of the mailbox' : 'Add a mailbox'} onClose={onClose} onBack={!account && where && !busy ? () => start(null) : undefined}>
+      {!where ? <div className="mlkinds" data-mailkinds>
+        {no && <p className="error small" role="alert" data-mailnomay>{no}</p>}
+        {([['microsoft', 'Microsoft', 'Outlook, Hotmail, Microsoft 365, also with your own domain'], ['google', 'Google', 'Gmail, Google Workspace'], ['other', 'Other', 'iCloud, Yahoo, GMX, or any mail server']] as const).filter(([id]) => id !== 'microsoft' || msId).map(([id, title, about]) =>
+          <button key={id} type="button" className="rowbtn" name={`mail-at-${id}`} onClick={() => start(id)}><Icon d={M.mail} size={20} /><span className="grow"><span className="rowtitle">{title}</span><span className="small muted">{about}</span></span><Icon d={I.chevron} size={16} /></button>)}
+        <p className="small muted">Your password and letters go encrypted from this device to your mail server; GateCape passes them on and cannot read them.</p>
+      </div> :
       <form className="sxform" data-mailsetup onSubmit={(e) => { e.preventDefault(); if (!no) void go(); }}>
         {no && <p className="error small" role="alert" data-mailnomay>{no}</p>}
-        {!account && <p className="small muted">A mailbox you already have, at any provider or on a server of your own. Mail reads it with IMAP or POP3 and sends with SMTP. Your password and letters go encrypted from this device to your mail server; GateCape passes them on and cannot read them.</p>}
-        <label>Mail address<input name="mail-address" type="email" autoComplete="off" autoCapitalize="off" value={address} disabled={!!account} onChange={(e) => setAddress(e.target.value)} onBlur={() => { if (!account && !inn.host) fill(address.trim(), kind); }} /></label>
+        <label>Mail address<input name="mail-address" type="email" autoComplete="off" autoCapitalize="off" value={address} disabled={!!account} onChange={(e) => setAddress(e.target.value)} autoFocus={!account} onBlur={() => { if (where === 'other' && !account && (!inn.host || inn.host === filled.current)) fill(address.trim(), kind); }} /></label>
         {stop && <p className="error small" role="alert" data-mailno>{stop}</p>}
         {via === 'microsoft' && <p className="small" data-mailhint>{MICROSOFT_NOTE}</p>}
-        {k?.note && !k.no && <p className="small" data-mailhint>{k.note}</p>}
-        {!k?.no && <HowTo app={k?.app} />}
+        {tips?.note && !tips.no && <p className="small" data-mailhint>{tips.note}</p>}
+        {!tips?.no && <HowTo app={tips?.app} />}
         {via === 'password' && <label>Password<input name="mail-password" type="password" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={account ? 'Type it to check the settings' : ''} /></label>}
         {via === 'password' && <FromVault vault={vault} address={address} user={user || address} onPick={(p, id) => { setPassword(p); picked.current = { id, secret: p }; }} />}
-        <label>Your name, as others see it<input name="mail-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>
+        {(details || via === 'password') && <label>Your name, as others see it<input name="mail-name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} /></label>}
         {via === 'password' && <Kept value={keep} onKeep={setKeep} vault={vault} />}
-        {!details ? <button type="button" className="link small" name="mail-details" onClick={() => { setDetails(true); if (!inn.host) fill(address.trim(), kind); }}>Servers and ports</button> : <>
-          {msId && <label>Sign-in<select name="mail-via" value={via} onChange={(e) => { const v = e.target.value as 'password' | 'microsoft'; setChosen(v); if (v === 'microsoft' && !k?.oauth) { setInn(MICROSOFT_365.in); setOut(MICROSOFT_365.out); setKind('imap'); } }}>
+        {!details ? <button type="button" className="link small" name="mail-details" onClick={() => { setDetails(true); if (!inn.host) fill(address.trim(), kind); }}>{where === 'other' ? 'Servers and ports' : 'More'}</button> : <>
+          {msId && <label>Sign-in<select name="mail-via" value={via} onChange={(e) => { if (e.target.value === 'password') byPassword(); else if (k?.oauth) setChosen('microsoft'); else microsoft(); }}>
             <option value="password">With a password</option><option value="microsoft">At Microsoft (Outlook, Hotmail, Microsoft 365)</option>
           </select></label>}
           <label>Kind of mailbox<select name="mail-kind" value={kind} onChange={(e) => { const as = e.target.value as Account['kind']; setKind(as); setInn((s) => ({ ...s, port: usualPort(as, s.security), host: s.host.replace(/^(imap|pop3?)\./, as === 'imap' ? 'imap.' : 'pop.') })); }}>
@@ -491,7 +551,7 @@ function Setup({ no, account, book, vault, save, onSaved, onDelete, onClose }: {
         {err && <p className="error small" role="alert">{err}</p>}
         <button name="mail-save" disabled={!!busy || !!stop || !!no}>{busy ?? (via === 'microsoft' ? 'Sign in with Microsoft' : account ? 'Check and save' : 'Sign in')}</button>
         {account && <button type="button" className="secondary sxdel" name="mail-remove" onClick={() => onDelete(account)}>Remove this mailbox</button>}
-      </form>
+      </form>}
     </Small>
   );
 }
@@ -511,7 +571,19 @@ function HowTo({ app }: { app?: AppPassword }) {
 // ---------- a letter ----------
 const DISK_SIGN = <><rect x="3" y="13" width="18" height="6.500" rx="2" /><path d="M5.500 13 7.300 5.800A1.800 1.800 0 0 1 9 4.500h6a1.800 1.800 0 0 1 1.700 1.300L18.500 13M7 16.300h.01M10 16.300h.01" /></>;
 function Reading({ disk, head, letter, folders, pop, onAnswer, onDelete, onFlag, onUnread, onMove, onLink }: { disk: DiskDoor; head: Head; letter: Letter; folders: Folder[]; pop: boolean; onAnswer: (k: 'reply' | 'all' | 'forward') => void; onDelete: () => void; onFlag: () => void; onUnread: () => void; onMove: (to: string) => void; onLink: (href: string) => void }) {
-  const page = useMemo(() => (letter.html ? clean(letter.html, letter.files) : null), [letter]);
+  /** The pictures from other sites, for this letter and until it is closed: asked for by the person, never by itself. */
+  const [looks, setLooks] = useState<{ got?: Map<string, string>; why?: string; busy?: true }>({}), loading = useRef<AbortController | null>(null);
+  const page = useMemo(() => (letter.html ? clean(letter.html, letter.files, looks.got) : null), [letter, looks.got]);
+  useEffect(() => { setLooks({}); return () => { loading.current?.abort(); loading.current = null; }; }, [letter]);
+  const load = async () => {
+    if (!page || loading.current) return;
+    const stop = loading.current = new AbortController();
+    setLooks((l) => ({ ...l, busy: true }));
+    const r = await import('../lib/mail/pictures').then((m) => m.fetchPictures(page.far, stop.signal)).catch((e: Error) => ({ got: new Map<string, string>(), why: e.message }));
+    if (stop.signal.aborted) return;
+    loading.current = null;
+    setLooks((l) => ({ got: new Map([...(l.got ?? []), ...r.got]), ...(r.why ? { why: r.why } : {}) }));
+  };
   const frame = useRef<HTMLIFrameElement>(null);
   const [risky, setRisky] = useState<{ i: number; to: (i: number) => void } | null>(null);
   /** The browser did not draw the letter in its frame (not seen so far, and not tried in every browser): then its text. */
@@ -560,7 +632,10 @@ function Reading({ disk, head, letter, folders, pop, onAnswer, onDelete, onFlag,
           <option value="">Move to…</option>{folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
         </select>}
       </div>
-      {page && !bare && page.blocked > 0 && <p className="small muted mlblocked" data-blocked={page.blocked}>{page.blocked === 1 ? 'A picture' : `${page.blocked} pictures`} from other sites {page.blocked === 1 ? 'was' : 'were'} not loaded: fetching one tells the sender that you opened the letter.</p>}
+      {page && !bare && (looks.got ? page.far.length > 0 : page.blocked > 0) && <p className="small muted mlblocked" role="status" data-blocked={page.blocked}>
+        {looks.got ? `${page.far.length === 1 ? 'A picture' : `${page.far.length} pictures`} could not be loaded.${looks.why ? ` ${looks.why}` : ''}` : <>{page.blocked === 1 ? 'A picture' : `${page.blocked} pictures`} from other sites {page.blocked === 1 ? 'was' : 'were'} not loaded: fetching one tells the sender that you opened the letter, though not from where.{engine.config.pictures && ' GateCape fetches them for you, and the sender can see that.'}</>}
+        {page.far.length > 0 && engine.config.pictures && <>{' '}<button className="link" name="mail-pictures" disabled={looks.busy} onClick={() => void load()}>{looks.busy ? 'Loading\u2026' : looks.got ? 'Try again' : page.far.length === 1 ? 'Load the picture' : 'Load pictures'}</button></>}
+      </p>}
       {page && bare && <p className="small muted" data-mailbare>This browser did not show the letter as its sender made it. Here is its text.</p>}
       {page && bare ? <Text text={letter.text.trim() ? letter.text : plainOf(letter.html)} onLink={onLink} /> : page
         // It may run nothing: no allow-scripts. allow-same-origin only lets this window measure it and catch the presses on links.

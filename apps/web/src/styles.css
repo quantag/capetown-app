@@ -168,6 +168,7 @@ textarea { resize: none; max-height: 140px; }
 .system { align-self: center; font-size: 13px; background: var(--system-bg); color: var(--system-text); padding: 3px 10px; border-radius: 12px; margin: 6px 0; }
 .composer { display: flex; gap: 6px; align-items: flex-end; padding: 8px 8%; flex-wrap: wrap; }
 .composer textarea { flex: 1; border-radius: 16px; }
+.sentnote { margin: 0; padding: 4px 8% 0; text-align: center; }
 .composer .send { border-radius: 50%; width: 42px; height: 42px; padding: 0; }
 .replying { width: 100%; font-size: 13px; background: var(--panel); border-left: 3px solid var(--accent-2); padding: 4px 8px; border-radius: 6px; display: flex; justify-content: space-between; }
 
@@ -1770,7 +1771,7 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 .gamemodal.sudoku, .g-sudoku { --game: #3f9a5c; } .gamemodal.maze, .g-maze { --game: #d9a520; --game-ink: #201600; } .gamemodal.blocks, .g-blocks { --game: #4f7fd0; }
 .gamemodal.claim, .g-claim { --game: #8f6adb; } .gamemodal.skyguard, .g-skyguard { --game: #56708f; } .gamemodal.fives, .g-fives { --game: #d0604e; }
 .gamemodal.solitaire, .g-solitaire { --game: #2e8b62; } .gamemodal.python, .g-python { --game: #86ad2b; --game-ink: #121a05; } .gamemodal.rooftops, .g-rooftops { --game: #b5653a; }
-.g-synth { --game: #1f4fe0; } .gamemodal.cellars, .g-cellars { --game: #a8322a; } .gamemodal.crates, .g-crates { --game: #b07c3c; } .gamemodal.salvo, .g-salvo { --game: #b8434f; } .gamemodal.buggies, .g-buggies { --game: #e0632b; } .gamemodal.pit, .g-pit { --game: #7a63d8; } .gamemodal.rotors, .g-rotors { --game: #2f8f83; } .gamemodal.ahoy, .g-ahoy { --game: #1c7fae; } .gamemodal.coconuts, .g-coconuts { --game: #c9762b; } .gamemodal.homeguard, .g-homeguard { --game: #b23a44; } .gamemodal.bomber, .g-bomber { --game: #3f9a24; } .gamemodal.volley, .g-volley { --game: #2f7ff0; } .gamemodal.hanoi, .g-hanoi { --game: #1b6f60; } .gamemodal.kingdoms, .g-kingdoms { --game: #2a5bc4; } .gamemodal.empires, .g-empires { --game: #8a5a2b; } .gamemodal.pizza, .g-pizza { --game: #c8372d; } .gamemodal.trains, .g-trains { --game: #c8443f; } .gamemodal.builder, .g-builder { --game: #3c9a48; } .gamemodal.penguins, .g-penguins { --game: #2f8fc4; }
+.g-synth { --game: #1f4fe0; } .gamemodal.fashion, .g-fashion { --game: #c43a7c; } .gamemodal.cellars, .g-cellars { --game: #a8322a; } .gamemodal.crates, .g-crates { --game: #b07c3c; } .gamemodal.salvo, .g-salvo { --game: #b8434f; } .gamemodal.buggies, .g-buggies { --game: #e0632b; } .gamemodal.pit, .g-pit { --game: #7a63d8; } .gamemodal.rotors, .g-rotors { --game: #2f8f83; } .gamemodal.ahoy, .g-ahoy { --game: #1c7fae; } .gamemodal.coconuts, .g-coconuts { --game: #c9762b; } .gamemodal.homeguard, .g-homeguard { --game: #b23a44; } .gamemodal.bomber, .g-bomber { --game: #3f9a24; } .gamemodal.volley, .g-volley { --game: #2f7ff0; } .gamemodal.hanoi, .g-hanoi { --game: #1b6f60; } .gamemodal.kingdoms, .g-kingdoms { --game: #2a5bc4; } .gamemodal.empires, .g-empires { --game: #8a5a2b; } .gamemodal.pizza, .g-pizza { --game: #c8372d; } .gamemodal.trains, .g-trains { --game: #c8443f; } .gamemodal.builder, .g-builder { --game: #3c9a48; } .gamemodal.penguins, .g-penguins { --game: #2f8fc4; }
 .gamemodal { --game-ink: #fff; --game-soft: color-mix(in srgb, var(--game) 14%, var(--card)); --game-text: color-mix(in srgb, var(--game) 58%, var(--text));
   position: relative; width: min(600px, 100vw - 24px); max-width: none; max-height: min(960px, 100vh - 24px); max-height: min(960px, 100dvh - 24px); overflow: hidden; border-radius: 22px;
   border-color: color-mix(in srgb, var(--game) 28%, var(--border)); box-shadow: 0 24px 70px rgba(0, 0, 0, .5);
@@ -1898,6 +1899,12 @@ html.light .publicmark { --public-bg: rgba(200, 130, 0, 0.16); --public-text: #8
 .gamecard .gmark { width: 46px; height: 46px; border-radius: 14px; margin-bottom: 7px; }
 .gamecard .rowtitle { max-width: 100%; font-size: 16px; font-weight: 750; }
 .gamecard .small { font-size: 12.5px; line-height: 1.3; color: color-mix(in srgb, var(--text) 68%, transparent); }
+/* The star of a card, beside its name: puts the app into Favorites. It stands over the card, not in it. */
+.starred { position: relative; display: grid; min-width: 0; }
+.starred .gamecard .rowtitle { max-width: calc(100% - 24px); }
+.cardstar { position: absolute; z-index: 2; top: 58px; right: 2px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%; background: none; color: color-mix(in srgb, var(--text) 50%, transparent); }
+.cardstar:hover { color: var(--text); }
+.cardstar.on { color: #f5b52e; }
 /* A card that leads to a site of its own (Share-IT): a link, with an arrow outwards in the corner. */
 a.gamecard { text-decoration: none; }
 .gamecard .gout { position: absolute; right: 10px; top: 10px; z-index: 1; color: color-mix(in srgb, var(--text) 75%, transparent); }
@@ -2074,6 +2081,14 @@ a.gbtn:hover, a.lplay:hover { filter: brightness(1.08); }
 .backdrop.top:has(> .gamemodal.gfull) { padding: 0; }
 .gamemodal.gfull { width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: 0; }
 @media (max-width: 760px) { .ghead > .gfullbtn { display: none; } }
+/* A tool that fills the whole browser window (ui/Full.tsx). On a phone every tool does, so there is no button there.
+   What has no use for the width keeps its content in a column in the middle. */
+@media (min-width: 761px) {
+  .backdrop.top:has(> .modal[data-full]) { padding: 0; }
+  .backdrop.top.top > .modal[data-full] { width: 100%; height: 100%; max-width: none; max-height: none; border: 0; border-radius: 0; }
+  .backdrop.top > .modal[data-full=column] > .body { flex: 1; min-height: 0; padding-inline: max(16px, calc((100% - 1000px) / 2)); }
+}
+@media (max-width: 760px) { header > .fullbtn { display: none; } }
 /* Solitaire, the deck (ui/SolitaireCards.tsx): every card is one vector picture that fills it. Paper with a soft
    sheen, deeper red and black, and a back with a lattice and our mountain in the game's colour. */
 .solitaire { --sol-face: #fdfcf7; --sol-red: #d01c2c; --sol-black: #1a1e26; --sol-edge: rgba(30, 34, 40, .34); --sol-back: color-mix(in srgb, var(--game) 70%, #0c2a22); --sol-back-ink: #f4ecd2; }
@@ -2617,8 +2632,18 @@ img.linkqr { background: #fff; image-rendering: pixelated; }
 .builder .garea { --ratio: 16 / 10; touch-action: none; overscroll-behavior: contain; } .burow svg { width: 25px; height: 25px; overflow: visible; fill: rgba(30, 24, 60, .5); stroke: #1b1420; stroke-width: 2.2; stroke-linejoin: round; } .bupill svg { width: 20px; height: 20px; }
 .builder .gnote { top: 48px; z-index: 2; color: #fff; background: rgba(28, 24, 48, .86); -webkit-backdrop-filter: none; backdrop-filter: none; font-size: 14.5px; width: max-content; max-width: min(88%, 460px); box-sizing: border-box; border-radius: 16px; } .bumenu p { width: 100%; margin: 0; padding: 9px 14px; border-radius: 12px; background: rgba(28, 24, 48, .9); color: #fff; text-align: center; box-sizing: border-box; }
 .builder .bumenu button { width: 226px; min-height: 88px; padding: 12px 14px; border-radius: 18px; border: 3px solid #1d1830; background: #ffd34d; color: #2a1c10; box-shadow: inset 0 4px 0 rgba(255, 255, 255, .5), 0 6px 0 rgba(29, 24, 48, .55); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; }
-.builder .buquick button { position: relative; flex: 1 1 0; min-width: 0; max-width: 60px; height: 56px; min-height: 0; padding: 0; border-radius: 13px; background: color-mix(in srgb, var(--text) 8%, transparent); box-shadow: none; } .builder .buquick button.on { background: color-mix(in srgb, var(--game) 30%, var(--panel)); box-shadow: inset 0 0 0 3px var(--game); } .bubag header { flex: none; display: flex; align-items: center; gap: 9px; padding: 9px 12px; background: var(--game); color: #fff; } .builder .bubag header [role=tab] { background: rgba(0, 0, 0, .2); color: #fff; } .builder .bubag header [aria-selected=true] { background: #ffd34d; color: #2a1c10; } .bupage p { margin: 6px 2px 8px; text-align: center; } .builder .bucells button { position: relative; min-width: 0; min-height: 0; height: 80px; padding: 5px 3px 4px; border-radius: 13px; background: var(--card); color: var(--text); box-shadow: none; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.builder .buquick button { position: relative; flex: 1 1 0; min-width: 0; max-width: 60px; height: 56px; min-height: 0; padding: 0; border-radius: 13px; background: color-mix(in srgb, var(--text) 8%, transparent); box-shadow: none; } .builder .buquick button.on { background: color-mix(in srgb, var(--game) 30%, var(--panel)); box-shadow: inset 0 0 0 3px var(--game); } .bubag header { flex: none; display: flex; align-items: center; gap: 9px; padding: 9px 12px; background: var(--game); color: #fff; }
 @media (max-width: 760px) { .builder .garea { aspect-ratio: auto; } .builder .gameacts button { padding: 0 10px; } .burow svg { width: 22px; height: 22px; } .builder .buquick button { height: 50px; border-radius: 10px; } }
+/* On a computer the island is the whole window, with everything else on top of it. */
+@media (min-width: 761px) and (min-height: 541px), (min-width: 761px) and (pointer: fine) {
+  .backdrop.top:has(> .gamemodal.builder) { padding: 0; } .modal.gamemodal.builder { position: relative; width: 100%; min-width: 0; max-width: none; height: 100%; max-height: none; border: 0; border-radius: 0; padding: 0; }
+  .gamemodal.builder .body { padding: 0; gap: 0; flex: 1 1 auto; min-height: 0; } .gamemodal.builder .body > .garea { flex: 1 1 auto; width: 100%; height: auto; min-height: 0; aspect-ratio: auto; } .builder .bumenu button { width: 260px; min-height: 104px; }
+  .builder > .ghead { position: absolute; z-index: 7; top: 0; right: 0; left: auto; padding: 8px 10px; gap: 6px; background: none; border: 0; box-shadow: none; } .builder > .ghead > .gmark, .builder > .ghead > .gtitle, .builder > .gfame { display: none; } .builder > .ghead > .round { background: rgba(28, 24, 48, .66); color: #fff; } .builder:has(.bubag) > .ghead { z-index: 2; }
+  .builder .gstatus { position: absolute; z-index: 3; left: 14px; top: 78px; min-height: 0; max-width: min(340px, 40%); box-sizing: border-box; padding: 6px 13px; border-radius: 13px; background: rgba(28, 24, 48, .66); color: #fff; font-size: 14px; text-align: left; pointer-events: none; } .builder .gstatus:empty { display: none; }
+  .builder .gameacts { position: absolute; z-index: 3; left: 12px; bottom: 14px; margin: 0; width: auto; max-width: 46%; gap: 6px; justify-content: flex-start; } .builder .gameacts:not(:has(.small)) button { flex: none; width: auto; min-height: 40px; padding: 0 13px; font-size: 13px; background: rgba(28, 24, 48, .66); color: #fff; box-shadow: none; } .builder .gameacts:has(.small) { padding: 12px 16px; border-radius: 16px; background: var(--panel); bottom: 90px; }
+  .builder .buquick button { background: rgba(28, 24, 48, .62); }
+}
+@media (min-width: 761px) and (max-width: 1240px) { .builder .gameacts:not(:has(.small)) { flex-direction: column; } .builder .gameacts:not(:has(.small)) button { padding: 0 11px; } }
 /* A phone on its side: the island over the whole screen, everything else on top of it. */
 @media (pointer: coarse) and (orientation: landscape) and (max-height: 540px) {
   .backdrop.top:has(> .gamemodal.builder) { padding: 0; top: var(--app-top, 0px); bottom: auto; height: var(--app-height, 100%); }
@@ -2761,6 +2786,7 @@ img.linkqr { background: #fff; image-rendering: pixelated; }
 .appage .apacts { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
 .appage .apacts .gbtn { padding: 13px 26px; font-size: 17px; }
 .gsite .appage a.gbtn.second { background: none; color: var(--text); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 40%, transparent); }
+.appage p.apstars { display: flex; align-items: center; gap: 7px; margin: 14px 0 0; font-size: 15.5px; font-weight: 650; } .apstars svg { color: #f5b52e; flex: none; }
 .appage .apnote { color: var(--muted); font-size: 14.5px; line-height: 1.5; margin-top: 14px; max-width: 46em; }
 .appic { display: block; } .appic img { display: block; width: 100%; height: auto; border-radius: 22px; border: 1px solid var(--border); box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
 .gsite .apsec { padding: 34px 0; scroll-margin-top: 60px; }
@@ -2774,13 +2800,13 @@ img.linkqr { background: #fff; image-rendering: pixelated; }
 .apshots { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; padding: 4px max(24px, calc((100% - 1072px) / 2)) 14px; scroll-padding-inline: max(24px, calc((100% - 1072px) / 2)); }
 .apshots a { flex: none; scroll-snap-align: start; border-radius: 16px; cursor: zoom-in; } .apshots img { display: block; height: 440px; width: auto; border-radius: 16px; border: 1px solid var(--border); background: color-mix(in srgb, var(--text) 5%, transparent); }
 .appoints { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px 48px; }
-.appoints li { position: relative; padding-left: 30px; } .appoints li::before { content: ''; position: absolute; left: 4px; top: .42em; width: 13px; height: 7px; border: solid var(--accent-2); border-width: 0 0 2.5px 2.5px; transform: rotate(-45deg); }
+.appoints li { position: relative; padding-inline-start: 30px; } .appoints li::before { content: ''; position: absolute; inset-inline-start: 4px; top: .42em; width: 13px; height: 7px; border: solid var(--accent-2); border-width: 0 0 2.5px 2.5px; transform: rotate(-45deg); }
 .gsite .aptwo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: 28px 56px; align-items: start; } .aptwo > div:only-child { max-width: 780px; }
 .apsteps { margin: 0 0 18px; padding: 0; list-style: none; counter-reset: ap; }
-.apsteps li { counter-increment: ap; position: relative; padding: 5px 0 11px 48px; } .apsteps li::before { content: counter(ap); position: absolute; left: 0; top: 2px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 15px; background: color-mix(in srgb, var(--accent-2) 20%, transparent); color: var(--accent-2); }
+.apsteps li { counter-increment: ap; position: relative; padding-block: 5px 11px; padding-inline: 48px 0; } .apsteps li::before { content: counter(ap); position: absolute; inset-inline-start: 0; top: 2px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 15px; background: color-mix(in srgb, var(--accent-2) 20%, transparent); color: var(--accent-2); }
 .apguides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 4px 48px; align-items: start; } .apguide { margin-top: 24px; } .gothers { margin: 22px 0 0; } .gothers a { color: var(--accent-2); } .apguide ol { margin: 0; padding-left: 22px; } .apguide a { color: var(--accent-2); }
 .aprules { padding: 22px 24px; border-radius: 18px; border: 1px solid var(--border); background: var(--panel); } .aprules dl { margin: 0; } .aprules dt { font-weight: 650; margin-top: 12px; } .aprules dd { margin: 2px 0 0; }
-.apspec { width: 100%; border-collapse: collapse; } .apspec :is(th, td) { text-align: left; vertical-align: top; padding: 12px 0; border-top: 1px solid var(--border); } .apspec th { width: 240px; padding-right: 24px; font-weight: 650; } .apspec tr:last-child > * { border-bottom: 1px solid var(--border); }
+.apspec { width: 100%; border-collapse: collapse; } .apspec :is(th, td) { text-align: start; vertical-align: top; padding: 12px 0; border-top: 1px solid var(--border); } .apspec th { width: 240px; padding-inline-end: 24px; font-weight: 650; } .apspec tr:last-child > * { border-bottom: 1px solid var(--border); }
 .apnear { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-bottom: 18px; } .apnear a { color: inherit; text-decoration: none; display: block; } .apnear img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--border); margin-bottom: 10px; } .apnear b { display: block; } .apnear span { color: var(--muted); font-size: 14.5px; line-height: 1.4; display: block; } .apnear a:hover b { text-decoration: underline; }
 #more > .lwrap > p a { color: var(--accent-2); }
 .apzoom { display: grid; place-items: center; padding: 20px; cursor: zoom-out; background: rgba(0, 6, 10, .9); } .apzoom img { max-width: 100%; max-height: calc(100dvh - 40px); border-radius: 12px; } .apzoom button { position: absolute; right: 16px; top: calc(16px + env(safe-area-inset-top)); width: 44px; height: 44px; font-size: 26px; background: rgba(0, 0, 0, .55); color: #fff; }
@@ -2793,3 +2819,12 @@ img.linkqr { background: #fff; image-rendering: pixelated; }
   .appage .apacts .gbtn { flex: 1 1 100%; box-sizing: border-box; } .appage h1 .gmark { width: 48px; height: 48px; }
   .apspec :is(tr, th, td) { display: block; width: auto; padding: 0; } .apspec tr { padding: 11px 0; border-top: 1px solid var(--border); } .apspec :is(th, td), .apspec tr:last-child > * { border: 0; }
 }
+
+/* My Profile: how much of the Disk is used. */
+.diskroom > span:last-child { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; padding: 10px 0; }
+.diskbar { display: block; height: 5px; border-radius: 3px; overflow: hidden; background: color-mix(in srgb, var(--text) 14%, transparent); }
+.diskbar i { display: block; height: 100%; min-width: 3px; border-radius: 3px; background: #3a78c2; }
+
+/* A sticker made with the Sticker maker: always the same room, so that the chat does not jump when it arrives. */
+.ownsticker { width: 176px; height: 176px; display: grid; place-items: center; }
+.ownsticker img { display: block; width: 100%; height: 100%; object-fit: contain; -webkit-user-drag: none; }

@@ -150,6 +150,8 @@ export const config = {
    * switches it off. Its photos lie in the database; MARKET_MB is the room all of them together may take.
    */
   market: { on: env('MARKET', '1') === '1', bytes: Number(env('MARKET_MB', '500')) * 1024 * 1024 },
+  /** How many plots the kind planet of the village has (houses.ts); 0 switches houses off. Not more than PLOTS in the web app's lib/city/kind.ts. */
+  houses: Math.max(0, Math.min(999, Number(env('HOUSE_PLOTS', '96')) || 0)),
   screenTime: env('SCREEN_TIME', '0') === '1',
   /**
    * App use (admin.ts): a signed-in app says which game or tool its account opened, and the admin reads who uses what
@@ -224,6 +226,8 @@ export const config = {
   dbRelay: oneOf('DB_RELAY', ['admin', 'all', 'off']),
   /** The same line for the Calendar's calendars of other services (tester.ts, CALENDAR), who may use it: admin, all, or off. */
   calendarRelay: oneOf('CALENDAR_RELAY', ['admin', 'all', 'off']),
+  /** The same line for the pictures of letters in Mail, asked for by the person (tester.ts, PICTURES), who may use it: admin, all, or off. */
+  pictureRelay: oneOf('PICTURE_RELAY', ['admin', 'all', 'off']),
   /** The same line for MultiAI's services of a person's own choice (tester.ts, AI), who may use it: admin, all, or off. */
   aiRelay: oneOf('AI_RELAY', ['admin', 'all', 'off']),
   /** The same line for Git, to GitHub and other git servers over https (tester.ts, GIT), who may use it: admin, all, or off. */
@@ -247,6 +251,8 @@ export const config = {
    * proper one there is no PC. The door is the socket file of the service that runs them.
    */
   pc: { who: (process.env.PC_KEY ?? '').length >= 32 ? oneOf('PC', ['off', 'admin']) : 'off' as const, key: process.env.PC_KEY ?? '', door: process.env.PC_DOOR || '/pc/pc.sock' },
+  /** The door of deploy/control.py, for the admin's app Server (control.ts): the folder with `ask` and `state` in it. */
+  controlDir: env('CONTROL_DIR', '/control'),
   /** The checks of the Monitor tool in Apps, Tools (probe.ts), who may use it: admin (admins only), all, or off. */
   checks: oneOf('CHECKS', ['admin', 'all', 'off']),
   /**

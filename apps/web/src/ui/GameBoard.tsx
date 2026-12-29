@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { wonWith } from '../lib/coins';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fameWin } from '../lib/fame';
 import { countPlayLater } from '../lib/plays';
@@ -54,7 +55,7 @@ export function GameCard({ m }: { m: Message }) {
   const g = m.game!;
   // A game I won counts in the game's hall of fame, if I am in it (lib/fame.ts).
   const won = !!g.over?.winner && g.over.winner === engine.me?.id;
-  useEffect(() => { if (won) fameWin(g.kind, m.id, g.moves.length); }, [won, g.kind, m.id, g.moves.length]);
+  useEffect(() => { if (won) { fameWin(g.kind, m.id, g.moves.length); void wonWith(g.kind, m.id, g.moves.length, g.touched ?? 0); } }, [won, g.kind, m.id, g.moves.length]);
   return (
     <div className="card2 game" data-game={g.kind} data-moves={g.moves.length} data-over={g.over ? g.over.why : undefined}>
       <span className={`cardicon gmark g-${g.kind}`}><Icon d={I[GAME_ICON[g.kind]]} size={24} stroke={1.9} /></span>
@@ -85,6 +86,8 @@ function Board({ msgId, onClose }: { msgId: string; onClose: () => void }) {
   const [askDrop, setAskDrop] = useState(false);
   useEffect(() => { getMessage<Message>(msgId).then((x) => setM(x ?? null)).catch(() => setM(null)); }, [msgId, version]);
   useEffect(() => { engine.gameNudge(msgId).catch(() => {}); }, [msgId]);
+  // The board is part of the app itself, but the styles of the games are not (ui/gameWindows.tsx): a phone held sideways needs them.
+  useEffect(() => { void import('./games.css').catch(() => {}); }, []);
   const g = m?.game;
   const pos = useMemo(() => (g ? replay(g.kind, g.moves) : null), [g?.kind, g?.moves.length]);
   useEffect(() => { setSel([]); setPromo(null); }, [g?.moves.length]);
@@ -157,7 +160,7 @@ function Board({ msgId, onClose }: { msgId: string; onClose: () => void }) {
   const mustTake = pos.kind === 'checkers' && myTurn && checkersMoves(pos.s).some((x) => Math.abs((x[1] >> 3) - (x[0] >> 3)) > 1 || x.length > 2 || pos.s.b.some((p, i) => p && i !== x[0] && between(x[0], x[1]).includes(i)));
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className={`modal gamemodal ${g.kind}`} onClick={(e) => e.stopPropagation()} data-gameboard={g.kind} data-turn={g.over ? 'over' : myTurn ? 'mine' : 'theirs'}>
+      <div className={`modal gamemodal gside ${g.kind}`} onClick={(e) => e.stopPropagation()} data-gameboard={g.kind} data-turn={g.over ? 'over' : myTurn ? 'mine' : 'theirs'}>
         <GameHead game={g.kind} counted={false} title={`${gameName(g.kind)} with ${engine.nameOf(other)}`} about={<>You play in your chat with {engine.nameOf(other)}: every move is an end-to-end encrypted message, checked against the rules on both devices. The server sees no board and no move. While you are both at the board you can write and talk to each other right here; that chat is not kept.</>} onClose={onClose} />
         <div className="body">
           <div className="gamestatus" data-gamestatus>

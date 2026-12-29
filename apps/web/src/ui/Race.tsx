@@ -22,6 +22,7 @@ const SAY: Record<CardGame, { word: string; name: (t: RaceTrack) => string; titl
   ahoy: { word: 'battle', name: () => 'Pirates · battle at sea', title: () => 'Pirates with friends', what: 'Four little ships, four harbours, up to four people at the same time.', how: 'Up to four people sail at the same time, each on their own device; you start the battle when they are in the harbour.' },
   bomber: { word: 'match', name: () => 'Bomber · last one standing', title: () => 'Bomber with friends', what: 'A maze, crates and bombs, up to four people at the same time.', how: 'Up to four people play at the same time, each on their own device; you start the match when they are here.' },
   preferans: { word: 'match', name: (t) => `Preferans · pools up to ${isTable(t) ? poolOf(t) : 10}`, title: () => 'Preferans with friends', what: 'The card game for three, each on their own device.', how: 'It takes exactly three people, each on their own device: in a group the first three who join. The match starts when all three are here.' },
+  builder: { word: 'game', name: () => 'Builder · an island of cubes', title: () => 'Play together on your island', what: 'Dig and build together, up to four people at the same time.', how: 'Up to three people come to your island, each on their own device, and it stays yours. They see your island and everything you built on it, and could keep a copy.' },
   volley: { word: 'match', name: () => 'Volleyball · on the beach', title: () => 'Volleyball for two', what: 'One against one, up to eleven points.', how: 'You play one against one, each on your own device; in a group the first one who joins is your rival. You start the match when they are there.' },
 };
 
@@ -42,9 +43,9 @@ export function RaceCard({ m }: { m: Message }) {
       <span className={`cardicon gmark g-${g}`}><Icon d={I[g]} size={24} stroke={1.9} /></span>
       <div className="duelbody">
         <b>{name(r.track)}</b>
-        {!r.res && <div className="muted small">{m.mine ? (group ? `You invite this group to a ${word}.` : `You invite to a ${word}.`) : `${engine.nameOf(m.from)} invites you to a ${word}.`} {what}</div>}
+        {!r.res && <div className="muted small">{m.mine ? (g === 'builder' ? `Your island is open while you play. ${group ? 'You let each person in, and everybody in the chat can watch.' : ''}` : group ? `You invite this group to a ${word}.` : `You invite to a ${word}.`) : g === 'builder' ? `${engine.nameOf(m.from)} invites you to an island of their own.` : `${engine.nameOf(m.from)} invites you to a ${word}.`} {what}</div>}
         {r.res && <ol className="racerows">{r.res.map((row, n) => <li key={row.c} className={row.u === me ? 'me' : ''}><i style={{ background: tones[row.c] }} /><span>{n + 1}. {row.u ? (row.u === me ? 'You' : engine.nameOf(row.u)) : `${names[row.c]} (computer)`}</span><span className="muted">{g === 'preferans' ? `${row.x ? 'left · ' : ''}${row.t > 0 ? '+' : row.t < 0 ? '−' : ''}${Math.abs(row.t)}` : beach ? row.t : row.t ? clock(row.t / 100) : ''}</span></li>)}</ol>}
-        {!r.res && fresh && c && !c.left && <button name="racejoin" className={`duelgo g-${g}`} onClick={() => setOpen(true)}><Lbl d={G.play}>{r.seats?.[engine.myIdentity] ? 'Back to the table' : 'Join'}</Lbl></button>}
+        {!r.res && fresh && c && !c.left && !(g === 'builder' && m.mine) && <button name="racejoin" className={`duelgo g-${g}`} onClick={() => setOpen(true)}><Lbl d={G.play}>{r.seats?.[engine.myIdentity] ? 'Back to the table' : 'Join'}</Lbl></button>}
         {!r.res && !fresh && <div className="small muted">This {word} is closed.</div>}
       </div>
       {open && createPortal(<RacePlay msgId={m.id} onClose={() => setOpen(false)} />, document.body)}
@@ -58,6 +59,7 @@ const NET: Record<CardGame, ComponentType<NetProps>> = {
   ahoy: later<NetProps>('ahoy', () => Promise.all([import('./Ahoy'), import('../lib/ahoySession')]).then(([{ Ahoy }, { AhoySession }]) => ({ m, race, onClose }) => <Ahoy onClose={onClose} battle={{ open: (onChange) => new AhoySession(m.conv, m.id, race, onChange) }} />)),
   bomber: later<NetProps>('bomber', () => Promise.all([import('./Bomber'), import('../lib/bomberSession')]).then(([{ Bomber }, { BomberSession }]) => ({ m, race, onClose }) => <Bomber onClose={onClose} match={{ open: (onChange) => new BomberSession(m.conv, m.id, race, onChange) }} />)),
   preferans: later<NetProps>('preferans', () => Promise.all([import('./Preferans'), import('../lib/preferansSession')]).then(([{ Preferans }, { PreferansSession }]) => ({ m, race, onClose }) => <Preferans onClose={onClose} match={{ open: (onChange) => new PreferansSession(m.conv, m.id, race, onChange) }} />)),
+  builder: later<NetProps>('builder', () => Promise.all([import('./Builder'), import('./BuilderTogether')]).then(([{ Builder }, kit]) => ({ m, onClose }) => <Builder onClose={onClose} visit={{ kit, open: (onChange, onTerms) => kit.visitIsle(m, onChange, onTerms) }} />)),
   volley: later<NetProps>('volley', () => Promise.all([import('./Volley'), import('../lib/volleySession')]).then(([{ Volley }, { VolleySession }]) => ({ m, race, onClose }) => <Volley grown={engine.isAged(18)} onClose={onClose} match={{ open: (onChange) => new VolleySession(m.conv, m.id, race, onChange) }} />)),
   buggies: later<NetProps>('buggies', () => Promise.all([import('./Buggies'), import('../lib/raceSession')]).then(([{ Buggies }, { RaceSession }]) => ({ m, race, onClose }) => {
     const track = race.track as TrackId;

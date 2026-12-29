@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { AIR, BASE, BED, CHUNK, DOOR_X, DOOR_Z, GLASS, HIGH, LAMP, MUSHROOM, OPEN_X, SIZE, TORCH, WATER, cell, isDoor, isFull, isPlant, type World } from '../../lib/games/builder';
+import { AIR, BASE, BED, CHUNK, DOOR_X, DOOR_Z, EMBER, GLASS, HIGH, LAMP, LANTERN, MUSHROOM, OPEN_X, SIZE, TORCH, WATER, cell, isDoor, isFull, isPlant, type World } from '../../lib/games/builder';
 import { DOOR_TOP, skinOf } from './tiles';
 
 /**
@@ -21,6 +21,8 @@ const SIDES: { n: [number, number, number]; dark: number; tile: 0 | 1 | 2; c: [n
 ];
 /** For each side and corner: the three cells in front of the face that touch this corner. */
 const ROUND = SIDES.map(({ n, c }) => c.map((p) => { const a = [0, 1, 2].filter((i) => !n[i]), d = p.map((v) => v * 2 - 1), at = (use: number[]) => [0, 1, 2].map((i) => n[i] + (use.includes(i) ? d[i] : 0)); return [at([a[0]]), at([a[1]]), at(a)]; }));
+/** Bright by itself, whatever stands round it. */
+const bright = (k: number) => k === LAMP || k === LANTERN || k === EMBER;
 const SHADE = [0.55, 0.72, 0.87, 1];
 
 let room = 4096, pos = new Uint8Array(room * 16), lit = new Uint8Array(room * 16), wat = new Uint8Array(4096 * 16);
@@ -61,12 +63,12 @@ export function partOf(w: World, cx: number, cz: number): Part {
           const a = x + q[e][0], b = y + q[e][1], g = z + q[e][2], solid = isFull(cell(w, a, b, g));
           if (solid) { shut++; if (e < 2) both++; } else if (e === 2 && both === 2) { /* round the corner: not to be seen from here */ } else if (a >= 0 && g >= 0 && a < SIZE && g < SIZE && b >= 0 && b < HIGH) { const o = a + g * SIZE + b * LAYER; s += sky[o]; l += lamp[o]; m++; }
         }
-        S[v] = s / m; L[v] = k === LAMP ? 15 : l / m; A[v] = k === LAMP ? 1 : SHADE[both === 2 ? 0 : 3 - shut];
+        S[v] = s / m; L[v] = bright(k) ? 15 : l / m; A[v] = bright(k) ? 1 : SHADE[both === 2 ? 0 : 3 - shut];
       }
       if (n >= room) more();
       // The face is cut into two triangles along the line that keeps the shade even.
       const turn = A[0] + A[2] < A[1] + A[3] ? 1 : 0;
-      for (let u = 0; u < 4; u++) { const v = (u + turn) & 3, o = (n * 4 + u) * 4, p = c[v]; pos[o] = (x - x0 + p[0]) * 8; pos[o + 1] = (y + p[1]) * 4; pos[o + 2] = (z - z0 + p[2]) * 8; pos[o + 3] = skinOf[k][tile]; lit[o] = S[v] * 17; lit[o + 1] = L[v] * 17; lit[o + 2] = A[v] * (k === LAMP ? 1 : dark) * 255; lit[o + 3] = v; }
+      for (let u = 0; u < 4; u++) { const v = (u + turn) & 3, o = (n * 4 + u) * 4, p = c[v]; pos[o] = (x - x0 + p[0]) * 8; pos[o + 1] = (y + p[1]) * 4; pos[o + 2] = (z - z0 + p[2]) * 8; pos[o + 3] = skinOf[k][tile]; lit[o] = S[v] * 17; lit[o + 1] = L[v] * 17; lit[o + 2] = A[v] * (bright(k) ? 1 : dark) * 255; lit[o + 3] = v; }
       n++; if (y < low) low = y; if (y + 1 > high) high = y + 1;
     }
   }
@@ -75,6 +77,6 @@ export function partOf(w: World, cx: number, cz: number): Part {
 /** A single cube round the middle, for the one in the hand. */
 export function oneCube(k: number): { pos: Float32Array; tile: Uint8Array; lit: Uint8Array } {
   const flat = isPlant(k) || isDoor(k), sides = flat ? [SIDES[4], SIDES[5]] : SIDES, p: number[] = [], t: number[] = [], l: number[] = [];
-  for (const s of sides) s.c.forEach((c, v) => { p.push(c[0] - 0.5, c[1] - 0.5, flat ? 0 : c[2] - 0.5); t.push(0, 0, 0, skinOf[k][s.tile]); l.push(255, k === LAMP || k === TORCH ? 255 : 0, (flat ? 1 : s.dark) * 255, v); });
+  for (const s of sides) s.c.forEach((c, v) => { p.push(c[0] - 0.5, c[1] - 0.5, flat ? 0 : c[2] - 0.5); t.push(0, 0, 0, skinOf[k][s.tile]); l.push(255, bright(k) || k === TORCH ? 255 : 0, (flat ? 1 : s.dark) * 255, v); });
   return { pos: new Float32Array(p), tile: new Uint8Array(t), lit: new Uint8Array(l) };
 }

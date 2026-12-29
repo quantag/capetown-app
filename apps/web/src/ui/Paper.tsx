@@ -16,6 +16,7 @@ import { onToolsArrived } from '../lib/tools/changed';
 import { onDocArrived } from '../lib/tools/docs';
 import { takeKept, type Work } from '../lib/handOver';
 import { dateTime } from '../lib/time';
+import { Full } from './Full';
 import { SaveWork } from './KeepWork';
 import { byEnding, useDisk, type DiskDoor } from './useDisk';
 import { I, Icon } from './icons';
@@ -93,7 +94,7 @@ function Shelf({ disk, guest, onOpen, onClose }: { disk: DiskDoor; guest: boolea
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal ppshelf" onClick={(e) => e.stopPropagation()}>
-        <header><b>Documents</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <header><b>Documents</b><Full app="docs" /><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
           <div className="ppnew">
             <button name="paper-new" onClick={() => void make('Document')}><Icon d={P.plus} size={18} /> New document</button>
@@ -236,6 +237,7 @@ function Editor({ disk, start, note, guest, Send, onBack, onClose, onCame }: { d
             : <form className="grow" onSubmit={(e) => { e.preventDefault(); (e.currentTarget.firstChild as HTMLElement).blur(); }}><input name="paper-newname" aria-label="Name" autoFocus maxLength={NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setName(null); } }} onBlur={() => { const t = name.replace(/\s+/g, ' ').trim(); if (t && t !== paper.name) { setPaper({ ...paperR.current, name: t }); dirty.current = true; flush(); } setName(null); }} /></form>}
           {guest && <button className="ppsave" name="paper-save" onClick={() => { flush(); setToKeep({ tool: 'docs', doc: current() }); }}>Save</button>}
           <button className="round flat" name="paper-about" aria-label="Help" title="Help" onClick={() => setAbout(true)}><Icon d={I.info} /></button>
+          <Full app="docs" wide />
           <button className="round flat" aria-label="Close" onClick={leave(onClose)}><Icon d={I.close} /></button>
         </header>
         <div className="pptools" role="toolbar" aria-label="Document">

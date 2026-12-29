@@ -15,7 +15,7 @@ function shelf(files: Record<string, string>, folders: string[] = []): Place & {
     title: 'Shelf', top: '/', free: null, all: () => [...[...d].filter((x) => x !== '/').map((x) => `${x}/`), ...[...f].map(([k, v]) => `${k}=${v}`)].sort(),
     list: async (dir) => [...[...d].filter((x) => x !== '/' && dirOf(x) === dir).map((x) => ({ id: x, name: name(x), folder: true, size: 0, time: 0, type: '' })), ...[...f.keys()].filter((x) => dirOf(x) === dir).map(file)],
     has: (x) => d.has(x), up: (x) => (x === '/' ? null : dirOf(x)), path: (x) => x, same: (a, b) => a === b, clean: (n) => n || null,
-    read: async (e) => new Blob([f.get(e.id)!]), write: async (dir, n, data) => { f.set(join(dir, n), await data.text()); }, makeFolder: async (dir, n) => { d.add(join(dir, n)); return join(dir, n); },
+    look: async (e) => (f.has(e.id) ? file(e.id) : null), read: async (e) => new Blob([f.get(e.id)!]), write: async (dir, n, data) => { f.set(join(dir, n), await data.text()); }, makeFolder: async (dir, n) => { d.add(join(dir, n)); return join(dir, n); },
     change: async (e, dir, n) => { const to = join(dir, n); if (!e.folder) { const v = f.get(e.id)!; f.delete(e.id); f.set(to, v); return; } for (const x of [...d]) if (x === e.id || x.startsWith(`${e.id}/`)) { d.delete(x); d.add(to + x.slice(e.id.length)); } for (const [x, v] of [...f]) if (x.startsWith(`${e.id}/`)) { f.delete(x); f.set(to + x.slice(e.id.length), v); } },
     remove: async (l) => { for (const e of l) { d.delete(e.id); f.delete(e.id); for (const x of [...d]) if (x.startsWith(`${e.id}/`)) d.delete(x); for (const x of [...f.keys()]) if (x.startsWith(`${e.id}/`)) f.delete(x); } },
     removeEmpty: async (e) => { if (![...d, ...f.keys()].some((x) => x.startsWith(`${e.id}/`))) d.delete(e.id); },

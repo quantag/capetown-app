@@ -12,6 +12,7 @@ import { onPlays, playsOf, readPlays, watchPlays } from '../lib/plays';
 import { publicTables } from '../lib/famePublic';
 import { recordLink } from '../lib/record';
 import { APP_OPEN_URL } from '../lib/site';
+import { coinState, onCoins, watchWins } from '../lib/coins';
 import { FAME_NAME_MAX, FAME_OFFER_TOP, fameFlush, fameJoin, fameMine, fameNoted, famePlace, fameRun, fameSpec, fameState, fameText, fameTop, onFame, onFameDone, type FameRun } from '../lib/fame';
 
 // The hall of fame is only loaded when somebody opens it (and never on the public games pages).
@@ -22,7 +23,7 @@ const FameTable = lazy(() => import('./Fame'));
  * mark, its name, "How to play", Close) and the small signs on the buttons. The look itself is in styles.css under
  * "Game windows: the shared look"; each game's own colour is the CSS variable --game, set there per game.
  */
-export type GameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors' | 'pit' | 'ahoy' | 'coconuts' | 'bomber' | 'hanoi' | 'volley' | 'homeguard' | 'kingdoms' | 'empires' | 'preferans' | 'trains' | 'builder' | 'pizza' | 'penguins';
+export type GameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors' | 'pit' | 'ahoy' | 'coconuts' | 'bomber' | 'hanoi' | 'volley' | 'homeguard' | 'kingdoms' | 'empires' | 'preferans' | 'trains' | 'builder' | 'pizza' | 'penguins' | 'fashion';
 
 /**
  * The head of a game window. `about` is the text that used to stand under the buttons: it opens from the (i) button.
@@ -32,13 +33,17 @@ export type GameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'b
  * when one begins: the boards for two, and games over the network, where one match is one game for all its players.
  * `dialog`: a window about the game and not the game (a challenge's table, an invitation, waiting, a hall of fame), so
  * nothing was opened yet (lib/appUse.ts). Leaving it out there would list a challenge with its time.
+ * `coins`: a won game here gives a coin (lib/coins.ts). False where two people play at one device and somebody always wins.
  */
-export function GameHead({ game, title, about, fame = true, fameOpt, duel, counted = true, dialog = false, onClose }: { game: GameId; title: string; about?: ReactNode; fame?: boolean; fameOpt?: string | number; duel?: boolean; counted?: boolean; dialog?: boolean; onClose: () => void }) {
+export function GameHead({ game, title, about, fame = true, fameOpt, duel, counted = true, dialog = false, coins = true, onClose }: { game: GameId; title: string; about?: ReactNode; fame?: boolean; fameOpt?: string | number; duel?: boolean; counted?: boolean; dialog?: boolean; coins?: boolean; onClose: () => void }) {
   const [open, setOpen] = useState(false);
   const [hall, setHall] = useState(false);
   const [fm, setFm] = useState(fameState);
   useEffect(() => onFame(setFm), []);
   useEffect(() => (dialog ? undefined : appOpened('g', game, !!duel)), [game, dialog, !!duel]);
+  const [coinsOn, setCoinsOn] = useState(() => coinState().on);
+  useEffect(() => onCoins((s) => setCoinsOn(s.on)), []);
+  useEffect(() => (dialog || !coins || !coinsOn ? undefined : watchWins(game, !counted)), [game, dialog, coins, coinsOn, counted]);
   const fameOn = fm.on;
   // The end of a game (a game marks it with the sounds 'over' and 'win', also while the sounds are off): when the
   // result stands among the first ten of its hall, say so. Someone who is not listed is offered the table right

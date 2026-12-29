@@ -40,6 +40,8 @@ const cfg = {
   gate: (process.env.MONITOR_PUBLIC_API_URL ?? config.publicUrl).replace(/\/$/, ''),
   calls: (process.env.MONITOR_CALLS_URL ?? config.livekit.url.replace(/^ws/, 'http')).replace(/\/$/, ''),
   stateFile: process.env.MONITOR_STATE || './data/monitor.json',
+  /** What was done from the admin's app Server (deploy/control.py writes it, the API cannot). */
+  doorFile: join(config.controlDir, 'state', 'state.json'),
   sealedFile: process.env.MONITOR_SEALED || join(dirname(process.env.MONITOR_STATE || './data/monitor.json'), 'sealed.json'),
   /** Alert when less than this share of the disk is free. */
   diskMinFree: num('MONITOR_DISK_MIN_FREE', 8) / 100,
@@ -49,8 +51,10 @@ const cfg = {
 
 interface Sub { endpoint: string; p256dh: string; auth: string }
 /** `attackAt`: when an alert about attacks went out last. */
-interface Saved { state: State; subs: Sub[]; at: number; attackAt?: number }
+/** `log`: the last times a part went down or came back, for the admin's pages (backend.ts). */
+interface Saved { state: State; subs: Sub[]; at: number; attackAt?: number; log?: { at: number; code: Code; down: boolean }[]; /** Until when actions of the app Server were told. */ doneAt?: number }
 
+const LOG_MAX = 30;
 const within = <T>(ms: number, p: Promise<T>): Promise<T> =>
   Promise.race([p, new Promise<T>((_, no) => setTimeout(() => no(new Error('timeout')), ms).unref())]);
 const why = (e: unknown) => String((e as any)?.cause?.code ?? (e as any)?.code ?? (e as any)?.message ?? e).slice(0, 80);
@@ -62,7 +66,7 @@ function load(): Saved {
     if (s && s.state && Array.isArray(s.subs)) {
       // The file is ours, but what it holds is still checked like anything read from outside the process.
       const subs = s.subs.filter((x) => x && typeof x.endpoint === 'string' && typeof x.p256dh === 'string' && typeof x.auth === 'string' && isPushEndpoint(x.endpoint));
-      return { state: { ...emptyState(), ...s.state }, subs, at: s.at ?? 0, attackAt: Number(s.attackAt) || 0 };
+      return { state: { ...emptyState(), ...s.state }, subs, at: s.at ?? 0, attackAt: Number(s.attackAt) || 0, log: Array.isArray(s.log) ? s.log.slice(-LOG_MAX) : [], doneAt: Number(s.doneAt) || undefined };
     }
   } catch { /* first run */ }
   return { state: emptyState(), subs: [], at: 0 };
@@ -81,7 +85,7 @@ function save(s: Saved): void {
  * alerts, in the shared store. Never the push addresses. Not reachable now: said again in the next round.
  */
 async function tellNodes(s: Saved): Promise<void> {
-  await setJson('monitor:picture', { at: s.at, state: { parts: s.state.parts } }, 10 * 60_000);
+  await setJson('monitor:picture', { at: s.at, state: { parts: s.state.parts }, log: s.log }, 10 * 60_000);
   let sealed: { until?: number };
   try { sealed = JSON.parse(readFileSync(cfg.sealedFile, 'utf8')); } catch { return; }
   const left = Number(sealed.until) - Date.now();
@@ -142,6 +146,12 @@ async function runChecks(state: State, now: number): Promise<Result[]> {
       const d = statfsSync(dirname(cfg.stateFile));
       const free = Number(d.bavail) / Number(d.blocks);
       if (free < cfg.diskMinFree) return `${Math.round(free * 100)}% free`;
+    }),
+    // The copy of the uploaded files on another server (deploy/mirror). Without a mirror there is no row and nothing to report.
+    check('mirror', async () => {
+      const r = (await within(5000, pool.query('SELECT extract(epoch FROM now() - at)::int AS age, note FROM file_mirror WHERE id = 1'))).rows[0];
+      if (r?.note) return r.note;
+      if (r && r.age > 1800) return `nothing heard for ${Math.floor(r.age / 60)} minutes`;
     }),
   ];
   if (cfg.gate) jobs.push(check('gate', async () => { const r = await get(`${cfg.gate}/health`); if (r.status !== 200) return `answer ${r.status}`; }));
@@ -282,6 +292,28 @@ async function attacks(saved: Saved, now: number): Promise<void> {
   if (r.sent) saved.attackAt = now;
 }
 
+// ---------- what was done from the app Server ----------
+
+/**
+ * One push for the actions since the last look, whoever asked for them: whoever took the API over could ask without a
+ * passkey and without a line in the staff log, and this is how it is noticed. The file is written by the service on
+ * the machine and is read-only here. Asks over the limit are left out: the ones before them were told.
+ */
+async function actions(saved: Saved): Promise<void> {
+  let done: { do: string; to: string; how: string; ended: number }[];
+  try { done = JSON.parse(readFileSync(cfg.doorFile, 'utf8')).done; } catch { return; }
+  if (!Array.isArray(done)) return;
+  const fresh = done.filter((d) => d && Number(d.ended) > (saved.doneAt ?? 0) && d.how !== 'limit');
+  const newest = Math.max(saved.doneAt ?? 0, ...fresh.map((d) => Number(d.ended)));
+  // The first look ever: what is there already is old.
+  if (saved.doneAt !== undefined && fresh.length) {
+    const r = await send(saved, { t: 'alert', did: fresh.slice(0, 5).map((d) => ({ do: String(d.do), to: String(d.to), ok: d.how === 'ok' })), more: Math.max(0, fresh.length - 5) || undefined });
+    log('actions told', { actions: fresh.length, devices: r.to, sent: r.sent });
+    if (r.to > 0 && r.sent === 0) return;
+  }
+  saved.doneAt = newest || 1;
+}
+
 // ---------- commands ----------
 
 async function round(saved: Saved): Promise<void> {
@@ -292,6 +324,7 @@ async function round(saved: Saved): Promise<void> {
   const alert: Alert | null = step(saved.state, results, now);
   for (const c of CODES) {
     const is = saved.state.parts[c]?.down ?? false;
+    if (before[c] !== is) saved.log = [...(saved.log ?? []), { at: now, code: c, down: is }].slice(-LOG_MAX);
     if (before[c] !== is) log(is ? 'down' : 'up again', { part: c, note: saved.state.parts[c]?.note });
   }
   if (alert) {
@@ -301,6 +334,7 @@ async function round(saved: Saved): Promise<void> {
     // between alerts (the time of this try is kept), without using up the hourly limit.
     if (r.to > 0 && r.sent === 0) Object.assign(saved.state, undo);
   }
+  await actions(saved).catch((e) => log('actions not told', { err: why(e) }));
   await attacks(saved, now).catch(() => { /* the database is down: that alert is on its way */ });
   await seal(saved, now);
   saved.at = now;
@@ -310,7 +344,7 @@ async function round(saved: Saved): Promise<void> {
 
 const NAMES: Record<Code, string> = {
   api: 'API', loop: 'API restarts', gate: 'API from the internet side', site: 'Website', db: 'Database', redis: 'Redis',
-  calls: 'Calls (LiveKit)', disk: 'Disk space', cert: 'Certificates',
+  calls: 'Calls (LiveKit)', disk: 'Disk space', cert: 'Certificates', mirror: 'Mirror of the files',
 };
 
 async function status(): Promise<number> {

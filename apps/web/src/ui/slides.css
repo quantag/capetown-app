@@ -1,0 +1,50 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+/* Slides (ui/Slides.tsx): the row of slides, the stage with the one being worked on, and the presentation. The list, the buttons and the menus are those of Documents (ui/paper.css); how a slide itself looks is in ui/slide.css. */
+.sdshelf .ppmark { background: #c9591f; }
+.sdback, .modal.paper.sddeck { --pp: #c9591f; } .modal.paper.sddeck { max-width: 1500px; }
+.sdplay { flex: none; width: auto; margin: 0 4px; padding: 8px 16px 8px 12px; border-radius: 999px; font-weight: 650; display: inline-flex; align-items: center; gap: 6px; }
+.sdwork { flex: 1 1 0; min-height: 0; display: flex; }
+.sdrow { --tw: 168; flex: none; width: 214px; overflow-y: auto; overscroll-behavior: contain; padding: 10px 8px 16px; display: flex; flex-direction: column; gap: 8px; border-right: 1px solid var(--border); }
+.sdthumb { position: relative; flex: none; display: flex; gap: 6px; align-items: flex-start; } .sdthumb > .num { flex: none; width: 20px; text-align: right; font-size: 12px; color: var(--muted, inherit); opacity: .75; padding-top: 3px; font-variant-numeric: tabular-nums; }
+.sdthumb > button.pic { flex: none; position: relative; display: block; box-sizing: content-box; width: calc(var(--tw) * 1px); height: calc(var(--tw) * var(--ratio) * 1px); padding: 0; margin: 0; overflow: hidden; border-radius: 6px; background: #fff; box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 25%, transparent); contain: strict; }
+.sdthumb > button.pic > .sv { transform: scale(calc(var(--tw) / 1280)); transform-origin: 0 0; pointer-events: none; position: absolute; left: 0; top: 0; }
+.sdthumb.on > button.pic { box-shadow: 0 0 0 3px var(--pp); } .sdthumb.off > button.pic > .sv { opacity: .35; } .sdthumb.off > .num { text-decoration: line-through; }
+.sdthumb > .sddots { position: absolute; right: 8px; top: 4px; width: 30px; height: 30px; padding: 0; display: none; place-items: center; border-radius: 50%; background: rgba(20, 24, 30, .72); color: #fff; } .sdthumb.on > .sddots { display: grid; }
+.sdthumb.before::before, .sdthumb.after::after { content: ''; position: absolute; left: 26px; right: 2px; height: 3px; border-radius: 2px; background: var(--pp); } .sdthumb.before::before { top: -6px; } .sdthumb.after::after { bottom: -6px; }
+.sdaddrow { flex: none; margin-left: 26px; width: calc(var(--tw) * 1px); min-height: 40px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; font-size: 14px; }
+.sdmain { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; }
+.sdstage { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; background: color-mix(in srgb, var(--text) 9%, var(--bg)); touch-action: none; user-select: none; -webkit-user-select: none; outline: none; }
+.sdpage { position: absolute; transform-origin: 0 0; box-shadow: 0 2px 6px rgba(0, 0, 0, .25), 0 10px 40px rgba(0, 0, 0, .22); } .sdpage > .sv { position: absolute; left: 0; top: 0; } .sdpage > .sv.live { background: none; }
+.sditem { cursor: move; } .sditem.editing { cursor: text; user-select: text; -webkit-user-select: text; touch-action: auto; } .sditem a { pointer-events: none; }
+.sditem.empty { outline: 2px dashed color-mix(in srgb, var(--s-fg) 32%, transparent); outline-offset: -1px; } .sditem .sdprompt { opacity: .5; } .sdpicplace .svt { align-items: center; text-align: center; }
+.sditem .ProseMirror { outline: none; caret-color: currentColor; } .sditem .ProseMirror p { min-height: 1.2em; } .sdhost { display: contents; }
+.sditem.thin { pointer-events: none; } .sdhit line { stroke: transparent; pointer-events: stroke; }
+.sdmarks { position: absolute; inset: 0; pointer-events: none; } .sdsel { position: absolute; box-sizing: border-box; border: calc(1.5px / var(--k)) solid #1f7ae0; } .sdsel.many { border-style: dashed; }
+.sdgrip { position: absolute; pointer-events: auto; box-sizing: border-box; width: calc(12px / var(--k)); height: calc(12px / var(--k)); margin: calc(-6px / var(--k)); border: calc(1.5px / var(--k)) solid #1f7ae0; border-radius: calc(3px / var(--k)); background: #fff; touch-action: none; } .sdgrip::after { content: ''; position: absolute; inset: calc(-9px / var(--k)); }
+.sdgrip.round { border-radius: 50%; } .sdgrip.turn { cursor: grab; }
+.sdguide { position: absolute; background: #e0317a; } .sdguide.v { width: calc(1px / var(--k)); top: 0; bottom: 0; } .sdguide.h { height: calc(1px / var(--k)); left: 0; right: 0; }
+.sdnotes { flex: none; width: 100%; box-sizing: border-box; height: 84px; padding: 9px 14px; margin: 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; resize: none; background: var(--card); color: var(--text); font: inherit; font-size: 15px; } .sdnotes:focus { outline: none; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--pp) 60%, transparent); }
+.ppfoot .sdnotesbtn { flex: none; margin-left: auto; padding: 4px 10px; width: auto; font-size: 13px; }
+
+.menu.ppmenu.sdwide { width: 316px; } .sdshapes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 6px; } .menu.ppmenu .sdshapes button { height: 56px; padding: 0; display: grid; place-items: center; border-radius: 10px; } .sdshapes svg { width: 40px; height: 30px; overflow: visible; }
+.sdlays { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px; } .menu.ppmenu .sdlays button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 4px; font-size: 13px; text-align: center; border-radius: 10px; } .menu.ppmenu .sdlays button.on { background: color-mix(in srgb, var(--pp) 30%, transparent); }
+.sdlay { position: relative; width: 112px; height: 63px; border-radius: 4px; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, .22); } .sdlay i { position: absolute; border-radius: 1.5px; background: #b9c2cd; } .sdlay i.t { background: #5d6a79; } .sdlay i.p { background: #f0c8a8; }
+.sdlook { position: relative; width: 128px; height: 72px; overflow: hidden; border-radius: 5px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .25); } .sdlook > .sv { transform: scale(.1); transform-origin: 0 0; position: absolute; left: 0; top: 0; }
+.sdinks { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; padding: 6px; } .menu.ppmenu .sdinks .ppdot { height: 34px; width: 100%; padding: 0; margin: 0; } .sdinks input[type=color] { width: 100%; height: 34px; padding: 2px; border-radius: 10px; border: 1px solid var(--border); background: none; cursor: pointer; }
+.sdwidths { display: flex; gap: 4px; padding: 6px; } .menu.ppmenu .sdwidths button { justify-content: center; padding: 8px 0; flex: 1; } .menu.ppmenu .sdwidths button.on { background: color-mix(in srgb, var(--pp) 34%, transparent); }
+
+.sdshow { position: fixed; inset: 0; z-index: 200; background: #000; color: #fff; overflow: hidden; outline: none; touch-action: none; user-select: none; -webkit-user-select: none; cursor: default; } .sdshow.quiet { cursor: none; }
+.sdframe { position: absolute; left: 0; top: 0; transform-origin: 0 0; animation: sdin .32s ease-out; } .sdframe.under { animation: none; } @keyframes sdin { from { opacity: 0; } } @media (prefers-reduced-motion: reduce) { .sdframe { animation: none; } }
+.sdahead { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; } .sddark { position: absolute; inset: 0; background: #000; } .sdend { position: absolute; inset: 0; margin: auto; height: 1.5em; text-align: center; opacity: .7; padding: 0 20px; } .sdendall { position: absolute; inset: 0; width: 100%; height: 100%; background: none; border-radius: 0; opacity: 0; }
+.sdbar { position: absolute; left: 50%; bottom: max(14px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-radius: 999px; background: rgba(24, 28, 34, .82); font-size: 14px; font-variant-numeric: tabular-nums; transition: opacity .25s; } .sdbar button { width: 42px; height: 42px; padding: 0; display: grid; place-items: center; background: none; color: #fff; } .sdbar button:disabled { opacity: .3; } .sdbar span { min-width: 56px; text-align: center; } .quiet > .sdbar { opacity: 0; pointer-events: none; }
+
+
+.sdown { display: flex; align-items: center; gap: 10px; padding: 10px 16px 0; } .sdown input { flex: none; width: 20px; height: 20px; margin: 0; }
+/* On a phone the slides lie in a row under the stage. */
+@media (max-width: 760px) {
+  .typing .sdrow, .typing .sdnotes { display: none; } .sdwork { flex-direction: column-reverse; } .sdrow { --tw: 104; width: auto; flex-direction: row; overflow: auto hidden; border-right: 0; border-top: 1px solid var(--border); padding: 9px 12px; gap: 12px; align-items: center; }
+  .sdthumb > .num { position: absolute; left: 3px; bottom: 3px; z-index: 1; width: auto; min-width: 16px; padding: 1px 4px; text-align: center; border-radius: 5px; background: rgba(20, 24, 30, .72); color: #fff; opacity: 1; font-size: 11px; } .sdthumb > .sddots { right: 3px; top: 3px; } .sdaddrow { margin: 0; width: 58px; min-height: 58px; } .sdaddrow span { display: none; }
+  .sdnotes { height: 92px; font-size: 16px; } .sdplay span { display: none; } .sdplay { padding: 8px 12px; }
+}
+@media (max-width: 950px) and (max-height: 480px) { .sddeck > .ppfoot { display: none; } .sdwork { flex-direction: row; } .sdrow { --tw: 84; width: 112px; flex-direction: column; overflow: hidden auto; border-top: 0; border-right: 1px solid var(--border); } .sdaddrow { width: 84px; min-height: 38px; flex: none; } }

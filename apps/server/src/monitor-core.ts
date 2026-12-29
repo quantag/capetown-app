@@ -10,7 +10,7 @@
  */
 
 /** What can be reported. The service worker (apps/web/public/sw.js, ALERT_PARTS) has a text for each. */
-export const CODES = ['api', 'loop', 'gate', 'site', 'db', 'redis', 'calls', 'disk', 'cert'] as const;
+export const CODES = ['api', 'loop', 'gate', 'site', 'db', 'redis', 'calls', 'disk', 'cert', 'mirror'] as const;
 export type Code = (typeof CODES)[number];
 
 export interface Result {

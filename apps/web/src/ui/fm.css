@@ -93,6 +93,18 @@
 }
 @media (max-width: 900px) { .fmkeys { gap: 0 4px; } .fmkeys span { padding: 0 2px; font-size: 12.5px; } }
 @media (max-width: 760px) { .fmtime { display: none; } }
+/* The menu of places, and the windows of a server in FM's colours. */
+.fmpanel > .fmlock { position: absolute; }
+.fmtitle { border-radius: 0 !important; filter: none !important; opacity: 1 !important; }
+.fmtitle i { font-style: normal; }
+.fmplaces .fmbox { width: min(420px, 100%); background: #1c6fb3; color: #fff; outline-color: #fff; padding: 20px 18px; }
+.fmplaces b { text-align: center; } .fmplaces hr { width: 100%; border: 0; border-top: 1px solid rgba(255, 255, 255, .7); margin: 4px 0; }
+.fmplace { display: flex; gap: 4px; } .fmplace > button:first-child { flex: 1; min-width: 0; display: flex; gap: 10px; } .fmplace .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .fmplace small { font-size: 12px; white-space: nowrap; }
+.fmplaces .fmpick button { background: none; } .fmplaces .fmpick i { display: inline-block; min-width: 14px; font-style: normal; color: var(--hi); margin-right: 10px; } .fmplace i { margin-right: 0 !important; }
+.fmplaces .fmpick button:focus { background: #0a1330; }
+.fmserver { --panel: #c4c8cc; --bg: #b4babf; --text: #10151a; --muted: #33404a; --border: #7f8a92; --accent: #0a7682; --accent-2: #0a7682; --card: #d4d8db; --hover: #aab1b6; --danger: #a01722; display: contents; }
+.fmserver .modal header > b { color: var(--text); }
+.fmserver .modal { color: var(--text); border-radius: 0; box-shadow: 8px 8px 0 rgba(0, 0, 0, .55); font-family: ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; }
 /* A finger needs room, and a phone the whole screen. */
 @media (pointer: coarse) {
   .fmmenu button, .fmclock { padding: 9px 12px; } .fmclock { display: none; } .fmwide { display: none; }

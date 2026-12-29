@@ -15,6 +15,7 @@ import { loadCards } from '../lib/contacts/store';
 import { loadTasks, taskEntries } from '../lib/tasks/store';
 import { isList, type Task } from '../lib/tasks/tasks';
 import { clock } from '../lib/time';
+import { Full } from './Full';
 import { Avatar } from './Avatar';
 import CalendarFile, { saveIcs } from './CalendarFile';
 import CalendarSubs, { type Followed } from './CalendarSubs';
@@ -159,6 +160,7 @@ export default function Calendar({ guest = false, onClose }: { /** On the public
           <b>Calendar</b>
           <button name="cal-file" className="calnew secondary" title="Open or save a calendar file" onClick={() => setDialog({ d: 'file' })}><Icon d={I.file} size={18} /> File</button>
           <button name="cal-new" className="calnew" onClick={() => add(goodTime(day))}><Icon d={S.plus} size={18} /> New</button>
+          <Full app="calendar" wide />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <div className="calbar">

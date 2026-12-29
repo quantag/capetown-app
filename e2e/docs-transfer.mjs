@@ -79,7 +79,7 @@ try {
   check('where less is better (a time), the shorter one stays, and a new record comes along', await until(async () => { const a = await kept(A, 'mines'), b = await kept(B, 'mines'); return a?.best?.easy === 17 && a.best.small === 12 && b?.best?.easy === 17 && a.level === 'small'; }, 90000));
   check('records are joined by the rules of each game', await A.evaluate(async () => {
     const { withRecords: w } = await import('/src/lib/tools/kept.ts'), same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
-    const came = { best: 3, game: 1 };
+    const came = { best: 3, game: 1 }, fcame = { best: 3, book: [{ at: 7 }, { at: 1 }], gone: [] };
     return w('blocks', { best: 2 }, came) === came && same(w('blocks', { best: 'x' }, came), came) && same(w('rotors', { best: 9 }, came), came) && same(w('__proto__', { best: 9 }, came), came)
       && same(w('buggies', { best: { a: 50, b: 70 } }, { best: { a: 60, c: 5 } }), { best: { a: 50, c: 5, b: 70 } })
       && same(w('pizza', { trip: 1, stars: [3, 0, 2] }, { trip: 0, stars: [1, 2] }), { trip: 0, stars: [3, 2, 2] })
@@ -87,6 +87,11 @@ try {
       && same(w('solitaire', { best: { 1: { t: 90, m: 200 } }, won: { 1: 4 } }, { best: { 1: { t: 120, m: 100 }, 3: { t: 0, m: 0 } }, won: { 1: 2, 3: 1 } }), { best: { 1: { t: 90, m: 200 }, 3: { t: 0, m: 0 } }, won: { 1: 4, 3: 1 } })
       && same(w('homeguard', { best: 1, found: ['a', 'b'] }, { best: 4, found: ['b', 'c'] }), { best: 4, found: ['b', 'c', 'a'] })
       && same(w('sudoku', { best: { easy: 100 }, won: { easy: 3 } }, { best: { easy: 0 }, won: {} }), { best: { easy: 100 }, won: { easy: 3 } })
+      // Outfits kept on both devices stand together, newest first; one that was taken out on either does not come back.
+      && same(w('fashion', { best: 1, book: [{ at: 5, name: 'here' }, { at: 2 }], gone: [3] }, { best: 0, book: [{ at: 7 }, { at: 3 }, { at: 2 }], gone: [4] }), { best: 1, book: [{ at: 7 }, { at: 5, name: 'here' }, { at: 2 }], gone: [4, 3] })
+      && same(w('fashion', { book: [{ at: 4 }], gone: [] }, { best: 0, book: [], gone: [4] }), { best: 0, book: [], gone: [4] })
+      && w('fashion', { best: 3, book: [{ at: 7 }], gone: [] }, fcame) === fcame
+      && w('fashion', { book: Array.from({ length: 90 }, (_, i) => ({ at: i + 1 })) }, { book: 'x', gone: 'y' }).book.length === 80
       && ({}).best === undefined && same(w('mines', { best: JSON.parse('{"__proto__":{"x":1}}') }, { best: {} }), { best: {} });
   }));
   // The background in calls, and which entry of the Vault Money uses (its name there, never the token).
@@ -100,7 +105,7 @@ try {
   check('what was not touched stayed', (await look(A)).all.id === ids.preset && (await kept(A, 'mines'))?.best?.easy === 17 && (await look(B)).music === false);
 
   // The windows follow: a sheet open on the phone shows what the computer wrote.
-  await B.click('.tabbar button:has-text("Apps")'); await B.click('button[name=folder-productivity]'); await B.click('button[name=tool-sheet]');
+  await B.click('.tabbar button:has-text("Apps")'); await B.click('button[name=folder-office]'); await B.click('button[name=tool-sheet]');
   await B.click('[data-sheet="Budget"] button.rowbtn'); await B.waitForSelector('[data-sheetopen="Budget"]');
   await edit(A, ids.one, 'typed-on-the-computer', 'Budget 2027');
   check('a change reaches the other device and the open sheet shows it', await B.waitForSelector('[data-sheetopen="Budget 2027"]', { timeout: 40000 }).then(() => true, () => false) && await until(async () => (await B.textContent('.modal.sheet')).includes('typed-on-the-computer')));

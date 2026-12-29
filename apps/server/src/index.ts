@@ -14,12 +14,14 @@ import { leaveNodes, nodeId, startNode } from './node.js';
 import { startShared } from './shared.js';
 import { KEEP_DAYS } from './screentime.js';
 import { KEEP_DAYS as USE_DAYS, tidyUse } from './appuse.js';
+import { tidyStars } from './favorites.js';
 import { LINES_DAYS } from './ssh.js';
 import { SOURCE_DAYS, SUM_DAYS, readHost, tidyAttacks } from './attacks.js';
 import { KEEP_DAYS as VISIT_DAYS, tidyVisits } from './visits.js';
 import { startHub } from './hub.js';
 import { nameOldPasskeys } from './passkeys.js';
 import { expire, startFiles, sweep } from './files.js';
+import { HOURS_KEPT_DAYS } from './city.js';
 import { expireLifts } from './newcomer.js';
 
 // Last line of defence: an error that nothing caught is logged and the server keeps serving everyone else.
@@ -94,7 +96,7 @@ const turns: Turns = {
 schedule('reports', HOUR, async () => {
   await tidyReports();
   return count(`SELECT count(*)::int AS n FROM reports WHERE (reporter IS NOT NULL AND closed_at < now() - interval '30 days')
-                   OR (closed_at IS NULL AND (evidence IS NOT NULL OR note IS NOT NULL) AND created_at < now() - make_interval(days => $1))`, [OPEN_EVIDENCE_DAYS]);
+                   OR (closed_at IS NULL AND (evidence IS NOT NULL OR note IS NOT NULL OR house_body IS NOT NULL) AND created_at < now() - make_interval(days => $1))`, [OPEN_EVIDENCE_DAYS]);
 }, app.log, { turns });
 
 // Undelivered ciphertext is dropped after 30 days.
@@ -111,6 +113,10 @@ schedule('sessions', HOUR, async () => {
   return count(`SELECT count(*)::int AS n FROM sessions WHERE expires_at < now()`);
 }, app.log, { turns });
 
+schedule('village-hours', HOUR, async () => {
+  await pool.query(`DELETE FROM city_hours WHERE hour < now() - make_interval(days => $1)`, [HOURS_KEPT_DAYS]);
+  return count(`SELECT count(*)::int AS n FROM city_hours WHERE hour < now() - make_interval(days => $1)`, [HOURS_KEPT_DAYS]);
+}, app.log, { turns });
 schedule('mail-lines', HOUR, async () => {
   await pool.query(`DELETE FROM mail_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
   return count(`SELECT count(*)::int AS n FROM mail_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
@@ -126,6 +132,10 @@ schedule('db-lines', HOUR, async () => {
 schedule('calendar-lines', HOUR, async () => {
   await pool.query(`DELETE FROM calendar_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
   return count(`SELECT count(*)::int AS n FROM calendar_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+}, app.log, { turns });
+schedule('picture-lines', HOUR, async () => {
+  await pool.query(`DELETE FROM picture_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+  return count(`SELECT count(*)::int AS n FROM picture_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
 }, app.log, { turns });
 schedule('ai-lines', HOUR, async () => {
   await pool.query(`DELETE FROM ai_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
@@ -161,6 +171,7 @@ schedule('screentime', HOUR, async () => {
 }, app.log, { turns });
 schedule('app-use', HOUR, async () => {
   await tidyUse();
+  await tidyStars();
   return (await count(`SELECT count(*)::int AS n FROM app_use WHERE day < current_date - $1::int`, [USE_DAYS]))
     + (await count(`SELECT count(*)::int AS n FROM app_opens WHERE day < current_date - $1::int`, [USE_DAYS]));
 }, app.log, { turns });

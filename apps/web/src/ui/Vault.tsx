@@ -16,6 +16,7 @@ import {
 } from '../lib/vault/vault';
 import { findAll, marked } from '../lib/vault/find';
 import { makePassword, RECIPE, strength, WEAK } from '../lib/vault/words';
+import { Full } from './Full';
 import { I, Icon } from './icons';
 import { account, noFaceSays, vaultName, AskOther, NewMaster, NoHello, NO_HELP, says, Secret, setNoFace, Unlock, useCan, useSecrets, useVault } from './VaultOpen';
 import { endLease } from '../lib/vault/apps';
@@ -90,6 +91,7 @@ export default function Vault({ onClose }: { onClose: () => void }) {
           <b>{title}</b>
           {open && page.p === 'list' && <button className="round flat" aria-label="Lock" title="Lock" name="vault-lock" onClick={lock}><Icon d={I.lock} /></button>}
           {open && page.p === 'list' && <button className="round flat" aria-label="Vault settings" title="Settings" name="vault-settings" onClick={() => go({ p: 'settings' })}><Icon d={I.settings} /></button>}
+          <Full app="vault" />
           {page.p !== 'code' && <button className="round flat" aria-label="Close" onClick={close}><Icon d={I.close} /></button>}
         </header>
         <div className="body">{sec.err && <p className="error small" role="alert">{sec.err}</p>}{body}

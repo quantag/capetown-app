@@ -1,9 +1,10 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { DisconnectReason, Room, RoomEvent, type RemoteParticipant } from 'livekit-client';
+import { DisconnectReason, Room, RoomEvent } from 'livekit-client';
 import { api } from '../api';
-import { TAKEN_A_SECOND, pack, shownName, unpack, type Meet, type Person, type Place } from './people';
+import { shownName, unpack, type Meet, type Person, type Place } from './people';
+import { dataOnly, listen, tellPlace, tellTalk, type Heard } from './room';
 
 /**
  * The room in which signed-in people see each other walk in the city. Only in an account: the server hands out a
@@ -15,38 +16,28 @@ import { TAKEN_A_SECOND, pack, shownName, unpack, type Meet, type Person, type P
  * walk who are in no room: visitors of the information site, and as shadows those who hid from the others.
  */
 const LOOK_MS = 2000;
-export async function joinCity(unseen: boolean): Promise<Meet> {
+/** `open`: this person read that visitors with no account see them too, and agreed; else they are not brought together with any. */
+export async function joinCity(unseen: boolean, open: boolean): Promise<Meet> {
   let closed = false, room: Room | null = null, seat = '', timer: ReturnType<typeof setInterval> | undefined, again: ReturnType<typeof setTimeout> | undefined, looking: ReturnType<typeof setInterval> | undefined;
-  let listener: (people: Person[]) => void = () => {};
+  let listener: (people: Person[]) => void = () => {}, left: (id?: string) => void = () => {}, said: (from: string, name: string, raw: Uint8Array) => void = () => {};
   const further = new Map<string, Room>(); let ghosts: Person[] = [];
-  const people = new Map<string, Person>(), taken = new Map<string, { at: number; n: number }>();
+  const people = new Map<string, Person>();
   const say = () => listener([...people.values(), ...ghosts]);
   const meet: Meet = {
     name: '', unseen, admin: false, hidden: 0,
-    tell(p: Place) { if (!unseen) for (const r of [room, ...further.values()]) if (r?.state === 'connected') void r.localParticipant.publishData(pack(p) as Uint8Array<ArrayBuffer>, { reliable: false }).catch(() => {}); },
+    tell(p: Place) { if (!unseen) for (const r of [room, ...further.values()]) tellPlace(r, p); },
+    onLeft(l) { left = l; }, onTalk(l) { said = l; }, me: () => (!unseen && room?.state === 'connected' ? room.localParticipant.identity : ''), talk(to, raw) { if (!unseen) tellTalk(room, to, raw); },
+    async report(id, reason, note, lines) { await api('POST', '/city/report', { seat: id.slice(5), reason, ...(note ? { note } : {}), ...(lines.length ? { evidence: lines } : {}) }); },
+    async block(id) { moved = true; try { await api('POST', '/city/block', { seat: id.slice(5) }); } catch (e) { moved = false; throw e; } },
     onPeople(l) { listener = l; say(); },
     close() { closed = true; clearInterval(timer); clearTimeout(again); leaveFurther(); const r = room; room = null; void r?.disconnect().catch(() => {}); if (seat) void api('POST', '/city/leave', { seat }).catch(() => {}); },
   };
+  /** I leave this room on purpose, for another one. */
+  let moved = false;
   const leaveFurther = () => { clearInterval(looking); const all = [...further.values()]; further.clear(); ghosts = []; for (const r of all) void r.disconnect().catch(() => {}); };
-  // The pass must be one for data alone: a server that hands out anything else is not believed.
-  const dataOnly = (token: string) => {
-    let grant: { canPublish?: boolean; room?: string } | undefined;
-    try { grant = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).video; } catch { /* refused */ }
-    return !!grant && grant.canPublish === false && /^city\.\d+$/.test(grant.room ?? '');
-  };
-  const hear = (r: Room) => {
-    // An administrator is in every room, and drawn once: from the one that is mine.
-    const aura = (who: RemoteParticipant) => who.metadata === 'aura';
-    r.on(RoomEvent.DataReceived, (raw: Uint8Array, from?: RemoteParticipant) => {
-      if (!from || !from.identity.startsWith('city-') || (r !== room && aura(from))) return;
-      const p = unpack(raw); if (!p) return;
-      const now = Date.now(), t = taken.get(from.identity);
-      if (!t || now - t.at >= 1000) taken.set(from.identity, { at: now, n: 1 }); else if (++t.n > TAKEN_A_SECOND) return;
-      const name = shownName(from.name);
-      people.set(from.identity, { ...p, id: from.identity, name, ...(aura(from) ? { aura: true } : meet.admin && !name ? { ghost: true } : {}) });
-      say();
-    });
-    r.on(RoomEvent.ParticipantDisconnected, (who: RemoteParticipant) => { taken.delete(who.identity); if (people.delete(who.identity)) say(); });
+  const heard: Heard = {
+    mine: (r) => r === room, admin: () => meet.admin,
+    put(p) { people.set(p.id, p); say(); }, left(id) { if (people.delete(id)) say(); left(id); }, talk: (from, name, raw) => { if (!unseen) said(from, name, raw); },
   };
   const lookAround = async (main: Room) => {
     const a = await api<{ ghosts: { n: number; p: string; shadow?: true }[]; unseen: number; more: boolean }>('GET', '/city/ghosts');
@@ -58,7 +49,7 @@ export async function joinCity(unseen: boolean): Promise<Meet> {
     for (const pass of got.rooms) {
       if (closed || room !== main) return;
       if (!dataOnly(pass.token)) continue;
-      const r = new Room(); further.set(pass.seat, r); hear(r);
+      const r = new Room(); further.set(pass.seat, r); listen(r, heard);
       r.on(RoomEvent.Disconnected, (why) => {
         if (further.get(pass.seat) !== r) return;
         further.delete(pass.seat);
@@ -72,15 +63,15 @@ export async function joinCity(unseen: boolean): Promise<Meet> {
   };
   let url = '';
   const enter = async () => {
-    const pass = await api<{ url: string; token: string; seat: string; name: string; admin?: boolean; stayMs: number }>('POST', '/city/pass', { unseen });
+    const pass = await api<{ url: string; token: string; seat: string; name: string; admin?: boolean; stayMs: number }>('POST', '/city/pass', { unseen, open });
     if (import.meta.env.DEV) Object.assign(window, { __cityPass: pass.token });
     if (closed) { void api('POST', '/city/leave', { seat: pass.seat }).catch(() => {}); return; }
     if (!dataOnly(pass.token)) throw new Error('The city needs the newest server. Please try again later.');
     seat = pass.seat; url = pass.url; meet.name = shownName(pass.name); meet.admin = pass.admin === true && !unseen;
-    const r = new Room(); room = r; people.clear(); taken.clear();
-    hear(r);
+    const r = new Room(); room = r; people.clear();
+    listen(r, heard);
     // Put out (the seat ended, or the account entered elsewhere) or cut off: once more after a moment, with a new pass.
-    r.on(RoomEvent.Disconnected, () => { if (closed || room !== r) return; leaveFurther(); people.clear(); say(); clearInterval(timer); again = setTimeout(() => { void enter().catch(() => {}); }, 4000); });
+    r.on(RoomEvent.Disconnected, () => { if (closed || room !== r) return; leaveFurther(); people.clear(); say(); left(); clearInterval(timer); again = setTimeout(() => { void enter().catch(() => {}); }, moved ? 300 : 4000); moved = false; });
     await r.connect(pass.url, pass.token);
     clearInterval(timer);
     timer = setInterval(() => { void api<{ gone?: boolean }>('POST', '/city/stay', { seat }).then((a) => { if (a.gone && room === r) void r.disconnect(); }).catch(() => {}); }, pass.stayMs);

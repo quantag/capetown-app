@@ -23,7 +23,7 @@ mkdir -p "$SHOTS" 2>/dev/null || { sudo -n mkdir -p "$SHOTS" && sudo -n chown -R
 export DATABASE_URL=${DATABASE_URL:-postgres://capetown:capetown@localhost:5432/capetown}
 export REDIS_URL=${REDIS_URL:-redis://localhost:6379}
 export LIVEKIT_API_KEY=${LIVEKIT_API_KEY:-devkey} LIVEKIT_API_SECRET=${LIVEKIT_API_SECRET:-secret}
-export DEV_LOGIN=1 NODE_ENV=test PQ_KEY_PACKAGES=1 SCREEN_TIME=1 APP_USE=1 VISITS=1 ATTACK_ADDRESSES=1 ATTACKS_HOST=/tmp/e2e/attacks-host.json SSH_RELAY=all SSH_RELAY_PRIVATE=1 MAIL_RELAY=all TESTER_RELAY=all DB_RELAY=all CALENDAR_RELAY=all GIT_RELAY=all AI_RELAY=all MICROSOFT_CLIENT_ID=00000000-0000-4000-8000-00000000e2e0 CHECKS=all VPN_RELAY=all
+export DEV_LOGIN=1 NODE_ENV=test PQ_KEY_PACKAGES=1 SCREEN_TIME=1 APP_USE=1 VISITS=1 ATTACK_ADDRESSES=1 ATTACKS_HOST=/tmp/e2e/attacks-host.json SSH_RELAY=all SSH_RELAY_PRIVATE=1 MAIL_RELAY=all TESTER_RELAY=all DB_RELAY=all CALENDAR_RELAY=all GIT_RELAY=all AI_RELAY=all PICTURE_RELAY=all MICROSOFT_CLIENT_ID=00000000-0000-4000-8000-00000000e2e0 CHECKS=all VPN_RELAY=all
 # The messenger's second address and the information site, as in deploy/docker-compose.yml (new-address.mjs).
 export CORS_ORIGINS=http://localhost:5173,https://capetown-app.site,https://gatecape.app,https://getcapetown.app PASSKEY_ORIGINS=http://localhost:5173,https://capetown-app.site,https://gatecape.app,https://getcapetown.app
 export WEBAUTHN_RP_ID=localhost INFO_ORIGIN=https://gatecape.com,https://getcapetown.com
@@ -48,6 +48,9 @@ export WEATHER_URL=${WEATHER_URL:-http://localhost:9556/forecast}
 
 # The service with the machines of PC, played by pc.mjs on this socket.
 export PC=${PC:-admin} PC_KEY=${PC_KEY:-e2e-key-of-the-pcs-00000000000000000000} PC_DOOR=${PC_DOOR:-/tmp/e2e/pc.sock}
+
+# The folder of the service on the machine, played by server.mjs (deploy/control.py).
+export CONTROL_DIR=${CONTROL_DIR:-/tmp/e2e/control}
 
 # CelesTrak's orbits of satellites, played by astro.mjs on this port.
 export SKY_URL=${SKY_URL:-http://localhost:9558/gp}
@@ -98,7 +101,7 @@ else
   (cd apps/server && exec node --import tsx src/index.ts) > "$LOGS/api.log" 2>&1 &
   pids+=($!)
 fi
-(cd apps/web && VITE_API_URL=http://localhost:8080 exec npx vite --port 5173 --strictPort) > "$LOGS/web.log" 2>&1 &
+(cd apps/web && VITE_API_URL=http://localhost:8080 exec node node_modules/vite/bin/vite.js --port 5173 --strictPort) > "$LOGS/web.log" 2>&1 &
 pids+=($!)
 
 wait_for() { for _ in $(seq 1 60); do curl -fsS -m 2 "$1" >/dev/null 2>&1 && return 0; sleep 1; done; return 1; }

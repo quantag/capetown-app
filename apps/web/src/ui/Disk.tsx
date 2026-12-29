@@ -3,13 +3,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { ApiError, NetworkError } from '../lib/api';
+import { chatsOn, setChatsOn, waiting } from '../lib/disk/chats';
 import { onDiskChanged } from '../lib/disk/changed';
 import { readCode } from '../lib/disk/crypto';
 import { NoDisk, childrenOf, download, listing, makeDisk, move, newFolder, newRecoveryCode, openByCode, openDisk, pathOf, readItems, remove, rename, sizeText, upload, within, type Head, type Item, type Listing, type Open } from '../lib/disk/disk';
+import { RUNS, canRun } from '../lib/files/risky';
 import { keepFile } from '../lib/keepFile';
 import { VaultClosed, vaultExists } from '../lib/vault/apps';
+import { onToolsArrived } from '../lib/tools/changed';
 import { H24 } from '../lib/time';
 import { isGuest, needAccount } from '../lib/guest';
+import { Full } from './Full';
 import { I, Icon } from './icons';
 import './disk.css';
 
@@ -48,9 +52,10 @@ export default function Disk({ onClose }: { onClose: () => void }) {
   const [code, setCode] = useState('');
   const [jobs, setJobs] = useState<Job[]>([]);
   const [menu, setMenu] = useState<Item | null>(null);
-  const [ask, setAsk] = useState<{ kind: 'folder' | 'rename' | 'delete' | 'move' | 'newcode'; item?: Item } | null>(null);
+  const [ask, setAsk] = useState<{ kind: 'folder' | 'rename' | 'delete' | 'move' | 'newcode' | 'risky'; item?: Item } | null>(null);
   const [view, setView] = useState<{ item: Item; url: string } | null>(null);
   const [getting, setGetting] = useState<string | null>(null);
+  const [chats, setChats] = useState({ on: true, waiting: 0 });
   const [over, setOver] = useState(false);
   const open = useRef<Open | null>(null), here = useRef(true), latest = useRef<Item[]>([]), line = useRef<Promise<unknown>>(Promise.resolve()), nextJob = useRef(1), used = useRef(Date.now()), picker = useRef<HTMLInputElement>(null);
 
@@ -89,6 +94,10 @@ export default function Disk({ onClose }: { onClose: () => void }) {
   const shown = useRef<string | null>(null);
   const showView = useCallback((v: { item: Item; url: string } | null) => { if (shown.current && shown.current !== v?.url) URL.revokeObjectURL(shown.current); shown.current = v?.url ?? null; setView(v); }, []);
   useEffect(() => () => { if (shown.current) { const u = shown.current; setTimeout(() => URL.revokeObjectURL(u), 0); } }, []);
+  // Whether the files of chats come here by themselves, and how many found no room.
+  const lookChats = useCallback(async () => { if (isGuest()) return; const [on, n] = await Promise.all([chatsOn(), waiting()]).catch(() => [true, 0] as const); if (here.current) setChats({ on, waiting: n }); }, []);
+  useEffect(() => { if (state === 'open') void lookChats(); }, [state, info, lookChats]);
+  useEffect(() => onToolsArrived(() => void lookChats()), [lookChats]);
   const working = jobs.some((j) => !j.err) || !!getting;
   useEffect(() => {
     if (state !== 'open' || working) return;
@@ -160,8 +169,10 @@ export default function Disk({ onClose }: { onClose: () => void }) {
   };
   const drop = (e: DragEvent) => { e.preventDefault(); setOver(false); if (state === 'open') add([...e.dataTransfer.files], at); };
 
-  const get = async (i: Item, show: boolean) => {
+  /** `sure`: the person was asked about a file of a chat that can run a program. */
+  const get = async (i: Item, show: boolean, sure = false) => {
     if (getting) return;
+    if (!show && !sure && i.meta.c && canRun(i.name)) { setAsk({ kind: 'risky', item: i }); return; }
     setGetting(i.id); setErr(null);
     try {
       const blob = await download(i);
@@ -187,6 +198,7 @@ export default function Disk({ onClose }: { onClose: () => void }) {
             <button className="round flat" name="disk-newfolder" aria-label="New folder" title="New folder" onClick={() => { setErr(null); setAsk({ kind: 'folder' }); }}><Icon d={S.newFolder} /></button>
             <button className="round flat" name="disk-upload" aria-label="Upload files" title="Upload files" onClick={() => picker.current?.click()}><Icon d={S.up} /></button>
           </>}
+          <Full app="disk" />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <input ref={picker} type="file" name="disk-files" multiple hidden onChange={(e) => { add([...(e.target.files ?? [])], at); e.target.value = ''; }} />
@@ -202,6 +214,7 @@ export default function Disk({ onClose }: { onClose: () => void }) {
             <p><b>Your own small drive.</b></p>
             <p className="muted">Keep files and folders here and find them on all your devices. {info ? `You have ${sizeText(info.limit)}, for files of up to ${sizeText(info.fileMax)} each.` : ''}</p>
             <p className="muted">Everything is encrypted on your device. The server stores the files without being able to read them or their names. The key goes into your Vault, which asks you to open it.</p>
+            <p className="muted">The photos, videos and files of your chats then come into the folder Attachments by themselves.</p>
             {err && <p className="error small" role="alert">{err}</p>}
             <button name="disk-make" disabled={busy} onClick={() => void create()}>{busy ? 'Making your Disk…' : 'Make my Disk'}</button>
           </Lock>}
@@ -238,6 +251,11 @@ export default function Disk({ onClose }: { onClose: () => void }) {
                 <p className="small muted dkhint">On a computer you can also drop files here.</p>
               </div>}
             {unread > 0 && <p className="small muted" data-unread>{unread === 1 ? 'One thing on the Disk cannot be read with this key and is not shown.' : `${unread} things on the Disk cannot be read with this key and are not shown.`}</p>}
+            {!isGuest() && !at && <label className="row small dkchats">
+              <input type="checkbox" className="tick" name="disk-chats" checked={chats.on} onChange={(e) => { const on = e.target.checked; setChats((c) => ({ ...c, on })); void setChatsOn(on).catch((x) => setErr(words(x))); }} />
+              <span>Put the files of my chats into the folder Attachments. They can take up half of the Disk.</span>
+            </label>}
+            {chats.on && chats.waiting > 0 && <p className="small" role="status" data-chatswaiting={chats.waiting}>{chats.waiting === 1 ? 'One file from your chats has' : `${chats.waiting} files from your chats have`} no room in Attachments. Delete something there to let more in.</p>}
             <div className="dkfoot">
               <div className="dkbar" role="img" aria-label={`${full}% used`}><i style={{ width: `${full}%` }} /></div>
               <span className="small muted" data-used>{sizeText(taken)} of {sizeText(limit)} used</span>
@@ -263,6 +281,12 @@ export default function Disk({ onClose }: { onClose: () => void }) {
           <p className="small muted">{ask.item.folder ? `The folder goes with everything in it (${count(items, ask.item.id)}).` : 'The file is deleted from the server and from all your devices.'} This cannot be undone.</p>
           {err && <p className="error small" role="alert">{err}</p>}
           <button className="danger" name="disk-deleteyes" disabled={busy} onClick={() => void act(async () => { const left = await remove(latest.current, [ask.item!]); setInfo((x) => (x ? { ...x, used: left } : x)); })}>Delete</button>
+          <button className="secondary" onClick={() => setAsk(null)}>Cancel</button>
+        </Sheet>}
+        {ask?.kind === 'risky' && ask.item && <Sheet label="Save" alert onClose={() => setAsk(null)}>
+          <b className="rowtitle">Save {ask.item.name}?</b>
+          <p className="small muted">This file came from a chat. {RUNS}</p>
+          <button className="danger" name="disk-riskyyes" onClick={() => { const i = ask.item!; setAsk(null); void get(i, false, true); }}>Save it</button>
           <button className="secondary" onClick={() => setAsk(null)}>Cancel</button>
         </Sheet>}
         {ask?.kind === 'move' && ask.item && <Sheet label="Move" onClose={() => setAsk(null)}>

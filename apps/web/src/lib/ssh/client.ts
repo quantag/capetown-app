@@ -111,20 +111,23 @@ export class Connection {
 
   /**
    * Connects, signs in, runs one command with no terminal and ends; gives what it printed. For the Monitor, which
-   * reads a server's load, memory and disks so. The same checks as for a terminal: the server's key, and where a kept
-   * password may go.
+   * reads a server's load, memory and disks so, and for the commands of Projects. The same checks as for a terminal:
+   * the server's key, and where a kept password may go.
    */
   async once(command: string, max = 64 * 1024): Promise<{ status?: number; out: string }> {
     try {
       this.host.say('Connecting…');
       await loadSsh();
       const ssh = (this.ssh = new Ssh((b: Uint8Array<ArrayBuffer>) => this.put(b), (type: string, print: string) => this.checkKey({ type, print })));
-      await this.line(ssh);
+      if (this.server.via) await this.inside(ssh); else await this.line(ssh);
       await ssh.handshake(this.known?.type);
       this.host.say('Signing in…');
       await this.signIn(ssh);
+      this.timer = setInterval(() => void this.ping(ssh), PING_MS);
+      this.host.open();
       this.host.say('Asking…');
       const r = await ssh.exec(command, max) as { status?: number; out: Uint8Array };
+      if (this.why && r.status === undefined) throw new Error(this.why);
       return { status: r.status, out: new TextDecoder().decode(r.out) };
     } catch (e: any) {
       if (e instanceof GaveUp || (this.closed && !this.why)) throw new GaveUp('Not connected.');
@@ -142,7 +145,7 @@ export class Connection {
       this.host.say('Connecting…');
       await loadSsh();
       const ssh = (this.ssh = new Ssh((b: Uint8Array<ArrayBuffer>) => this.put(b), (type: string, print: string) => this.checkKey({ type, print })));
-      await this.line(ssh);
+      if (this.server.via) await this.inside(ssh); else await this.line(ssh);
       await ssh.handshake(this.known?.type);
       this.host.say('Signing in…');
       await this.signIn(ssh);

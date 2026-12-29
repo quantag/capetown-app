@@ -2,9 +2,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { STICKERS, Sticker } from './Stickers';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
 import { emojiGroups, recentEmoji, rememberEmoji, type EmojiGroup } from '../lib/emoji';
 import { I, Icon } from './icons';
+
+const MyStickers = lazy(() => import('./MyStickers'));
 
 const TAB_ICON: Record<string, ReactNode> = {
   recent: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></>,
@@ -20,7 +22,7 @@ const TAB_ICON: Record<string, ReactNode> = {
 };
 
 /** Emoji panel: the full set in large tiles, one scroll with sections, search on top, category tabs at the bottom. */
-export function EmojiPicker({ onPick, onClose, onSticker }: { onPick: (e: string) => void; onClose?: () => void; onSticker?: (name: string) => void }) {
+export function EmojiPicker({ onPick, onClose, onSticker, onMySticker }: { onPick: (e: string) => void; onClose?: () => void; onSticker?: (name: string) => void; /** One of the person's own stickers (the Sticker maker). */ onMySticker?: (sticker: File) => void }) {
   const [groups, setGroups] = useState<EmojiGroup[] | null>(null);
   const [recent] = useState(recentEmoji);
   const [q, setQ] = useState('');
@@ -60,6 +62,7 @@ export function EmojiPicker({ onPick, onClose, onSticker }: { onPick: (e: string
       </div>
       <div className="emojigrid" ref={grid} onScroll={onScroll}>
         {!groups && <p className="muted small">Loading…</p>}
+        {onMySticker && !found && <Suspense fallback={null}><MyStickers onPick={onMySticker} /></Suspense>}
         {onSticker && !found && (
           <div className="emojisec stickersec">
             <div className="sechead">GateCape</div>

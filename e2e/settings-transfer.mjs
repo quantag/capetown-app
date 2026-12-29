@@ -166,6 +166,11 @@ try {
   check('a change of a suite arrives', await until(async () => (await tester(A)).suites[0]?.steps[0].name === 'Is it up'));
   await B.evaluate(async () => { const db = await import('/src/lib/db/store.ts'); await db.change((k) => { k.conns[0].database = 'orders'; k.kept = []; }); });
   check('a change of a database connection arrives, and a statement no longer kept goes', await until(async () => { const k = await dbBook(A); return k.conns[0]?.database === 'orders' && k.kept.length === 0; }));
+  // The tools that fill the whole browser window (ui/Full.tsx) do so on each computer.
+  await A.evaluate(async () => (await import('/src/lib/fullWindow.ts')).setFull('calendar', true));
+  await A.evaluate(async () => { (await import('/src/lib/mailCols.ts')).putCols('300 0'); await (await import('/src/lib/mail/unfold.ts')).keepUnfolded('box', ['\nTrips']); });
+  check('a tool that fills the whole window does so on the other device', await until(() => B.evaluate(() => localStorage.getItem('capetown.full') === 'calendar'), 60000));
+  check('the widths of the columns in Mail and the folders open in it came too', await until(() => B.evaluate(async () => localStorage.getItem('capetown.mailcols') === '300 0' && (await (await import('/src/lib/mail/unfold.ts')).unfolded('box')).join() === '\nTrips'), 60000));
   await A.evaluate(async () => { const db = await import('/src/lib/db/store.ts'); await db.change((k) => { k.conns = []; }); });
   check('a deleted database connection goes from the other device', await until(async () => (await dbBook(B)).conns.length === 0));
   await A.evaluate(async () => { const ts = await import('/src/lib/tester/store.ts'); await ts.change((k) => { k.suites = []; }); });

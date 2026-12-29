@@ -14,12 +14,14 @@ import * as cs from '../src/lib/citySite';
 import * as guides from '../src/lib/guides';
 import { HELP_PATH, PLATFORMS_PATH, platformCards } from './platforms';
 import { helpPage } from './help';
+import { SPEC_PATH, specPage } from './spec';
 import { TOPICS, type Topic } from './topics';
 import { wholePart } from './whole';
+import { LANGUAGES, OTHERS, editions, keepLanguage, translateHtml, type Gap } from './languages';
 import { PRIVACY_READY, legalLinks, privacyPage, supportPage } from './legal';
 
 export interface Release { version: string; date: string; notes: string[] }
-export interface Page { path: string; title: string; description: string; keywords?: string[]; body: string; ld?: object }
+export interface Page { path: string; title: string; description: string; keywords?: string[]; body: string; ld?: object; /** The picture for link previews, when it has one of its own. */ image?: string }
 
 export const esc = (t: string) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const APP_HOST = new URL(site.APP_URL).host;
@@ -39,17 +41,30 @@ const ICON: Record<site.IconKey, string> = {
 };
 
 const NAV = [['/messenger/', 'Messenger'], ['/apps/', 'Apps'], [HELP_PATH, 'Help']] as const;
+/**
+ * The languages, at the right end of the header: a list that opens without any program (info.js remembers the choice).
+ * Each leads to this page in that language, or to its home page where this page is not translated.
+ */
+const languages = (path: string, code: string, ready: Set<string>) => {
+  const now = LANGUAGES.find((l) => l.code === code)!, here = path === '/404' ? '/' : path;
+  const link = (l: typeof now) => {
+    const has = l.code === 'en' || ready.has(l.code);
+    return `<a href="${l.code === 'en' ? here : `/${l.code}${has ? here : '/'}`}" hreflang="${l.code}" lang="${l.code}" data-lang="${l.code}"${l.code === code ? ' aria-current="true"' : ''}${has && l.offer ? ` data-offer="${l.offer}" data-close="${l.close}"` : ''}>${l.flag}${l.name}</a>`;
+  };
+  return `<details class="langs"><summary aria-label="Language: ${now.name}">${now.flag}<span>${now.code.toUpperCase()}</span></summary><div>${LANGUAGES.map(link).join('')}</div></details>`;
+};
 const head = (path: string) => `<a class="skip" href="#main">Skip to the text</a>
 <header class="top"><div class="w">
   <a class="brand" href="/"><img src="/icon.svg" width="36" height="36" alt="">GateCape</a>
   <nav aria-label="Pages">${NAV.map(([h, t]) => `<a href="${h}"${h === path ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>
   <a class="btn small" href="${site.APP_OPEN_URL}">Open GateCape</a>
+  <langs></langs>
 </div></header>`;
 
 const foot = () => `<footer class="foot"><div class="w">
   <div class="footgrid">
     <div><a class="brand" href="/"><img src="/icon.svg" width="36" height="36" alt="">GateCape</a><p>${esc(site.MOTTO)}</p></div>
-    <div><h2>Messenger</h2><a href="${site.APP_OPEN_URL}">Open GateCape</a><a href="/messenger/">What it can do</a><a href="/whats-new/">What’s new</a><a href="${HELP_PATH}">Help</a></div>
+    <div><h2>Messenger</h2><a href="${site.APP_OPEN_URL}">Open GateCape</a><a href="/messenger/">What it can do</a><a href="/whats-new/">What’s new</a><a href="${HELP_PATH}">Help</a><a href="${SPEC_PATH}">Specification</a></div>
     <div><h2>More to read</h2>${TOPICS.filter((t) => t.path !== '/open-source-messenger/').map((t) => `<a href="${t.path}">${esc(t.nav)}</a>`).join('')}</div>
     ${site.OPEN ? `<div><h2>Open source</h2><a href="${site.SOURCE_URL}">Source code</a><a href="${site.DISCUSSIONS_URL}">Discussions</a></div>` : ''}
   </div>
@@ -102,7 +117,7 @@ const games = () => BEST_GAMES.map((id) => site.GAMES.find((g) => g.img === `/sh
 
 /** What the messenger's page promises right at the top. Every line must be true today and lead to where it can be checked. */
 const VOWS: { icon: string; title: string; text: string; link: string; href: string }[] = [
-  { icon: P('<rect x="5" y="10.500" width="14" height="10" rx="2.500"/><path d="M8 10.500V7.500a4 4 0 0 1 8 0v3M12 14.500v2.500"/>'), title: 'No back door', text: 'The keys to your chats stay on your devices. Our server passes on encrypted messages and has no key to open them.', link: 'What the server knows', href: `${HELP_PATH}#server` },
+  { icon: P('<rect x="5" y="10.500" width="14" height="10" rx="2.500"/><path d="M8 10.500V7.500a4 4 0 0 1 8 0v3M12 14.500v2.500"/>'), title: 'No back door', text: 'The keys to your chats stay on your devices. Our server passes on encrypted messages and has no key to open them.', link: 'What the server knows', href: `${SPEC_PATH}#server` },
   ...(site.OPEN ? [{ icon: P('<path d="m8 7-5 5 5 5M16 7l5 5-5 5M13.500 5l-3 14"/>'), title: 'Open source', text: 'The app, the server and the encryption are public, so anyone can check how they work.', link: 'Read the code', href: site.SOURCE_URL }] : []),
   ...(site.OPEN ? [{ icon: P('<rect x="4" y="4" width="16" height="6.500" rx="2"/><rect x="4" y="13.500" width="16" height="6.500" rx="2"/><path d="M8 7.250h.01M8 16.750h.01M12 7.250h4M12 16.750h4"/>'), title: 'On your own server', text: 'Install GateCape yourself, also inside your local network. Only sign-in and notifications still go out to the internet.', link: 'What it needs', href: '/self-hosted-messenger/' }] : []),
   { icon: P('<circle cx="12" cy="12" r="1.500"/><ellipse cx="12" cy="12" rx="10" ry="4.200" transform="rotate(45 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4.200" transform="rotate(-45 12 12)"/>'), title: 'PQC enabled', text: 'Post-quantum encryption is built in. It is optional and off by default. A chat uses it once everyone in it has turned it on.', link: 'How it works', href: '/post-quantum-messenger/' },
@@ -129,6 +144,7 @@ const home = (): Page => ({
   <p class="one">${esc(site.HOME_LEAD)}</p>
   <div class="light"><img src="/mountain.webp" width="1040" height="801" alt="" fetchpriority="high"></div>
   <p class="enter"><a class="btn" href="${cs.CITY_PATH}" title="${esc(cs.CITY_NAME)}: walk to every game and tool in 3D">${esc(cs.CITY_ENTER)}</a></p>
+  <p class="what"><a class="btn line" href="${SPEC_PATH}">What is it?</a></p>
   <ul class="doors">${DOORS.map((d) => `<li><h2><a href="${d.href}">${esc(d.name)}</a></h2>${d.html}</li>`).join('')}</ul>
 </div></section>${wholePart()}`,
 });
@@ -170,7 +186,7 @@ const messenger = (): Page => ({
 <section class="deep"><div class="w">
   <h2>${esc(site.SECURITY_TITLE)}</h2><p class="sub">${esc(site.SECURITY_SUB)}</p>
   <div class="secs">${site.SECURITY.slice(0, 6).map((s) => `<div><h3>${esc(s.title)}</h3><p>${esc(s.text)}</p></div>`).join('')}</div>
-  <p class="acts"><a class="btn line" href="${HELP_PATH}#specifications">Specifications</a></p>
+  <p class="acts"><a class="btn line" href="${SPEC_PATH}">Specification</a></p>
 </div></section>
 
 <section class="play" id="tools"><div class="w">
@@ -199,7 +215,7 @@ const topic = (t: Topic): Page => {
     path: t.path, title: t.title, description: t.description, keywords: t.keywords,
     ld: { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [{ '@type': 'ListItem', position: 1, name: 'GateCape', item: `${site.INFO_URL}/` }, { '@type': 'ListItem', position: 2, name: t.nav, item: `${site.INFO_URL}${t.path}` }] },
     body: `
-<section class="page"><div class="w"><h1>${esc(t.h1)}</h1><p class="lead">${esc(t.lead)}</p><p class="acts"><a class="btn" href="${site.APP_OPEN_URL}">Open GateCape</a><a class="btn line" href="${HELP_PATH}#specifications">Specifications</a></p></div></section>
+<section class="page"><div class="w"><h1>${esc(t.h1)}</h1><p class="lead">${esc(t.lead)}</p><p class="acts"><a class="btn" href="${site.APP_OPEN_URL}">Open GateCape</a><a class="btn line" href="${SPEC_PATH}">Specification</a></p></div></section>
 <section class="snow doc"><div class="w cols">
 <nav class="toc" aria-label="On this page">${t.parts.map(([h]) => `<a href="#${id(h)}">${esc(h)}</a>`).join('')}</nav>
 <div class="text">${t.parts.map(([h, html]) => `<h2 id="${id(h)}">${esc(h)}</h2>\n${html}`).join('\n')}
@@ -228,18 +244,20 @@ ${cta()}`,
 
 const missing = (): Page => ({ path: '/404', title: 'Page not found | GateCape', description: 'This page does not exist.', body: `<section class="page lost"><div class="w"><h1>There is nothing at this address</h1><p class="lead">The page may have moved. The home page leads to everything else.</p><p class="acts"><a class="btn" href="/">Home page</a><a class="btn line" href="${HELP_PATH}">Help</a></p></div></section>` });
 
-export const pages = (releases: Release[]): Page[] => [home(), messenger(), ...TOPICS.map(topic), helpPage(cta()), ...(PRIVACY_READY ? [privacyPage()] : []), supportPage(), news(releases), missing()];
+export const pages = (releases: Release[]): Page[] => [home(), messenger(), ...TOPICS.map(topic), helpPage(cta()), specPage(cta()), ...(PRIVACY_READY ? [privacyPage()] : []), supportPage(), news(releases), missing()];
 
-export const render = (p: Page): string => {
-  const url = `${site.INFO_URL}${p.path}`, lost = p.path === '/404';
+/** `code`: the language `p` is in. `ready`: the languages other than English that have this page. `links`: the pages that exist in this language. */
+const render = (p: Page, code: string, ready: Set<string>, links: Set<string>, gaps?: Gap[], used?: Set<string>): string => {
+  const at = (c: string) => `${site.INFO_URL}${c === 'en' ? '' : `/${c}`}${p.path}`, url = at(code), lost = p.path === '/404', other = code !== 'en';
+  const frame = (html: string) => (other ? keepLanguage(translateHtml(html, code, gaps, used), code, links) : html);
   return `<!doctype html>
-<html lang="en">
+<html lang="${code}"${LANGUAGES.find((l) => l.code === code)!.rtl ? ' dir="rtl"' : ''}>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(p.title)}</title>
 <meta name="description" content="${esc(p.description)}">
-${p.keywords ? `<meta name="keywords" content="${esc(p.keywords.join(', '))}">\n` : ''}${lost ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${url}">`}
+${p.keywords ? `<meta name="keywords" content="${esc(p.keywords.join(', '))}">\n` : ''}${lost ? '<meta name="robots" content="noindex">' : `<link rel="canonical" href="${url}">${ready.size ? ['en', ...ready].map((c) => `\n<link rel="alternate" hreflang="${c}" href="${at(c)}">`).join('') + `\n<link rel="alternate" hreflang="x-default" href="${at('en')}">` : ''}`}
 <meta name="theme-color" content="#020d13">
 <meta name="referrer" content="no-referrer">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -258,10 +276,52 @@ ${p.ld ? `<script type="application/ld+json">${JSON.stringify(p.ld).replace(/</g
 <script src="/info.js?v=%JS%" defer></script>
 </head>
 <body>
-${head(p.path)}
-<main id="main">${p.body}</main>
-${foot()}
+${frame(head(p.path)).replace('<langs></langs>', languages(p.path, code, ready))}
+<main id="main">${other ? keepLanguage(p.body, code, links) : p.body}</main>
+${frame(foot())}
 </body>
 </html>
 `;
+};
+
+/** An address of a page that is not ready in a language any more (or not yet): on to the English one. */
+const toEnglish = (path: string) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>GateCape</title><meta name="robots" content="noindex"><link rel="canonical" href="${site.INFO_URL}${path}"><meta http-equiv="refresh" content="0; url=${path}"><a href="${path}">GateCape</a></html>`;
+
+/** The names of a page's languages for search engines. */
+export const alternates = (path: string, ready: Set<string>) => (ready.size ? [...['en', ...ready].map((c) => `<link rel="alternate" hreflang="${c}" href="${site.INFO_URL}${c === 'en' ? '' : `/${c}`}${path}">`), `<link rel="alternate" hreflang="x-default" href="${site.INFO_URL}${path}">`].join('\n') : '');
+/** A page of the apps in another language (apps.ts): in the frame of the built games page, with no program. The app opens on the English page. */
+const renderApp = (p: Page, code: string, ready: Set<string>, links: Set<string>, shell: string): string => {
+  const url = `${site.INFO_URL}/${code}${p.path}`, image = p.image ?? `${site.INFO_URL}/og.png`;
+  const tags = `<title>${esc(p.title)}</title>
+<meta name="description" content="${esc(p.description)}">
+<link rel="canonical" href="${url}">
+${alternates(p.path, ready)}
+<meta property="og:site_name" content="GateCape">
+<meta property="og:title" content="${esc(p.title)}">
+<meta property="og:description" content="${esc(p.description)}">
+<meta property="og:type" content="website">
+<meta property="og:url" content="${url}">
+<meta property="og:image" content="${image}">
+<meta name="twitter:card" content="${p.image ? 'summary' : 'summary_large_image'}">
+${(p.ld as object[] | undefined ?? []).map((x) => `<script type="application/ld+json">${JSON.stringify(x).replaceAll(`"${site.INFO_URL}${p.path}"`, `"${url}"`).replace(/</g, '\\u003c')}</script>`).join('\n')}
+<script src="/info.js?v=%JS%" defer></script>`;
+  return shell.replace(/<script type="module"[^>]*><\/script>|<link rel="modulepreload"[^>]*>/g, '')
+    .replace(/<html[^>]*>/, `<html lang="${code}"${LANGUAGES.find((l) => l.code === code)!.rtl ? ' dir="rtl"' : ''}>`)
+    .replace('<!--games-head-->', () => tags)
+    .replace('<!--games-body-->', () => keepLanguage(p.body, code, links).replace('<langs></langs>', languages(p.path, code, ready)));
+};
+
+/** Every page as a file: in English, then in each language it is ready in. `apps`: the pages of the apps, whose English files are written elsewhere (gamesPages in vite.config.ts), and `shell`, the built page they stand in. `gaps`: what has no translation, by language. */
+export const everyPage = (releases: Release[], apps: Page[] = [], shell = '') => {
+  const all = pages(releases), langs = editions([...all, ...apps]), ofApp = new Set(apps.map((p) => p.path)), files: { path: string; html: string; listed: boolean }[] = [], gaps: Record<string, Gap[]> = {}, used: Record<string, Set<string>> = {};
+  const ready = (path: string) => new Set(langs.filter((e) => e.pages.some((p) => p.path === path)).map((e) => e.code));
+  for (const p of all) files.push({ path: p.path, html: render(p, 'en', ready(p.path), new Set()), listed: p.path !== '/404' });
+  for (const e of langs) {
+    const links = new Set(e.pages.map((p) => p.path));
+    for (const p of e.pages) files.push({ path: `/${e.code}${p.path}`, html: ofApp.has(p.path) ? renderApp(p, e.code, ready(p.path), links, shell) : render(p, e.code, ready(p.path), links, e.gaps, e.used), listed: true });
+    for (const path of e.forward) files.push({ path: `/${e.code}${path}`, html: toEnglish(path), listed: false });
+    gaps[e.code] = e.gaps; used[e.code] = e.used;
+  }
+  if (OTHERS.length !== langs.length) throw new Error('A language is missing.');
+  return { files, gaps, used, ready };
 };

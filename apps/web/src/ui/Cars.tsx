@@ -7,6 +7,7 @@ import { fold, library, title, years, type Car, type Library } from '../lib/cars
 import { PACK_BYTES } from '../lib/cars/pack';
 import { mark, read } from '../lib/cars/store';
 import { onToolsArrived } from '../lib/tools/changed';
+import { Full } from './Full';
 import { I, Icon } from './icons';
 import './cars.css';
 
@@ -81,6 +82,7 @@ export default function Cars({ onClose }: { guest?: boolean; onClose: () => void
         <header>
           {path.length > 1 && <button className="round flat" name="cr-back" aria-label="Back" title="Back" onClick={back}><Icon d={I.back} /></button>}
           <b>{head}</b>
+          <Full app="cars" />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <div className="body" key={path.length}>

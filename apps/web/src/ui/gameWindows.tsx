@@ -96,6 +96,7 @@ export const Pit = later('pit', () => import('./Pit').then((m) => m.Pit));
 export const Coconuts = later('coconuts', () => import('./Coconuts').then((m) => m.Coconuts));
 export const HomeGuard = later('homeguard', () => import('./HomeGuard').then((m) => m.HomeGuard));
 export const Penguins = later('penguins', () => import('./Penguins').then((m) => m.Penguins));
+export const Fashion = later('fashion', () => import('./Fashion').then((m) => m.Fashion));
 export const Hanoi = later('hanoi', () => import('./Hanoi').then((m) => m.Hanoi));
 export const Ahoy = later('ahoy', () => import('./Ahoy').then((m) => m.Ahoy));
 export const Bomber = later('bomber', () => import('./Bomber').then((m) => m.Bomber));

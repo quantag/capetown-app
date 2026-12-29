@@ -61,19 +61,27 @@ export async function unwrapKey(wrap: string, code: string, kid: string): Promis
 /** A file's own key and what proves its bytes, as for a file in a chat. */
 /** `id`: the upload these belong to, so that a row pointed at other bytes is seen as such. */
 export interface FileKey { id: string; key: string; nonce: string; chunk: number; sha256: string }
-/** `p`: the folder it lies in (null: the top). `t`: when the file was last changed, as its device said. `s`: its size. */
-export interface Meta { n: string; p: string | null; t?: number; m?: string; s?: number; f?: FileKey }
+/** `p`: the folder it lies in (null: the top). `t`: when the file was last changed, as its device said. `s`: its size. `c`: it came from a chat by itself. */
+export interface Meta { n: string; p: string | null; t?: number; m?: string; s?: number; f?: FileKey; c?: 1 }
 export const metaKey = (dk: Uint8Array) => branch(dk, 'names');
 export const sealMeta = async (key: CryptoKey, id: string, m: Meta): Promise<string> => b64(await seal(key, pad(enc.encode(JSON.stringify(m))), `item:${id}`));
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/, B64 = /^[A-Za-z0-9+/]{1,64}={0,2}$/;
 export const NAME_MAX = 200;
+/** The folder that the files of chats come into (./inbox.ts). */
+export const ATTACHMENTS = 'Attachments';
+/** What a row says, taken over field by field. Null: not what a row may say. */
+export function readMeta(x: any): Meta | null {
+  if (!x || typeof x.n !== 'string' || !x.n || x.n.length > NAME_MAX || !(x.p === null || (typeof x.p === 'string' && ID.test(x.p)))) return null;
+  const f = x.f;
+  if (f !== undefined && !(f && typeof f.id === 'string' && ID.test(f.id) && B64.test(f.key) && B64.test(f.nonce) && B64.test(f.sha256) && f.chunk === 64 * 1024)) return null;
+  return { n: x.n, p: x.p, ...(Number.isFinite(x.t) ? { t: x.t } : {}), ...(typeof x.m === 'string' ? { m: x.m.slice(0, 200) } : {}), ...(Number.isFinite(x.s) && x.s >= 0 ? { s: x.s } : {}), ...(f ? { f: { id: f.id, key: f.key, nonce: f.nonce, chunk: f.chunk, sha256: f.sha256 } } : {}), ...(x.c === 1 ? { c: 1 as const } : {}) };
+}
 /** Null: not sealed with this key for this row, or not what a row may say. */
 export async function openMeta(key: CryptoKey, id: string, sealed: string): Promise<Meta | null> {
-  try {
-    const x = JSON.parse(dec.decode(unpad(await unseal(key, unb64(sealed), `item:${id}`))));
-    if (!x || typeof x.n !== 'string' || !x.n || x.n.length > NAME_MAX || !(x.p === null || (typeof x.p === 'string' && ID.test(x.p)))) return null;
-    const f = x.f;
-    if (f !== undefined && !(f && typeof f.id === 'string' && ID.test(f.id) && B64.test(f.key) && B64.test(f.nonce) && B64.test(f.sha256) && f.chunk === 64 * 1024)) return null;
-    return { n: x.n, p: x.p, ...(Number.isFinite(x.t) ? { t: x.t } : {}), ...(typeof x.m === 'string' ? { m: x.m.slice(0, 200) } : {}), ...(Number.isFinite(x.s) && x.s >= 0 ? { s: x.s } : {}), ...(f ? { f: { id: f.id, key: f.key, nonce: f.nonce, chunk: f.chunk, sha256: f.sha256 } } : {}) };
-  } catch { return null; }
+  try { return readMeta(JSON.parse(dec.decode(unpad(await unseal(key, unb64(sealed), `item:${id}`))))); } catch { return null; }
+}
+/** A name as it may stand in a list: no path signs, no control characters, no signs that turn the text round or are not to be seen (as ../bigFile.ts), not empty, not too long. */
+export function cleanName(t: string): string | null {
+  const n = t.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/g, '').replace(/[\\/]/g, '_').trim().slice(0, NAME_MAX);
+  return n && n !== '.' && n !== '..' ? n : null;
 }

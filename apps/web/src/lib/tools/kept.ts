@@ -7,6 +7,12 @@ import { setMusic } from '../gameMusic';
 import { setSound } from '../gameSound';
 import { setMessageSound } from '../messageSound';
 import { setAnimWanted } from '../animEmoji';
+import { ownKey } from '../accounts';
+import { LOOK_KEY } from '../figure/look';
+import { FULL, FULL_OK, putFull } from '../fullWindow';
+import { COLS, COLS_OK, putCols } from '../mailCols';
+import { FAVORITES, favoritesOk, joinFavorites, setFavorites } from '../favorites';
+import { OPENED, OPENED_OK } from '../opened';
 import { arrived, docsChanged, sound, type ToolItem } from './changed';
 import type { DocSync } from './docs';
 
@@ -23,8 +29,8 @@ import type { DocSync } from './docs';
  * accounts of Money stay where they are.
  */
 /** Every game's own place in the encrypted store of the device, and the Translator's choice of languages. */
-export const GAME_KEYS = ['blocks', 'bricks', 'cellars', 'claim', 'coconuts', 'crates', 'doubles', 'fives', 'hanoi', 'homeguard', 'kingdoms', 'empires', 'maze', 'mines', 'penguins', 'pit', 'pizza', 'preferans', 'python', 'rooftops', 'rotors', 'salvo', 'skyguard', 'solitaire', 'sudoku', 'trains', 'ahoy', 'bomber', 'buggies', 'builder', 'volley'];
-const SECURE = [...GAME_KEYS, 'translate'];
+export const GAME_KEYS = ['blocks', 'bricks', 'cellars', 'claim', 'coconuts', 'crates', 'doubles', 'fives', 'hanoi', 'homeguard', 'kingdoms', 'empires', 'fashion', 'maze', 'mines', 'penguins', 'pit', 'pizza', 'preferans', 'python', 'rooftops', 'rotors', 'salvo', 'skyguard', 'solitaire', 'sudoku', 'trains', 'ahoy', 'bomber', 'buggies', 'builder', 'volley'];
+const SECURE = [...GAME_KEYS, 'translate', 'mailtree'];
 /** The largest single thing that travels, in characters, and how many chats bring their own background. */
 export const KEPT_LIMIT = 1_000_000, BG_CHATS = 100;
 /** All photos of backgrounds together: a device that was just added gets them all. */
@@ -35,17 +41,21 @@ export const BG_ALL = 20_000_000;
  * when the rest of the store (the game that was left open, the last choice) is taken from the newer one.
  * hi: the larger number. lo: the smaller one, 0 means none yet. Maps: the same for every entry of a table or a list.
  * pairs: every number of an entry on its own. by t: the entry with the smaller `t`, whole. all: both lists together.
+ * pages: a list of things with the time `at` they were kept: both lists together, without those either device took out
+ * (their times stand in the store's `gone`), newest first.
  */
-type Record_ = 'hi' | 'lo' | 'hi map' | 'lo map' | 'lo pairs' | 'lo by t' | 'all';
+type Record_ = 'hi' | 'lo' | 'hi map' | 'lo map' | 'lo pairs' | 'lo by t' | 'all' | 'pages';
 const BEST: { best: Record_ } = { best: 'hi' }, BEST_MAP: { best: Record_ } = { best: 'hi map' };
 export const RECORDS: Record<string, Record<string, Record_>> = {
-  blocks: BEST, bricks: BEST, cellars: BEST, claim: BEST, fives: BEST, maze: BEST, pit: BEST, python: BEST, rooftops: BEST, skyguard: BEST, bomber: BEST, builder: BEST,
+  blocks: BEST, bricks: BEST, cellars: BEST, claim: BEST, fives: BEST, maze: BEST, pit: BEST, python: BEST, rooftops: BEST, skyguard: BEST, bomber: BEST, builder: BEST, fashion: { best: 'hi', book: 'pages' },
   coconuts: BEST_MAP, trains: BEST_MAP, doubles: BEST_MAP, penguins: BEST_MAP,
   homeguard: { best: 'hi', found: 'all' }, ahoy: { best: 'hi', wins: 'hi' }, volley: { best: 'hi map', wins: 'hi map' },
   kingdoms: { best: 'hi map', won: 'hi' }, empires: BEST_MAP, preferans: { best: 'hi map', won: 'hi', played: 'hi', hints: 'hi' },
   mines: { best: 'lo map' }, crates: { best: 'lo map' }, buggies: { best: 'lo map' }, sudoku: { best: 'lo map', won: 'hi map' },
   hanoi: { best: 'lo pairs' }, solitaire: { best: 'lo by t', won: 'hi map' }, pizza: { stars: 'hi map' },
 };
+/** How many pages a joined list holds, and how many taken out ones are remembered. */
+export const PAGES_MAX = 80, GONE_MAX = 200;
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 const hi = (a: unknown, b: unknown) => Math.max(num(a), num(b));
 const lo = (a: unknown, b: unknown) => (num(a) && num(b) ? Math.min(num(a), num(b)) : num(a) || num(b));
@@ -73,16 +83,32 @@ function better(how: Record_, here: unknown, came: unknown): unknown {
   }
   return other ? out : came;
 }
+/** The pages of this device joined into the store that came (`out`); true when that changed something. */
+function pages(f: string, here: Record<string, unknown>, out: Record<string, unknown>): boolean {
+  const list = (x: unknown) => (Array.isArray(x) ? x : []), times = (x: unknown) => list(x).slice(0, GONE_MAX).map(num).filter(Boolean);
+  const came = list(out[f]), old = times(out.gone), gone = [...new Set([...old, ...times(here.gone)])].sort((a, b) => b - a).slice(0, GONE_MAX);
+  const at = (x: unknown) => (table(x) ? num(x.at) : 0), has = new Set(came.map(at));
+  const mine = list(here[f]).filter((x) => at(x) && !has.has(at(x)));
+  const all = [...came, ...mine].filter((x) => !gone.includes(at(x)));
+  if (gone.length === old.length && all.length === came.length && !mine.length) return false;
+  out[f] = all.sort((a, b) => at(b) - at(a)).slice(0, PAGES_MAX); out.gone = gone;
+  return true;
+}
 /** The store of a game as it came from another device, with the records of this device that are better. */
 export function withRecords(game: string, here: unknown, came: Record<string, unknown>): Record<string, unknown> {
   const rules = Object.hasOwn(RECORDS, game) ? RECORDS[game] : undefined;
   if (!rules || !table(here) || Array.isArray(here)) return came;
   const out = { ...came };
   let other = false;
-  for (const [f, how] of Object.entries(rules)) { const v = better(how, here[f], came[f]); if (v !== came[f]) { out[f] = v; other = true; } }
+  for (const [f, how] of Object.entries(rules)) {
+    if (how === 'pages') { if (pages(f, here, out)) other = true; continue; }
+    const v = better(how, here[f], came[f]); if (v !== came[f]) { out[f] = v; other = true; }
+  }
   return other ? out : came;
 }
 
+/** Two lists of names, as one. */
+const together = (here: string | null, came: string | null) => [...new Set(`${here ?? ''} ${came ?? ''}`.split(' ').filter(Boolean))].sort().join(' ') || null;
 const onOff = (v: string | null) => v === null || v === 'off';
 /** The choices in the browser's own store: what a value may be, and how it is put in force. Without `set` it is written as it is. */
 const LOCAL: Record<string, { ok: (v: string | null) => boolean; set?: (v: string | null) => void; /** What is here stays, and what comes is added. */ join?: (here: string | null, came: string | null) => string | null }> = {
@@ -108,10 +134,17 @@ const LOCAL: Record<string, { ok: (v: string | null) => boolean; set?: (v: strin
   'capetown.city.unseen': { ok: (v) => v === null || v === '1' },
   'capetown.city.hidden': { ok: (v) => v === null || v === '1' },
   'capetown.city.told': { ok: (v) => v === null || v === '1' },
+  // The later notice, that visitors with no account see one too, was agreed to; and no talks with them.
+  'capetown.city.open': { ok: (v) => v === null || v === '1' },
+  'capetown.city.notalk': { ok: (v) => v === null || v === '1' },
   // VR chat as two pictures side by side: seen with relaxed eyes (nothing kept) or with crossed ones.
   'capetown.vr.pair': { ok: (v) => v === null || v === 'cross' },
   // My figure in 3D (lib/figure/look.ts): one sign per choice.
-  'capetown.figure': { ok: (v) => v === null || /^[0-9a-z]{14}$/.test(v) },
+  'capetown.figure': { ok: (v) => v === null || /^[0-9a-z]{14}$/.test(v), set: (v) => { if (v === null) localStorage.removeItem(LOOK_KEY); else localStorage.setItem(LOOK_KEY, v); window.dispatchEvent(new Event('capetown-figure')); } },
+  // Which tools fill the whole browser window (ui/Full.tsx).
+  [FULL]: { ok: (v) => v === null || FULL_OK.test(v), set: putFull },
+  // How wide the columns of Mail are (ui/MailCols.tsx).
+  [COLS]: { ok: (v) => v === null || COLS_OK.test(v), set: putCols },
   // How many rows a page of DB has (ui/DbGrid.tsx).
   'capetown.db.rows': { ok: (v) => v === null || v === '50' || v === '200' || v === '1000' },
   // How FM shows its panels, and in which order (lib/fm/look.ts).
@@ -120,8 +153,12 @@ const LOCAL: Record<string, { ok: (v: string | null) => boolean; set?: (v: strin
   // How eBook shows a page (lib/ebook/look.ts, which checks every piece of it again when it reads it).
   'capetown.ebook.look': { ok: (v) => { if (v === null) return true; try { const o = JSON.parse(v); return v.length <= 300 && !!o && typeof o === 'object' && !Array.isArray(o) && Object.values(o).every((x) => typeof x === 'number' || (typeof x === 'string' && x.length <= 12)); } catch { return false; } } },
   'capetown.emoji.recent': { ok: (v) => { if (v === null) return true; try { const a = JSON.parse(v); return v.length <= 2000 && Array.isArray(a) && a.length <= 40 && a.every((x) => typeof x === 'string' && x.length <= 32); } catch { return false; } } },
+  // The games and tools that were ever opened (lib/opened.ts): together, those of all devices of this account, whose list stands under its own name.
+  [OPENED]: { ok: (v) => v === null || OPENED_OK.test(v), join: together },
+  // The stars of Apps (lib/favorites.ts): for every app the later press counts, whichever device it was on.
+  [FAVORITES]: { ok: favoritesOk, join: joinFavorites, set: setFavorites },
   // Rules of games that were read on any device are not shown again on another.
-  'capetown.rules': { ok: (v) => v === null || (v.length <= 2000 && /^[a-z0-9 -]*$/.test(v)), join: (here, came) => [...new Set(`${here ?? ''} ${came ?? ''}`.split(' ').filter(Boolean))].sort().join(' ') || null },
+  'capetown.rules': { ok: (v) => v === null || (v.length <= 2000 && /^[a-z0-9 -]*$/.test(v)), join: together },
 };
 /** Money: which entry of the Vault holds the bank's token (its name in the Vault, never the token) and the currency of the sum. What the bank answered stays where it was asked. */
 const MONEY = 'm:money';
@@ -130,7 +167,7 @@ const scopeOk = (s: string) => s === 'all' || /^[A-Za-z0-9_-]{1,80}$/.test(s);
 /** A photo as the app itself makes one for a background: a JPEG, PNG or WebP picture inside the address, nothing else. */
 const photoOk = (p: unknown): p is string => typeof p === 'string' && p.length <= KEPT_LIMIT && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(p);
 const rule = (k: string) => (Object.hasOwn(LOCAL, k) ? LOCAL[k] : undefined);
-const local = (k: string): string | null => { try { return localStorage.getItem(k); } catch { return null; } };
+const local = (k: string): string | null => { try { return localStorage.getItem(ownKey(k)); } catch { return null; } };
 
 interface State { /** The version of each thing. */ v: Record<string, number>; /** What each was when it was last looked at, in a few letters. */ h: Record<string, string>; owed: string[]; /** Everything was looked at once: what appears from now on is new. */ seen?: true }
 const KEY = 'kept-sync', WAIT = 15_000, LOOK_MS = 20_000;
@@ -149,6 +186,8 @@ const read = async (): Promise<State> => { const s = await secureGet<Partial<Sta
 
 /** What a thing is now. Undefined: it is not there and nothing is said about it. Null: it is at its standard. */
 async function now(id: string): Promise<unknown> {
+  // An account whose 3D person was never chosen here says nothing of it, so that it takes away no choice made elsewhere.
+  if (id === 'l:capetown.figure') return local('capetown.figure') ?? undefined;
   if (id.startsWith('l:')) return rule(id.slice(2)) ? local(id.slice(2)) : undefined;
   if (id.startsWith('s:')) { const v = SECURE.includes(id.slice(2)) ? await secureGet<unknown>(id.slice(2)).catch(() => undefined) : undefined; return v === null ? undefined : v; }
   if (id === MONEY) return moneyNow();
@@ -192,7 +231,7 @@ async function put(id: string, d: unknown): Promise<boolean> {
     const k = id.slice(2), r = rule(k);
     if (!r || !(d === null || typeof d === 'string') || !r.ok(d)) return false;
     const v = r.join ? r.join(local(k), d) : d;
-    if (r.set) r.set(v); else if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v);
+    if (r.set) r.set(v); else if (v === null) localStorage.removeItem(ownKey(k)); else localStorage.setItem(ownKey(k), v);
     return true;
   }
   if (id.startsWith('s:')) {

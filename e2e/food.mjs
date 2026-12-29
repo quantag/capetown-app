@@ -197,6 +197,7 @@ try {
   await add(A, 'apple', 1);
   check('a day that is over says what was too little', /Too little/.test(await A.textContent(`${W} .fdadvice`)));
   await A.click('button[name=food-next]'); await A.waitForSelector(`${W}[data-food=ready]`);
+  await A.waitForFunction(([w, n]) => +document.querySelector(`${w} [data-kcal]`)?.dataset.kcal === n, [W, total], { timeout: 10000 }).catch(() => {}); // the day before stays in the window until this one is read
   check('today is as it was', (await kcal(A)) === total && (await A.$$(`${W} button[name=food-row]`)).length === count);
   await A.reload(); await A.waitForSelector('.sidebar'); await tool(A, false);
   check('after a reload the diary is there', (await kcal(A)) === total && /of about 2,380 kcal/.test(await A.textContent(`${W} .fdenergy`)), await kcal(A));

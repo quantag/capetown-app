@@ -11,10 +11,10 @@ import { fmtTime } from './Main';
  * Report a person to GateCape's moderators. The server can't read chats, so the moderators see only what is
  * sent from here: the reason, a note, and the messages the reporter ticks. The dialog says so before sending.
  */
-export function ReportDialog({ userId, messageId, mediaId, onClose }: { userId: string; messageId?: string; mediaId?: string; onClose: () => void }) {
+export function ReportDialog({ userId, messageId, mediaId, lines, onClose }: { userId: string; messageId?: string; mediaId?: string; /** What the person wrote in the room of a game, which is kept nowhere else: these can be sent along instead of messages. */ lines?: { id: string; text: string; at: number }[]; onClose: () => void }) {
   const [reason, setReason] = useState('');
   const [note, setNote] = useState('');
-  const [recent, setRecent] = useState<Message[]>([]);
+  const [recent, setRecent] = useState<{ id: string; text?: string; at: number }[]>(lines?.slice(-8).reverse() ?? []);
   const [picked, setPicked] = useState<string[]>(messageId ? [messageId] : []);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -23,7 +23,7 @@ export function ReportDialog({ userId, messageId, mediaId, onClose }: { userId: 
   const blocked = engine.blocked.has(userId);
 
   useEffect(() => {
-    if (mediaId) return; // about a public photo or video: no messages belong to it
+    if (mediaId || lines) return; // about a public photo or video: no messages belong to it
     // Their latest text messages in our 1:1 chat (and the one this was opened from), newest first.
     (async () => {
       const direct = [...engine.conversations.values()].find((c) => c.kind === 'direct' && !c.saved && !c.into && !c.hidden && c.userIds.includes(userId));
@@ -38,7 +38,7 @@ export function ReportDialog({ userId, messageId, mediaId, onClose }: { userId: 
 
   const send = async () => {
     setBusy(true); setError('');
-    try { await engine.report(userId, reason, note, picked, mediaId); setDone(true); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
+    try { await engine.report(userId, reason, note, lines ? [] : picked, mediaId, lines?.filter((l) => picked.includes(l.id)).map((l) => ({ text: l.text, at: l.at, mine: false }))); setDone(true); } catch (e: any) { setError(e.message); } finally { setBusy(false); }
   };
 
   if (done) return (

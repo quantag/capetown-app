@@ -13,6 +13,7 @@ rtc:
   use_external_ip: true
 room:
   empty_timeout: 60
+  # For calls. The village's rooms are made with a number of their own (apps/server/src/city.ts).
   max_participants: 25
 turn:
   enabled: true
@@ -22,5 +23,6 @@ turn:
   # From `certbot --apache -d turn.chat.example.org`. Restart livekit after renewals.
   cert_file: /etc/letsencrypt/live/turn.chat.example.org/fullchain.pem
   key_file: /etc/letsencrypt/live/turn.chat.example.org/privkey.pem
+# At "info" it writes a line with the network address of everybody who joins a room.
 logging:
-  level: info
+  level: warn

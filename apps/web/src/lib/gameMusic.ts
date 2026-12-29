@@ -20,7 +20,7 @@ const TUNE: Record<GameId, TuneId> = {
   volley: 'beach', buggies: 'surf', cellars: 'cellar', ahoy: 'shanty', homeguard: 'tiptoe', kingdoms: 'castle', empires: 'castle',
   bricks: 'arcade', blocks: 'arcade', pit: 'arcade', python: 'hop', maze: 'hop', coconuts: 'hop', trains: 'hop', pizza: 'hop', penguins: 'hop',
   rooftops: 'chase', claim: 'chase', bomber: 'chase', skyguard: 'sortie', rotors: 'sortie', salvo: 'sortie',
-  builder: 'still', doubles: 'still', mines: 'still', sudoku: 'still', fives: 'still', crates: 'still', hanoi: 'still',
+  builder: 'still', doubles: 'still', mines: 'still', sudoku: 'still', fives: 'still', crates: 'still', hanoi: 'still', fashion: 'hop',
   solitaire: 'salon', preferans: 'salon', chess: 'salon', checkers: 'salon', reversi: 'salon',
 };
 /** Where one thinks, the music stays further back. */

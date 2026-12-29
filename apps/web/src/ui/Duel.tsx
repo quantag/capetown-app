@@ -9,10 +9,10 @@ import { LIVE_FRESH, LIVE_MAX_MEMBERS, duelName, keepRun, liveText, loadRun, opt
 import { useEngine } from './App';
 import { Avatar } from './Avatar';
 import { G, GameHead, Lbl } from './GameKit';
-import { Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, SkyGuard, Fives, Solitaire, Python, Rooftops, Cellars, Crates, Salvo, Pit, Coconuts, HomeGuard, Hanoi, Trains } from './gameWindows';
+import { Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, SkyGuard, Fives, Solitaire, Python, Rooftops, Cellars, Crates, Salvo, Pit, Coconuts, HomeGuard, Hanoi, Trains, Fashion } from './gameWindows';
 import { I, Icon } from './icons';
 
-const ICON: Record<DuelGameId, React.ReactNode> = { doubles: I.doubles, mines: I.mines, bricks: I.bricks, sudoku: I.sudoku, maze: I.maze, blocks: I.blocks, claim: I.claim, skyguard: I.skyguard, fives: I.fives, solitaire: I.solitaire, python: I.python, rooftops: I.rooftops, cellars: I.cellars, crates: I.crates, salvo: I.salvo, pit: I.pit, coconuts: I.coconuts, hanoi: I.hanoi, homeguard: I.homeguard, trains: I.trains };
+const ICON: Record<DuelGameId, React.ReactNode> = { doubles: I.doubles, mines: I.mines, bricks: I.bricks, sudoku: I.sudoku, maze: I.maze, blocks: I.blocks, claim: I.claim, skyguard: I.skyguard, fives: I.fives, solitaire: I.solitaire, python: I.python, rooftops: I.rooftops, cellars: I.cellars, crates: I.crates, salvo: I.salvo, pit: I.pit, coconuts: I.coconuts, hanoi: I.hanoi, homeguard: I.homeguard, trains: I.trains, fashion: I.fashion };
 /** The card lists this many results; my own is always among them. */
 const SHOWN = 8;
 
@@ -161,6 +161,7 @@ function game(g: DuelGameId, r: DuelRun, onClose: () => void) {
   if (run.game === 'coconuts') return <Coconuts grown={engine.isAged(18)} onClose={onClose} duel={run.run} />;
   if (run.game === 'homeguard') return <HomeGuard onClose={onClose} duel={run.run} />;
   if (run.game === 'trains') return <Trains onClose={onClose} duel={run.run} />;
+  if (run.game === 'fashion') return <Fashion onClose={onClose} duel={run.run} />;
   if (run.game === 'hanoi') return <Hanoi onClose={onClose} duel={run.run} />;
   return <Bricks onClose={onClose} duel={run.run} />;
 }

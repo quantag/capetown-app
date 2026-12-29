@@ -4,8 +4,10 @@
 import { settledAccount } from './newcomer.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
+import type { PoolClient } from 'pg';
 import { pool, tx } from './db.js';
 import { requireDevice } from './auth.js';
+import { chestFor, forgetHalls, takeBackHalls } from './coins.js';
 import { activeRole, logAction, staff } from './mod.js';
 import { reservedUsername } from './official.js';
 
@@ -51,6 +53,8 @@ export const FAME_GAMES: Record<string, Spec> = {
   crates: { mode: 'score', opts: [''], max: 500 },
   // Penguins counts the penguins brought home in all levels together (lib/games/penguins.ts, ALL).
   penguins: { mode: 'score', opts: [''], max: 110 },
+  // Fashion: the points of a show with three themes (lib/games/fashion.ts, SHOW_MAX).
+  fashion: { mode: 'score', opts: [''], max: 345, runs: true },
   // Salvo: the harm done, and more for a win (lib/games/salvo.ts, SCORE_MAX).
   salvo: { mode: 'score', opts: ['easy', 'medium', 'hard'], max: 1100, runs: true },
   // Buggies: points for the race time and the place (lib/games/buggies.ts, SCORE_MAX).
@@ -140,6 +144,30 @@ async function publicTables(): Promise<string> {
   return publicBusy;
 }
 
+/** One table at a time, so that two results that arrive together are ranked one after the other. Always the first lock. */
+const lockTable = (c: PoolClient, game: string, opt: string) => c.query('SELECT pg_advisory_xact_lock(740119, hashtext($1))', [`${game}/${opt}`]);
+/** Where this account's row stands in a table with one row per player. */
+async function scorePlace(c: PoolClient, sp: Spec, user: string, game: string, opt: string): Promise<number> {
+  return (await c.query(
+    `SELECT 1 + count(*)::int AS place FROM fame_scores g JOIN users u ON u.id = g.user_id, fame_scores f
+      WHERE f.user_id=$1 AND f.game=$2 AND f.opt=$3 AND g.game=f.game AND g.opt=f.opt AND g.user_id<>f.user_id AND ${SHOWN}
+        AND (g.v ${sp.mode === 'time' ? '<' : '>'} f.v OR (g.v = f.v AND g.at < f.at))`, [user, game, opt])).rows[0].place;
+}
+
+/** The best place this account has now in every table where it stands among the first ten (for coins.ts). */
+export async function placesOf(c: PoolClient, user: string): Promise<{ game: string; opt: string; place: number }[]> {
+  const out: { game: string; opt: string; place: number }[] = [];
+  for (const [table, tie] of [['fame_runs', 'f.id'], ['fame_scores', 'f.user_id']] as const) {
+    const games = Object.entries(FAME_GAMES).filter(([, sp]) => !!sp.runs === (table === 'fame_runs'));
+    out.push(...(await c.query(
+      `SELECT game, opt, min(n)::int AS place FROM (
+         SELECT f.user_id, f.game, f.opt, row_number() OVER (PARTITION BY f.game, f.opt ORDER BY CASE WHEN g.time THEN f.v ELSE -f.v END, f.at, ${tie}) AS n
+           FROM ${table} f JOIN users u ON u.id = f.user_id JOIN unnest($1::text[], $2::boolean[]) AS g(game, time) ON g.game = f.game WHERE ${SHOWN}) t
+        WHERE user_id=$3 AND n <= 10 GROUP BY game, opt`, [games.map(([k]) => k), games.map(([, sp]) => sp.mode === 'time'), user])).rows);
+  }
+  return out;
+}
+
 export function fameRoutes(app: FastifyInstance) {
   // Every hall, for the public web page. No account, no parameters.
   app.get('/fame/public', async (_req, reply) => reply.header('content-type', 'application/json; charset=utf-8').header('cache-control', `public, max-age=${PUBLIC_MS / 1000}`).send(await publicTables()));
@@ -189,6 +217,7 @@ export function fameRoutes(app: FastifyInstance) {
       await c.query('DELETE FROM fame_scores WHERE user_id=$1', [me]);
       await c.query('DELETE FROM fame_runs WHERE user_id=$1', [me]);
       await c.query('DELETE FROM fame_wins WHERE user_id=$1', [me]);
+      await forgetHalls(c, me);
     });
     publicChanged();
     return { name: null };
@@ -203,14 +232,19 @@ export function fameRoutes(app: FastifyInstance) {
     // sends its best here while a game runs; taking that would fill the table with one game's steps.
     if (sp.runs) return { ok: true, kept: false };
     const me = req.session!.userId;
-    const r = await pool.query(
-      `INSERT INTO fame_scores (user_id, game, opt, v)
-       SELECT id, $2, $3, $4 FROM users WHERE id=$1 AND fame_name IS NOT NULL AND NOT fame_removed
-       ON CONFLICT (user_id, game, opt) DO UPDATE SET v=EXCLUDED.v, at=now()
-         WHERE ${sp.mode === 'time' ? 'EXCLUDED.v < fame_scores.v' : 'EXCLUDED.v > fame_scores.v'}`,
-      [me, game, opt, v]);
-    if (!r.rowCount && !(await pool.query('SELECT 1 FROM users WHERE id=$1 AND fame_name IS NOT NULL AND NOT fame_removed', [me])).rowCount) return reply.code(409).send({ error: 'not in the hall of fame', code: 'not_joined' });
-    return { ok: true, kept: !!r.rowCount };
+    return tx(async (c) => {
+      await lockTable(c, game, opt);
+      // Held until the end, so that nobody leaves the halls between the result and what it pays.
+      if (!(await c.query('SELECT 1 FROM users WHERE id=$1 AND fame_name IS NOT NULL AND NOT fame_removed FOR SHARE', [me])).rowCount) { reply.code(409); return { error: 'not in the hall of fame', code: 'not_joined' }; }
+      const r = await c.query(
+        `INSERT INTO fame_scores (user_id, game, opt, v)
+         SELECT id, $2, $3, $4 FROM users WHERE id=$1 AND fame_name IS NOT NULL AND NOT fame_removed
+         ON CONFLICT (user_id, game, opt) DO UPDATE SET v=EXCLUDED.v, at=now()
+           WHERE ${sp.mode === 'time' ? 'EXCLUDED.v < fame_scores.v' : 'EXCLUDED.v > fame_scores.v'}`,
+        [me, game, opt, v]);
+      const coins = r.rowCount ? await chestFor(c, me, game, opt, await scorePlace(c, sp, me, game, opt), req.session!.official) : 0;
+      return { ok: true, kept: !!r.rowCount, coins };
+    });
   });
 
   // A finished game. It gets a row if it stands among the first RUNS_TOP of its table; the answer says so and
@@ -222,9 +256,8 @@ export function fameRoutes(app: FastifyInstance) {
     const me = req.session!.userId;
     const cmp = sp.mode === 'time' ? '<' : '>', order = sp.mode === 'time' ? 'ASC' : 'DESC';
     return tx(async (c) => {
-      // One table at a time, so that two games ending together are ranked one after the other.
-      await c.query('SELECT pg_advisory_xact_lock(740119, hashtext($1))', [`${game}/${opt}`]);
-      const u = (await c.query('SELECT 1 FROM users WHERE id=$1 AND fame_name IS NOT NULL AND NOT fame_removed', [me])).rowCount;
+      await lockTable(c, game, opt);
+      const u = (await c.query('SELECT 1 FROM users WHERE id=$1 AND fame_name IS NOT NULL AND NOT fame_removed FOR SHARE', [me])).rowCount;
       if (!u) { reply.code(409); return { error: 'not in the hall of fame', code: 'not_joined' }; }
       const had = (await c.query('SELECT id FROM fame_runs WHERE user_id=$1 AND ref=$2', [me, ref])).rows[0];
       const place = async (id: string) => (await c.query(
@@ -241,7 +274,7 @@ export function fameRoutes(app: FastifyInstance) {
       // What fell far out of the table goes.
       await c.query(
         `DELETE FROM fame_runs WHERE id IN (SELECT id FROM fame_runs WHERE game=$1 AND opt=$2 ORDER BY v ${order}, at, id OFFSET ${RUNS_KEPT})`, [game, opt]);
-      return { ok: true, kept: true, place: ahead + 1 };
+      return { ok: true, kept: true, place: ahead + 1, coins: await chestFor(c, me, game, opt, ahead + 1, req.session!.official) };
     });
   });
 
@@ -253,6 +286,7 @@ export function fameRoutes(app: FastifyInstance) {
     if (!sp || sp.mode !== 'wins') return reply.code(400).send({ error: 'not a game for two' });
     const me = req.session!.userId;
     return tx(async (c) => {
+      await lockTable(c, game, '');
       const u = (await c.query('SELECT 1 FROM users WHERE id=$1 AND fame_name IS NOT NULL AND NOT fame_removed FOR UPDATE', [me])).rowCount;
       if (!u) { reply.code(409); return { error: 'not in the hall of fame', code: 'not_joined' }; }
       const today = (await c.query(`SELECT count(*)::int AS n FROM fame_wins WHERE user_id=$1 AND at > now() - interval '1 day'`, [me])).rows[0].n;
@@ -261,7 +295,8 @@ export function fameRoutes(app: FastifyInstance) {
       if (ins.rowCount) await c.query(
         `INSERT INTO fame_scores (user_id, game, opt, v) VALUES ($1,$2,'',1)
          ON CONFLICT (user_id, game, opt) DO UPDATE SET v=fame_scores.v+1, at=now()`, [me, game]);
-      return { ok: true, kept: !!ins.rowCount };
+      const coins = ins.rowCount ? await chestFor(c, me, game, '', await scorePlace(c, sp, me, game, ''), req.session!.official) : 0;
+      return { ok: true, kept: !!ins.rowCount, coins };
     });
   });
 
@@ -309,7 +344,8 @@ export function fameRoutes(app: FastifyInstance) {
       await c.query('DELETE FROM fame_scores WHERE user_id=$1', [id]);
       await c.query('DELETE FROM fame_runs WHERE user_id=$1', [id]);
       await c.query('DELETE FROM fame_wins WHERE user_id=$1', [id]);
-      await logAction(c, me, 'fame-remove', id);
+      const coins = await takeBackHalls(c, id);
+      await logAction(c, me, 'fame-remove', id, coins ? `${coins} coins taken back` : '');
     });
     publicChanged();
     return { ok: true };

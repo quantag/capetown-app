@@ -12,6 +12,7 @@ import { OnBoard, PIECE_NAME, PromoPick, Taken, between, colourName, useBoardSou
 import { countPlay } from '../lib/plays';
 import { G, GameHead, Lbl } from './GameKit';
 import { RulesFirst } from './Rules';
+import './games.css';
 
 /**
  * Chess, Checkers or Reversi for two people at one device, for the public games pages: no account, no chat, nothing
@@ -141,7 +142,7 @@ function Table({ kind, onClose }: { kind: GameKind; onClose: () => void }) {
   const clockOf = (col: 'w' | 'b') => (th ? { ms: th[col], since: open && turn === col ? mark : undefined } : undefined);
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className={`modal gamemodal ${kind}`} onClick={(e) => e.stopPropagation()} data-gameboard={kind} data-turn={g.over ? 'over' : turn} data-moves={g.moves.length}>
+      <div className={`modal gamemodal gside ${kind}`} onClick={(e) => e.stopPropagation()} data-gameboard={kind} data-turn={g.over ? 'over' : turn} data-moves={g.moves.length}>
         <GameHead game={kind} counted={false} title={gameName(kind)} about={<>Two people play at this device and take turns: {colourName(kind, first)} moves first. The game is kept on this device, so you can close the page and go on later. To play someone who is not next to you, play in a GateCape chat: every move travels as an end-to-end encrypted message.</>} onClose={onClose} />
         <div className="body">
           <div className="gamestatus" data-gamestatus>

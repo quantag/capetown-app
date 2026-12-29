@@ -66,6 +66,8 @@ export function PageForm({ onError }: { onError: (m: string | null) => void }) {
           return <button type="button" key={g} className={on ? 'chip pick on' : 'chip pick'} name={`play-${g}`} aria-pressed={on} disabled={!show('games')} onClick={() => setP({ ...p, games: on ? p.games.filter((x) => x !== g) : [...p.games, g] })}>{playName(g)}</button>;
         })}</div>)}
         {row('gallery', 'Photos and videos', <span className="muted small">The Public part of your gallery</span>)}
+        {engine.config.coins && row('coins', 'Coins', <span className="muted small">Everyone sees a step, such as 50+, and not how many you have. It counts all you ever got and is renewed once a day.</span>)}
+        {engine.config.coins && show('coins') && row('coinsexact', 'Exact number of coins', <span className="muted small">Off: only the step is shown. On: the number, renewed once a day. People could work out from the number which name in the halls of fame is yours.</span>)}
         {bad && <p className="error small">{bad}: write the name there, or paste the address of your page.</p>}
         <button name="savepage" disabled={!dirty || busy || !!bad} onClick={save}>{busy ? 'Saving…' : dirty ? 'Save' : 'Saved'}</button>
       </div>

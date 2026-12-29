@@ -26,7 +26,7 @@ import { VideoView } from './VideoView';
 import { OnceBubble, OnceViewer } from './Once';
 import { SendFiles, filesFrom, onlyLocalLinks } from './SendFiles';
 import { APPLE, isOnlyEmoji } from '../lib/emoji';
-import { type CallMode, engine, LIVE_SPANS, timerLabel, type Card, type Conversation, type Message, type Place } from '../lib/engine';
+import { type CallMode, engine, LIVE_SPANS, STICKER_FILE_MAX, timerLabel, type Card, type Conversation, type Message, type Place } from '../lib/engine';
 import { PeoplePicker } from './PeoplePicker';
 import { downloadAndDecrypt, encryptAndUpload } from '../lib/attachments';
 import { fmtBytes, fmtDay } from '../lib/bigFile';
@@ -340,6 +340,20 @@ export function ChatView({ looking, conv, onBack, onCall, inCall, jumpTo, onJump
     setPicker(null);
     engine.react(conv.id, m.id, emoji, !(m.reactions[emoji] ?? []).includes(engine.me!.id)).catch((e) => setError(e.message));
   };
+  /** One of my own stickers, from the emoji panel. */
+  const sendMine = (sticker: File) => {
+    setEmojiOpen(false); setError(null);
+    encryptAndUpload(sticker, undefined, engine.uploadTtl(conv.id), !!conv.saved).then((ref) => engine.sendMySticker(conv.id, ref)).catch((e) => setError(e.message));
+  };
+  /** A sticker from the chat becomes one of mine: drawn anew, in the pack "From chats". */
+  const keepSticker = async (m: Message) => {
+    try {
+      const [{ stickerFrom }, { addSticker }] = await Promise.all([import('../lib/stickers/make'), import('../lib/stickers/store')]);
+      const pic = await downloadAndDecrypt(m.file!);
+      if (pic.size > STICKER_FILE_MAX) throw new Error('This file is too large for a sticker.');
+      await addSticker(await stickerFrom(pic), 'From chats');
+    } catch (e: any) { setError(e.message); }
+  };
   /** An album shows the reactions of all its photos together; mine is taken back where it is, a new one goes to the first. */
   const reactRow = (m: Message, album: Message[] | undefined, emoji: string) => react(album?.find((x) => x.reactions[emoji]?.includes(engine.me!.id)) ?? m, emoji);
 
@@ -516,7 +530,7 @@ export function ChatView({ looking, conv, onBack, onCall, inCall, jumpTo, onJump
           <Fragment key={m.id}>
           {newFrom && (m.id === newFrom || album?.some((x) => x.id === newFrom)) && <div className="newfrom" role="separator">New messages</div>}
           <MessageBubble m={m} album={album} conv={conv} onJoinSched={(v) => onCall(v, conv.activeCall?.callId)} reply={m.replyTo ? byId.get(m.replyTo) : undefined}
-            onReply={() => { setPicker(null); setReplyTo(m); inputRef.current?.focus(); }} onMenu={() => setPicker(m.id)} onOpenOnce={() => setViewOnce(m)} flash={album ? album.some((x) => x.id === flash) : flash === m.id} onSave={() => { setPicker(null); engine.saveMessages((album ?? [m]).map((x) => x.id)).catch((e) => setError(e.message)); }} onJump={onJump}
+            onReply={() => { setPicker(null); setReplyTo(m); inputRef.current?.focus(); }} onMenu={() => setPicker(m.id)} onOpenOnce={() => setViewOnce(m)} flash={album ? album.some((x) => x.id === flash) : flash === m.id} onSave={() => { setPicker(null); engine.saveMessages((album ?? [m]).map((x) => x.id)).catch((e) => setError(e.message)); }} onKeepSticker={keepSticker} onJump={onJump}
             onEdit={() => { setPicker(null); setReplyTo(null); setEditing(m); setText(m.text ?? ''); inputRef.current?.focus(); }}
             onDelete={() => { setPicker(null); setDeleting(album ?? [m]); }}
             onSelect={() => { setPicker(null); setEmojiOpen(false); setSelection(new Set((album ?? [m]).map((x) => x.id))); }} ticked={selection ? (album ?? [m]).every((x) => selection.has(x.id)) : undefined} onTick={() => (album ? tickAlbum(album.map((x) => x.id)) : tickMessage(m.id))}
@@ -591,6 +605,16 @@ export function ChatView({ looking, conv, onBack, onCall, inCall, jumpTo, onJump
           </div>
         )}
         <BigSends convId={conv.id} />
+        {(() => {
+          // Whether what I wrote to somebody has gone out, in plain words: for the first messages, until they answer.
+          const waits = engine.waitsFor(conv);
+          if (waits) return <p className="muted small sentnote" role="status" data-sentnote="waits">Not sent yet: {waits} has to open GateCape once first. Your message waits here and goes out by itself. Look in again later.</p>;
+          if (conv.kind !== 'direct' || conv.saved || conv.hidden || !others.length) return null;
+          const own = msgs.filter((m) => m.type !== 'system');
+          if (!msgs.length && !conv.lastText) return <p className="muted small sentnote" data-sentnote="empty">Nothing sent yet. Write your message to {engine.nameOf(others[0])} here:</p>;
+          if (!own.length || own.some((m) => !m.mine || m.pending || m.failed)) return null;
+          return <p className="muted small sentnote" role="status" data-sentnote="sent">Sent to {engine.nameOf(others[0])}. The answer will appear here.</p>;
+        })()}
         <form className="composer" onSubmit={send}>
           {editing && (
             <div className="replying">
@@ -600,11 +624,11 @@ export function ChatView({ looking, conv, onBack, onCall, inCall, jumpTo, onJump
           )}
           {replyTo && (
             <div className="replying">
-              ↩ {engine.nameOf(replyTo.from)}: {replyTo.once ? 'View-once message' : replyTo.text ?? replyTo.file?.name}
+              ↩ {engine.nameOf(replyTo.from)}: {replyTo.once ? 'View-once message' : replyTo.text ?? (replyTo.mysticker ? 'Sticker' : replyTo.file?.name)}
               <button type="button" className="link" onClick={() => setReplyTo(null)}>✕</button>
             </div>
           )}
-          {emojiOpen && <EmojiPicker onPick={insertEmoji} onClose={() => setEmojiOpen(false)} onSticker={(name) => { setEmojiOpen(false); engine.sendSticker(conv.id, name, STICKERS[name].fallback).catch((e) => setError(e.message)); }} />}
+          {emojiOpen && <EmojiPicker onPick={insertEmoji} onClose={() => setEmojiOpen(false)} onSticker={(name) => { setEmojiOpen(false); engine.sendSticker(conv.id, name, STICKERS[name].fallback).catch((e) => setError(e.message)); }} onMySticker={sendMine} />}
           <button type="button" className="icon" title="Attach" aria-label="Attach" disabled={upload !== null || !!blocked} onClick={() => setAttach(!attach)}><Icon d={I.attach} /></button>
           {attach && (
             <>
@@ -764,7 +788,7 @@ function Views({ m, viewers, onClose }: { m: Message; viewers: string[]; onClose
   );
 }
 
-function MessageBubble({ onJoinSched, m: first, album, tickedOnes, onTickOne, conv, reply, onReply, onMenu, onOpenOnce, onEdit, onDelete, onSelect, ticked, onTick, onSave, onJump, flash, menu, onCloseMenu, pick, onToggle }: { onJoinSched?: (video: boolean) => void; onSave: () => void; onJump?: (convId: string, msgId: string) => void;
+function MessageBubble({ onJoinSched, m: first, album, tickedOnes, onTickOne, conv, reply, onReply, onMenu, onOpenOnce, onEdit, onDelete, onSelect, ticked, onTick, onSave, onKeepSticker, onJump, flash, menu, onCloseMenu, pick, onToggle }: { onKeepSticker: (m: Message) => void; onJoinSched?: (video: boolean) => void; onSave: () => void; onJump?: (convId: string, msgId: string) => void;
   m: Message; /** Photos sent together, `m` being the first of them. */ album?: Message[]; /** While selecting: which photos of the album are ticked. */ tickedOnes?: Set<string>; onTickOne?: (id: string) => void; conv: Conversation; reply?: Message; onReply: () => void; onMenu: () => void; onOpenOnce: () => void; onEdit: () => void; onDelete: () => void; onSelect: () => void; /** Set while messages are being selected. */ ticked?: boolean; onTick: () => void; flash: boolean; menu: boolean; onCloseMenu: () => void; pick: (e: string) => void; onToggle: (e: string) => void;
 }) {
   // An album is one message to the eye: read when all of it is read, on its way while any of it is, with all reactions.
@@ -782,6 +806,8 @@ function MessageBubble({ onJoinSched, m: first, album, tickedOnes, onTickOne, co
   // A channel's owner and admins see on every post how many have viewed it, and who.
   const viewers = engine.viewsCounted(conv) && engine.canPost(conv) && !m.pending && !m.failed ? m.readBy.filter((u) => u !== engine.me?.id) : null;
   const [showViews, setShowViews] = useState(false);
+  // A sticker somebody made stands by itself too. The official account loads no picture from strangers unasked, so there it stays a file.
+  const own = !!m.mysticker && !!m.file && !m.once && !(engine.me?.official && !m.mine);
   const big = !m.once && !m.file && !reply && !m.story && !!m.text && (isOnlyEmoji(m.text) || (!!m.sticker && isSticker(m.sticker)));
   // With a mouse: drag the message onto a chat in the list to forward it. A message without text (photo, file,
   // sticker, voice) is dragged by itself; one with text by the small grip beside it, so its text can still be selected.
@@ -856,7 +882,7 @@ function MessageBubble({ onJoinSched, m: first, album, tickedOnes, onTickOne, co
     <div ref={rowRef} className={`msg ${m.mine ? 'mine' : ''} ${menu ? 'menu-open' : ''} ${flash ? 'flash' : ''} ${ticked === undefined ? '' : ticked ? 'selecting ticked' : 'selecting'}`} data-mid={m.id}
       {...(ticked === undefined ? {} : { role: 'checkbox', 'aria-checked': ticked, tabIndex: 0, onClick: onTick, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); onTick(); } } })}>
       {ticked !== undefined && <span className="tickbox" aria-hidden="true">{ticked && <Icon d={I.tick} size={16} stroke={3} />}</span>}
-      <div className={`bubble ${big ? 'bigemoji' : ''} ${m.round && !m.once ? 'roundbubble' : ''} ${album ? 'albumbubble' : ''}`} data-who={m.mine ? engine.me!.name : engine.nameOf(m.from)}
+      <div className={`bubble ${big || (own && !reply) ? 'bigemoji' : ''} ${m.round && !m.once ? 'roundbubble' : ''} ${album ? 'albumbubble' : ''}`} data-who={m.mine ? engine.me!.name : engine.nameOf(m.from)}
         onContextMenu={(e) => { e.preventDefault(); clearTimeout(press.current); onMenu(); }}
         draggable={canDrag && !m.text && !m.loc && !m.card && matchMedia('(pointer: fine)').matches ? true : undefined} onDragStart={canDrag ? startDrag : undefined}
         onPointerDown={touchStart} onPointerUp={touchEnd} onPointerMove={touchMove} onPointerCancel={touchEnd}>
@@ -865,15 +891,15 @@ function MessageBubble({ onJoinSched, m: first, album, tickedOnes, onTickOne, co
         {m.fwdFrom && !m.fwd && <div className="fwdfrom">Forwarded from {m.fwdFrom}</div>}
         {m.fwd && <div className="quote fwd" onClick={() => onJump?.(m.fwd!.conv, m.fwd!.id)}>Saved from {m.fwd.from}{engine.conversations.has(m.fwd.conv) ? ' · open original' : ''}</div>}
         {m.story && <div className="quote story-quote">{m.mine ? 'You replied to a story' : 'Replied to your story'}: {m.story}</div>}
-        {reply && <div className="quote">{engine.nameOf(reply.from)}: {reply.once ? 'View-once message' : reply.text ?? reply.file?.name}</div>}
+        {reply && <div className="quote">{engine.nameOf(reply.from)}: {reply.once ? 'View-once message' : reply.text ?? (reply.mysticker ? 'Sticker' : reply.file?.name)}</div>}
         {m.once ? <OnceBubble m={m} others={others} onOpen={onOpenOnce} /> : (
           <>
-            {album ? <Album list={album} ticked={tickedOnes} onTick={onTickOne} /> : m.file && (m.voice ? <VoiceNote m={m} /> : m.round ? <RoundNote m={m} /> : m.file.big ? <BigFile m={m} /> : <FileView m={m} />)}
+            {album ? <Album list={album} ticked={tickedOnes} onTick={onTickOne} /> : m.file && (m.voice ? <VoiceNote m={m} /> : m.round ? <RoundNote m={m} /> : own ? <OwnSticker m={m} /> : m.file.big ? <BigFile m={m} /> : <FileView m={m} />)}
             {m.sched ? <SchedCard m={m} conv={conv} onJoin={(v) => onJoinSched?.(v)} /> : m.todo ? <TodoCard m={m} conv={conv} /> : m.game ? <GameCard m={m} /> : m.duel ? <DuelCard m={m} /> : m.race ? <RaceCard m={m} /> : m.loc ? <PlaceCard loc={m.loc} id={m.id} mine={m.mine} /> : m.card ? <ContactCard card={m.card} /> : m.sticker && isSticker(m.sticker) ? <Sticker name={m.sticker} /> : m.text && <div className="text">{big ? splitEmoji(m.text).map((e, i) => <AnimatedEmoji key={i} emoji={e} />) : linkify(m.text)}</div>}
           </>
         )}
         <div className="foot">
-          {m.expires && <span className="vanish" title={`Disappears ${dateTime(m.expires)}`}><Icon d={I.clock} size={12} stroke={2} /></span>}{m.edited && !m.once ? 'edited ' : ''}{fmtTime(m.at)} {m.failed ? <span className="notsent">Not sent</span> : m.pending ? <span className="ticks pendingtick" title={engine.status === 'online' ? 'Sending' : 'Waiting for network'}><Icon d={I.clock} size={14} stroke={2} /></span> : m.mine && <span className={`ticks ${readAll ? 'read' : ''}`} title={readAll ? 'Read' : 'Sent'}><Icon d={readAll ? I.ticks : I.tick} size={14} stroke={2} /></span>}
+          {m.expires && <span className="vanish" title={`Disappears ${dateTime(m.expires)}`}><Icon d={I.clock} size={12} stroke={2} /></span>}{m.edited && !m.once ? 'edited ' : ''}{fmtTime(m.at)} {m.failed ? <span className="notsent">Not sent</span> : m.pending ? <span className="ticks pendingtick" title={engine.waitsFor(conv) ? 'Not sent yet' : engine.status === 'online' ? 'Sending' : 'Waiting for network'}><Icon d={I.clock} size={14} stroke={2} /></span> : m.mine && <span className={`ticks ${readAll ? 'read' : ''}`} title={readAll ? 'Read' : 'Sent'}><Icon d={readAll ? I.ticks : I.tick} size={14} stroke={2} /></span>}
           {viewers && <button className="views" title="Who viewed this post" aria-label={`Viewed by ${viewers.length}`} onPointerDown={(e) => e.stopPropagation()} onClick={() => setShowViews(true)}><Icon d={I.eye} size={14} stroke={2} /> {viewers.length}</button>}
         </div>
         <div className="actions">
@@ -897,8 +923,9 @@ function MessageBubble({ onJoinSched, m: first, album, tickedOnes, onTickOne, co
             <div className="menuactions">
               <button onClick={onReply}><Icon d={I.menuReply} size={22} /> Reply</button>
               {copyable(m) && <button name="copy" onClick={() => { navigator.clipboard?.writeText(m.text!).catch(() => {}); onCloseMenu(); }}><Icon d={I.menuCopy} size={22} /> Copy</button>}
-              {m.mine && !m.once && !m.voice && !m.round && !m.loc && !m.card && !m.sched && !m.todo && !m.game && !m.duel && !m.race && <button onClick={onEdit}><Icon d={I.menuEdit} size={22} /> Edit</button>}
+              {m.mine && !m.once && !m.voice && !m.round && !m.mysticker && !m.loc && !m.card && !m.sched && !m.todo && !m.game && !m.duel && !m.race && <button onClick={onEdit}><Icon d={I.menuEdit} size={22} /> Edit</button>}
               {!m.once && (!m.expires || conv.pins?.some((x) => x.id === m.id)) && !conv.left && engine.canPost(conv) && <button name="pin" onClick={() => { engine.pinMessage(conv.id, m.id, !conv.pins?.some((x) => x.id === m.id)).catch(console.error); onCloseMenu(); }}><Icon d={I.menuPin} size={22} /> {conv.pins?.some((x) => x.id === m.id) ? 'Unpin' : 'Pin'}</button>}
+              {own && !m.expires && <button name="keepsticker" onClick={() => { onCloseMenu(); onKeepSticker(m); }}><Icon d={I.smile} size={22} /> Add to my stickers</button>}
               {engine.canForward(m) && <button name="forward" onClick={() => { onCloseMenu(); openForward((album ?? [m]).map((x) => x.id)); }}><Icon d={I.menuForward} size={22} /> Forward</button>}
               {!m.once && !m.expires && !conv.saved && <button onClick={onSave}><Icon d={I.bookmark} size={22} /> Save</button>}
               {!m.mine && !conv.saved && engine.config.reports && <button name="report" onClick={() => { onCloseMenu(); openReport(m.from, m.type === 'text' ? m.id : undefined); }}><Icon d={I.flag} size={22} /> Report</button>}
@@ -919,6 +946,19 @@ function MessageBubble({ onJoinSched, m: first, album, tickedOnes, onTickOne, co
       )}
     </div>
   );
+}
+
+/** A sticker somebody made with the Sticker maker. It lies in the chat as a small picture and opens nothing.
+ * How large it is, its sender wrote; a larger one is shown as the file it is. */
+function OwnSticker({ m }: { m: Message }) {
+  const [url, setUrl] = useState<string | null>(null), [err, setErr] = useState<string | null>(null), [large, setLarge] = useState(false);
+  useEffect(() => {
+    let u: string | undefined, gone = false;
+    downloadAndDecrypt(m.file!).then((b) => { if (gone) return; if (b.size > STICKER_FILE_MAX) setLarge(true); else setUrl((u = URL.createObjectURL(b))); }).catch((e) => { if (!gone) setErr(e.message); });
+    return () => { gone = true; if (u) URL.revokeObjectURL(u); };
+  }, [m.file!.id]);
+  if (large) return <FileView m={{ ...m, mysticker: undefined, file: { ...m.file!, mime: 'application/octet-stream' } }} />;
+  return <div className="ownsticker" data-mysticker>{url ? <img src={url} alt="Sticker" draggable={false} /> : <span className="muted small">{err ?? 'Sticker'}</span>}</div>;
 }
 
 /** What the bubble around an album shows below the pictures. */

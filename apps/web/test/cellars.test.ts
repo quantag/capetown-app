@@ -15,10 +15,13 @@ const sides = (g: m.Game, i: number) => [i - g.w, i + 1, i + g.w, i - 1].filter(
 const barrels = new Set<number>();
 function canGo(g: m.Game, i: number, j: number, all = false): boolean {
   if (barrels.has(j)) return false;
+  if (g.diag[j]) return false;
   const k = g.kind[j], mv = g.movers[g.moverAt[j]], from = g.movers[g.moverAt[i]];
   if (k === m.WALL || k === m.SWITCH || k === m.EXIT) return false;
   const low = from?.lift ? from.lo : g.fl[i], high = from?.lift ? from.hi : g.fl[i];
-  if (k === m.DOOR) { if (!all && ((mv.gate && mv.pos < 1) || (mv.key && !g.keys[mv.key]))) return false; return mv.lo - high <= m.STEP_UP; }
+  const door = k === m.DOOR ? mv : from && !from.lift ? from : undefined;
+  if (door && door.hi - Math.max(k === m.DOOR ? door.lo : g.fl[j], low) < m.TALL) return false;
+  if (k === m.DOOR) { if (!all && (((mv.gate || mv.trap) && mv.pos < 1) || (mv.key && !g.keys[mv.key]))) return false; return mv.lo - high <= m.STEP_UP; }
   if (k === m.LIFT) return mv.lo - high <= m.STEP_UP;
   if (g.ce[j] - Math.max(g.fl[j], low) < m.TALL) return false;
   return g.fl[j] - high <= m.STEP_UP;
@@ -33,6 +36,7 @@ function reach(g: m.Game, from: number, all = false): Int16Array {
 // The levels as drawn.
 for (let level = 1; level <= m.LEVELS.length; level++) {
   const L = m.LEVELS[level - 1], g = m.newGame(); m.startLevel(g, level);
+  check(`level ${level}: nothing is wrong with the map`, m.levelFaults(L).length === 0, m.levelFaults(L).map((f) => f.text).join(' '));
   check(`level ${level}: every row is as long as the first`, L.plan.every((r) => r.length === L.plan[0].length));
   check(`level ${level}: you start on a floor`, g.kind[cellOf(g, g)] === m.OPEN);
   for (const t of [...g.monsters, ...g.items, ...g.decor]) check(`level ${level}: ${'kind' in t ? t.kind : ''} at ${Math.floor(t.x)},${Math.floor(t.y)} stands on a floor`, g.kind[cellOf(g, t)] === m.OPEN || g.kind[cellOf(g, t)] === m.LIFT);
@@ -48,10 +52,35 @@ for (let level = 1; level <= m.LEVELS.length; level++) {
   if (g.movers.some((o) => o.gate)) check(`level ${level}: the gate has its switch`, [...g.kind].includes(m.SWITCH));
 }
 
-// The rules.
+// The rules, tried on a small map of their own.
+const YARD: m.Level = {
+  name: 'Yard', par: 150, face: 0, wall: m.W_STONE, floor: m.F_STONE, roof: m.F_WOOD,
+  legend: {
+    _: { c: 2.6, ct: m.F_SKY, ft: m.F_DIRT, l: 12, wt: m.W_ROCK }, '.': { c: 1.2, l: 9 }, ',': { l: 5 }, 1: { f: 0.2, c: 1.6 }, 2: { f: 0.4, c: 1.6 }, 3: { f: 0.6, c: 1.6 },
+    '=': { f: 0.6, c: 1.6, l: 10, ft: m.F_WOOD }, '-': { f: -0.8, c: 1.2, l: 7, ft: m.F_ROCK, wt: m.W_ROCK }, '~': { f: -0.2, c: 1.2, ft: m.F_TOXIC, hurt: 5 },
+  },
+  plan: [
+    'RRRRRRRRRRRRRRRRRRRRRR',
+    'R______R############RR',
+    'R______R......#====#RR',
+    'R______R......#====#RR',
+    'R______D......123==#RR',
+    'R______R......#====#RR',
+    'R_____/R~~~...#====#RR',
+    'RRRRRRRR###D########RR',
+    'RRRRRRRR#,,,,,#RRRRRRR',
+    'RRRRRRRR#,###,######RR',
+    'RRRRRRRR#,,,#,r..E--#R',
+    'RRRRRRRR###(#,#..E--XR',
+    'RRRRRRRRRR#,#,#..E--#R',
+    'RRRRRRRRRRR##########R',
+  ],
+  things: 'P2,4 r18,2 d11,12',
+};
 {
-  const g = m.newGame(); m.begin(g);
-  g.monsters = []; g.left = 0;
+  check('the small map is in order', m.levelFaults(YARD).length === 0, JSON.stringify(m.levelFaults(YARD)));
+  let g = m.customGame(YARD); m.begin(g);
+  const hound = g.monsters[0]; g.monsters = []; g.left = 0;
   const all = m.nothing();
   const steps = (n: number, input?: [number, number, number, boolean]) => { for (let i = 0; i < n; i++) { if (input) m.setInput(g, ...input); m.step(g, all); } };
   const x0 = g.x; steps(30, [1, 0, 0, false]);
@@ -69,6 +98,10 @@ for (let level = 1; level <= m.LEVELS.length; level++) {
   steps(300, [0, 0, 0, true]);
   check('and kill it, for points', husk.state === m.DEAD && g.score >= 100 && g.kills >= 1, `${husk.state} ${g.score}`);
   check('a dead husk leaves its bullets', g.items.some((i) => i.kind === 'clip' && Math.abs(i.x - husk.x) < 0.01));
+  // A slanted wall: a shot ends on it, and a body slides along it.
+  check('a look ends at a slanted wall', Math.abs(m.trace(g, 4.5, 6.5, 0.5, 1, 0, 0, 40) - 2) < 1e-6, `${m.trace(g, 4.5, 6.5, 0.5, 1, 0, 0, 40)}`);
+  g.fire = false; g.x = 4.5; g.y = 6.4; g.a = 0; steps(90, [1, 0, 0, false]);
+  check('and a body slides along it', g.x > 6 && g.y < 6 && m.openness(3, g.x - 6, g.y - 6) > 0, `${g.x} ${g.y}`);
   // The door opens when walked into, and shuts again behind you.
   g.fire = false; g.x = 6.5; g.y = 4.5; g.a = 0; hidden.state = m.DEAD;
   const door = g.movers[g.moverAt[4 * g.w + 7]];
@@ -83,6 +116,13 @@ for (let level = 1; level <= m.LEVELS.length; level++) {
   check('stairs are walked up', Math.abs(g.z - 0.6) < 0.01 && g.x > 17, `${g.z} ${g.x}`);
   g.x = 13.5; g.y = 2.5; g.z = 0; g.a = 0; steps(60, [1, 0, 0, false]);
   check('a wall stops you', g.x < 14);
+  // A key brings company: the wall behind which the hound sleeps slides away, and it is awake.
+  g.monsters = [hound]; g.left = 1; g.x = 13.5; g.y = 9.5; g.z = 0; steps(1, [0, 0, 0, false]);
+  const wall = g.movers.find((o) => o.trap === 'red')!;
+  check('the wall is shut until the key is taken', wall.pos === 0 && hound.state === m.ASLEEP);
+  g.items = [{ kind: 'red', x: 13.5, y: 9.5, taken: false }]; steps(60, [0, 0, 0, false]);
+  check('then it opens and the hound is awake', wall.pos === 1 && hound.state !== m.ASLEEP, `${wall.pos} ${hound.state}`);
+  g.monsters = []; g.keys.red = false;
   // The red door wants its key.
   g.x = 13.5; g.y = 10.5; g.z = 0; g.a = 0; Object.assign(all, m.nothing()); steps(30, [1, 0, 0, false]);
   check('a key door stays shut without the key', all.locked === 'red' && g.x < 14);
@@ -92,12 +132,15 @@ for (let level = 1; level <= m.LEVELS.length; level++) {
   steps(240, [1, 0, 0, false]);
   check('the lift takes you down', g.z < -0.7 && g.x > 18, `${g.z} ${g.x}`);
   g.y = 11.5; Object.assign(all, m.nothing()); steps(60, [1, 0, 0, false]);
-  check('the last switch ends the level', all.cleared && g.level === 2 && all.bonus >= m.POINTS.level);
+  check('the last switch ends the level', all.cleared && all.bonus >= m.POINTS.level && g.won && g.phase === 'over');
+  // A shrike flies: over a step no husk can climb.
+  g = m.customGame(YARD); m.begin(g); g.monsters = []; g.x = 12.5; g.y = 3.5; g.z = 0; const bird = foe(m.SHRIKE, 9.5, 3.5); bird.z = m.HOVER; bird.state = m.CHASE; steps(60, [0, 0, 0, false]);
+  check('a shrike stays in the air', bird.z > 0.25, `${bird.z}`);
   // Harm, armour, a lost life.
-  m.begin(g); g.monsters = []; g.x = 8.5; g.y = 2.5; g.z = 0;
+  g.monsters = []; g.x = 9; g.y = 6.5; g.z = 0;
   steps(120, [0, 0, 0, false]);
   check('the green pool burns', g.health < 100, `${g.health}`);
-  const kept = m.kept(g);
+  g = m.newGame(); m.startLevel(g, 2); const kept = m.kept(g);
   check('what is kept can be read again', !!m.gameFrom(kept) && m.gameFrom(kept)!.level === 2 && !m.gameFrom({ level: 9, score: 0, lives: 3 }) && !!m.gameFrom({ level: 3, score: 10, lives: 2 }));
 }
 
@@ -116,14 +159,19 @@ function pilot(g: m.Game) {
     m.choose(g, pick);
     m.turnBy(g, Math.max(-0.14, Math.min(0.14, diff)));
     const melee = !m.KINDS[foe.kind].far;
-    m.setInput(g, pick === m.BAR ? 1 : melee && fd < 2.6 ? -1 : 0, g.shots.some((s) => !s.mine) || !melee ? (Math.floor(g.time * 0.9) % 2 ? 1 : -1) : 0, 0, Math.abs(diff) < 0.18);
+    let ahead = pick === m.BAR ? 1 : melee && fd < 2.6 ? -1 : 0, aside = g.shots.some((s) => !s.mine) || !melee ? (Math.floor(g.time * 0.9) % 2 ? 1 : -1) : 0;
+    // Nobody steps back into the slag.
+    const c = Math.cos(g.a), s = Math.sin(g.a), burns = (x: number, y: number) => { const i = cellOf(g, { x, y }); return i >= 0 && i < g.burn.length && g.burn[i] > 0; };
+    if (burns(g.x - s * aside * 0.7, g.y + c * aside * 0.7)) aside = burns(g.x + s * aside * 0.7, g.y - c * aside * 0.7) ? 0 : -aside;
+    if (burns(g.x + c * ahead * 0.7, g.y + s * ahead * 0.7)) ahead = 0;
+    m.setInput(g, ahead, aside, 0, Math.abs(diff) < 0.18);
     return;
   }
   barrels.clear(); for (const o of g.monsters) if (o.kind === m.BARREL && o.state < m.DYING) barrels.add(cellOf(g, o));
   const from = cellOf(g, g), f = reach(g, from);
   // What to fetch, nearest first; then the switch; then the way out.
   let goal = -1, best = 1e9, face = -1;
-  const want = (t: m.Item) => t.kind === 'red' || t.kind === 'blue' || t.kind === 'yellow' || t.kind === 'shotgun' || t.kind === 'ripper' || t.kind === 'launcher'
+  const want = (t: m.Item) => t.kind === 'red' || t.kind === 'blue' || t.kind === 'yellow' || (t.kind === 'shotgun' && !(g.has & (1 << m.SHOTGUN))) || (t.kind === 'ripper' && !(g.has & (1 << m.RIPPER))) || (t.kind === 'launcher' && !(g.has & (1 << m.LAUNCHER)))
     || ((t.kind === 'med' || t.kind === 'vial') && g.health <= 70) || (t.kind === 'armour' && g.armour <= 50) || (t.kind === 'clip' && g.ammo[m.BULLETS] < 150) || (t.kind === 'shells' && g.ammo[m.SHELLS] < 40) || (t.kind === 'rockets' && g.ammo[m.ROCKETS] < 15);
   for (const t of g.items) { const i = cellOf(g, t); if (!t.taken && want(t) && f[i] >= 0 && f[i] < best) { best = f[i]; goal = i; } }
   if (goal < 0) for (const kind of [m.SWITCH, m.EXIT]) {
@@ -135,7 +183,9 @@ function pilot(g: m.Game) {
   let to = goal;
   if (from !== goal) { const way = new Int16Array(g.kind.length).fill(-1), q = [from]; way[from] = from; for (let n = 0; n < q.length && way[goal] < 0; n++) for (const j of sides(g, q[n])) if (way[j] < 0 && canGo(g, q[n], j)) { way[j] = q[n]; q.push(j); } while (way[to] !== from && way[to] >= 0) to = way[to]; }
   const at = from === goal && face >= 0 ? face : to;
-  const tx = (at % g.w) + 0.5, ty = Math.floor(at / g.w) + 0.5, diff = near(Math.atan2(ty - g.y, tx - g.x) - g.a);
+  // What a monster dropped may lie at the edge of its cell.
+  const here = from === goal && face < 0 ? g.items.find((t) => !t.taken && want(t) && cellOf(g, t) === goal) : undefined;
+  const tx = here ? here.x : (at % g.w) + 0.5, ty = here ? here.y : Math.floor(at / g.w) + 0.5, diff = near(Math.atan2(ty - g.y, tx - g.x) - g.a);
   m.turnBy(g, Math.max(-0.16, Math.min(0.16, diff)));
   m.setInput(g, Math.abs(diff) < 0.5 ? 1 : 0, 0, 0, false);
 }

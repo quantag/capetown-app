@@ -29,6 +29,8 @@ export class GameRoom {
   voiceBusy = false;
   voiceError = '';
   muted = false;
+  /** Somebody who was put out of the game (or whom this person blocked): not heard here, and no voice call goes on with them in it. */
+  barred: (id: string) => boolean = (id) => engine.blocked.has(id.split(':')[0]!);
   /** The devices that said they are on voice. */
   onVoice = new Set<string>();
   closed = false;
@@ -75,7 +77,7 @@ export class GameRoom {
   handle(from: string, m: RoomMsg) {
     if (this.closed || from === this.me || !this.wire.people().some((p) => p.id === from)) return;
     // Somebody I blocked is not heard here either: no line, and no word that they are on voice.
-    if (engine.blocked.has(from.split(':')[0])) return;
+    if (engine.blocked.has(from.split(':')[0]) || this.barred(from)) return;
     // Somebody who writes, or goes on and off voice, faster than a person can is cut short.
     const now = Date.now(), t = (this.seen.get(from) ?? []).filter((x) => now - x < BURST_MS);
     if (t.length >= BURST) return;
@@ -100,14 +102,22 @@ export class GameRoom {
     this.changed();
   }
 
+  /** Is somebody in the voice call who must not be? Then this device does not stay in it. */
+  checkVoice(st: CallState | null = this.voice): boolean {
+    if (!st || ![...st.room.remoteParticipants.values()].some((p) => this.barred(p.identity))) return true;
+    this.voiceError = 'The voice call has ended here: somebody is in it who was put out or blocked.';
+    if (this.voice === st) void this.leaveVoice(); else this.changed();
+    return false;
+  }
+
   async joinVoice() {
     if (this.voice || this.voiceBusy || this.closed) return;
     this.voiceError = '';
     if (callsRunning()) { this.voiceError = 'You are in a call. End it first.'; this.changed(); return; }
     this.voiceBusy = true; this.changed();
     try {
-      const st = await joinCall(this.convId, `game-${this.id}`, false, () => this.changed(), { side: true });
-      if (this.closed) { await leaveCall(st).catch(() => {}); return; }
+      const st = await joinCall(this.convId, `game-${this.id}`, false, () => { if (this.voice) this.checkVoice(); this.changed(); }, { side: true });
+      if (this.closed || !this.checkVoice(st)) { await leaveCall(st).catch(() => {}); return; }
       this.voice = st; this.muted = false;
       st.room.once('disconnected', () => { if (this.voice === st) { this.voice = null; if (!this.closed) this.wire.send(packRoom({ k: 'voice', on: false })); this.changed(); } });
       this.wire.send(packRoom({ k: 'voice', on: true }));

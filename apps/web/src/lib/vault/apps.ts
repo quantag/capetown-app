@@ -121,12 +121,19 @@ export const vaultKeep = (ds: (Draft & { /** The entry this secret was chosen fr
 }, 'goes on');
 /**
  * The person picks one of their entries of a kind, in a list that shows names, users and places and no secret
- * (ui/VaultAsk.tsx), after the Vault was opened as for any reading. `fits` puts the likely ones first. Null: none picked.
+ * (ui/VaultAsk.tsx), after the Vault was opened as for any reading. `fits` puts the likely ones first. A password can
+ * also be typed there as a new entry, which is then the picked one; it names no place yet, as one made in the Vault, and
+ * gets the tool's place by vaultKeep. `fresh`: what the tool knows of it. Null: none picked.
  */
-export const vaultChoose = (kind: Entry['kind'], why: string, fits: (i: Item) => number = () => 0): Promise<Entry | null> => using(why, async (v) => {
+export const vaultChoose = (kind: Entry['kind'], why: string, fits: (i: Item) => number = () => 0, fresh: { name?: string; user?: string } = {}): Promise<Entry | null> => using(why, async (v) => {
   const list = v.list().filter((i) => i.kind === kind).map((i) => ({ id: i.id, name: i.name, user: i.user, site: i.site, fit: fits(i) })).sort((a, b) => b.fit - a.fit);
-  const id = await (await import('../../ui/VaultAsk')).pickVault(list, kind === 'ssh' ? 'Choose a key' : 'Choose a password');
+  const { askVault, pickVault } = await import('../../ui/VaultAsk');
+  // Whoever looks up a password first, or reads the list for long, finds the Vault's secrets shut again: it asks once more, and what was typed stays.
+  const still = async () => { if (!v.secretsOpen() && !(await askVault(why))) throw new VaultClosed(); };
+  const id = await pickVault(list, kind === 'ssh' ? 'Choose a key' : 'Choose a password',
+    kind === 'password' ? { name: fresh.name ?? '', user: fresh.user ?? '', make: async (d) => { await still(); return v.save({ kind, ...d }); } } : undefined);
   if (!id) return null;
+  await still();
   const x = await v.reveal(id);
   return x && !x.gone ? x : null;
 }, 'stay');

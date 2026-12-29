@@ -6,6 +6,7 @@
 // The at sign of the made-up addresses is written \x40: the check of the public copy takes every address for a real one.
 import { Tokens, fromUtf7, toUtf7 } from '../src/lib/mail/words';
 import { build, isAddress, quoted, read, readPeople, stuffed, subjectWith } from '../src/lib/mail/mime';
+import { rowsOf, treeOf, holds } from '../src/lib/mail/tree';
 import { guess, known, usualPort } from '../src/lib/mail/providers';
 
 let failed = 0;
@@ -29,6 +30,19 @@ is('a closing bracket too many does no harm', [t.feed('* 1 FETCH (UID 1))) x'), 
 is('folder names in other letters are read', [fromUtf7('B&APw-ro'), fromUtf7('&BB8EQAQ4BDIENQRC-'), fromUtf7('Tom &- Jerry'), fromUtf7('&ZeVnLIqe-'), fromUtf7('&2D3eAA-')], ['B\u00fcro', '\u041f\u0440\u0438\u0432\u0435\u0442', 'Tom & Jerry', '\u65e5\u672c\u8a9e', '\ud83d\ude00']);
 is('and written the same way', ['B\u00fcro', '\u041f\u0440\u0438\u0432\u0435\u0442', 'Tom & Jerry', '\u65e5\u672c\u8a9e', '\ud83d\ude00', 'Inbox/Sub'].map((x) => fromUtf7(toUtf7(x)) === x && /^[\x20-\x7e]*$/.test(toUtf7(x))), [true, true, true, true, true, true]);
 is('a broken name is left as it came', fromUtf7('a&!!!-b'), 'a&!!!-b');
+
+// The tree of folders
+{
+  const f = (id: string, role = '', empty = false) => ({ id, name: id, role: role as any, path: id.split('/'), ...(empty ? { empty } : {}) });
+  const show = (l: ReturnType<typeof treeOf>, open: string[] = []) => rowsOf(l, new Set(open)).map((r) => `${'-'.repeat(r.deep)}${r.node.name}${r.node.folder ? '' : '*'}`);
+  const gmail = treeOf([f('INBOX', 'inbox'), f('Trips/North/2025'), f('Trips/North'), f('Trips/Bike'), f('Trips'), f('Club/Bills'), f('Sent'), f('[Gmail]', '', true), f('[Gmail]/Sent', 'sent'), f('[Gmail]/Starred'), f('[Gmail]/Bin', 'trash'), f('Notes 10'), f('Notes 9')]);
+  is('a folder with folders inside is one row, the provider\u2019s own stand at the top without its name', show(gmail), ['INBOX', 'Sent', 'Bin', 'Starred', 'Club*', 'Notes 9', 'Notes 10', 'Sent', 'Trips']);
+  is('it opens, at any depth', show(gmail, ['\nTrips', '\nTrips\nNorth', '\nClub']).slice(4), ['Club*', '-Bills', 'Notes 9', 'Notes 10', 'Sent', 'Trips', '-Bike', '-North', '--2025']);
+  is('an open folder in a closed one is found', [holds(gmail.at(-1)!, 'Trips/North/2025'), holds(gmail.at(-1)!, 'Trips')], [true, false]);
+  is('where all lies under INBOX, it stands at the top', show(treeOf([f('INBOX', 'inbox'), f('INBOX/Sent', 'sent'), f('INBOX/Work/A'), f('INBOX/Work')])), ['INBOX', 'Sent', 'Work']);
+  is('a mailbox with one box only', show(treeOf([{ id: 'INBOX', name: 'Inbox', role: 'inbox' }])), ['Inbox']);
+  is('a folder that holds nothing at all is left out', show(treeOf([f('INBOX', 'inbox'), f('Old', '', true)])), ['INBOX']);
+}
 
 // Addresses
 is('what people type into To', readPeople('Ann <ann\x40example.org>, "Berg, Jonas" <jonas\x40example.org>; carl\x40example.org\nmailto:dora\x40example.org, ann\x40example.org'), { people: [{ name: 'Ann', address: 'ann\x40example.org' }, { name: 'Berg, Jonas', address: 'jonas\x40example.org' }, { name: '', address: 'carl\x40example.org' }, { name: '', address: 'dora\x40example.org' }], bad: [] });

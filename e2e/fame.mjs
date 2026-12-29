@@ -83,7 +83,7 @@ try {
 
   // Every finished game among the first ten has a row of its own; one player can hold several.
   check('a best so far is not taken for a table of single games', (await call(B, 'POST', '/fame/score', { game: 'doubles', opt: '4', v: 4000 })).json.kept === false && (await rowsOf(B.id)).length === 0);
-  check('a finished game gets a row and is told its place', JSON.stringify((await run(B, 'doubles', '4', 1000)).json) === JSON.stringify({ ok: true, kept: true, place: 1 }));
+  check('a finished game gets a row and is told its place and what its chest holds', JSON.stringify((await run(B, 'doubles', '4', 1000)).json) === JSON.stringify({ ok: true, kept: true, place: 1, coins: 20 }));
   const r500 = ref();
   check('a second player stands behind', (await run(A, 'doubles', '4', 500, r500)).json.place === 2);
   check('the same player\'s next game gets its own row', (await run(A, 'doubles', '4', 800)).json.place === 2 && (await rowsOf(A.id)).length === 2);
@@ -230,7 +230,7 @@ try {
   const G = await (await b.newContext()).newPage(); G.on('pageerror', (e) => errors.push(e.message));
   const asked = []; G.on('request', (r) => { if (r.url().startsWith(API)) asked.push(r.url()); });
   await G.goto('about:blank'); await G.goto(`${URL}/games/doubles/#play`); await G.waitForSelector('.gamemodal button[name=game-sound]');
-  check('the public games page has no cup and asks the server only how often the games were played', !(await G.$('button[name=game-fame]')) && asked.every((u) => u === `${API}/plays` || u === `${API}/visit`));
+  check('the public games page has no cup and asks the server only how often the games were played', !(await G.$('button[name=game-fame]')) && asked.every((u) => u === `${API}/plays` || u === `${API}/visit` || u === `${API}/favorites`));
   check('it says in the game that there is no account and results stay in the browser, with a way to sign in', /No account: results stay in this browser/.test(await G.textContent('.gamemodal [data-fame-line=guest]')) && (await G.getAttribute('.gamemodal a[data-fame-line=guest]', 'href')) === 'https://gatecape.app/');
   await G.setViewportSize({ width: 390, height: 844 }); await G.waitForTimeout(300);
   check('the line fits a phone', await G.evaluate(() => { const l = document.querySelector('.gamemodal .gfame').getBoundingClientRect(); return l.left >= 0 && l.right <= innerWidth && l.height < 36; }));

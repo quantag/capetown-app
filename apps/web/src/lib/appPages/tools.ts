@@ -47,7 +47,7 @@ export const TOOL_PAGES_MORE: Record<string, AppWords> = {
     about: [
       { title: 'Your mailboxes stay where they are', text: 'Mail is a program for the addresses you already have. It speaks with the server of your provider and shows the folders, the letters and the files in them. You do not get a new address, and nothing moves.' },
       { title: 'Encrypted from your device to your provider', text: 'The connection to the mail server is encrypted on your device. GateCape passes it on and can read neither your password nor a letter.' },
-      { title: 'Careful with letters', text: 'Pictures from other sites are not loaded, programs in a letter do not run, and a link shows its true address before it opens.' },
+      { title: 'Careful with letters', text: 'Pictures from other sites are loaded only when you ask, programs in a letter do not run, and a link shows its true address before it opens.' },
     ],
     steps: ['Enter the address of your mailbox and its password. Some providers want an app password, which you make in their settings.', 'For well-known providers the servers are filled in; for others enter them.', 'Read, answer, forward and search.'],
     spec: [['Speaks', 'IMAP and POP3 for reading, SMTP for sending'], ['Mailboxes', 'Several side by side'], ['Does not work yet', 'Outlook.com and Microsoft 365'], VAULT, MARK],
@@ -124,6 +124,17 @@ export const TOOL_PAGES_MORE: Record<string, AppWords> = {
     spec: [['Opens', '.docx, .odt and plain text, up to 30 MB'], ['Saves', '.docx and .odt, and prints'], ['Left out of opened files', 'Headers and footers, footnotes, comments and text boxes'], HERE, DRAFT, ['With an account', 'Up to 300 documents']],
     faq: [{ q: 'Can I open a Word file without Word?', a: 'Yes. Open the .docx file here, change it, and save it as .docx again.' }, { q: 'Is my document uploaded to be opened?', a: 'No. It is read in your browser.' }, { q: 'Can two people write in one document at the same time?', a: 'No, a document is written by one person at a time.' }, FREE],
   },
+  slides: {
+    about: [
+      { title: 'From an idea to a talk', text: 'Pick a theme, write your points, put in a picture. A new slide comes with places for a title, text or a picture, and what you leave empty is not shown.' },
+      { title: 'Shown from the browser', text: 'Present fills the screen with your slides. Go on with a press, a swipe, the arrows or a presenter in your hand, on a computer, a tablet or a phone. Your notes for each slide are not shown.' },
+      { title: 'Files other programs open', text: 'It opens presentation files (.pptx) and saves them again, and makes a PDF of all slides. The file is read in your browser. You are told what of it could not be kept, such as animations and charts.' },
+    ],
+    points: ['Eight themes and eight layouts, and a background colour for each slide.', 'Text with lists, sizes, colours and links; pictures; sixteen shapes, lines and arrows.', 'Things catch on the middle and the edges of the slide and of each other.', 'Copy, reorder or leave out slides, with undo for every step.', 'Opens and saves .pptx, and makes a PDF.', 'Notes for the one who speaks: in the .pptx file you save, not in the PDF.'],
+    steps: ['Press New presentation, or open a file.', 'Write in the places of the slide, and add slides, pictures and shapes.', 'Press Present, or save it in GateCape, as a .pptx file or as a PDF.'],
+    spec: [['Opens', '.pptx, up to 60 MB'], ['Saves', '.pptx, and PDF through the print window'], ['Left out of opened files', 'Animations, sound, video, charts and diagrams. Tables become separate boxes'], ['Slides', 'Wide (16:9) or classic (4:3), up to 300 in a presentation'], HERE, DRAFT, ['With an account', 'Up to 300 presentations, the same on all your devices up to about 2.5 MB each']],
+    faq: [{ q: 'Does a file look exactly as in the program it was made with?', a: 'Close, but not always. Letters become one of three kinds, so a line can break in another place, and effects such as shadows are left out.' }, { q: 'Is my presentation uploaded to be opened or shown?', a: 'No. It is read and shown in your browser.' }, { q: 'Can two people work on one presentation at the same time?', a: 'No, a presentation is written by one person at a time.' }, FREE],
+  },
   multiai: {
     about: [
       { title: 'More than one opinion', text: 'Ask once and hear several AIs. They read each other too: one adds what another missed, or says why it disagrees. That often shows where an answer is weak.' },
@@ -144,6 +155,17 @@ export const TOOL_PAGES_MORE: Record<string, AppWords> = {
     steps: ['Open files from your device, or start a new one.', 'Give it a name with an ending such as .py or .html: that chooses the colours.', 'Press Save to keep it in GateCape or on your device.'],
     spec: [['Languages', 'JavaScript, TypeScript, HTML, CSS, JSON, Markdown, Python, Shell, YAML, TOML, SQL, XML, Rust, Go, C and C++, Java, Kotlin, C#, Swift, PHP, Ruby, Lua, Perl, PowerShell, Dockerfile and more'], ['Files', 'Text files up to 4 MB'], ['Keys', 'Ctrl+F finds, Ctrl+Z undoes, Ctrl+S saves, Ctrl+/ makes a comment'], HERE, DRAFT],
     faq: [{ q: 'Can I run my code here?', a: 'No. It is an editor and starts no programs.' }, { q: 'Does it work on an iPhone or iPad?', a: 'Yes, in the browser, with a row of brackets and signs above the keyboard.' }, FREE],
+  },
+  boomedit: {
+    about: [
+      { title: 'From an idea to a map you can walk through', text: 'Draw rooms and corridors from above, like on squared paper. Every floor has its own height, ceiling, light and look, so a plan becomes halls, pits, ledges and yards under the open sky.' },
+      { title: 'Everything the game has', text: 'Doors, coloured keys, secret doors, gates with a switch, lifts, walls that open for an ambush, all monsters, weapons and treasures of Boom are there to be put into your map.' },
+      { title: 'It checks what you drew', text: 'Is there a start and a way out? Does the red key lie behind the red door? The editor walks through the map, names what is wrong and shows the place. Then you press Play and try it yourself.' },
+    ],
+    points: ['Pen, rectangle, fill and a tool that builds stairs between two floors.', 'Monsters, items and decor, put down and moved with a finger or the mouse.', 'Play from the start or from any place of the map.', 'Every level of Boom can be opened, changed and used as a beginning.', '200 steps back and forward.', 'A map goes to a friend as a file, and with a free account straight into a chat.'],
+    steps: ['Press New map, or choose a level of Boom to begin with.', 'Draw floors and walls, then put in doors, monsters and items.', 'Put the way out into a wall and the start on a floor.', 'Press Play and walk through your map.'],
+    spec: [['Size of a map', 'From 5 by 5 to 64 by 64 cells'], ['Things in a map', 'Up to 400'], ['Files', 'Maps of Boom (.boommap)'], ['Keys', 'B draws, R rectangle, F fills, S stairs, E rubs out, I takes from the map, Ctrl+Z undoes'], ['Age', 'For players from 16, as Boom itself'], HERE, DRAFT],
+    faq: [{ q: 'Does a game in my own map count for the best results?', a: 'No. It is played for fun and counts for no best result.' }, { q: 'Does it work on a phone?', a: 'Yes. One finger draws, two fingers move the map and bring it closer.' }, { q: 'How does a friend play my map?', a: 'Send them the file. They open it in BoomEditor and press Play.' }, FREE],
   },
   pdf: {
     about: [
@@ -173,6 +195,16 @@ export const TOOL_PAGES_MORE: Record<string, AppWords> = {
     steps: ['Open a photo, or try the example.', 'Press Improve, choose a filter, or use the sliders under Adjust.', 'Crop it, write on it, and save it. Saving asks you to sign in.'],
     spec: [['Tools', 'Improve, Adjust, Filters, Crop, Draw, Text, 3D'], ['Filters', 'Vivid, Warm, Cool, Sunny, Film, Faded, Vintage, Sepia, Dramatic, Black & white, Noir and more'], ['Saves', 'JPEG, PNG or WebP, smaller, in its own size or twice as large'], ['Where it works', 'On your device. The photo goes to no server']],
     faq: [{ q: 'Are my photos uploaded?', a: 'No. They are changed in your browser, and nothing is kept after you close the window.' }, { q: 'Does a saved photo still say where it was taken?', a: 'No. What the camera wrote into it, such as the place, is left out.' }, { q: 'Can I save here?', a: 'You can edit here. Saving the photo needs a free account.' }],
+  },
+  stickers: {
+    about: [
+      { title: 'Your cat, your friend, your cup', text: 'Choose a photo, and what it shows is cut out of its background. Where the edge is not right, a brush takes more away or brings it back.' },
+      { title: 'Words, emoji and an outline', text: 'Put words and emoji on the sticker, in four kinds of letters and eight colours. Move them with a finger, size and turn them with two, and give the whole sticker an outline.' },
+      { title: 'At hand in every chat', text: 'With a free account your stickers stand in the emoji panel of all your chats, on every device of yours. If somebody sends you one you like, add it to your own.' },
+    ],
+    steps: ['Choose a photo, or try the example.', 'Look at what was cut out, and correct it with the brush, or choose a shape.', 'Add words and emoji and choose the outline. Keeping the sticker asks you to sign in.'],
+    spec: [['Cuts out', 'By itself, as a circle, square, heart or star, or by brush'], ['On the sticker', 'Words, emoji and the photo, each moved, sized and turned'], ['Outline', 'None, thin, normal or wide, in eight colours'], ['Size', '512 dots on a side, with a see-through background'], ['Kept', 'Up to 300 stickers in packs, on all your devices'], ['Where it works', 'On your device. The photo goes to no server']],
+    faq: [{ q: 'Is my photo uploaded to be cut out?', a: 'No. Your device does it. The part that finds the subject is downloaded once, about 18 MB, and the photo stays with you.' }, { q: 'Who sees my stickers?', a: 'The people in the chat you send one to, encrypted end to end as every message. The packs themselves are only on your own devices.' }, { q: 'What can I try here?', a: 'All of it with the example, and your own photo with the shapes and the brush. Cutting out your own photo by itself, keeping and sending need a free account.' }],
   },
   convert: {
     about: [
@@ -239,18 +271,19 @@ export const TOOL_PAGES_MORE: Record<string, AppWords> = {
       { title: 'A code for the worst day', text: 'When you make the Disk it shows a recovery code, once. Write it down: it brings your files back when all your devices are gone.' },
     ],
     steps: ['Make your Disk and write down the recovery code.', 'Upload files or drop them in, and sort them into folders.', 'Open them on any of your devices.'],
-    spec: [['Room', 'About 1 GB for an account'], ['Encryption', 'On your device, files and their names'], ['Key', 'In your Vault'], ['Files stay', 'Until you delete them'], ['Works with', 'Documents, Spreadsheet, PDFs, PhotoEdit, Convert, eBook, Mail, Code editor and Git']],
+    spec: [['Room', 'About 1 GB for an account'], ['Encryption', 'On your device, files and their names'], ['Key', 'In your Vault'], ['Files stay', 'Until you delete them'], ['Works with', 'Documents, Spreadsheet, Slides, PDFs, PhotoEdit, Convert, eBook, Mail, Code editor and Git']],
     faq: [{ q: 'Can GateCape open my files?', a: 'No. The key is in your Vault, and our server never has it.' }, { q: 'What if I lose the recovery code?', a: 'As long as you have one of your devices, the files are safe. Without a device and without the code nobody can bring them back, we neither.' }, TRY],
   },
   fm: {
     about: [
       { title: 'Two panels instead of windows', text: 'One panel shows where a file is, the other where it should go. One key copies it across, another moves it. Whoever has put a drive in order this way does not want to drag icons again.' },
       { title: 'Hands on the keys, or a finger on the glass', text: 'The keys F1 to F10 stand at the bottom with their meaning, and each is a button as well. If a keyboard has no such keys, Alt with a number does the same. On a phone the panels stand behind two tabs, with lines large enough for a finger.' },
+      { title: 'Your servers in a panel', text: 'Add a server that you reach by SSH, and its folders stand in a panel beside your Disk. F5 uploads or fetches, F8 deletes, and F4 edits a file of the server and saves it in its place. Its password or key is kept in your Vault, and the first time FM shows the key of the server, so that you can check it.' },
       { title: 'The same Disk as everywhere', text: 'FM works on the files that Documents, PDFs, PhotoEdit and the other tools keep on your Disk. Names and files are opened on your device, and our server cannot read them.' },
     ],
-    steps: ['Open FM and unlock your Disk with your Vault.', 'Go to one folder in each panel. Tab leads from one to the other.', 'Mark files with Space or a long press, and press F5 to copy or F6 to move them.'],
-    spec: [['Works on', 'The files of your Disk'], ['Does', 'Copy, move, rename, delete, new folders, upload and download'], ['Shows', 'Texts, pictures (PNG, JPEG, GIF, WebP, AVIF, BMP) and the bytes of other files'], ['Edits', 'Text files up to 4 MB'], ['Keys', 'F1 to F10, or Alt with a number'], ['Order', 'By name, type, size or date, in columns or with details'], ['Encryption', 'On your device, files and their names'], ['Key', 'In your Vault']],
-    faq: [{ q: 'Is FM another drive?', a: 'No. It is another way to work with your Disk. What you change in FM is changed in every tool that opens files from the Disk.' }, { q: 'What happens when a file of the same name is there?', a: 'FM asks: replace it, keep both, leave this one out, or stop.' }, { q: 'Can I get a deleted file back?', a: 'No. FM asks before it deletes and says how much is inside a folder. After that the files are gone from the server.' }, TRY],
+    steps: ['Open FM and unlock your Disk with your Vault.', 'Press the title of a panel to choose a server or a folder of your computer for it, or to add a server.', 'Go to one folder in each panel. Tab leads from one to the other.', 'Mark files with Space or a long press, and press F5 to copy or F6 to move them.'],
+    spec: [['Works on', 'Your Disk, servers over SFTP, and folders of your computer in Chrome and Edge'], ['Servers', 'With a password or a key, also through a VPN of the SSH client. Files up to 512 MB'], MARK, ['Does', 'Copy, move, rename, delete, new folders, upload and download'], ['Shows', 'Texts, pictures (PNG, JPEG, GIF, WebP, AVIF, BMP) and the bytes of other files'], ['Edits', 'Text files up to 4 MB'], ['Keys', 'F1 to F10, or Alt with a number'], ['Order', 'By name, type, size or date, in columns or with details'], ['Encryption', 'Files of the Disk and their names on your device; to a server by SSH, from your device to it'], ['Keys and passwords', 'In your Vault']],
+    faq: [{ q: 'Can GateCape see the files of my server?', a: 'No. The connection goes through our server, but it is encrypted between your device and yours. We pass on what we cannot read.' }, { q: 'Is FM another drive?', a: 'No. It is another way to work with your Disk and your servers. What you change in FM is changed in every tool that opens files from the Disk.' }, { q: 'What happens when a file of the same name is there?', a: 'FM asks: replace it, keep both, leave this one out, or stop.' }, { q: 'Can I get a deleted file back?', a: 'No. FM asks before it deletes and says how much is inside a folder. After that the files are gone.' }, TRY],
   },
   market: {
     about: [
@@ -310,6 +343,16 @@ export const TOOL_PAGES_MORE: Record<string, AppWords> = {
     steps: ['Add a database by its address, or paste a postgres:// line.', 'Pick a table to see its rows and its structure.', 'Write your own SQL over the rows and press Run.'],
     spec: [['Databases', 'PostgreSQL, up to 200 in your list'], ['Connects', 'With TLS, or through an SSH tunnel'], ['Changes', 'Cells and rows right in the grid, for a table with a primary key; columns; or your own statements'], ['Pages', '50, 200 or 1,000 rows on a page; up to 50,000 rows from your own SQL'], ['Saves', 'A result as a CSV file'], VAULT, MARK],
     faq: [{ q: 'Does it work with MySQL?', a: 'No, with PostgreSQL only.' }, { q: 'Can GateCape read my data?', a: 'No. PostgreSQL is spoken on your device, inside an encrypted connection to your database.' }, TRY],
+  },
+  projects: {
+    about: [
+      { title: 'Written down once', text: 'Add a server, a database or a repository in the project, and it is in its own app too. Change it in either place, and it is changed.' },
+      { title: 'Dev is not Prod', text: 'Each environment has its own servers, VPN and databases. Prod is red everywhere: in the project, across an open terminal and across a database.' },
+      { title: 'Tests for each environment', text: 'Run one suite of requests against Dev and then against Prod, each with its own address and secrets, and add shell commands such as the unit tests on your development server.' },
+    ],
+    steps: ['Make a project.', 'Add servers, databases and the repository to Dev, to Prod or to the whole project.', 'Choose an environment and open or run what you need.'],
+    spec: [['Projects', 'Up to 40'], ['Environments', 'Up to 8 in a project, Dev and Prod to begin with'], ['Parts', 'Servers, VPN profiles, databases, Git repositories, test suites, checks and web addresses, up to 200 in a project'], ['Commands', 'Up to 60 in a project; one passes if it ends with exit code 0'], VAULT, MARK, SYNCED],
+    faq: [{ q: 'Are passwords in the project?', a: 'No. A project holds links only. Passwords, keys and tokens are in your Vault, and the app that needs one asks the Vault.' }, { q: 'What happens to a server when I delete the project?', a: 'Nothing. It stays in the SSH client, as every other part stays in its own app.' }, { q: 'Does anything run by itself?', a: 'No. Each terminal opens and each test runs when you press it, and before Prod you are asked.' }, TRY],
   },
   tester: {
     about: [

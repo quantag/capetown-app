@@ -8,6 +8,7 @@ import { SHOWN, forget, read, write, type Kept, type Rows } from '../lib/money/s
 import { H24 } from '../lib/time';
 import { isGuest, needAccount } from '../lib/guest';
 import { VaultClosed, vaultExists, vaultFind, vaultRead, vaultRemoveIf, vaultSave } from '../lib/vault/apps';
+import { Full } from './Full';
 import { I, Icon } from './icons';
 import './money.css';
 
@@ -181,6 +182,7 @@ export default function Money({ onClose }: { onClose: () => void }) {
           <b>{line ? line.name : 'Money'}</b>
           {state === 'open' && !line && <button className="round flat" name="money-again" disabled={busy || wait > 0} aria-label="Ask the bank again" title={wait ? `Monobank answers once a minute: ${wait} s` : 'Ask the bank again'} onClick={() => void load(true)}><Icon d={S.again} /></button>}
           {state === 'open' && !line && <button className="round flat" name="money-lock" aria-label="Lock" title="Lock" onClick={shut}><Icon d={I.lock} /></button>}
+          <Full app="money" />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <div className="body">

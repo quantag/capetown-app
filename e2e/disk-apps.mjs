@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// One Disk for all apps: Documents, Spreadsheet, PDFs, PhotoEdit, eBook, Convert and DJ open files from the person's Disk
+// One Disk for all apps: Documents, Spreadsheet, Slides, PDFs, PhotoEdit, eBook, Convert, DJ and BoomEditor open files from the person's Disk
 // and save files to it, through the same two windows. Only files the app can open are shown; a file of the same name
 // is replaced only when the person says so; a folder can be made on the way; the key is let go when the app closes;
 // nothing goes to the server in the clear. (The code editor: code-disk.mjs. Mail: mail.mjs.)
@@ -50,11 +50,11 @@ try {
   await A.click('.welcome button:has-text("Continue")'); await A.waitForSelector('.sidebar');
   await guard(A);
   // The development server reloads the page when it meets a new package; that must not fall into a step.
-  for (const m of ['/src/lib/vault/vault.ts', '/src/ui/DiskFiles.tsx', '/src/ui/Paper.tsx', '/src/ui/Pdf.tsx', '/src/ui/PhotoEdit.tsx', '/src/ui/Ebook.tsx', '/src/ui/Convert.tsx']) { await A.evaluate((x) => import(x), m).catch(() => {}); await A.waitForTimeout(700); await A.waitForSelector('.sidebar'); }
+  for (const m of ['/src/lib/vault/vault.ts', '/src/ui/DiskFiles.tsx', '/src/ui/Paper.tsx', '/src/ui/Slides.tsx', '/src/ui/Pdf.tsx', '/src/ui/PhotoEdit.tsx', '/src/ui/Ebook.tsx', '/src/ui/Convert.tsx']) { await A.evaluate((x) => import(x), m).catch(() => {}); await A.waitForTimeout(700); await A.waitForSelector('.sidebar'); }
   await A.waitForTimeout(1500); await A.waitForSelector('.sidebar');
 
   // No Disk yet.
-  await app(A, 'productivity', 'docs'); await A.click('button[name=paper-disk]');
+  await app(A, 'office', 'docs'); await A.click('button[name=paper-disk]');
   check('with no Disk yet it says where to make one', /You have no Disk yet/.test(await said(A, `${F} .error`)) && !(await A.$('.vaskbox')));
   await A.click(`${F} button[aria-label=Close]`); await gone(A, F); await close(A);
 
@@ -67,7 +67,7 @@ try {
   await close(A); await A.evaluate(async () => (await import('/src/lib/vault/vault.ts')).lock());
 
   // Documents.
-  await app(A, 'productivity', 'docs'); await A.click('button[name=paper-disk]'); await A.waitForSelector('.vaskbox');
+  await app(A, 'office', 'docs'); await A.click('button[name=paper-disk]'); await A.waitForSelector('.vaskbox');
   check('the Vault says what it is opened for', /To open your Disk/.test(await A.textContent('.vaskbox')));
   await A.click('.vaskbox button[aria-label=Close]'); await gone(A, F);
   check('with the Vault shut nothing opens and nothing is complained of', !(await A.$('.ppshelf .error')));
@@ -103,8 +103,16 @@ try {
   check('the saved Word file opens again from the Disk', (await A.textContent('.pppage')).includes(SECRET));
   await close(A);
 
+  // BoomEditor.
+  await app(A, 'development', 'boomedit'); await A.click('button[name=boomedit-new]'); await A.waitForSelector('.beedit');
+  await A.click('button[name=boomedit-more]'); await disk(A, 'boomedit-todisk'); await A.click('button[name=diskfiles-save]');
+  check('a map of BoomEditor is saved on the Disk', /Saved on your Disk: .*My map\.boommap/.test(await said(A, '.beedit [data-done]')));
+  await A.click('button[name=boomedit-back]'); await disk(A, 'boomedit-disk', false);
+  check('and opened from it, where only maps are shown', (await entries(A)).filter((x) => /\./.test(x)).join() === 'My map.boommap', (await entries(A)).join());
+  await A.click(`${F} [data-entry="My map.boommap"]`); await A.waitForSelector('.beedit'); check('beside the one that is here', (await A.textContent('button[name=boomedit-name]')) === 'My map 2'); await close(A);
+
   // Spreadsheet: after the app was closed the Vault is asked again.
-  await app(A, 'productivity', 'sheet'); await disk(A, 'sheet-disk');
+  await app(A, 'office', 'sheet'); await disk(A, 'sheet-disk');
   check('Spreadsheet sees tables and texts', (await entries(A)).join() === 'Work,Costs.csv,Plan.txt', (await entries(A)).join());
   await A.click(`${F} [data-entry="Costs.csv"]`); await A.waitForSelector('.modal.sheet');
   check('a table of the Disk opens', /Milk/.test(await A.textContent('.modal.sheet')));
@@ -163,7 +171,7 @@ try {
 
   // The key is let go: the windows that show the Disk go with it.
   const files = (what) => A.evaluate(what);
-  await close(A); await app(A, 'productivity', 'docs'); await disk(A, 'paper-disk');
+  await close(A); await app(A, 'office', 'docs'); await disk(A, 'paper-disk');
   await files(() => { const real = Date.now.bind(Date); window.__now = real; Date.now = () => real() + 11 * 60_000; });
   await A.waitForSelector(F, { state: 'detached', timeout: 20_000 }); await files(() => { Date.now = window.__now; });
   check('after ten minutes with nobody at it the window closes', !(await A.$('.ppshelf .error')));
@@ -197,7 +205,13 @@ try {
   let_go(); await gone(A, F); await A.unroute('**/disk/items/*');
   check('it is saved, the one before it is gone, and the Vault asked nothing', /Saved on the Disk: \/Work\/Plan\.docx/.test(await said(A, '.ppfoot [data-done]')) && (await rows(A)).filter((x) => x.file).length === docs && !(await A.$('.vaskbox')));
 
-  check('no name and no text went to the server in the clear', !ours.some((x) => x.includes(SECRET) || /Plan\.docx|Costs new|Form signed|converted dot|"Work"/.test(x)));
+  // Slides: a presentation goes to the Disk as a file, and opens from there.
+  await close(A); await app(A, 'office', 'slides'); await A.click('button[name=slides-new]'); await A.click('.sdstage [data-role=title]'); await A.keyboard.type('Costs new'); await A.keyboard.press('Escape');
+  await A.click('button[name=slides-more]'); await disk(A, 'slides-todisk');
+  await A.fill('input[name=diskfiles-name]', 'Talk.pptx'); await A.click('button[name=diskfiles-save]'); check('a presentation is saved on the Disk', /Saved on the Disk: .*Talk\.pptx/.test(await said(A, '.ppfoot [data-done]')));
+  await A.click('button[name=slides-back]'); await disk(A, 'slides-disk', false); await A.click(`${F} [data-entry="Talk.pptx"]`); await A.waitForSelector('.sddeck[data-deckopen="Talk"]'); check('and opens from there', /Costs new/.test(await A.textContent('.sdstage')));
+
+  check('no name and no text went to the server in the clear', !ours.some((x) => x.includes(SECRET) || /Plan\.docx|Talk\.pptx|Costs new|Form signed|converted dot|"Work"/.test(x)));
 } catch (e) { ok = false; console.log('FAILED', e.message.split('\n').slice(0, 8).join('\n'), e.stack.match(/disk-apps\.mjs:\d+/g)?.join(' ')); for (const c of b.contexts()) for (const p of c.pages()) await p.screenshot({ path: '/tmp/e2e/disk-apps/failed.png' }).catch(() => {}); }
 check('no errors in the page', errors.length === 0); if (errors.length) console.log(errors);
 await b.close();

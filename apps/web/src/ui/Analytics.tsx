@@ -3,9 +3,11 @@
 
 import { useState } from 'react';
 import { LONG, change, groupName, share, stepName, visits, type Dim, type Only, type Visits, type Who } from '../lib/analytics/visits';
+import { fullest, lastDay, village, type Hour } from '../lib/analytics/village';
 import { KINDS, attacks, whatName, type Attacks as Refused } from '../lib/analytics/attacks';
 import { appName, usedBy, usedDays, type Used, type UsedBy } from '../lib/admin/admin';
 import { engine } from '../lib/engine';
+import { Full } from './Full';
 import { SPANS, Wait, useRead } from './adminKit';
 import { UseDays } from './AppUse';
 import { I, Icon } from './icons';
@@ -16,10 +18,10 @@ import './admin.css';
  * The Analytics app, in Apps, Tools, for the admin only: how people find GateCape, how far they get, what they do and
  * where they leave. Pressing a source, a country and so on shows everything for those visits only. No visit names a
  * person, and nothing can be changed here (the server's visits.ts). Attacks is apart from visits: what the server refused. People is
- * apart from visits too: which apps the accounts open (the server's appuse.ts).
+ * apart from visits too: which apps the accounts open (the server's appuse.ts). Village: how many people were in the 3D village in an hour.
  */
-type Tab = 'overview' | 'who' | 'do' | 'visits' | 'people' | 'attacks';
-const TABS: { id: Tab; label: string }[] = [{ id: 'overview', label: 'Overview' }, { id: 'who', label: 'Visitors' }, { id: 'do', label: 'Actions' }, { id: 'visits', label: 'Visits' }, { id: 'people', label: 'People' }, { id: 'attacks', label: 'Attacks' }];
+type Tab = 'overview' | 'who' | 'do' | 'visits' | 'people' | 'village' | 'attacks';
+const TABS: { id: Tab; label: string }[] = [{ id: 'overview', label: 'Overview' }, { id: 'who', label: 'Visitors' }, { id: 'do', label: 'Actions' }, { id: 'visits', label: 'Visits' }, { id: 'people', label: 'People' }, { id: 'village', label: 'Village' }, { id: 'attacks', label: 'Attacks' }];
 const tools: Record<string, string> = Object.fromEntries(TOOLS.map((t) => [t.id, t.name]));
 const WHO: { id: Who; label: string }[] = [{ id: 'new', label: 'Newcomers' }, { id: 'members', label: 'Members' }, { id: 'all', label: 'All' }];
 const DIMS: { id: Dim; label: string }[] = [{ id: 'source', label: 'From where' }, { id: 'landing', label: 'First page' }, { id: 'country', label: 'Country' }, { id: 'device', label: 'Device' }, { id: 'lang', label: 'Language' }, { id: 'campaign', label: 'Campaign' }];
@@ -217,17 +219,35 @@ function OnePerson({ days, user }: { days: number; user: string }) {
   return v ? <UseDays days={v.days} /> : <Wait error={error} />;
 }
 
+function VillageHours({ days }: { days: number }) {
+  const { v, error } = useRead(() => village(days), [days]);
+  if (!v) return <Wait error={error} />;
+  const clock = (t: number) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }), date = (t: number) => new Date(t).toLocaleDateString([], { day: 'numeric', month: 'short' });
+  const n = (h: Hour) => h.guests + h.users, words = (h: Hour) => `${many(h.guests, 'visitor', 'visitors')}, ${h.users} with an account`;
+  const top = v.hours.reduce<Hour | null>((a, h) => (!a || n(h) > n(a) ? h : a), null), bars = days === 1 ? lastDay(v.hours) : fullest(v.hours, days);
+  return (
+    <>
+      <div className="adsums" data-village={v.hours.reduce((k, h) => k + n(h), 0)}>
+        <div className="adsum" data-sum="village-now"><b>{v.now.guests + v.now.users}</b><span className="small muted">in the village now: {words(v.now as Hour)}</span></div>
+        <div className="adsum" data-sum="village-top"><b>{top ? n(top) : 0}</b><span className="small muted">{top ? `in the fullest hour: ${date(top.at)}, ${clock(top.at)}` : 'nobody in this time'}</span></div>
+      </div>
+      {v.hours.length > 0 && <Bars bars={bars.map((h) => ({ at: days === 1 ? clock(h.at) : date(h.at), n: n(h), more: n(h) ? `${days === 1 ? '' : `${clock(h.at)}, `}${words(h)}` : 'nobody' }))} title={(most) => (days === 1 ? `People per hour, up to ${most}` : `The fullest hour of each day, up to ${most} people`)} />}
+      <p className="small muted">Only two numbers for each hour: visitors with no account, and people with one. Somebody who stays for three hours counts in each of them; a visitor who opens the page anew counts again. 90 days.</p>
+    </>
+  );
+}
+
 export default function Analytics({ onClose }: { onClose: () => void }) {
   const [tab, setTab] = useState<Tab>('overview');
   const [days, setDays] = useState(7);
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal admin" role="dialog" aria-label="Analytics" data-analytics={tab} onClick={(e) => e.stopPropagation()}>
-        <header><b>Analytics</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <header><b>Analytics</b><Full app="analytics" /><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
           <div className="seg adtabs">{TABS.map((t) => <button key={t.id} name={`an-tab-${t.id}`} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>)}</div>
           <div className="adspans">{SPANS.map((x) => <button key={x.days} name={`an-span-${x.days}`} className={days === x.days ? 'on' : ''} onClick={() => setDays(x.days)}>{x.label}</button>)}</div>
-          {tab === 'attacks' ? <Attacks days={days} /> : tab === 'people' ? <PeopleUse days={days} /> : <Pages days={days} tab={tab} />}
+          {tab === 'attacks' ? <Attacks days={days} /> : tab === 'people' ? <PeopleUse days={days} /> : tab === 'village' ? <VillageHours days={days} /> : <Pages days={days} tab={tab} />}
         </div>
       </div>
     </div>

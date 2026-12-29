@@ -41,6 +41,9 @@ try {
   await A.click('button[name=figure-edit]');
   check('the editor of the 3D person opens from My Profile and draws it', await until(A, () => !!document.querySelector('.modal.figed canvas')?.dataset.look));
   check('nothing to save before a choice', await A.isDisabled('button[name=figure-save]'));
+  const sign = () => A.getAttribute('.modal.figed', 'data-figure').then((w) => w[0]);
+  await A.click('button[name=figure-body][value="1"]'); const woman = await sign(); await A.click('button[name=figure-beard][value="1"]'); await A.click('button[name=figure-bottom][value="0"]');
+  check('the body is chosen, and a beard or trousers do not change it', woman === '7' && (await sign()) === '7'); await A.click('button[name=figure-beard][value="0"]');
   await A.click('button[name=figure-hat][value="4"]'); await A.click('button[name=figure-hatColour][value="1"]'); await A.click('button[name=figure-top][value="1"]'); await A.click('button[name=figure-topColour][value="4"]'); await A.click('button[name=figure-glasses][value="2"]'); await A.click('button[name=figure-hair][value="3"]');
   const word = await A.getAttribute('.modal.figed', 'data-figure');
   check('the figure follows the choices', /^[0-9a-z]{14}$/.test(word) && await until(A, (w) => document.querySelector('.modal.figed canvas')?.dataset.look === w, word));
@@ -62,11 +65,24 @@ try {
   check('OK puts the notice away for good', !(await A.$('[data-told]')) && await A.evaluate(() => localStorage.getItem('capetown.city.told') === '1'));
   check('B walks in too', await enter(B));
   check('B, whose profile is private, is told: a figure with no name', await until(B, () => /figure with no name/.test(document.querySelector('[data-told]')?.textContent ?? '')) && (await seen(B)) === 'no name');
+  check('the button says from whom one hides', (await B.textContent('button[name=cityunseen]')) === 'Hide from others');
+  // Whoever has not agreed yet to be seen by visitors sits in another room than visitors do.
+  await B.click('button[name=citytold]');
   check('A sees one other', await others(A, 1));
   check('B sees one other', await others(B, 1));
   check('B sees A with the name, A sees B with none', (await names(B)) === `@${nick}` && (await names(A)) === '');
   check('B sees A as the person A made, with the photo beside the name', await until(B, ([n, w]) => { const l = window.__city.looks()[n]; return !!l && l.look === w && l.photo; }, [`@${nick}`, word]));
   check('A sees B as some figure: nothing of B is asked from the server', await A.evaluate(() => Object.keys(window.__city.looks()).length === 0) && (await lookOf(B, shy)) === 404);
+  // A changes the figure while both are here (as it comes from another device of A's): B sees the new one, and the server has it.
+  const other = `3${word.slice(1)}`; await A.evaluate((w) => { localStorage.setItem('capetown.figure', w); dispatchEvent(new Event('capetown-figure')); }, other);
+  check('a figure that changes while one is in the village changes for the others too', await until(B, ([n, w]) => window.__city.looks()[n]?.look === w, [`@${nick}`, other]) && (await lookOf(A, nick)).figure === other && await others(B, 1));
+  // A device that never heard of the figure takes it from A's page and does not write the standard one over it.
+  await A.click('button[name=cityleave]'); await A.evaluate(() => localStorage.removeItem('capetown.figure')); await A.click('button[name=city-enter]');
+  check('a device with no choice of its own takes the figure of the page', await until(A, (w) => localStorage.getItem('capetown.figure') === w, other, 150000) && (await lookOf(A, nick)).figure === other && await others(A, 1) && await others(B, 1));
+  // A and D step to the side and turn nothing; the arrows turn.
+  const press = async (p, key) => { const spot = () => p.evaluate(() => window.__city.where()), from = await spot(); await p.keyboard.down(key); await p.waitForTimeout(900); await p.keyboard.up(key); await p.waitForTimeout(200); const to = await spot(); return { turned: Math.abs(to.yaw - from.yaw), right: (to.x - from.x) * Math.cos(from.yaw) - (to.z - from.z) * Math.sin(from.yaw) }; };
+  const goD = await press(A, 'KeyD'), goA = await press(A, 'KeyA'), goL = await press(A, 'ArrowLeft');
+  check('D steps to the right and A to the left, with no turn; the left arrow turns', goD.right > 0.5 && goA.right < -0.5 && goD.turned < 0.001 && goA.turned < 0.001 && goL.turned > 0.3 && Math.abs(goL.right) < 0.05, JSON.stringify({ goD, goA, goL }));
   // A walks; B sees the figure where A stands.
   await A.evaluate(async () => { const c = window.__city; c.stick(1, 0.6); await new Promise((r) => setTimeout(r, 1500)); c.stick(0, 0); });
   const at = await A.evaluate(() => { const w = window.__city.where(); return [w.x, w.z]; });
@@ -80,9 +96,9 @@ try {
   // B goes through the portal: gone from the village and its map, but A reads where B is; there they meet again.
   const cross = (p, where) => p.evaluate(() => window.__city.walk(window.__city.portalAt().x, window.__city.portalAt().z)).then(() => until(p, (w) => document.querySelector('.city')?.dataset.where === w, where, 90000));
   check('walking into the ring leads through it', await cross(B, 'planet'));
-  check('A reads that somebody is on the other planet, and the map shows nobody', await until(A, () => window.__cityPeople?.[0]?.planet === true && !document.querySelector('[data-map] [data-person]') && /1 with no name/.test(document.querySelector('[data-map]')?.textContent ?? '')));
+  check('A reads that somebody is on the other planet, and the map shows nobody', await until(A, () => window.__cityPeople?.[0]?.planet === 1 && !document.querySelector('[data-map] [data-person]') && /1 with no name/.test(document.querySelector('[data-map]')?.textContent ?? '')));
   await A.click('button[name=citymapclose]'); check('A comes there too', await cross(A, 'planet'));
-  check('and sees B there', await until(A, () => window.__cityPeople?.[0]?.planet === true && window.__city.seenHere() === 1) && await until(B, () => window.__city.seenHere() === 1));
+  check('and sees B there', await until(A, () => window.__cityPeople?.[0]?.planet === 1 && window.__city.seenHere() === 1) && await until(B, () => window.__city.seenHere() === 1));
   for (const p of [A, B]) await p.click('button[name=cityback]');
   check('both come back', await until(A, () => document.querySelector('.city')?.dataset.where === 'village') && await until(B, () => document.querySelector('.city')?.dataset.where === 'village') && await until(A, () => window.__cityPeople?.[0]?.planet === undefined));
   await A.click('button[name=citymap]');
@@ -90,8 +106,7 @@ try {
   // Hide from others: they do not see B any more, and B still sees A.
   const first = await passOf(B);
   const posted = []; B.on('request', (q) => { if (/\/city\/ghost$/.test(q.url())) posted.push({ body: q.postData() ?? '', auth: q.headers().authorization }); });
-  check('the button says from whom one hides', (await B.textContent('button[name=cityunseen]')) === 'Hide from others');
-  await B.click('button[name=cityunseen]');
+  await B.click('button[name=cityseen]');
   check('B is hidden from others', await until(B, () => document.querySelector('button[name=cityseen]')?.dataset.seen === 'unseen'));
   check('A sees nobody now', await others(A, 0));
   check('who hid is on nobody\'s map', await until(A, () => !!document.querySelector('[data-map]') && !document.querySelector('[data-map] [data-person]'))); await A.click('button[name=citymapclose]');
@@ -124,7 +139,7 @@ try {
   await A.waitForTimeout(6000);
   check('they do not see each other', (await seen(A)) === `@${nick}` && await others(A, 0, 3000) && await others(B, 0, 3000));
   const C = await mk('cyc');
-  check('a third person walks in and meets one of them', await enter(C) && await others(C, 1));
+  check('a third person walks in and meets one of them', await enter(C) && (await C.click('button[name=citytold]'), await others(C, 1)));
   await A.evaluate(() => window.__city.frame?.()); await A.screenshot({ path: `${SHOTS}people-a.png` }).catch(() => {});
   check('A and B have passes for different rooms', (await passOf(A)).room !== (await passOf(B)).room);
 
@@ -139,14 +154,16 @@ try {
   await db.query(`INSERT INTO passkeys (id, user_id, public_key) VALUES ($1,$2,'\\x00')`, [`city-test-${s}`, d]);
   check('an administrator who is not in the village is told of nobody', JSON.stringify((await ask(D, 'GET', '/city/ghosts')).body) === '{"ghosts":[],"unseen":0,"more":false}');
   // C hides now, the way it is chosen today; E chose the older "Walk unseen", which told nobody anything.
-  await C.click('button[name=cityunseen]');
+  await C.click('button[name=cityseen]');
   const E = await mk('cye'), old = []; E.on('request', (q) => { if (/\/city\/ghost$/.test(q.url())) old.push(1); });
   await E.evaluate(() => { localStorage.setItem('capetown.city.unseen', '1'); localStorage.setItem('capetown.city.told', '1'); });
   check('who chose "Walk unseen" earlier is still hidden', await enter(E) && (await seen(E)) === 'unseen');
+  check('and agreed to nothing that visitors see', await E.evaluate(() => localStorage.getItem('capetown.city.open') === null));
   // Somebody with no account, on the public page of the village.
   const V = await (await b.newContext({ viewport: { width: 900, height: 700 } })).newPage(), said = []; V.on('pageerror', (e) => errors.push(e.message)); V.on('request', (q) => { if (/\/city\/ghost$/.test(q.url())) said.push(q.postData() ?? ''); });
   await V.goto(`${URL}/games/`); await V.evaluate(() => { history.pushState(null, '', '/city/'); dispatchEvent(new PopStateEvent('popstate')); });
   check('a visitor walks in the village without an account', await until(V, () => document.querySelector('.city')?.dataset.city === 'ready', null, 150000));
+  await V.click('button[name=cityalone]');
   check('the administrator walks in', await enter(D) && (await seen(D)) === `@${boss}`);
   const kinds = (p) => p.evaluate(() => { const l = window.__cityPeople ?? []; return { named: l.filter((x) => x.name).map((x) => x.name).sort().join(','), ghosts: l.filter((x) => x.ghost).length, shadows: l.filter((x) => x.shadow).length, auras: l.filter((x) => x.aura).map((x) => x.name).join(',') }; });
   check('and sees A by name, B of the other room and the visitor as ghosts, C as a shadow', await until(D, (n) => { const l = window.__cityPeople ?? []; return l.filter((x) => x.name === n).length === 1 && l.filter((x) => x.ghost).length === 2 && l.filter((x) => x.shadow).length === 1 && l.length === 4; }, `@${nick}`), JSON.stringify(await kinds(D)));
@@ -156,6 +173,7 @@ try {
   const got = (await ask(D, 'GET', '/city/ghosts')).body, raw = said[0].split('.')[0];
   check('the answer holds a number, a place and the kind, and no id one could move the figure with', got.ghosts.length === 2 && got.ghosts.every((g) => Object.keys(g).every((k) => ['n', 'p', 'shadow'].includes(k))) && !JSON.stringify(got).includes(raw));
   await D.evaluate(() => window.__city.frame?.()); await D.screenshot({ path: `${SHOTS}admin-sees.png` }).catch(() => {});
+  check('the administrator floats half a metre above the ground, and nobody else', await until(A, () => { const p = (window.__cityPeople ?? []).find((x) => x.aura); return p && Math.abs(window.__city.floats(p.id) - 0.5) < 0.02 && window.__city.floats() === 0; }) && await until(D, () => { window.__city.frame(); return Math.abs(window.__city.floats() - 0.5) < 0.02 && !(window.__cityPeople ?? []).some((x) => window.__city.floats(x.id) > 0); }));
   await A.evaluate(() => window.__city.frame?.()); await A.screenshot({ path: `${SHOTS}admin-aura.png` }).catch(() => {});
   // What does not come from our pages, or is not exactly such a line, is not taken; the answer is always the same.
   const { API_URL } = await A.evaluate(async () => import('/src/lib/apiUrl.ts').then((m) => ({ API_URL: m.API_URL })));

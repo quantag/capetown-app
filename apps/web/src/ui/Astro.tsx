@@ -9,6 +9,7 @@ import { onToolsArrived } from '../lib/tools/changed';
 import { H24 } from '../lib/time';
 import { zoneOf } from '../lib/weather/forecast';
 import { places, whereIs, type Place, type Places } from '../lib/weather/places';
+import { Full } from './Full';
 import { ZOOM_MAX, clampView, draw, moonShape, type Hit, type Scene, type View } from './astroSky';
 import { I, Icon } from './icons';
 import './astro.css';
@@ -83,6 +84,7 @@ export default function Astro({ guest = false, onClose }: { guest?: boolean; onC
           {looking && place && <button className="round flat" name="as-back" aria-label="Back" title="Back" onClick={() => setLooking(false)}><Icon d={I.back} /></button>}
           <b>{looking || !place ? 'Where are you looking from?' : 'Astro'}</b>
           {!looking && place && <button className="asplace" name="as-place" title="Choose another town" onClick={() => setLooking(true)}><Icon d={S.pin} size={18} /> <span>{place.name}</span></button>}
+          <Full app="astro" />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         {kept && !looking && place && <nav className="seg astabs" role="tablist" aria-label="Parts of Astro">{TABS.map(([id, words]) => <button key={id} role="tab" name={`as-tab-${id}`} className={tab === id ? 'on' : ''} aria-selected={tab === id} onClick={() => setTab(id)}>{words}</button>)}</nav>}

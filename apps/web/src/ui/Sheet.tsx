@@ -10,6 +10,7 @@ import {
   sumOver, toCsv, typeInto, used, values, type Block, type Cell, type Clip, type Format, type Sheet as Doc, type SheetInfo,
 } from '../lib/sheet/sheet';
 import { takeKept, type Work } from '../lib/handOver';
+import { Full } from './Full';
 import { SaveWork } from './KeepWork';
 import { byEnding, useDisk, type DiskDoor } from './useDisk';
 import { I, Icon } from './icons';
@@ -84,7 +85,7 @@ function Shelf({ disk, guest, onOpen, onClose }: { disk: DiskDoor; guest: boolea
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal shshelf" onClick={(e) => e.stopPropagation()}>
-        <header><b>Spreadsheet</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <header><b>Spreadsheet</b><Full app="sheet" /><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
           <div className="shnew">
             <button name="sheet-new" onClick={() => make(blank(free('Spreadsheet')))}><Icon d={S.plus} size={18} /> New spreadsheet</button>
@@ -509,6 +510,7 @@ function Editor({ disk, start, guest, onBack, onClose }: { disk: DiskDoor; start
             : <form className="grow" onSubmit={(e) => { e.preventDefault(); (e.currentTarget.firstChild as HTMLElement).blur(); }}><input name="sheet-newname" aria-label="Name" autoFocus maxLength={NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setName(null); } }} onBlur={() => { const n = name.trim(); if (n && n !== doc.name) setDoc({ ...docR.current, name: n, at: Date.now() }); setName(null); }} /></form>}
           {guest && <button className="shsave" name="sheet-save" onClick={() => { commit(); flush(); setToKeep({ tool: 'sheet', doc: docR.current }); }}>Save</button>}
           <button className="round flat" name="sheet-about" aria-label="Help" title="Help" onClick={() => { commit(); setAbout(true); }}><Icon d={I.info} /></button>
+          <Full app="sheet" wide />
           <button className="round flat" aria-label="Close" onClick={leave(onClose)}><Icon d={I.close} /></button>
         </header>
         <div className="shtools" role="toolbar" aria-label="Spreadsheet">

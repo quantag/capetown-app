@@ -51,11 +51,16 @@ const rules: Rule[] = [
   { name: 'fame-write', match: (m, p) => m === 'POST' && (p === '/fame/score' || p === '/fame/win' || p === '/fame/run'), max: 30, windowMs: MIN },
   { name: 'fame-name', match: (m, p) => m === 'POST' && p === '/fame/me', max: 10, windowMs: 60 * MIN },
   { name: 'fame-read', match: (m, p) => m === 'GET' && p === '/fame/top', max: 60, windowMs: MIN },
+  // Coins: found on the planet (ten a day) and won in games.
+  { name: 'coins', match: (_m, p) => p === '/me/coins' || p.startsWith('/me/coins/'), max: 60, windowMs: MIN },
   // The public page of the halls: read with no account, so counted per address. The answer is the same for everyone and kept ready.
   { name: 'fame-public', match: (m, p) => m === 'GET' && p === '/fame/public', max: 60, windowMs: MIN, byIp: true },
   // How often the games were played: no account, so per address. A person starts a few games in ten minutes.
   // An app says which game or tool was opened, and for how long (appuse.ts): a few a minute at most.
   { name: 'app-use', match: (_m, p) => p.startsWith('/me/app-use'), max: 120, windowMs: 10 * MIN },
+  // The stars of an account, sent some seconds after the last press (favorites.ts), and the day's numbers, which need no account.
+  { name: 'favorites', match: (m, p) => m === 'PUT' && p === '/me/favorites', max: 60, windowMs: 10 * MIN },
+  { name: 'favorites-read', match: (m, p) => m === 'GET' && p === '/favorites', max: 60, windowMs: MIN, byIp: true },
   // The steps of a visit (visits.ts): no account, so per address, which a school or an office may share.
   { name: 'visit', match: (m, p) => m === 'POST' && p === '/visit', max: 300, windowMs: 10 * MIN, byIp: true },
   { name: 'plays-read', match: (m, p) => m === 'GET' && p === '/plays', max: 60, windowMs: MIN, byIp: true },
@@ -76,6 +81,9 @@ const rules: Rule[] = [
   { name: 'looks', match: (m, p) => m === 'GET' && p.startsWith('/looks/'), max: 240, windowMs: MIN, byIp: true },
   { name: 'profile-page', match: (m, p) => m === 'GET' && p.startsWith('/profiles/'), max: 40, windowMs: MIN, byIp: true },
   // The Market: read with no account, so per address (a page of the list asks for up to 24 small pictures).
+  // Houses on the kind planet: read with no account, so per address. The list is asked for a few times a minute, a house when one comes near.
+  { name: 'houses-read', match: (m, p) => m === 'GET' && (p === '/houses' || p.startsWith('/houses/')), max: 300, windowMs: MIN, byIp: true },
+  { name: 'house-write', match: (m, p) => m !== 'GET' && p.startsWith('/me/house'), max: 40, windowMs: MIN },
   { name: 'market-read', match: (m, p) => m === 'GET' && (p === '/market' || p.startsWith('/market/')), max: 240, windowMs: MIN, byIp: true },
   // Publishing and changing a listing writes pictures into the database; asking for a seller starts a chat with a stranger.
   { name: 'market-write', match: (m, p) => m !== 'GET' && p.startsWith('/me/market'), max: 30, windowMs: 10 * MIN },

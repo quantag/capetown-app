@@ -1,0 +1,16 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+/* One slide as it looks everywhere: in the window, in the row of small ones, presented and on paper (lib/slides, ui/SlideView.tsx). */
+.sv { position: relative; box-sizing: border-box; width: 1280px; overflow: hidden; background: var(--s-bg); color: var(--s-fg); font: 24px/1.2 var(--s-body); text-align: left; letter-spacing: normal; font-variant-ligatures: none; -webkit-text-size-adjust: none; text-size-adjust: none; color-scheme: light; print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+.svi { position: absolute; box-sizing: border-box; } .svi > svg { position: absolute; inset: 0; width: 100%; height: 100%; /* A flat line has no height, and a picture without one is not drawn. */ min-width: 1px; min-height: 1px; overflow: visible; display: block; } .svi > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; max-width: none; object-fit: fill; user-select: none; -webkit-user-drag: none; }
+.svt { position: absolute; inset: 0; box-sizing: border-box; padding: 4.8px 9.6px; display: flex; flex-direction: column; overflow-wrap: break-word; } .svt.middle { justify-content: center; } .svt.bottom { justify-content: flex-end; }
+.svw { flex: 0 0 auto; width: 100%; counter-reset: s0 s1 s2 s3 s4; white-space: pre-wrap; white-space: break-spaces; } .nowrap > .svw { white-space: pre; }
+.svw p { position: relative; margin: 0; min-height: 1.2em; line-height: 1.2; } .svw p + p { margin-top: .24em; } .svw a { color: var(--s-a1); text-decoration: underline; } .svw a span { color: inherit; }
+.svw p:not([data-list]) { counter-reset: s0 s1 s2 s3 s4; }
+.svw p[data-list] { --in: 1.1em; padding-left: calc(var(--in) * (1 + var(--l, 0))); } .svw p[data-lvl="1"] { --l: 1; } .svw p[data-lvl="2"] { --l: 2; } .svw p[data-lvl="3"] { --l: 3; } .svw p[data-lvl="4"] { --l: 4; }
+.svw p[data-list]::before { position: absolute; left: calc(var(--in) * var(--l, 0)); } .svw p[data-list=bullet]::before { content: '\2022'; }
+.svw p[data-lvl="0"] { counter-reset: s1 s2 s3 s4; } .svw p[data-lvl="1"] { counter-reset: s2 s3 s4; } .svw p[data-lvl="2"] { counter-reset: s3 s4; } .svw p[data-lvl="3"] { counter-reset: s4; }
+.svw p[data-list=number][data-lvl="0"] { counter-increment: s0; } .svw p[data-list=number][data-lvl="1"] { counter-increment: s1; } .svw p[data-list=number][data-lvl="2"] { counter-increment: s2; } .svw p[data-list=number][data-lvl="3"] { counter-increment: s3; } .svw p[data-list=number][data-lvl="4"] { counter-increment: s4; }
+.svw p[data-list=number][data-lvl="0"]::before { content: counter(s0) '.'; } .svw p[data-list=number][data-lvl="1"]::before { content: counter(s1) '.'; } .svw p[data-list=number][data-lvl="2"]::before { content: counter(s2) '.'; } .svw p[data-list=number][data-lvl="3"]::before { content: counter(s3) '.'; } .svw p[data-list=number][data-lvl="4"]::before { content: counter(s4) '.'; }
+/* An empty line in a list has no dot and no number, except where it is being written. */
+.svw:not(.ProseMirror) p[data-list][data-lvl]:not(.x):has(> br:only-child) { counter-increment: none; } .svw:not(.ProseMirror) p[data-list][data-lvl]:not(.x):has(> br:only-child)::before { content: none; }

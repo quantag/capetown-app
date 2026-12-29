@@ -9,6 +9,7 @@ import { text as lineOf, type D } from '../lib/math/show';
 import { LINES_MAX, SHEETS_MAX, SHEET_CHARS, change, newId, read, type Kept, type Sheet } from '../lib/math/store';
 import { MAX_LINE } from '../lib/math/parse';
 import { onToolsArrived } from '../lib/tools/changed';
+import { Full } from './Full';
 import { MathGraph } from './MathGraph';
 import { MathParts, MathView } from './MathView';
 import { I, Icon } from './icons';
@@ -148,6 +149,7 @@ export default function MathTool({ guest = false, onClose }: { guest?: boolean; 
             <button className="round flat" name="math-sheets" aria-label="Worksheets" title="Worksheets" onClick={sheets}><Icon d={S.sheets} /></button>
             <button className="round flat" name="math-help" aria-label="What Math can do" title="What Math can do" onClick={() => setPanel('help')}><Icon d={S.help} /></button>
           </>}
+          <Full app="math" />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         {panel === 'help' && <div className="body mhelp">

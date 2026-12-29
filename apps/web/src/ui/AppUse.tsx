@@ -51,7 +51,7 @@ export default function AppUse() {
         </button>
       </div>
       {error && <p className="error pad" role="alert">{error}</p>}
-      <p className="groupnote">Which game or tool, when to a quarter of an hour, and about how long. Of games and rooms for several people only the day and how often. The administrator sees it with your name. Never what is in them. It helps us to see what to improve. Kept for 90 days; switching it off deletes it at once. <a href={`${INFO_URL}/privacy/#which-apps-you-open`} target="_blank" rel="noopener noreferrer">More on the Privacy page</a></p>
+      <p className="groupnote">Which game or tool, when to a quarter of an hour, and about how long. Of games and rooms for several people only the day and how often. The administrator sees it with your name. Never what is in them. It helps us to see what to improve. Kept for 90 days; switching it off deletes it at once. The switch is also for your part in how many people have an app in Favorites. <a href={`${INFO_URL}/privacy/#which-apps-you-open`} target="_blank" rel="noopener noreferrer">More on the Privacy page</a></p>
       {yes && <UseDays days={v.days} />}
     </div>
   );

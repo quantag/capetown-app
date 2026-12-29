@@ -14,14 +14,16 @@ import { DuelPicker, DuelPlay, DuelTable, duelStatus } from './Duel';
 import { GameBoard, colourName, gameStatus } from './GameBoard';
 import { CardArt } from './cardArt';
 import { ALL, gameGroups, nameFound } from '../lib/appGroups';
+import { Starred } from './Star';
 import { SubFolder } from './SubFolder';
 import { G, GameHead, type GameId } from './GameKit';
-import { Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, SkyGuard, Fives, Solitaire, Python, Rooftops, Cellars, Crates, Salvo, Buggies, Rotors, Pit, Coconuts, HomeGuard, Hanoi, Ahoy, Bomber, Volley, Kingdoms, Empires, Preferans, Trains, Builder, Pizza, Penguins } from './gameWindows';
+import { Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Claim, SkyGuard, Fives, Solitaire, Python, Rooftops, Cellars, Crates, Salvo, Buggies, Rotors, Pit, Coconuts, HomeGuard, Hanoi, Ahoy, Bomber, Volley, Kingdoms, Empires, Preferans, Trains, Builder, Pizza, Penguins, Fashion } from './gameWindows';
 import { fameWin } from '../lib/fame';
 import { Suspense, lazy } from 'react';
 
 const FameTable = lazy(() => import('./Fame'));
 import { I, Icon } from './icons';
+import { go as goTo } from './profileBus';
 import { RacePicker, RacePlay } from './Race';
 import { liveGame, type LiveGame, type RaceTrack } from '../lib/games/race';
 import { SeekPanel, SeekWindow, useSeek } from './Seek';
@@ -30,7 +32,7 @@ import { waitingCounts, type SeekGame } from '../lib/seek';
 const TWO_HINT: Record<GameKind, string> = { chess: 'The classic game, all rules', checkers: 'You must capture, kings fly', reversi: 'Catch discs and turn them yours', salvo: 'Artillery in turns, each on their own device' };
 
 /** The Games folder of the Apps tab (the folders are in AppFolders.tsx, the other apps in Tools.tsx): Chess, Checkers and Reversi for two, Doubles, Mines, Bricks, Sudoku, Maze, Blocks, Pit, Claim, Sky Guard, Fives, Solitaire, Python, Rooftops, Cellars, Crates, Salvo, Buggies, Rotors, Ahoy, Coconuts, Bomber and Hanoi for one. */
-export function Apps({ title, photo, sub, onSub, find }: { /** Shows only the games of all subfolders whose name holds this (the search of Apps). */ find?: string; title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined; /** The subfolder open (lib/appGroups.ts): none shows the subfolders, 'all' every game as the folder did before. */ sub: string | null; onSub: (s: string) => void }) {
+export function Apps({ title, photo, sub, onSub, find, only }: { /** Shows only these games, in this order (Favorites). */ only?: string[]; /** Shows only the games of all subfolders whose name holds this (the search of Apps). */ find?: string; title: (c: Conversation) => string; photo: (c: Conversation) => string | undefined; /** The subfolder open (lib/appGroups.ts): none shows the subfolders, 'all' every game as the folder did before. */ sub: string | null; onSub: (s: string) => void }) {
   const version = useEngine();
   const [start, setStart] = useState<GameKind | null>(null);
   const [colour, setColour] = useState<'me' | 'them' | 'any'>('any');
@@ -54,7 +56,7 @@ export function Apps({ title, photo, sub, onSub, find }: { /** Shows only the ga
   const challenge = (c: Conversation) => {
     const a = duelAsk!;
     setDuelAsk(null); setErr(null);
-    engine.startDuel(c.id, a.game, a.opt).then((id) => { setSolo(false); setMines(false); setBricks(false); setSudoku(false); setMaze(false); setBlocks(false); setClaim(false); setSky(false); setFives(false); setSolitaire(false); setPython(false); setRooftops(false); setCellars(false); setCrates(false); setSalvo(false); setPit(false); setCoconuts(false); setHomeGuard(false); setHanoi(false); setTrains(false); setDuelPlay(id); }).catch((e) => setErr(e.message));
+    engine.startDuel(c.id, a.game, a.opt).then((id) => { setSolo(false); setMines(false); setBricks(false); setSudoku(false); setMaze(false); setBlocks(false); setClaim(false); setSky(false); setFives(false); setSolitaire(false); setPython(false); setRooftops(false); setCellars(false); setCrates(false); setSalvo(false); setPit(false); setCoconuts(false); setHomeGuard(false); setHanoi(false); setTrains(false); setFashion(false); setDuelPlay(id); }).catch((e) => setErr(e.message));
   };
   const [sudoku, setSudoku] = useState(false);
   const [maze, setMaze] = useState(false);
@@ -88,6 +90,7 @@ export function Apps({ title, photo, sub, onSub, find }: { /** Shows only the ga
   const [builder, setBuilder] = useState(false);
   const [pizza, setPizza] = useState(false);
   const [penguins, setPenguins] = useState(false);
+  const [fashion, setFashion] = useState(false);
   useEffect(() => {
     let live = true;
     Promise.all(engine.games.map((g) => getMessage<Message>(g.id).catch(() => undefined))).then((ms) => { if (live) setGames(ms.filter((x): x is Message => !!x?.game && !!engine.conversations.get(x.conv))); });
@@ -134,13 +137,13 @@ export function Apps({ title, photo, sub, onSub, find }: { /** Shows only the ga
   };
   // One game in the list: a card in the game's own colour with its mark.
   const card = (id: GameId, name: string, hint: string, open: () => void) => (
-    <button key={id} translate="yes" className={`gamecard g-${id}`} name={`app-${id}`} onClick={open}>
+    <Starred key={id} kind="g" id={id} name={name}><button translate="yes" className={`gamecard g-${id}`} name={`app-${id}`} onClick={open}>
       <span className="gmark" aria-hidden="true"><Icon d={I[id]} size={26} stroke={1.9} /></span>
       <CardArt game={id} />
       <span className="rowtitle">{name}</span>
       <span className="small">{hint}</span>
       {counts[id] > 0 && <span className="gwaiting" data-waiting={counts[id]}><span className="seekdot" />{counts[id] === 1 ? '1 person is' : `${counts[id]} people are`} looking for a player</span>}
-    </button>
+    </button></Starred>
   );
   const SOLO: [GameId, string, string, () => void][] = [
     ['doubles', 'Numbers', 'Join equal tiles up to 2048', () => setSolo(true)],
@@ -161,6 +164,7 @@ export function Apps({ title, photo, sub, onSub, find }: { /** Shows only the ga
     ['rooftops', 'Runner', 'Run and jump across the roofs', () => setRooftops(true)],
     ['cellars', 'Boom', 'First-person shooter: monsters, keys, a way out', () => setCellars(true)],
     ['penguins', 'Penguins', 'Give the penguins jobs and bring them home', () => setPenguins(true)],
+    ['fashion', 'Fashion', 'Dress for a theme before the clock runs out', () => setFashion(true)],
     ['crates', 'Treasure', 'A pirate, chests of gold, and where to push them', () => setCrates(true)],
     ['salvo', 'Artillery', 'A battle in turns: two teams, one hill', () => setSalvo(true)],
     ['buggies', 'Rally', 'Toy cars: race the computer or friends', () => setBuggies(true)],
@@ -184,12 +188,14 @@ export function Apps({ title, photo, sub, onSub, find }: { /** Shows only the ga
   const count = (n: number) => `${n} ${n === 1 ? 'game' : 'games'}`;
   const waiting = (ids: string[]) => ids.reduce((n, id) => n + (counts[id] ?? 0), 0);
   const names: [string, string][] = [...GAME_KINDS.map((k): [string, string] => [k.id, k.name]), ...SOLO.map(([id, name]): [string, string] => [id, name])];
-  const hits = find === undefined ? [] : names.filter(([, name]) => nameFound(name, find));
+  const hits = only ? only.filter((id) => cards.has(id)) : find === undefined ? [] : names.filter(([, name]) => nameFound(name, find)).map(([id]) => id);
+  // The search and Favorites show cards alone, without what else is on the page of Games.
+  const cardsOnly = find !== undefined || !!only;
   const inSub = sub && sub !== ALL ? groups.find((g) => g.id === sub) : undefined;
   return (
     <div className="pagebody apps">
-      {hits.length > 0 && <div className="gamegrid">{hits.map(([id]) => cards.get(id))}</div>}
-      {find === undefined && <>
+      {hits.length > 0 && <div className="gamegrid">{hits.map((id) => cards.get(id))}</div>}
+      {!cardsOnly && <>
       {engine.config.fame && (
         <button className="rowbtn famerowbtn" name="app-fame" onClick={() => setHall(true)}>
           <span className="gmark" aria-hidden="true"><Icon d={G.cup} size={22} stroke={2} /></span>
@@ -210,7 +216,7 @@ export function Apps({ title, photo, sub, onSub, find }: { /** Shows only the ga
       <p className="small muted">Chess, Checkers and Reversi you play with one person, inside your chat with them. The other games you play alone, or you challenge a chat: a friend or a whole group plays the same game and the chat ranks the results. Moves and results are end-to-end encrypted like every message; the server sees no board, no move and no score{engine.config.fame ? ', unless you join the halls of fame: then it keeps your results under the name you chose, and the tables are public' : ''}.</p>
       </>}
       {err && <p className="error small">{err}</p>}
-      {find === undefined && <>
+      {!cardsOnly && <>
       {running.length > 0 && <><h3 className="sect">Your games</h3><div className="group">{running.map(row)}</div></>}
       {duels.length > 0 && <><h3 className="sect">Challenges</h3><div className="group">{duels.map((m) => {
         const c = engine.conversations.get(m.conv)!, d = m.duel!, what = optName(d.game, d.opt);
@@ -261,7 +267,7 @@ export function Apps({ title, photo, sub, onSub, find }: { /** Shows only the ga
       {solitaire && <Solitaire onClose={() => setSolitaire(false)} onChallenge={(opt) => setDuelAsk({ game: 'solitaire', opt })} />}
       {python && <Python onClose={() => setPython(false)} onChallenge={() => setDuelAsk({ game: 'python', opt: '' })} />}
       {rooftops && <Rooftops onClose={() => setRooftops(false)} onChallenge={() => setDuelAsk({ game: 'rooftops', opt: '' })} />}
-      {cellars && <Cellars onClose={() => setCellars(false)} onChallenge={() => setDuelAsk({ game: 'cellars', opt: '' })} />}
+      {cellars && <Cellars onEditor={() => { setCellars(false); goTo({ to: 'boomedit' }); }} onClose={() => setCellars(false)} onChallenge={() => setDuelAsk({ game: 'cellars', opt: '' })} />}
       {crates && <Crates onClose={() => setCrates(false)} onChallenge={(opt) => setDuelAsk({ game: 'crates', opt })} />}
       {salvo && <Salvo onClose={() => setSalvo(false)} onChallenge={(opt) => setDuelAsk({ game: 'salvo', opt })} onFriend={() => { setSalvo(false); setStart('salvo'); setColour('any'); setQ(''); }} />}
       {buggies && <Buggies onClose={() => setBuggies(false)} onRace={(t) => setRaceAsk(t)} onSeek={seekOn ? (t) => setSeekIn({ game: 'buggies', opt: t }) : undefined} />}
@@ -270,9 +276,10 @@ export function Apps({ title, photo, sub, onSub, find }: { /** Shows only the ga
       {kingdoms && <Kingdoms onClose={() => setKingdoms(false)} />}
       {preferans && <Preferans onClose={() => setPreferans(false)} onMatch={(size) => setRaceAsk(`preferans-${size}` as RaceTrack)} />}
       {trains && <Trains onClose={() => setTrains(false)} onChallenge={(opt) => setDuelAsk({ game: 'trains', opt })} />}
-      {builder && <Builder onClose={() => setBuilder(false)} />}
+      {builder && <Builder onClose={() => setBuilder(false)} friends={{ load: () => import('./BuilderTogether'), title, photo }} />}
       {pizza && <Pizza onClose={() => setPizza(false)} />}
       {penguins && <Penguins onClose={() => setPenguins(false)} />}
+      {fashion && <Fashion onClose={() => setFashion(false)} onChallenge={(opt) => setDuelAsk({ game: 'fashion', opt })} />}
       {bomber && <Bomber onClose={() => setBomber(false)} onMatch={() => setRaceAsk('bomber')} onSeek={seekOn ? () => setSeekIn({ game: 'bomber' }) : undefined} />}
       {volley && <Volley grown={engine.isAged(18)} onClose={() => setVolley(false)} onMatch={() => setRaceAsk('volley')} onSeek={seekOn ? () => setSeekIn({ game: 'volley' }) : undefined} />}
       {seekIn && <SeekWindow game={seekIn.game} opt={seekIn.opt} onClose={() => setSeekIn(null)} />}

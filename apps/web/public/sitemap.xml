@@ -20,6 +20,7 @@
   <url><loc>https://gatecape.com/apps/games/runner/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/games/boom/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/games/penguins/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://gatecape.com/apps/games/fashion/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/games/treasure/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/games/artillery/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/games/rally/</loc><changefreq>weekly</changefreq></url>
@@ -55,6 +56,7 @@
   <url><loc>https://gatecape.com/apps/games/fame/runner/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/games/fame/boom/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/games/fame/penguins/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://gatecape.com/apps/games/fame/fashion/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/games/fame/treasure/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/games/fame/artillery/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/games/fame/rally/</loc><changefreq>weekly</changefreq></url>
@@ -83,11 +85,14 @@
   <url><loc>https://gatecape.com/apps/tools/spreadsheet/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/tools/math/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/tools/documents/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://gatecape.com/apps/tools/slides/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/tools/multiai/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/tools/code-editor/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://gatecape.com/apps/tools/boomeditor/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/tools/pdfs/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/tools/ebook/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/tools/photoedit/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://gatecape.com/apps/tools/sticker-maker/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/tools/convert/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/tools/pocket-synth/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/tools/tuner/</loc><changefreq>weekly</changefreq></url>
@@ -102,6 +107,7 @@
   <url><loc>https://gatecape.com/apps/tools/ssh-client/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/tools/git/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/tools/db/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://gatecape.com/apps/tools/projects/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/tools/tester/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/tools/monitor/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/tools/vrchat/</loc><changefreq>weekly</changefreq></url>
@@ -111,6 +117,7 @@
   <url><loc>https://gatecape.com/apps/games/action-and-strategy/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/games/create-and-learn/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/productivity/</loc><changefreq>weekly</changefreq></url>
+  <url><loc>https://gatecape.com/apps/office/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/ai/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/development/</loc><changefreq>weekly</changefreq></url>
   <url><loc>https://gatecape.com/apps/life/</loc><changefreq>weekly</changefreq></url>

@@ -25,3 +25,6 @@
 /* The same box as the app itself: it ends above the phone's keyboard (main.tsx keeps --app-top and --app-height). */
 .kb-open .sxkeys, .kb-open .sxstate { padding-bottom: 5px; } .kb-open .modal.sxwin.sxbar { padding-bottom: 62px; background: #1a222b; }
 @media (max-width: 760px) { .backdrop.sxback { padding: 0; top: var(--app-top, 0px); bottom: auto; height: var(--app-height, 100%); } .modal.sxwin { border: 0; border-radius: 0; padding-top: env(safe-area-inset-top); } }
+
+/* PC: the versions of Java. */
+.pcjava { display: grid; grid-template-columns: repeat(auto-fit, minmax(90px, 1fr)); gap: 8px; }

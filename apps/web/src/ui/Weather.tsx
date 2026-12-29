@@ -7,6 +7,7 @@ import { ahead, days, feels, from, local, nowStep, rain, sky, sun, temp, uv, win
 import { places, whereIs, type Place, type Places } from '../lib/weather/places';
 import { PLACES_MAX, ask, keyOf, read, write, type Kept } from '../lib/weather/store';
 import { H24 } from '../lib/time';
+import { Full } from './Full';
 import { Sign } from './WeatherSign';
 import { I, Icon } from './icons';
 import './weather.css';
@@ -91,6 +92,7 @@ export default function Weather({ guest = false, onClose }: { guest?: boolean; o
           {looking && !!kept?.places.length && <button className="round flat" name="wx-back" aria-label="Back" title="Back" onClick={() => setLooking(false)}><Icon d={I.back} /></button>}
           <b>{looking ? 'Towns' : 'Weather'}</b>
           {!looking && <button className="round flat" name="wx-look" aria-label="Towns" title="Find a town" onClick={() => setLooking(true)}><Icon d={I.search} /></button>}
+          <Full app="weather" />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <div className="body">

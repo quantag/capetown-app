@@ -9,17 +9,23 @@ import type { FileOut } from './mime';
  * A letter comes from a stranger, and its HTML is written to be shown by a mail program: it is treated as hostile.
  * Here it is reduced to text, layout and pictures that came inside the letter itself:
  *  - no scripts, forms, frames, sounds, videos or anything that loads something;
- *  - no picture from another site: fetching one tells the sender that, when and where the letter was opened;
+ *  - no picture from another site: fetching one tells the sender that, when and where the letter was opened. Those
+ *    the person asks for are fetched by lib/mail/pictures.ts and come in here as data (`loaded`);
  *  - links stay, but only to web pages and mail addresses, and the window shows where one leads before it is opened.
  * The window then shows the result in a frame that may run nothing and load nothing (ui/Mail.tsx), so each of the
  * two would hold without the other.
  */
 const PICTURES = /^image\/(png|jpeg|gif|webp|bmp)$/i;
+const INSIDE = /^data:image\/(png|jpeg|gif|webp|bmp);base64,[a-z0-9+/=\s]+$/i;
+/** A picture that nobody could see: it is there to be fetched. */
+const counter = (el: Element) => { const n = (k: string) => { const v = el.getAttribute(k); return v !== null && /^\s*\d/.test(v) ? parseFloat(v) : Infinity; }; return n('width') <= 2 || n('height') <= 2; };
 const LINK = /^(https?:\/\/|mailto:)/i;
 
-export function clean(html: string, files: FileOut[]): { html: string; /** Pictures from other sites that were left out. */ blocked: number } {
+/** `far`: the addresses of pictures at other sites that can be asked for; one that says it is a dot of a pixel or two is no picture but a counter, and is not among them. */
+export function clean(html: string, files: FileOut[], loaded?: Map<string, string>): { html: string; /** Pictures from other sites that were left out. */ blocked: number; far: string[] } {
   const inside = new Map(files.filter((f) => f.inside && PICTURES.test(f.type)).map((f) => [f.inside!.toLowerCase(), f]));
   let blocked = 0;
+  const far = new Set<string>();
   // An instance of its own: the hooks are for letters only.
   const purify = createDOMPurify(window);
   purify.addHook('afterSanitizeAttributes', (node) => {
@@ -27,7 +33,16 @@ export function clean(html: string, files: FileOut[]): { html: string; /** Pictu
     if (el.tagName === 'IMG') {
       const src = (el.getAttribute('src') ?? '').trim(), f = /^cid:/i.test(src) ? inside.get(decodeSafe(src.slice(4)).toLowerCase()) : undefined;
       if (f) el.setAttribute('src', `data:${f.type.toLowerCase()};base64,${b64(f.data)}`);
-      else if (!/^data:image\/(png|jpeg|gif|webp|bmp);base64,[a-z0-9+/=\s]+$/i.test(src)) { if (src) blocked++; el.removeAttribute('src'); }
+      else if (!INSIDE.test(src)) {
+        const has = loaded?.get(src);
+        if (has && INSIDE.test(has)) el.setAttribute('src', has);
+        else {
+          if (src) blocked++;
+          if (counter(el)) el.setAttribute('style', 'display:none');
+          else if (/^(https?:)?\/\//i.test(src)) far.add(src);
+          el.removeAttribute('src');
+        }
+      }
       el.removeAttribute('srcset');
     }
     if (el.hasAttribute?.('href')) {
@@ -46,7 +61,7 @@ export function clean(html: string, files: FileOut[]): { html: string; /** Pictu
     ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false, ALLOW_UNKNOWN_PROTOCOLS: false,
   });
   purify.removeAllHooks();
-  return { html: out, blocked };
+  return { html: out, blocked, far: [...far] };
 }
 const decodeSafe = (s: string) => { try { return decodeURIComponent(s); } catch { return s; } };
 

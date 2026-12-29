@@ -10,6 +10,7 @@ import { readChoice, writeChoice } from '../lib/dj/store';
 import { pickFiles, readFiles, saveFile, type Taken } from '../lib/files/device';
 import { needAccount } from '../lib/guest';
 import { onToolsArrived } from '../lib/tools/changed';
+import { Full } from './Full';
 import { CUE_HUES, Fader, HUE, Jog, Knob, Meter, Waves, Whole, useFrame, useSmall } from './djParts';
 import { useDisk } from './useDisk';
 import { I, Icon } from './icons';
@@ -132,6 +133,7 @@ function Table({ desk, guest, onClose }: { desk: Desk; guest: boolean; onClose: 
           <div className="djtabs" role="tablist" aria-label="What is shown">{(['decks', 'mixer', 'tracks'] as View[]).map((v) => <button key={v} role="tab" name={`dj-view-${v}`} aria-selected={view === v} onClick={() => setView(v)}>{v === 'decks' ? 'Decks' : v === 'mixer' ? 'Mixer' : 'Tracks'}</button>)}</div>
           <button className={`djrec${desk.recording ? ' on' : ''}`} name="dj-record" aria-pressed={!!desk.recording} aria-label={desk.recording ? 'Stop recording' : 'Record the mix'} title={desk.recording ? 'Stop recording' : 'Record the mix'} onClick={() => void record()}><i />{desk.recording ? <RecTime desk={desk} /> : <span className="djwide">Record</span>}</button>
           <button className="round flat" name="dj-settings" aria-label="Settings" title="Settings" onClick={() => setPanel('settings')}><Icon d={I.settings} size={21} /></button>
+          <Full app="dj" wide />
           <button className="round flat" aria-label="Close" onClick={leave}><Icon d={I.close} /></button>
         </header>
         {(desk.failed || note) && <p className="djsay" role="alert">{desk.failed ?? note}{!desk.failed && <button className="djlink" onClick={() => setNote(null)}>OK</button>}</p>}

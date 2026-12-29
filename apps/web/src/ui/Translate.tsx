@@ -7,6 +7,7 @@ import { LANGS, PACKS, isLang, packBytes, route, type Lang, type Pair } from '..
 import { canListen, listen, listensHere, onVoices, say, voiceFor } from '../lib/translate/voice';
 import { secureGet, secureSet } from '../lib/storage';
 import { isGuest } from '../lib/guest';
+import { Full } from './Full';
 import { I, Icon } from './icons';
 import './translate.css';
 
@@ -123,7 +124,7 @@ export default function Translate({ onClose }: { onClose: () => void }) {
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal translate" role="dialog" aria-label="Translator" data-translate={!able ? 'unable' : got !== null ? 'loading' : missing.length ? 'missing' : busy ? 'busy' : 'ready'} onClick={(e) => e.stopPropagation()}>
-        <header><b>Offra Translator</b><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
+        <header><b>Offra Translator</b><Full app="translate" /><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
           {!able && <p className="error" role="alert">This browser is too old to translate on the device. An iPhone needs iOS 16.4 or newer.</p>}
           {able && pick && <>

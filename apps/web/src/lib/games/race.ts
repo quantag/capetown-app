@@ -32,19 +32,23 @@ export const TABLES = ['preferans-6', 'preferans-10', 'preferans-20'] as const;
 export type TableTrack = (typeof TABLES)[number];
 export const isTable = (x: unknown): x is TableTrack => TABLES.includes(x as TableTrack);
 export const poolOf = (t: TableTrack): number => Number(t.slice(10));
-export type RaceTrack = TrackId | typeof SEA | typeof MAZE | typeof BEACH | TableTrack;
-export const isRaceTrack = (x: unknown): x is RaceTrack => x === SEA || x === MAZE || x === BEACH || isTable(x) || isTrack(x);
+/** Somebody's island in Builder, open to others while its owner plays (lib/games/builderNet.ts). It has no result. */
+export const ISLE = 'isle';
+export type RaceTrack = TrackId | typeof SEA | typeof MAZE | typeof BEACH | typeof ISLE | TableTrack;
+export const isRaceTrack = (x: unknown): x is RaceTrack => x === SEA || x === MAZE || x === BEACH || x === ISLE || isTable(x) || isTrack(x);
 /** The games whose card is joined, not a board: which one a track belongs to, and the track a new one starts with. */
 export type LiveGame = 'buggies' | 'ahoy' | 'bomber' | 'volley';
 /** A table of Preferans is joined from the same card, but needs three: it has no invitation link and no waiting room. */
-export type CardGame = LiveGame | 'preferans';
+export type CardGame = LiveGame | 'preferans' | 'builder';
 export const isLive = (g: unknown): g is LiveGame => g === 'buggies' || g === 'ahoy' || g === 'bomber' || g === 'volley';
-export const liveGame = (t: RaceTrack): CardGame => (t === SEA ? 'ahoy' : t === MAZE ? 'bomber' : t === BEACH ? 'volley' : isTable(t) ? 'preferans' : 'buggies');
+export const liveGame = (t: RaceTrack): CardGame => (t === SEA ? 'ahoy' : t === MAZE ? 'bomber' : t === BEACH ? 'volley' : isTable(t) ? 'preferans' : t === ISLE ? 'builder' : 'buggies');
 export const liveTrack = (g: LiveGame, track: TrackId = 'meadow'): RaceTrack => (g === 'ahoy' ? SEA : g === 'bomber' ? MAZE : g === 'volley' ? BEACH : track);
 export interface Race {
   id: string; track: RaceTrack; res?: RaceRow[]; by?: string;
   /** At a table: the keys the devices ("user:device") have announced for this match, each in a message of its own (see lib/preferansSession.ts). */
   seats?: Record<string, string>;
+  /** An island: the one device ("user:device") on which it is played. */
+  host?: string;
 }
 /** A card can be joined this long after it was sent. */
 export const RACE_OPEN_MS = 30 * 60_000;
@@ -55,8 +59,10 @@ export const T_MAX = 360_000;
 
 export const newRaceId = (): string => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => b.toString(16).padStart(2, '0')).join('');
 export function raceFrom(x: unknown): Race | undefined {
-  const r = x as { id?: unknown; track?: unknown } | undefined;
-  return r && typeof r.id === 'string' && /^[0-9a-f]{16}$/.test(r.id) && isRaceTrack(r.track) ? { id: r.id, track: r.track } : undefined;
+  const r = x as { id?: unknown; track?: unknown; host?: unknown } | undefined;
+  if (!r || typeof r.id !== 'string' || !/^[0-9a-f]{16}$/.test(r.id) || !isRaceTrack(r.track)) return undefined;
+  if (r.track !== ISLE) return { id: r.id, track: r.track };
+  return typeof r.host === 'string' && /^[\w-]{1,60}:[\w-]{1,60}$/.test(r.host) ? { id: r.id, track: r.track, host: r.host } : undefined;
 }
 /**
  * The result of a race as it came over the chat: the cars from first to last. Taken only when it is whole: every
@@ -102,13 +108,13 @@ export function tableRowsFrom(x: unknown, members: string[], sender: string): Ra
   return rows.some((r) => r.u === sender) ? rows : undefined;
 }
 /** Which of the checks above belongs to a card. */
-export const raceResultFrom = (t: RaceTrack) => (t === BEACH ? matchRowsFrom : isTable(t) ? tableRowsFrom : rowsFrom);
+export const raceResultFrom = (t: RaceTrack): typeof rowsFrom => (t === ISLE ? () => undefined : t === BEACH ? matchRowsFrom : isTable(t) ? tableRowsFrom : rowsFrom);
 
 /** What a device tells about a car it drives, about fifteen times a second. */
 export interface CarState { i: number; x: number; y: number; h: number; vx: number; vy: number; steer: number; gas: number; prog: number; done: number }
 const PER = 1 + 9 * 4;
 export const MAX_PACKET = 512;
-/** At a table the pieces of a shuffled deck are longer. */
+/** At a table the pieces of a shuffled deck are longer, and so are those of an island. */
 export const MAX_PIECE = 1100;
 export function packState(cars: CarState[]): Uint8Array {
   const b = new Uint8Array(1 + cars.length * PER), v = new DataView(b.buffer);

@@ -52,12 +52,13 @@ async function database(): Promise<DbState> {
 }
 
 export interface MonitorPart { code: Code; down: boolean; since: number; note?: string }
-export interface MonitorState { at: number; parts: MonitorPart[] }
+/** `log`: when parts went down and came back, the newest first. */
+export interface MonitorState { at: number; parts: MonitorPart[]; log: { at: number; code: Code; down: boolean }[] }
 
 /** What the monitor last saw: from its file, or from the shared store on a node that has no such file. Null when neither has it. Nothing but the parts. */
 export async function monitorPicture(file = join(dirname(config.monitorSealed), 'monitor.json')): Promise<MonitorState | null> {
   try {
-    const s = (await readFile(file, 'utf8').then((t) => JSON.parse(t), () => getJson('monitor:picture'))) as { at?: unknown; state?: { parts?: Record<string, { down?: unknown; since?: unknown; note?: unknown }> } } | null;
+    const s = (await readFile(file, 'utf8').then((t) => JSON.parse(t), () => getJson('monitor:picture'))) as { at?: unknown; state?: { parts?: Record<string, { down?: unknown; since?: unknown; note?: unknown }> }; log?: unknown } | null;
     const parts = s?.state?.parts;
     if (!parts || typeof parts !== 'object') return null;
     const out: MonitorPart[] = [];
@@ -66,7 +67,9 @@ export async function monitorPicture(file = join(dirname(config.monitorSealed), 
       if (!p || typeof p !== 'object') continue;
       out.push({ code, down: p.down === true, since: Number(p.since) || 0, ...(p.down === true && typeof p.note === 'string' ? { note: p.note.slice(0, 120) } : {}) });
     }
-    return { at: Number(s?.at) || 0, parts: out };
+    const log = (Array.isArray(s?.log) ? s.log : []).slice(-30).filter((l) => l && CODES.includes(l.code) && Number(l.at) > 0)
+      .map((l) => ({ at: Number(l.at), code: l.code as Code, down: l.down === true })).reverse();
+    return { at: Number(s?.at) || 0, parts: out, log };
   } catch {
     return null;
   }
@@ -86,15 +89,26 @@ const nodeRow = (n: Awaited<ReturnType<typeof nodes>>[number]) => ({
 // 1. It stays view only. A button that restarts or changes something is a different kind of route: it needs its
 //    own review, a line in the staff log and a fresh passkey for each press.
 // 2. Nothing is passed through as it comes: fields are picked by name (nodeRow, monitorPicture).
+// 3. The few things that can be done to a server are in control.ts, with rules of their own.
+/** The copy of the uploaded files on another server, as its program last wrote it down (deploy/mirror). Null when there is none. */
+export interface MirrorState { at: number; files: number; bytes: number; free: number; note: string }
+async function mirror(): Promise<MirrorState | null> {
+  const r = (await within(5000, pool.query('SELECT at, files, bytes, free, note FROM file_mirror WHERE id = 1'))).rows[0];
+  return r ? { at: new Date(r.at).getTime(), files: Number(r.files), bytes: Number(r.bytes), free: Number(r.free), note: String(r.note).slice(0, 120) } : null;
+}
+export async function backendPicture() {
+  const [list, db, redis, monitor, copy] = await Promise.all([
+    nodes().catch(() => []),
+    database(),
+    sharedState().catch(() => 'down' as const),
+    monitorPicture(),
+    mirror().catch(() => null),
+  ]);
+  return { at: Date.now(), nodes: list.map(nodeRow), db, redis, monitor, mirror: copy, cleanup: cleanupState() };
+}
 export function backendRoutes(app: FastifyInstance) {
   app.get('/mod/backend', { preHandler: [requireDevice, staff('admin')] }, async (_req, reply) => {
-    const [list, db, redis, monitor] = await Promise.all([
-      nodes().catch(() => []),
-      database(),
-      sharedState().catch(() => 'down' as const),
-      monitorPicture(),
-    ]);
     reply.header('cache-control', 'no-store');
-    return { at: Date.now(), nodes: list.map(nodeRow), db, redis, monitor, cleanup: cleanupState() };
+    return backendPicture();
   });
 }

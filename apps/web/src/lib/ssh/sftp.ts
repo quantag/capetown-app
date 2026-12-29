@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * SFTP (version 3, as OpenSSH speaks it) for the code editor: listing folders, reading a text file and writing it
- * back. It runs here on the device, over a channel of the SSH connection; no command ever goes through a shell, so
+ * SFTP (version 3, as OpenSSH speaks it) for the code editor and FM: listing folders, reading a file, writing it back,
+ * and in FM making, renaming and deleting files and folders. It runs here on the device, over a channel of the SSH connection; no command ever goes through a shell, so
  * a file's name is never read as anything but a name.
  *
  * The server is not trusted. Every packet has a size limit, every answer must belong to a question that was asked,
@@ -16,16 +16,17 @@
  */
 export const PACKET_MAX = 300_000, NAME_MAX = 1024, PATH_MAX = 4096, ENTRIES_MAX = 2000, CHUNK = 32_768, WAIT_MS = 30_000, AHEAD = 8;
 
-const T = { INIT: 1, VERSION: 2, OPEN: 3, CLOSE: 4, READ: 5, WRITE: 6, LSTAT: 7, FSTAT: 8, FSETSTAT: 10, OPENDIR: 11, READDIR: 12, REMOVE: 13, REALPATH: 16, STAT: 17, STATUS: 101, HANDLE: 102, DATA: 103, NAME: 104, ATTRS: 105, EXTENDED: 200 } as const;
+const T = { INIT: 1, VERSION: 2, OPEN: 3, CLOSE: 4, READ: 5, WRITE: 6, LSTAT: 7, FSTAT: 8, FSETSTAT: 10, OPENDIR: 11, READDIR: 12, REMOVE: 13, MKDIR: 14, RMDIR: 15, REALPATH: 16, STAT: 17, RENAME: 18, STATUS: 101, HANDLE: 102, DATA: 103, NAME: 104, ATTRS: 105, EXTENDED: 200, REPLY: 201 } as const;
 const OK = 0, EOF = 1, NO_FILE = 2, DENIED = 3;
 const F = { READ: 1, WRITE: 2, CREAT: 8, TRUNC: 16, EXCL: 32 } as const;
 const A = { SIZE: 1, UIDGID: 2, PERMS: 4, TIMES: 8, EXT: 0x80000000 } as const;
 
 export interface Attrs { size?: number; uid?: number; gid?: number; mode?: number; mtime?: number }
-export interface Entry { raw: string; show: string; kind: 'dir' | 'file' | 'link' | 'other'; size?: number; mtime?: number; /** How many names the file has, where the server's listing says it. */ links?: number; /** The listing marks rights beyond owner, group and others (an access list). */ extra?: boolean }
+export interface Entry { raw: string; show: string; kind: 'dir' | 'file' | 'link' | 'other'; mode?: number; size?: number; mtime?: number; /** How many names the file has, where the server's listing says it. */ links?: number; /** The listing marks rights beyond owner, group and others (an access list). */ extra?: boolean }
 /** OpenSSH's extras: renaming over a file, and writing through to the disk. (Put together so that no check takes the names for mail addresses.) */
 const OPENSSH = ['@openssh', 'com'].join('.');
-export const RENAME = `posix-rename${OPENSSH}`, FSYNC = `fsync${OPENSSH}`;
+export const RENAME = `posix-rename${OPENSSH}`, FSYNC = `fsync${OPENSSH}`, STATVFS = `statvfs${OPENSSH}`;
+const sizeOf = (d: Uint8Array | Blob) => (d instanceof Blob ? d.size : d.length);
 export class SftpError extends Error { constructor(message: string, public code?: number) { super(message); } }
 
 /** Bytes as a string with one sign per byte, and back. */
@@ -43,6 +44,8 @@ export const parentOf = (raw: string): string => { const p = raw.replace(/\/+$/,
 export const nameOf = (raw: string): string => raw.replace(/\/+$/, '').split('/').pop() ?? '';
 export const joined = (dir: string, name: string): string => (dir.endsWith('/') ? dir + name : `${dir}/${name}`);
 const kindOf = (mode: number | undefined): Entry['kind'] => { const t = (mode ?? 0) & 0o170000; return t === 0o040000 ? 'dir' : t === 0o100000 ? 'file' : t === 0o120000 ? 'link' : 'other'; };
+
+const random = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('');
 
 // ---------- packets ----------
 class Out {
@@ -199,7 +202,7 @@ export class Sftp {
   private close(h: Uint8Array): Promise<void> { return this.plain(T.CLOSE, (o) => o.bytes(h)); }
 
   /** What is in a folder, folders first, by name. `more`: the folder has more than is shown. */
-  async list(raw: string): Promise<{ entries: Entry[]; more: boolean }> {
+  async list(raw: string, max = ENTRIES_MAX): Promise<{ entries: Entry[]; more: boolean }> {
     const h = (await this.expect(T.HANDLE, T.OPENDIR, (o) => o.str(raw))).bytes(256).slice();
     const entries: Entry[] = [];
     let more = false;
@@ -213,10 +216,10 @@ export class Sftp {
         for (let i = 0; i < n; i++) {
           const name = r.body.str(NAME_MAX), long = r.body.str(4096), a = r.body.attrs();
           if (name === '.' || name === '..' || name === '' || name.includes('/') || name.includes('\0')) continue;
-          if (entries.length >= ENTRIES_MAX) { more = true; continue; }
+          if (entries.length >= max) { more = true; continue; }
           // OpenSSH writes the line of `ls -l` beside each name; the second word is how many names the file has.
           const line = /^[-dlbcps][-rwxsStT]{9}([.+@]?)\s+(\d{1,9})\s/.exec(long);
-          entries.push({ raw: name, show: showOf(name), kind: kindOf(a.mode), size: a.size, mtime: a.mtime, ...(line ? { links: Number(line[2]), extra: line[1] === '+' || line[1] === '@' } : {}) });
+          entries.push({ raw: name, show: showOf(name), kind: kindOf(a.mode), mode: a.mode, size: a.size, mtime: a.mtime, ...(line ? { links: Number(line[2]), extra: line[1] === '+' || line[1] === '@' } : {}) });
         }
         if (more) break;
         if (round === 399) more = true;
@@ -228,6 +231,12 @@ export class Sftp {
 
   /** A whole file, if it is a plain file of at most `max` bytes. `attrs` are those of the file that was read. */
   async read(raw: string, max: number): Promise<{ bytes: Uint8Array<ArrayBuffer>; attrs: Attrs }> {
+    const { parts, attrs, size } = await this.pieces(raw, max, AHEAD), bytes = new Uint8Array(size);
+    let p = 0; for (const d of parts) { bytes.set(d, p); p += d.length; }
+    return { bytes, attrs };
+  }
+  /** The same in pieces, for large files. `said`: how much has come, from 0 to 1. */
+  async pieces(raw: string, max: number, ahead: number, said: (part: number) => void = () => {}): Promise<{ parts: Uint8Array<ArrayBuffer>[]; attrs: Attrs; size: number }> {
     const before = await this.stat(raw);
     if (kindOf(before.mode) !== 'file') throw new SftpError('This is not a plain file.');
     if ((before.size ?? 0) > max) throw new SftpError('too large');
@@ -235,14 +244,14 @@ export class Sftp {
     try {
       const attrs = (await this.expect(T.ATTRS, T.FSTAT, (o) => o.bytes(h))).attrs();
       if (kindOf(attrs.mode ?? before.mode) !== 'file') throw new SftpError('This is not a plain file.');
-      const parts: Uint8Array[] = [];
+      const parts: Uint8Array<ArrayBuffer>[] = [];
       let got = 0, done = false;
       // Several pieces are asked for at once; a short piece is asked for again from where it ended.
       // A server may answer with less than was asked, but not for ever: the rounds are counted.
       const rounds = 64 + Math.ceil(max / 2048);
       for (let at = 0, round = 0; !done; round++) {
         if (round >= rounds) throw new SftpError('The server sends the file in pieces that are too small.');
-        const asked = Array.from({ length: AHEAD }, (_, i) => at + i * CHUNK);
+        const asked = Array.from({ length: ahead }, (_, i) => at + i * CHUNK);
         const answers = await Promise.all(asked.map((off) => this.ask(T.READ, (o) => o.bytes(h).u64(off).u32(CHUNK))));
         for (let i = 0; i < answers.length; i++) {
           const r = answers[i];
@@ -254,23 +263,59 @@ export class Sftp {
           if (d.length < CHUNK) { at = asked[i] + d.length; if (d.length === 0) done = true; break; }
           at = asked[i] + CHUNK;
         }
+        said(before.size ? Math.min(1, got / before.size) : 1);
       }
-      const bytes = new Uint8Array(got);
-      let p = 0; for (const d of parts) { bytes.set(d, p); p += d.length; }
-      return { bytes, attrs: { ...before, ...attrs } };
+      return { parts, attrs: { ...before, ...attrs }, size: got };
     } finally { await this.close(h).catch(() => {}); }
   }
 
-  private async fill(h: Uint8Array, data: Uint8Array): Promise<void> {
-    for (let at = 0; at < data.length; at += CHUNK * AHEAD) {
-      const jobs: Promise<void>[] = [];
-      for (let off = at; off < Math.min(data.length, at + CHUNK * AHEAD); off += CHUNK) jobs.push(this.plain(T.WRITE, (o) => o.bytes(h).u64(off).bytes(data.subarray(off, off + CHUNK))));
+  private async fill(h: Uint8Array, data: Uint8Array | Blob, ahead = AHEAD, said: (part: number) => void = () => {}): Promise<void> {
+    const size = sizeOf(data), step = CHUNK * ahead;
+    for (let at = 0; at < size; at += step) {
+      const part = data instanceof Blob ? new Uint8Array(await data.slice(at, at + step).arrayBuffer()) : data.subarray(at, at + step), jobs: Promise<void>[] = [];
+      for (let off = 0; off < part.length; off += CHUNK) jobs.push(this.plain(T.WRITE, (o) => o.bytes(h).u64(at + off).bytes(part.subarray(off, off + CHUNK))));
       await Promise.all(jobs);
+      said(Math.min(1, (at + step) / size));
     }
     // Through to the disk, where the server can: a rename right after it must not leave an empty file after a power cut.
     if (this.has(FSYNC)) await this.plain(T.EXTENDED, (o) => o.str(FSYNC).bytes(h));
   }
-  private remove(raw: string): Promise<void> { return this.plain(T.REMOVE, (o) => o.str(raw)); }
+  /** Deletes a file, or a link and never what it leads to. */
+  remove(raw: string): Promise<void> { return this.plain(T.REMOVE, (o) => o.str(raw)); }
+  mkdir(raw: string): Promise<void> { return this.plain(T.MKDIR, (o) => o.str(raw).attrs({})); }
+  /** Deletes a folder; the server refuses if something is in it. */
+  rmdir(raw: string): Promise<void> { return this.plain(T.RMDIR, (o) => o.str(raw)); }
+  /** Another name or folder. `over`: takes the place of a file that has the name (only where the server has(RENAME)); else the server refuses. */
+  rename(from: string, to: string, over = false): Promise<void> { return over ? this.plain(T.EXTENDED, (o) => o.str(RENAME).str(from).str(to)) : this.plain(T.RENAME, (o) => o.str(from).str(to)); }
+  /** Bytes the signed-in user can still write where `raw` lies, or null where the server does not tell. */
+  async free(raw: string): Promise<number | null> {
+    if (!this.has(STATVFS)) return null;
+    const b = await this.expect(T.REPLY, T.EXTENDED, (o) => o.str(STATVFS).str(raw));
+    b.u64(); const piece = b.u64(); b.u64(); b.u64();
+    return Math.min(Number.MAX_SAFE_INTEGER, piece * b.u64());
+  }
+  /**
+   * A new file. It is written beside its place under a random name and gets its own name when it is whole, so half a
+   * file never stands there under that name, and a file that has the name by then is not written over: the server
+   * refuses. `mode`: the rights it had where it comes from (owner, group and others; nothing beyond), else the server's choice.
+   */
+  async create(path: string, data: Uint8Array | Blob, ahead = AHEAD, said?: (part: number) => void, mode?: number): Promise<void> {
+    const temp = joined(parentOf(path), `.${nameOf(path).slice(0, 200)}.${random(9)}.tmp`);
+    // For the owner alone while it is on its way: a private key must not lie there open to others, nor stay so if the line breaks.
+    let h: Uint8Array | null = await this.open(temp, F.WRITE | F.CREAT | F.EXCL, mode === undefined ? undefined : { mode: 0o600 });
+    try {
+      await this.fill(h, data, ahead, said);
+      if (mode !== undefined) await this.plain(T.FSETSTAT, (o) => o.bytes(h!).attrs({ mode: mode & 0o777 }));
+      const c = h; h = null; await this.close(c);
+      // Some servers rename over a file that has the name.
+      if (await this.lstat(path).then(() => true, (e) => { if (this.dead) throw e; return false; })) throw new SftpError('There is something with this name on the server by now. Nothing was written over.');
+      await this.rename(temp, path);
+    } catch (e) {
+      if (h) await this.close(h).catch(() => {});
+      await this.remove(temp).catch(() => {});
+      throw e;
+    }
+  }
 
   /**
    * Writes a file that exists back to the server, and says how. `path` must be the real path (realpath), so a link is
@@ -285,8 +330,7 @@ export class Sftp {
    * that was there before is removed or written into. It is removed when the file is whole. If something fails after
    * the copy was made, the error says where the copy is.
    */
-  async writeBack(path: string, data: Uint8Array, old: { bytes: Uint8Array; attrs: Attrs; links?: number; extra?: boolean }, me?: number): Promise<{ how: 'renamed' | 'inplace'; attrs: Attrs }> {
-    const random = (n: number) => [...crypto.getRandomValues(new Uint8Array(n))].map((x) => x.toString(16).padStart(2, '0')).join('');
+  async writeBack(path: string, data: Uint8Array | Blob, old: { /** Read only where the copy is needed. */ bytes: Uint8Array | (() => Promise<Uint8Array>); attrs: Attrs; links?: number; extra?: boolean }, me?: number, ahead = AHEAD, said?: (part: number) => void): Promise<{ how: 'renamed' | 'inplace'; attrs: Attrs }> {
     const mode = (old.attrs.mode ?? 0o600) & 0o7777, dir = parentOf(path), name = nameOf(path);
     const single = old.links === 1 && old.extra === false && old.attrs.gid !== undefined && me !== undefined && old.attrs.uid === me && this.has(RENAME);
     if (single) {
@@ -302,7 +346,7 @@ export class Sftp {
       }
       if (h) {
         try {
-          await this.fill(h, data);
+          await this.fill(h, data, ahead, said);
           await this.plain(T.FSETSTAT, (o) => o.bytes(h!).attrs({ mode }));
           await this.close(h); h = null;
           await this.plain(T.EXTENDED, (o) => o.str(RENAME).str(temp).str(path));
@@ -315,18 +359,18 @@ export class Sftp {
       }
     }
     // The copy gets a name of our own and is made as a new file: a `name~` that is already there may be the person's.
-    const copy = joined(dir, `${name.slice(0, 200)}.${random(3)}~`);
+    const bytes = typeof old.bytes === 'function' ? await old.bytes() : old.bytes, copy = joined(dir, `${name.slice(0, 200)}.${random(3)}~`);
     let c: Uint8Array;
     try { c = await this.open(copy, F.WRITE | F.CREAT | F.EXCL, { mode: 0o600 }); } catch (e: any) { throw new SftpError(`A copy of the file could not be made beside it, so nothing was written. ${e.message}`); }
-    try { await this.fill(c, old.bytes); await this.plain(T.FSETSTAT, (o) => o.bytes(c).attrs({ mode })); await this.close(c); }
+    try { await this.fill(c, bytes); await this.plain(T.FSETSTAT, (o) => o.bytes(c).attrs({ mode })); await this.close(c); }
     catch (e: any) { await this.close(c).catch(() => {}); await this.remove(copy).catch(() => {}); throw new SftpError(`A copy of the file could not be made beside it, so nothing was written. ${e.message}`); }
     let h: Uint8Array;
     // Refused before anything was changed: the file is as it was, and the copy is not needed.
     try { h = await this.open(path, F.WRITE); } catch (e) { await this.remove(copy).catch(() => {}); throw e; }
     try {
-      try { await this.plain(T.FSETSTAT, (o) => o.bytes(h).attrs({ size: 0 })); await this.fill(h, data); } finally { await this.close(h).catch(() => {}); }
+      try { await this.plain(T.FSETSTAT, (o) => o.bytes(h).attrs({ size: 0 })); await this.fill(h, data, ahead, said); } finally { await this.close(h).catch(() => {}); }
       const attrs = await this.stat(path);
-      if (attrs.size !== data.length) throw new SftpError('The file on the server has another length than what was written.');
+      if (attrs.size !== sizeOf(data)) throw new SftpError('The file on the server has another length than what was written.');
       await this.remove(copy).catch(() => {});
       return { how: 'inplace', attrs };
     } catch (e: any) {

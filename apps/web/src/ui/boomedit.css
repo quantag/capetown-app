@@ -1,0 +1,28 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+/* BoomEditor (ui/BoomEdit.tsx): the panel with what is drawn, and the map from above. The list, the header and the row of buttons are those of Documents (ui/paper.css). */
+.bepic { flex: none; border-radius: 8px; background: #15161a; } .behead { display: block; margin: 14px 0 8px; }
+.beours { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; } .beours button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 6px; font-size: 14px; } .beours .bepic { max-width: 100%; }
+.modal.paper.beedit { --pp: #a3322a; max-width: 1500px; }
+.beplay { flex: none; width: auto; margin: 0 4px; padding: 8px 16px 8px 12px; border-radius: 999px; font-weight: 650; display: inline-flex; align-items: center; gap: 6px; }
+.bework { position: relative; flex: 1 1 0; min-height: 0; display: flex; }
+.beside { flex: none; width: 292px; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--border); }
+.betabs { flex: none; display: flex; flex-wrap: wrap; gap: 2px; padding: 6px; border-bottom: 1px solid var(--border); } .betabs button { width: auto; flex: 1 0 auto; padding: 7px 9px; font-size: 13.5px; font-weight: 600; background: none; color: var(--text); border-radius: 9px; } .betabs button:hover { background: var(--hover); } .betabs button.on { background: color-mix(in srgb, var(--pp) 38%, transparent); }
+.bepanel { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 10px; display: flex; flex-direction: column; gap: 10px; } .bepanel > * { flex: none; } .bepanel p { margin: 0; }
+.betiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
+.betile { display: flex; flex-direction: column; align-items: center; gap: 4px; width: auto; min-width: 0; padding: 6px 2px; background: none; color: var(--text); font-size: 12px; line-height: 1.2; text-align: center; border-radius: 10px; } .betile:hover { background: var(--hover); } .betile canvas { width: 40px; height: 40px; border-radius: 6px; } .betile.on { background: color-mix(in srgb, var(--pp) 38%, transparent); box-shadow: inset 0 0 0 2px var(--pp); }
+.bechips { display: flex; flex-wrap: wrap; gap: 5px; } .bechips button { width: auto; padding: 5px 10px; font-size: 13px; border-radius: 999px; }
+.berow { display: flex; flex-direction: column; gap: 2px; font-size: 13.5px; } .berow > span { display: flex; justify-content: space-between; } .berow b { font-variant-numeric: tabular-nums; } .berow input[type=range] { width: 100%; margin: 0; padding: 0; min-height: 24px; accent-color: var(--pp); }
+.becheck { display: flex; align-items: center; gap: 8px; font-size: 13.5px; } .becheck input { width: 18px; height: 18px; margin: 0; accent-color: var(--pp); }
+.bepics { border: 0; margin: 0; padding: 0; min-width: 0; } .bepics legend { width: 100%; padding: 0 0 4px; font-size: 13.5px; display: flex; justify-content: space-between; } .bepics > div { display: flex; flex-wrap: wrap; gap: 4px; } .bepics button { width: 32px; height: 32px; padding: 0; overflow: hidden; border-radius: 6px; background: none; } .bepics canvas { display: block; width: 32px; height: 32px; } .bepics button.on { box-shadow: 0 0 0 2px var(--panel), 0 0 0 4px var(--pp); }
+.bestart { display: flex; align-items: center; gap: 14px; } .bedirs { display: flex; gap: 5px; margin-top: 4px; } .bedirs button { width: 40px; height: 36px; padding: 0; font-size: 17px; } .bedirs button.on { background: color-mix(in srgb, var(--pp) 38%, transparent); }
+.bestage { position: relative; flex: 1 1 0; min-width: 0; overflow: hidden; background: #101115; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; outline: none; cursor: crosshair; } .bestage canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .bestage.t-pick, .bestage.t-from { cursor: pointer; }
+.befaults { position: absolute; right: 10px; bottom: 10px; z-index: 5; width: min(340px, calc(100% - 20px)); max-height: 60%; overflow-y: auto; background: var(--card); border: 1px solid var(--border); border-radius: 14px; box-shadow: 0 8px 30px rgba(0, 0, 0, .35); } .befaults > header { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 2px 14px; border: 0; } .befaults p { margin: 0; padding: 4px 14px 14px; }
+.befaults ul { list-style: none; margin: 0; padding: 0 6px 8px; } .befaults .rowbtn { width: 100%; padding: 8px; background: none; color: var(--text); text-align: left; font-size: 14px; border-radius: 9px; } .befaults .rowbtn:hover:not(:disabled) { background: var(--hover); } .befaults .rowbtn:disabled { opacity: 1; }
+.menu.bemore { position: absolute; right: 10px; top: 6px; z-index: 6; width: 220px; }
+.ppfoot > span { flex: 1; min-width: 0; } .becheckbtn { width: auto; color: #2f9e5f; font-weight: 650; } .becheckbtn.bad { color: var(--danger); }
+/* On a phone the panel lies under the map. */
+@media (max-width: 760px) {
+  .bework { flex-direction: column-reverse; } .beside { width: auto; height: 38%; border-right: 0; border-top: 1px solid var(--border); } .betabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .betabs::-webkit-scrollbar { display: none; } .beplay { padding: 8px 12px; } .befaults { bottom: calc(38% + 10px); max-height: 50%; } .bepics button, .bepics canvas { width: 38px; height: 38px; }
+}
+@media (max-width: 950px) and (max-height: 480px) { .bework { flex-direction: row; } .beside { width: 236px; height: auto; border-top: 0; border-right: 1px solid var(--border); } .befaults { bottom: 10px; max-height: 90%; } .beedit > .ppfoot { min-height: 26px; padding: 2px 12px; } }

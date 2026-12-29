@@ -25,12 +25,12 @@ async function mk(viewport = { width: 1100, height: 800 }, touch = false) {
   p.on('request', (r) => { if (r.url() === `${API}/plays` && r.method() === 'POST') p.sent.push({ body: r.postData(), auth: !!r.headers().authorization, ref: r.headers().referer }); });
   return p;
 }
-const open = async (p, id) => { await p.goto('about:blank'); await p.goto(`${URL}/games/${id}/#play`); await p.waitForSelector(`.gamemodal.${id} .gtitle`); await p.waitForTimeout(700); };
+const open = async (p, id) => { await p.goto('about:blank'); await p.goto(`${URL}/games/${id}/#play`); await p.waitForSelector(`.gamemodal.${id} .gtitle`, { state: 'attached' }); await p.waitForTimeout(700); };
 const games = (p) => p.sent.map((x) => JSON.parse(x.body).game).join();
 try {
   // The server: a number per game, no account needed, only games it knows.
   const before = await all();
-  check('the server has a number for every game', Object.keys(before).length === 34 && Object.values(before).every((n) => Number.isInteger(n) && n >= 0));
+  check('the server has a number for every game', Object.keys(before).length === 35 && Object.values(before).every((n) => Number.isInteger(n) && n >= 0));
   const r = await add({ game: 'claim' });
   check('a game adds one and the answer is the new number', r.status === 200 && (await r.json()).n === before.claim + 1 && (await all()).claim === before.claim + 1);
   check('two at the same moment both count', (await Promise.all([add({ game: 'claim' }), add({ game: 'claim' })])).every((x) => x.ok) && (await all()).claim === before.claim + 3);

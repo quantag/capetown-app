@@ -56,7 +56,8 @@ node e2e/call.mjs   # E2EE video call between two browsers (needs LiveKit)
   password and the letters are never readable on our server. `imap.ts`, `pop3.ts`, `smtp.ts` are the protocols,
   `box.ts` one mailbox for the window whichever it is, `mime.ts` writes and reads letters (reading by postal-mime),
   `clean.ts` reduces a letter's HTML (DOMPurify, no remote pictures) before `ui/Mail.tsx` shows it in a frame that can
-  run and load nothing. Passwords: `safe.ts` (behind the device's check, a passkey of its own) or the Vault; letters
+  run and load nothing. `pictures.ts` fetches a letter's pictures when the person asks, over `/picture-line`, a kind of
+  the Tester's line (`PICTURE_RELAY=all|admin|off`), and they enter the letter as data. Passwords: `safe.ts` (behind the device's check, a passkey of its own) or the Vault; letters
   are not kept on the device. `MAIL_RELAY=all|admin|off`. Tests: `apps/web/test/mail.test.ts` (run with tsx from
   apps/server), `apps/server/test/mail.test.ts`, and `e2e/mail.mjs`, which plays the mail servers itself
   (`e2e/fixtures/mail-servers.mjs`) with an authority of its own; only a development build reads that authority
@@ -64,7 +65,8 @@ node e2e/call.mjs   # E2EE video call between two browsers (needs LiveKit)
 - PC (Apps, Development, admins only for now): a Linux machine per account on the server. `deploy/pc/` is the service
   with the machines (a Docker of its own, gVisor, the door `door.mjs`), `deploy/pc.sh` sets it up, and what guards what
   stands in `deploy/README.md`, "PC". `apps/server/src/pc.ts` asks who may and passes the terminal on, through one socket
-  file (`PC_DOOR`); `lib/pc/line.ts` and `ui/Pc.tsx` are the app; `ui/TermScreen.tsx` is the terminal's screen, shared with
+  file (`PC_DOOR`); `lib/pc/line.ts` and `ui/Pc.tsx` are the app; `lib/pc/files.ts` is its files over SFTP, which FM and
+  `lib/code/server.ts` take for a server with the id `pc`; `ui/TermScreen.tsx` is the terminal's screen, shared with
   the SSH client. Tests: `apps/server/test/pc.test.ts`, `e2e/pc.mjs` (plays the service; `PC_REAL=1` for a real one).
 - Git (Apps, Development): repositories of GitHub and other git servers as folders on the Disk. `lib/git/worker.ts` is
   isomorphic-git in a worker with its files in memory; it has no network and no token. What it asks for goes through

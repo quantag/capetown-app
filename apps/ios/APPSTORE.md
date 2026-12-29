@@ -64,6 +64,7 @@ Nothing is used for tracking or advertising. Everything below is **linked to the
 - **App use** (`APP_USE`) is Product Interaction, **linked** to the user, for Analytics: which game or tool an account opened,
   when to a quarter of an hour and about how long, not of people who switched it off, kept 90 days. Not tracking in
   Apple's sense: nothing goes to or comes from another company. Declare it before it is switched on.
+  The same switch covers the apps an account has in Favorites, kept as keyed marks to count them.
 - **Visits** (`VISITS`, Analytics) are Product Interaction too, **not linked** to the user: pages and apps opened, with no
   account and no address. Declare them when they are switched on.
 - **Screen time.** Apple describes Product Interaction as "app launches, taps, clicks [...] or other information

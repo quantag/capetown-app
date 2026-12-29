@@ -7,8 +7,8 @@ import { staffCall } from './moderation';
 /** Settings, Backend (admin): what the server says about its nodes and services (its backend.ts). Reading only. */
 export interface BackendNode { id: string; host: string; pid: number; version: string; since: number; at: number; load1: number; cores: number; memUsed: number; memTotal: number; rss: number; diskFree: number; diskTotal: number; sockets: number; alive: boolean; me: boolean }
 export interface BackendDb { ok: boolean; ms: number; version?: string; size?: number; connections?: number; maxConnections?: number; accounts?: number; devices?: number }
-export interface BackendMonitor { at: number; parts: { code: string; down: boolean; since: number; note?: string }[] }
-export interface Backend { at: number; nodes: BackendNode[]; db: BackendDb; redis: 'ok' | 'down' | 'none'; monitor: BackendMonitor | null; cleanup: 'ok' | 'late' }
+export interface BackendMonitor { at: number; parts: { code: string; down: boolean; since: number; note?: string }[]; /** When parts went down and came back, the newest first (older servers don't send this). */ log?: { at: number; code: string; down: boolean }[] }
+export interface Backend { at: number; nodes: BackendNode[]; db: BackendDb; redis: 'ok' | 'down' | 'none'; monitor: BackendMonitor | null; /** The copy of the uploaded files on another server; null or missing when there is none. */ mirror?: { at: number; files: number; bytes: number; free: number; note: string } | null; cleanup: 'ok' | 'late' }
 
 /** The first call may ask for the passkey; `quiet` never does (the page refreshing itself must not open a prompt). */
 export const backendState = (quiet = false) => (quiet ? api<Backend>('GET', '/mod/backend') : staffCall(() => api<Backend>('GET', '/mod/backend')));
@@ -38,5 +38,5 @@ export const level = (used: number, warn: number, bad: number): Level => (used >
 
 /** Words for the monitor's part codes (the server's monitor-core.ts CODES). */
 export const PARTS: Record<string, string> = {
-  api: 'API', loop: 'API restarts', gate: 'API through the web server', site: 'Site', db: 'Database', redis: 'Redis', calls: 'Calls', disk: 'Disk', cert: 'Certificates',
+  api: 'API', loop: 'API restarts', gate: 'API through the web server', site: 'Site', db: 'Database', redis: 'Redis', calls: 'Calls', disk: 'Disk', cert: 'Certificates', mirror: 'Mirror of the files',
 };

@@ -4,6 +4,7 @@
 import { useState } from 'react';
 import { BRANCH, CHANGES, FILES, FROM, LOG, NAME } from '../lib/git/example';
 import { needAccount } from '../lib/guest';
+import { Full } from './Full';
 import { CommitRow, DiffView, G, Path, Sign, plural } from './GitParts';
 import { I, Icon } from './icons';
 import './git.css';
@@ -30,6 +31,7 @@ export default function GitTry({ onClose }: { onClose: () => void }) {
           <button className="secondary" name="git-pull" onClick={() => ask()}><Icon d={G.down} size={17} /> Pull</button>
           <button name="git-push" onClick={() => ask()}><Icon d={G.up} size={17} /> Push</button>
           <button className="secondary" name="git-own" onClick={() => ask()}>Clone my repository</button>
+          <Full app="git" wide />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <div className="gttabs" role="tablist">{(['changes', 'files', 'history'] as const).map((t) => <button key={t} role="tab" aria-selected={tab === t} name={`git-tab-${t}`} className={tab === t ? 'on' : ''} onClick={() => { setTab(t); setOpen(false); setAt(t === 'changes' ? CHANGES[0].path : t === 'files' ? FILES[0].path : LOG[0].c.oid); }}>{t === 'changes' ? `Changes (${CHANGES.length})` : t === 'files' ? 'Files' : 'History'}</button>)}</div>

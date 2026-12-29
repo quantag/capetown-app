@@ -6,7 +6,7 @@ import { VaultClosed } from '../vault/apps';
 import { childrenOf, cleanName, download, listing, newFolder, openDisk, pathOf, readItems, remove, upload, type Item, type Listing, type Open } from './disk';
 
 /**
- * The person's Disk as the one place for files of all apps: Documents, Spreadsheet, PDFs, PhotoEdit, eBook, Convert,
+ * The person's Disk as the one place for files of all apps: Documents, Spreadsheet, Slides, PDFs, PhotoEdit, eBook, Convert,
  * Mail and the code editor open files from it and save files to it (ui/useDisk.tsx, ui/DiskFiles.tsx). Only in the
  * messenger, never on the public pages.
  *
@@ -105,9 +105,9 @@ export const readFile = (i: Item): Promise<{ name: string; type: string; bytes: 
  * and the old one is taken away after. In between both are there; if taking away fails, both stay, and it is said.
  * It ends with the key it began with, also when the Disk is closed meanwhile.
  */
-export const putFile = (now: DiskNow, parent: string | null, name: string, data: Blob, instead?: Item, onProgress?: (p: number) => void): Promise<{ now: DiskNow; item: Item }> => during(async () => {
+export const putFile = (now: DiskNow, parent: string | null, name: string, data: Blob, instead?: Item, onProgress?: (p: number) => void, chat?: true): Promise<{ now: DiskNow; item: Item }> => during(async () => {
   if (data.size > now.fileMax) throw new Error(`This file is larger than a file on the Disk may be (${Math.floor(now.fileMax / 1_048_576)} MB).`);
-  const id = await upload(now.open, now.items.filter((x) => x.id !== instead?.id), parent, new File([data], instead?.name ?? name, { type: data.type }), onProgress);
+  const id = await upload(now.open, now.items.filter((x) => x.id !== instead?.id), parent, new File([data], instead?.name ?? name, { type: data.type }), onProgress, chat);
   const both = `Your file is on the Disk, but the one before it could not be taken away: there are two "${instead?.name}" in that folder now. Delete the older one in the Disk.`;
   const then = await again(now).catch(() => again(now)).catch(() => { throw new Error(instead ? both : 'The file was sent, but the Disk could not be read after it. Look at the Disk before you save again.'); });
   const item = then.items.find((x) => x.id === id);

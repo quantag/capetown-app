@@ -82,6 +82,9 @@ See `docs/DEVELOPMENT.md` for running locally and `deploy/README.md` for product
   off in Settings: which game or tool the account opened, when to a quarter of an hour, and how long in bands, kept for 90 days.
   Of games and rooms for several people only the day. Nothing of what was done inside. The administrator reads it by name
   (Analytics, Admin); each person sees their own in Settings, and switching it off there deletes it at once.
+- Favorites, while app use is on, and under the same switch: a keyed mark for each app an account has in Favorites, so that
+  the page of an app can say how many people do. The mark carries no name, but the server, which has the key, could work out
+  whose it is. No time is kept. The public sums are renewed once a day.
 - Visits, only if the operator switched them on (`VISITS`, off by default): for each visit to the information site or the
   messenger, the day, the site or link it came from, the country by the browser's time zone, the language, the kind of
   device, roughly how long it took, and its steps in order: pages, apps opened, games begun, the sign-in screen, whether

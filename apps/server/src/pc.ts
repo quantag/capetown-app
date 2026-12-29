@@ -42,10 +42,10 @@ function ask<T>(method: 'GET' | 'POST' | 'DELETE', path: string): Promise<T> {
     r.on('timeout', () => r.destroy(new PcNo('away'))); r.on('error', (e) => no(e instanceof PcNo ? e : new PcNo('away'))); r.end();
   });
 }
-/** A terminal in a machine: the raw stream, in frames (door.mjs). */
-function terminal(id: string, n: number, cols: number, rows: number): Promise<Socket> {
+/** A terminal in a machine, or its files (SFTP): the raw stream, in frames (door.mjs). */
+function far(id: string, what: string): Promise<Socket> {
   return new Promise((yes, no) => {
-    const r = request({ socketPath: config.pc.door, path: `/pc/${id}/terminal?n=${n}&cols=${cols}&rows=${rows}`, headers: { connection: 'Upgrade', upgrade: 'pc' }, timeout: 20_000 });
+    const r = request({ socketPath: config.pc.door, path: `/pc/${id}/${what}`, headers: { connection: 'Upgrade', upgrade: 'pc' }, timeout: 20_000 });
     r.on('upgrade', (_a, socket, head) => { socket.setTimeout(0); if (head.length) socket.unshift(head); yes(socket as Socket); });
     r.on('response', (a) => { let s = ''; a.setEncoding('utf8'); a.on('data', (b: string) => { if (s.length < 1000) s += b; }); a.on('end', () => { try { no(new PcNo(String(JSON.parse(s).no))); } catch { no(new PcNo('error')); } }); });
     r.on('timeout', () => r.destroy(new PcNo('away'))); r.on('error', (e) => no(e instanceof PcNo ? e : new PcNo('away'))); r.end();
@@ -113,7 +113,7 @@ export async function pc(app: FastifyInstance) {
 
   app.get('/pc', { websocket: true }, (socket, req) => {
     const ip = callerAddress(req.ip);
-    let far: Socket | null = null, unlisten: (() => void) | null = null, held = '', begun = false, ended = false, counted = true, check: NodeJS.Timeout | undefined;
+    let there: Socket | null = null, files = false, unlisten: (() => void) | null = null, held = '', begun = false, ended = false, counted = true, check: NodeJS.Timeout | undefined;
     const timer = setTimeout(() => end('timeout'), AUTH_MS);
     /** Ends the line, not the machine; `why` is a word the app has a sentence for. */
     const end = (why: string) => {
@@ -123,7 +123,7 @@ export async function pc(app: FastifyInstance) {
       if (counted) { counted = false; bump(waiting, ip, -1); }
       if (held) bump(open, held, -1);
       try { unlisten?.(); } catch { /* nothing to undo */ }
-      far?.destroy();
+      there?.destroy();
       try { socket.close(4000, why); } catch { try { socket.terminate(); } catch { /* gone */ } }
     };
     bump(waiting, ip, 1);
@@ -132,7 +132,7 @@ export async function pc(app: FastifyInstance) {
     if ((waiting.get(ip) ?? 0) > WAITING_PER_ADDRESS) return end('many');
 
     const begin = async (raw: Buffer) => {
-      let m: { token?: unknown; n?: unknown; cols?: unknown; rows?: unknown };
+      let m: { token?: unknown; files?: unknown; n?: unknown; cols?: unknown; rows?: unknown };
       try { m = JSON.parse(raw.toString('utf8')); } catch { return end('protocol'); }
       if (typeof m !== 'object' || m === null) return end('protocol');
       const { token, n, cols, rows } = m;
@@ -145,7 +145,8 @@ export async function pc(app: FastifyInstance) {
       };
       const s = await allowed();
       if (!s) return end('unauthorized');
-      if (!whole(n, 1, 99) || !whole(cols, 2, 500) || !whole(rows, 2, 300)) return end('protocol');
+      files = m.files === true;
+      if (!files && (!whole(n, 1, 99) || !whole(cols, 2, 500) || !whole(rows, 2, 300))) return end('protocol');
       if (ended) return;
       if ((open.get(s.userId) ?? 0) >= LINES) return end('many');
       held = s.userId; bump(open, held, 1);
@@ -157,18 +158,20 @@ export async function pc(app: FastifyInstance) {
       check = setInterval(() => { allowed().then((ok) => { if (!ok) end('unauthorized'); }).catch(() => { /* asked again in a minute */ }); }, CHECK_MS);
 
       const id = machineOf(s.userId);
+      const before = await ask<{ is: string }>('GET', `/pc/${id}`);
+      // The first start is made in the window of PC, which says what the server can read.
+      if (files && before.is === 'none') return end('none');
       // Written down before it exists, so that no machine is ever left that nobody can name.
       await pool.query('INSERT INTO pcs (id, user_id) VALUES ($1,$2) ON CONFLICT (id) DO UPDATE SET user_id=$2', [id, s.userId]);
-      const before = await ask<{ is: string }>('GET', `/pc/${id}`);
       if (before.is !== 'on') {
         await ask('POST', `/pc/${id}/start?staff=1`);
         await pool.query('INSERT INTO pc_starts (user_id) VALUES ($1)', [s.userId]);
       }
       if (ended) return;
-      const f = await terminal(id, n, cols, rows);
+      const f = await far(id, files ? 'files' : `terminal?n=${n}&cols=${cols}&rows=${rows}`);
       f.on('error', () => end('closed'));
       if (ended) return void f.destroy();
-      far = f;
+      there = f;
       socket.send('{"t":"open"}');
       let had: Buffer = Buffer.alloc(0), why = 'closed';
       f.on('close', () => end(why));
@@ -194,12 +197,13 @@ export async function pc(app: FastifyInstance) {
         begin(b).catch((e) => { if (e instanceof PcNo) return end(e.word); req.log.warn({ err: String(e?.code ?? e?.name ?? 'error') }, 'pc line failed'); end('error'); });
         return;
       }
-      if (!far) return; // sizes and keys before the terminal is there are of no use
-      if (isBinary) { if (!far.write(frame(0, b))) socket.pause(); return; }
+      if (!there) return; // sizes and keys before the terminal is there are of no use
+      if (isBinary) { if (!there.write(frame(0, b))) socket.pause(); return; }
+      if (files) return end('protocol');
       let m: { cols?: unknown; rows?: unknown } | null = null;
       try { m = b.length > 200 ? null : JSON.parse(b.toString('utf8')); } catch { /* below */ }
       if (!m || !whole(m.cols, 2, 500) || !whole(m.rows, 2, 300)) return end('protocol');
-      far.write(frame(1, Buffer.from(JSON.stringify({ cols: m.cols, rows: m.rows }))));
+      there.write(frame(1, Buffer.from(JSON.stringify({ cols: m.cols, rows: m.rows }))));
     });
   });
 }

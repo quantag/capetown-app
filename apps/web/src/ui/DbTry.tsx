@@ -7,6 +7,7 @@ import { dirty, noDraft, readOnly } from '../lib/db/edit';
 import { FIRST, NotHere, SCHEMA, TABLES, runExample, type ExTable } from '../lib/db/example';
 import type { Result } from '../lib/db/wire';
 import { needAccount } from '../lib/guest';
+import { Full } from './Full';
 import { ColumnForm, Columns, EditGrid, useDraft, useLeave, type Guard } from './DbEdit';
 import { Paged, Pager } from './DbGrid';
 import { I, Icon } from './icons';
@@ -130,6 +131,7 @@ export default function DbTry({ onClose }: { onClose: () => void }) {
           <button className="round flat dbtreebtn" name="db-tree" aria-label="Tables" aria-pressed={side} onClick={() => setSide(!side)}><Icon d={TREE} /></button>
           <b className="grow dbtitle">Example database</b>
           <button className="secondary dbsmall" name="db-own" onClick={() => ask()}>Add my database</button>
+          <Full app="db" wide />
           <button className="round flat" aria-label="Close" onClick={() => leave(onClose)}><Icon d={I.close} /></button>
         </header>
         <div className="dbmain">

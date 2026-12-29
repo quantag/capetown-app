@@ -4,6 +4,7 @@
 import { b64, concat, dec, enc } from '../bytes';
 import { Line, LineError, refusedWords, xoauth2, type Place, type Secret } from './line';
 import { Tokens, fromUtf7, str, type Tok } from './words';
+import { ORDER, shownPath } from './tree';
 
 /**
  * IMAP, as much as the Mail tool needs: signing in, the folders, a page of a folder, one letter, marks, moving, deleting,
@@ -12,13 +13,12 @@ import { Tokens, fromUtf7, str, type Tok } from './words';
 const quote = (s: string) => `"${s.replace(/[\\"]/g, '\\$&')}"`;
 
 export type Role = 'inbox' | 'sent' | 'drafts' | 'trash' | 'junk' | 'archive' | '';
-export interface Folder { /** As the server writes it. */ id: string; name: string; role: Role; /** It holds no letters itself. */ empty?: boolean }
+export interface Folder { /** As the server writes it. */ id: string; name: string; role: Role; /** It holds no letters itself. */ empty?: boolean; /** The names of the folders it lies in, and its own. */ path?: string[] }
 export interface Raw { uid: number; flags: string[]; size: number; date: number; head: Uint8Array }
 export class Refused extends Error { constructor(message: string, public signIn = false) { super(message); } }
 
 const ROLES: [RegExp, Role][] = [[/\\sent/i, 'sent'], [/\\drafts/i, 'drafts'], [/\\trash/i, 'trash'], [/\\junk/i, 'junk'], [/\\(archive|all)/i, 'archive']];
 const BY_NAME: [RegExp, Role][] = [[/^(sent|sent (items|messages|mail)|gesendet|gesendete (elemente|objekte))$/i, 'sent'], [/^(drafts?|entw\u00fcrfe)$/i, 'drafts'], [/^(trash|deleted (items|messages)|papierkorb|gel\u00f6scht(e elemente)?|bin)$/i, 'trash'], [/^(junk|spam|junk e-?mail|bulk mail)$/i, 'junk'], [/^(archive?|archiv)$/i, 'archive']];
-const ORDER: Role[] = ['inbox', 'drafts', 'sent', 'archive', 'junk', 'trash', ''];
 const FIELDS = 'BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID CONTENT-TYPE)]';
 
 export class Imap {
@@ -44,7 +44,7 @@ export class Imap {
       }
       if (!line.encrypted) throw new LineError('The connection is not encrypted, so the password was not sent.', 'certificate');
       await me.capability();
-      if (me.caps.has('LOGINDISABLED')) throw new Refused('This mail server takes no password here. It may want a sign-in through its own site, which Mail cannot do yet.', true);
+      if (me.caps.has('LOGINDISABLED')) throw new Refused('This mail server takes no password from a mail program: it wants a sign-in at its provider. Mail has that for Microsoft.', true);
       try {
         // Text of a given length, so that every sign of a password arrives as it is.
         // A token of the provider: in one line. Refused, the server says why and waits; `run` answers that with "*".
@@ -117,18 +117,20 @@ export class Imap {
 
   async folders(): Promise<Folder[]> {
     const { data } = await this.run('LIST "" "*"');
-    const out: Folder[] = [];
+    const out: Folder[] = [], marked = new Set<string>();
     for (const d of data) {
       if (str(d[0]).toUpperCase() !== 'LIST' || !Array.isArray(d[1])) continue;
       const flags = d[1].map(str).join(' '), id = str(d[3]), sep = str(d[2]);
       const name = fromUtf7(id), leaf = sep ? name.split(sep).pop()! : name;
       let role: Role = id.toUpperCase() === 'INBOX' ? 'inbox' : ROLES.find(([r]) => r.test(flags))?.[1] ?? '';
+      if (role) marked.add(id);
       if (!role) role = BY_NAME.find(([r]) => r.test(leaf))?.[1] ?? '';
-      out.push({ id, name: role === 'inbox' ? 'Inbox' : sep ? name.split(sep).join(' / ') : name, role, ...(/\\noselect/i.test(flags) ? { empty: true } : {}) });
+      const path = sep ? name.split(sep).filter(Boolean) : [name];
+      out.push({ id, name: role === 'inbox' ? 'Inbox' : shownPath(path).path.join(' / '), role, path, ...(/\\noselect/i.test(flags) ? { empty: true } : {}) });
     }
     // One folder per role: the server's own mark wins over a guess by name, which came later in the list or not.
     const seen = new Set<Role>();
-    for (const f of [...out].sort((a, b) => Number(BY_NAME.some(([r]) => r.test(a.name))) - Number(BY_NAME.some(([r]) => r.test(b.name))))) { if (f.role && seen.has(f.role)) f.role = ''; else if (f.role) seen.add(f.role); }
+    for (const f of [...out].sort((a, b) => Number(!marked.has(a.id)) - Number(!marked.has(b.id)))) { if (f.role && seen.has(f.role)) f.role = ''; else if (f.role) seen.add(f.role); }
     return out.sort((a, b) => ORDER.indexOf(a.role) - ORDER.indexOf(b.role) || a.name.localeCompare(b.name));
   }
 

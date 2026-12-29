@@ -10,7 +10,7 @@ const URL = process.env.APP_URL ?? 'http://localhost:5173';
 // What a visitor's page tells or asks the server: how often each game was played (e2e/plays.mjs), and the steps of the visit (e2e/analytics.mjs).
 const PLAYS = `${process.env.API_URL ?? 'http://localhost:8080'}/plays`;
 const SHOTS = '/mnt/project-files/capetown/games-web';
-const ONE = ['doubles', 'mines', 'bricks', 'sudoku', 'maze', 'blocks', 'claim', 'skyguard', 'fives', 'solitaire', 'python', 'rooftops', 'cellars', 'crates', 'salvo', 'buggies', 'rotors', 'pit', 'ahoy', 'coconuts', 'bomber', 'hanoi', 'volley', 'homeguard', 'kingdoms', 'empires', 'preferans', 'trains', 'builder', 'pizza', 'penguins'];
+const ONE = ['doubles', 'mines', 'bricks', 'sudoku', 'maze', 'blocks', 'claim', 'skyguard', 'fives', 'solitaire', 'python', 'rooftops', 'cellars', 'crates', 'salvo', 'buggies', 'rotors', 'pit', 'ahoy', 'coconuts', 'bomber', 'hanoi', 'volley', 'homeguard', 'kingdoms', 'empires', 'preferans', 'trains', 'builder', 'pizza', 'penguins', 'fashion'];
 const TWO = ['chess', 'checkers', 'reversi'];
 const b = await chromium.launch();
 const errors = [];
@@ -22,7 +22,7 @@ try {
   const ctx0 = await b.newContext({ javaScriptEnabled: false });
   const raw = await ctx0.newPage();
   await raw.goto(`${URL}/games/`);
-  check('list page without scripts', /^Free browser games/.test(await raw.title()) && (await raw.locator('a.gplay').count()) === 34 && (await raw.getAttribute('link[rel=canonical]', 'href')).endsWith('/apps/games/'));
+  check('list page without scripts', /^Free browser games/.test(await raw.title()) && (await raw.locator('a.gplay').count()) === 35 && (await raw.getAttribute('link[rel=canonical]', 'href')).endsWith('/apps/games/'));
   const titles = new Set();
   for (const id of [...ONE, ...TWO]) {
     await raw.goto(`${URL}/games/${id}/`);
@@ -30,7 +30,7 @@ try {
     titles.add(t);
     if (!t.startsWith(h1) || !canon.startsWith('https://gatecape.com/apps/games/') || ld['@type'] !== 'VideoGame' || !(await raw.textContent('.gseo')).includes('How to play')) check(`page of ${id} without scripts`, false);
   }
-  check('thirty-four game pages with their own titles', titles.size === 34);
+  check('thirty-five game pages with their own titles', titles.size === 35);
   await raw.goto(`${URL}/games/mines`);
   check('address without the last slash', (await raw.title()).startsWith('Mines'));
   const map = await (await ctx0.request.get(`${URL}/sitemap.xml`)).text();
@@ -47,7 +47,7 @@ try {
     p.on('request', (r) => asked.push(r.url()));
     await p.goto(`${URL}/games/`);
     await p.waitForSelector('a.gplay[data-game]');
-    check(`${name}: the page replaced the written words`, !(await p.$('.gseo')) && (await p.locator('a.gplay').count()) === 34);
+    check(`${name}: the page replaced the written words`, !(await p.$('.gseo')) && (await p.locator('a.gplay').count()) === 35);
     check(`${name}: nothing sideways`, await p.evaluate(() => document.querySelector('.gsite').scrollWidth <= innerWidth));
     await p.screenshot({ path: `${SHOTS}/list-${name}.png` }).catch(() => {});
     // Every game for one has a page of its own, which opens nothing by itself; Play opens the window over it, and closing leads back to the page.
@@ -169,7 +169,7 @@ try {
     const dbs = await p.evaluate(async () => (await indexedDB.databases()).map((d) => d.name));
     check(`${name}: its own store`, dbs.length === 1 && dbs[0] === 'capetown-games' && (await p.evaluate(() => localStorage.getItem('capetown.accounts'))) === null);
     const origin = new globalThis.URL(URL).origin;
-    const foreign = asked.filter((u) => !u.startsWith(origin) && !u.startsWith('data:') && !u.startsWith('blob:') && u !== PLAYS && u !== PLAYS.replace('/plays', '/visit'));
+    const foreign = asked.filter((u) => !u.startsWith(origin) && !u.startsWith('data:') && !u.startsWith('blob:') && u !== PLAYS && u !== PLAYS.replace('/plays', '/visit') && u !== PLAYS.replace('/plays', '/favorites'));
     const heavy = asked.filter((u) => /mls|engine\.ts|livekit|\/lib\/api\.ts|accounts\.google/.test(u));
     check(`${name}: asks only for its own files`, foreign.length === 0 && heavy.length === 0);
     if (foreign.length || heavy.length) console.log(foreign, heavy);

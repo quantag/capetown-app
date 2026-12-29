@@ -7,7 +7,7 @@
 # What a new PC starts with. It is packed into the image and taken from there, so nothing is downloaded for a new PC.
 FROM ubuntu:24.04 AS machine
 RUN apt-get update \
- && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl wget git nano vim-tiny less htop tmux python3 python3-pip python3-venv unzip xz-utils bzip2 file procps bash-completion locales tzdata man-db \
+ && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ca-certificates curl wget git nano vim-tiny less htop tmux python3 python3-pip python3-venv unzip xz-utils bzip2 file procps bash-completion openssh-sftp-server locales tzdata man-db \
  && rm -rf /var/lib/apt/lists/* /var/cache/apt/archives/*.deb \
  && { locale-gen C.UTF-8 >/dev/null 2>&1 || true; }
 COPY motd /etc/motd

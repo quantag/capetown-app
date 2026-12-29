@@ -14,10 +14,15 @@ import { pack, type Place } from './people';
 export const GHOST_MS = 2000, GHOST_STILL_MS = 10_000;
 const plain = { credentials: 'omit', referrerPolicy: 'strict-origin' } as const;
 /** What is sent: the id, the place, and ".s" for a shadow. */
-export const ghostLine = (id: string, p: Place, shadow: boolean) => `${id}.${btoa(String.fromCharCode(...pack(p)))}${shadow ? '.s' : ''}`;
+export const ghostLine = (id: string, p: Place, shadow: boolean) => `${id}.${btoa(String.fromCharCode(...pack({ ...p, ride: 0 })))}${shadow ? '.s' : ''}`;
+
+const newId = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(12)))).replace(/\+/g, '-').replace(/\//g, '_');
+/** A visitor's own number as long as the page is open, so that they are counted once whether they walk alone or meet the others. */
+let visit = '';
+export const visitId = () => (visit ||= newId());
 
 export function walkAsGhost(where: () => Place | null, shadow: boolean): () => void {
-  const id = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(12)))).replace(/\+/g, '-').replace(/\//g, '_');
+  const id = shadow ? newId() : visitId();
   let gone = false, last = '', lastAt = 0, timer: ReturnType<typeof setInterval> | undefined;
   const tell = () => {
     const p = document.hidden ? null : where(); if (!p) return;

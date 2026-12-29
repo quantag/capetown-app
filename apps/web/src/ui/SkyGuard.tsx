@@ -181,7 +181,7 @@ function SkyGuardGame({ onClose, duel, onChallenge }: { onClose: () => void; due
   const status = !hud ? '' : over ? 'No life left.' : hud.paused ? 'Paused.' : hud.phase === 'ready' ? 'Tap, click or press Space to start the wave.' : full && hud.ground ? 'The Pulse is ready: it clears the ground.' : 'Aim with your finger, the mouse or the arrow keys. Hold to fire.';
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal gamemodal skyguard" onClick={(e) => e.stopPropagation()} data-skyguard={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-wave={hud?.wave ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
+      <div className="modal gamemodal gside skyguard" onClick={(e) => e.stopPropagation()} data-skyguard={hud ? (hud.paused ? 'paused' : hud.phase) : ''} data-wave={hud?.wave ?? ''} data-lives={hud?.lives ?? ''} data-duel={duel ? (done ? 'done' : 'play') : undefined}>
         <GameHead game="skyguard" duel={!!duel} title={duel ? 'Paratrooper challenge' : 'Paratrooper'} about={<>{duel ? 'A challenge: everyone in the chat plays from wave 1 against the same sky. You have one try; your score goes into the chat, end-to-end encrypted. ' : ''}Planes let jumpers down on parachutes; one who lands walks to your gun and takes a life. Shoot the plane, the jumper or the parachute. Ten hits fill the Pulse, which clears the ground once. The game and your best score stay on this device, so it works with no connection too.</>} onClose={onClose} />
         <div className="body">
           {hud && <>

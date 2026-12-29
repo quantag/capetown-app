@@ -20,6 +20,7 @@ import { perMl, strength, table as loadTable, type Table } from '../lib/food/tab
 import { isGuest, needAccount } from '../lib/guest';
 import { OWN_BAR } from '../lib/keyboard';
 import { H24 } from '../lib/time';
+import { Full } from './Full';
 import { I, Icon } from './icons';
 import './food.css';
 
@@ -194,6 +195,7 @@ export default function Food({ onClose }: { guest?: boolean; onClose: () => void
             <button className="round flat" name="food-next" aria-label="The day after" disabled={day >= today} onClick={() => { setClock(null); setDay(shift(day, 1)); }}><Icon d={F.right} /></button>
           </nav>}
           <button className="round flat" name="food-me" aria-label="About you" title="About you" onClick={() => setDialog({ d: 'me' })}><Icon d={F.person} /></button>
+          <Full app="food" />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <div className="body">

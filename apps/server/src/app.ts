@@ -23,6 +23,7 @@ import { pg } from './pg.js';
 import { pc } from './pc.js';
 import { probes } from './probe.js';
 import { watches } from './watch.js';
+import { control } from './control.js';
 import { beats, heardFrom } from './beat.js';
 import { watchAttacks } from './attacks.js';
 import { rateLimit } from './ratelimit.js';
@@ -32,10 +33,10 @@ function trustProxy(): (addr: string, hop: number) => boolean {
   return (_addr, hop) => hop < config.trustProxyHops;
 }
 
-/** What the information site's games and tools pages may ask for: the public halls of fame, how often games are played, the note of a visit (visits.ts), the forecast, the orbits of satellites, the Market's list, and whether the village takes visitors' places. */
-const INFO_ROUTES = new Set(['/fame/public', '/plays', '/visit', '/weather', '/sky/satellites', '/market', '/city/open']);
-/** And the Market's listings and their photos, which are open to everybody (market.ts). Nothing of an account is behind these paths. */
-const INFO_MARKET = /^\/market\/[a-z2-9]{10}(\/photo\/[0-5])?$/;
+/** What the information site's games and tools pages may ask for: the public halls of fame, how often games are played, how many have an app in Favorites, the note of a visit (visits.ts), the forecast, the orbits of satellites, the Market's list, the houses on the kind planet, whether the village takes visitors' places, and a visitor's own seat in it (city.ts). */
+const INFO_ROUTES = new Set(['/fame/public', '/plays', '/favorites', '/visit', '/weather', '/sky/satellites', '/market', '/city/open', '/city/guest', '/city/guest/stay', '/city/guest/leave', '/city/guest/look', '/houses']);
+/** And the Market's listings and their photos (market.ts) and single houses (houses.ts), which are open to everybody. Nothing of an account is behind these paths. */
+const INFO_MARKET = /^(\/market\/[a-z2-9]{10}(\/photo\/[0-5])?|\/houses\/[1-9][0-9]{0,2})$/;
 
 export async function buildApp() {
   // Request logs keep the method and path only: query strings can hold emails and signed attachment links.
@@ -50,8 +51,9 @@ export async function buildApp() {
   });
   const allow = { origin: config.corsOrigins, credentials: false, methods: ['GET', 'HEAD', 'POST', 'PUT', 'DELETE'] };
   const allowInfo = { ...allow, origin: [...config.corsOrigins, ...config.infoOrigins], methods: ['GET', 'HEAD', 'POST'] };
-  await app.register(cors, () => (req: FastifyRequest, done: (e: Error | null, o: typeof allow) => void) =>
-    done(null, config.infoOrigins.length && (INFO_ROUTES.has(req.url.split('?')[0]) || INFO_MARKET.test(req.url.split('?')[0])) ? allowInfo : allow));
+  // The question a browser sends before a request would name in the log what the request itself keeps out of it.
+  await app.register(cors, { logLevel: 'silent', delegator: (req: FastifyRequest, done: (e: Error | null, o: typeof allow) => void) =>
+    done(null, config.infoOrigins.length && (INFO_ROUTES.has(req.url.split('?')[0]) || INFO_MARKET.test(req.url.split('?')[0])) ? allowInfo : allow) });
   await app.register(websocket, { options: { maxPayload: 64 * 1024 } });
   // PostgreSQL's ways of saying "this value cannot be stored or compared": a zero byte in text, text that is not a
   // number, date or id, a value out of range or too long. That is the caller's mistake, not the server's.
@@ -107,8 +109,9 @@ export async function buildApp() {
   });
   await app.register(api);
   await app.register(ws);
+  // (And `control`, which speaks to the first server through a folder that only its own nodes have.)
   // Nothing that people may point at an address of their choice leaves from a node on somebody's other server.
   // A new route of this kind goes in here, and its address into HOME_ONLY in deploy/nodes.sh.
-  if (!config.away) for (const line of [ssh, vpn, mail, tester, pg, pc, probes, watches, beats]) await app.register(line);
+  if (!config.away) for (const line of [ssh, vpn, mail, tester, pg, pc, probes, watches, beats, control]) await app.register(line);
   return app;
 }

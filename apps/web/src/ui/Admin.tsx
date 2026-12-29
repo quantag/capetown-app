@@ -5,6 +5,7 @@ import { useMemo, useState } from 'react';
 import { ago, agoUse, appName, lastUse, apps as readApps, people as readPeople, use as readUse, type AppsState, type People, type Person, type Use } from '../lib/admin/admin';
 import { duration } from '../lib/screentime';
 import { dateTime } from '../lib/time';
+import { Full } from './Full';
 import { SPANS, Wait, useRead } from './adminKit';
 import { Backend } from './Backend';
 import { I, Icon } from './icons';
@@ -165,6 +166,7 @@ export default function Admin({ onClose }: { onClose: () => void }) {
         <header>
           {back && <button className="round flat" name="ad-back" aria-label="Back" title="Back" onClick={back}><Icon d={I.back} /></button>}
           <b>{person ? person.name : app ? nameOf(app).name : 'Admin'}</b>
+          <Full app="admin" />
           <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <div className="body">
