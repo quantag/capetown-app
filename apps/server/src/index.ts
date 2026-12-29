@@ -9,6 +9,7 @@ import { dbAccount, migrate, pool } from './db.js';
 import { sendDueWakeups } from './push.js';
 import { OPEN_EVIDENCE_DAYS, tidyReports } from './mod.js';
 import { schedule, type Turns } from './jobs.js';
+import { sweepPcs } from './pc.js';
 import { leaveNodes, nodeId, startNode } from './node.js';
 import { startShared } from './shared.js';
 import { KEEP_DAYS } from './screentime.js';
@@ -17,7 +18,9 @@ import { LINES_DAYS } from './ssh.js';
 import { SOURCE_DAYS, SUM_DAYS, readHost, tidyAttacks } from './attacks.js';
 import { KEEP_DAYS as VISIT_DAYS, tidyVisits } from './visits.js';
 import { startHub } from './hub.js';
+import { nameOldPasskeys } from './passkeys.js';
 import { expire, startFiles, sweep } from './files.js';
+import { expireLifts } from './newcomer.js';
 
 // Last line of defence: an error that nothing caught is logged and the server keeps serving everyone else.
 // Every such line is a bug to fix (search the log for ALERT); it must never be a way to switch the service off.
@@ -32,6 +35,7 @@ process.on('unhandledRejection', lastResort('unhandledRejection'));
 process.on('uncaughtException', lastResort('uncaughtException'));
 
 await migrate();
+await nameOldPasskeys();
 await keepDeviceSessions();
 await startHub();
 startShared();
@@ -103,6 +107,7 @@ schedule('queues', HOUR, async () => {
 
 schedule('sessions', HOUR, async () => {
   await pool.query(`DELETE FROM sessions WHERE expires_at < now()`);
+  await expireLifts();
   return count(`SELECT count(*)::int AS n FROM sessions WHERE expires_at < now()`);
 }, app.log, { turns });
 
@@ -141,6 +146,13 @@ schedule('probe-lines', HOUR, async () => {
 schedule('ssh-lines', HOUR, async () => {
   await pool.query(`DELETE FROM ssh_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
   return count(`SELECT count(*)::int AS n FROM ssh_lines WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+}, app.log, { turns });
+
+// The machines of "PC" (pc.ts): on the server they run on, whatever happened to the accounts is done to them too.
+if (config.pc.who !== 'off' && !config.away) schedule('pcs', 60_000, sweepPcs, app.log, { turns });
+schedule('pc-starts', HOUR, async () => {
+  await pool.query(`DELETE FROM pc_starts WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
+  return count(`SELECT count(*)::int AS n FROM pc_starts WHERE at < now() - make_interval(days => $1)`, [LINES_DAYS]);
 }, app.log, { turns });
 
 schedule('screentime', HOUR, async () => {

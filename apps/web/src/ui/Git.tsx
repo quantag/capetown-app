@@ -10,22 +10,25 @@ import { readDisk } from '../lib/code/disk';
 import { OPEN_BYTES, readBytes, type CodeFile } from '../lib/code/store';
 import { hasFolders, toFolder, toZip } from '../lib/git/computer';
 import type { Diff } from '../lib/git/diff';
+import { placeOf, type Certs, type Question } from '../lib/git/certs';
 import { GitError, type Door } from '../lib/git/engine';
 import { GITHUB, TOKEN_PAGE, reposOf, whoami, type Repo as OnGithub } from '../lib/git/github';
 import { httpsDoor } from '../lib/git/https';
 import { pageOf, readRemote, repoName, shortName, type Remote } from '../lib/git/remote';
 import { Repo, removeRepo, reposOn, type Found, type Row, type Ways } from '../lib/git/repo';
 import { newGitKey, sshDoor, usableKeys } from '../lib/git/ssh';
-import { ACCOUNTS_MAX, accountTitle, change, entryFor, keptFor, loadBook, meOf, plainName, setMe, type Account, type Book } from '../lib/git/store';
+import { ACCOUNTS_MAX, accountTitle, certOf, change, entryFor, forgetCert, keepCert, keptFor, secretOk, userOk, loadBook, meOf, plainName, setMe, type Account, type Book, type Cert } from '../lib/git/store';
 import { dropTokens, forgetToken, tokenOf } from '../lib/git/tokens';
 import type { Author, CommitInfo, TreeChange } from '../lib/git/types';
 import type { HostKey, Key } from '../lib/ssh/store';
 import { dateTime } from '../lib/time';
 import { onToolsArrived } from '../lib/tools/changed';
+import { pairs } from '../lib/db/cert';
 import { copyPlain } from '../lib/vault/clip';
 import { VaultClosed, vaultChoose, vaultKeep, vaultRemoveIf } from '../lib/vault/apps';
 import { CommitRow, DiffView, G, Path, Sign, plural } from './GitParts';
 import { I, Icon } from './icons';
+import { CloseX, ToolBox, TYPED, type Unsaved } from './ToolBox';
 import './sheet.css';
 import './ssh.css';
 import './git.css';
@@ -41,20 +44,13 @@ const CodeInChats = lazy(() => import('./CodeInChats'));
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 type Step = { text: string; part?: number } | null;
 type HostAsk = { host: string; now: HostKey; was?: HostKey; done: (ok: boolean) => void };
-type Page = { is: 'list' } | { is: 'clone'; address?: string } | { is: 'accounts' };
+type CertAskOf = { q: Question; done: (ok: boolean) => void };
+/** `need`: a clone was refused at this address for want of an account; after one was added it goes back to the clone. */
+type Page = { is: 'list' } | { is: 'clone'; address?: string } | { is: 'accounts'; need?: Remote & { address: string } };
+/** What the X asks while something runs. */
+const RUNNING: Unsaved = { title: 'Stop and close Git?', text: 'It is still at work. What is not finished is stopped.', yes: 'Stop and close' };
 
-const Box = ({ name, onBack, onClose, children }: { name: string; onBack?: () => void; onClose: () => void; children: ReactNode }) => (
-  <div className="backdrop top" onClick={onBack ?? onClose}>
-    <div className="modal shshelf gtbox" data-git={name} onClick={(e) => e.stopPropagation()}>
-      <header>
-        {onBack && <button className="round flat" name="git-back" aria-label="Back" onClick={onBack}><Icon d={I.back} /></button>}
-        <b className="grow">{name}</b>
-        {!onBack && <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>}
-      </header>
-      <div className="body">{children}</div>
-    </div>
-  </div>
-);
+const Box = (p: { name: string; onBack?: () => void; onClose: () => void; unsaved?: Unsaved | false | null; children: ReactNode }) => <ToolBox back="git-back" over="" box="shshelf gtbox" {...p} />;
 const Ask = ({ onClose, children }: { onClose: () => void; children: ReactNode }) => (
   <div className="backdrop top" onClick={(e) => { e.stopPropagation(); onClose(); }}><div className="modal confirm gtask" role="dialog" onClick={(e) => e.stopPropagation()}>{children}</div></div>
 );
@@ -78,6 +74,7 @@ export default function Git({ onClose }: { onClose: () => void }) {
   const [err, setErr] = useState<string | null>(null);
   const [gone, setGone] = useState<Found | null>(null);
   const [host, setHost] = useState<HostAsk | null>(null);
+  const [cert, setCert] = useState<CertAskOf | null>(null);
   const [me, setMeAsk] = useState<{ done: (a: Author | null) => void } | null>(null);
   const live = useRef(true), repoR = useRef<Repo | null>(null), abort = useRef<AbortController | null>(null);
   repoR.current = repo;
@@ -93,7 +90,7 @@ export default function Git({ onClose }: { onClose: () => void }) {
     void loadAccounts(); void load();
     // The Disk's key was let go, or GateCape locked: everything that was read with it goes from the screen too.
     const drop = () => { abort.current?.abort(); repoR.current?.stop(); setRepo(null); setNow(null); setStep(null); setPage({ is: 'list' }); setShut('The Disk was closed. Open it again to go on.'); };
-    const offs = [onToolsArrived(() => void loadAccounts()), onDiskClosed(() => { if (live.current) drop(); }), onLock(() => { if (isLocked()) { setHost((h) => { h?.done(false); return null; }); setMeAsk((m) => { m?.done(null); return null; }); } })];
+    const offs = [onToolsArrived(() => void loadAccounts()), onDiskClosed(() => { if (live.current) drop(); }), onLock(() => { if (isLocked()) { setHost((h) => { h?.done(false); return null; }); setCert((c) => { c?.done(false); return null; }); setMeAsk((m) => { m?.done(null); return null; }); } })];
     return () => { live.current = false; for (const f of offs) f(); abort.current?.abort(); repoR.current?.close(); dropTokens(); closeDisk(); };
   }, [load, loadAccounts]);
 
@@ -118,11 +115,16 @@ export default function Git({ onClose }: { onClose: () => void }) {
       }
       const token = a ? await tokenOf(a) : undefined;
       abort.current = new AbortController();
-      const stop = abort.current;
-      const d = httpsDoor(remote, pushing, a && token ? { user: a.user, token } : null, stop.signal, say, (p) => { if (live.current) setErr(`The server has this repository at ${remote.host}/${p.replace(/\.git$/, '')} now.`); });
+      const stop = abort.current, place = placeOf(remote);
+      const certs: Certs = {
+        known: async () => certOf(await loadBook(), place),
+        ask: (q, off) => new Promise<boolean>((done) => { if (!live.current || off.aborted) return done(false); off.addEventListener('abort', () => done(false), { once: true }); setCert({ q, done }); }).finally(() => { if (live.current) setCert(null); }),
+        keep: async (print) => { await keepCert(place, print); await loadAccounts(); },
+      };
+      const d = httpsDoor(remote, pushing, a && token ? { user: a.user, token } : null, stop.signal, say, (p) => { if (live.current) setErr(`The server has this repository at ${remote.host}/${p.replace(/\.git$/, '')} now.`); }, certs);
       return { ...d, close: () => { d.close(); stop.abort(); } };
     },
-  }), [say]);
+  }), [say, loadAccounts]);
 
   const open = async (f: Found) => {
     if (!now) return;
@@ -147,18 +149,19 @@ export default function Git({ onClose }: { onClose: () => void }) {
       <button className={host.was ? 'danger' : ''} name="git-hostyes" onClick={() => host.done(true)}>{host.was ? 'Take the new key' : 'It is right, connect'}</button>
       <button className="secondary" onClick={() => host.done(false)}>Cancel</button>
     </Ask>}
+    {cert && <CertAsk {...cert} />}
     {me && <MeAsk done={me.done} />}
   </>;
 
   const line = engine.config.gitLine, may = line === 'all' || (line === 'admin' && engine.role === 'admin');
   if (repo) return <><Work key={repo.root.id} repo={repo} may={may} step={step} setStep={setStep} note={err} setNote={setErr} author={author} onBack={back} onClose={onClose} onAccounts={() => { back(); setPage({ is: 'accounts' }); }}
     reopen={async () => { const n = await diskNow(), root = n.items.find((i) => i.id === repo.root.id); if (!root) throw new Error('This repository is not on the Disk any more.'); const r = await Repo.open(n, root, { say, door: (p) => waysFor(repo.remote, () => repo.account).door(p) }); if (live.current) setRepo(r); else r.close(); return r; }} />{over}</>;
-  if (page.is === 'accounts' && book) return <><Accounts book={book} may={may} onBook={loadAccounts} onBack={() => setPage({ is: 'list' })} onClose={onClose} />{over}</>;
-  if (page.is === 'clone' && book && now) return <><Clone now={now} book={book} address={page.address} step={step} setStep={setStep} waysFor={waysFor} onAccounts={() => setPage({ is: 'accounts' })} onBack={() => { setPage({ is: 'list' }); void load(); }} onClose={onClose} onDone={(r) => { setErr(null); setRepo(r); }} />{over}</>;
+  if (page.is === 'accounts' && book) return <><Accounts book={book} may={may} need={page.need} onBook={loadAccounts} onBack={() => setPage(page.need ? { is: 'clone', address: page.need.address } : { is: 'list' })} onClose={onClose} />{over}</>;
+  if (page.is === 'clone' && book && now) return <><Clone now={now} book={book} address={page.address} step={step} setStep={setStep} waysFor={waysFor} onAccounts={(need) => setPage({ is: 'accounts', need })} onBack={() => { setPage({ is: 'list' }); void load(); }} onClose={onClose} onDone={(r) => { setErr(null); setRepo(r); }} />{over}</>;
 
   const list = now ? reposOn(now) : [];
   return (
-    <Box name="Git" onClose={onClose}>
+    <Box name="Git" onClose={onClose} unsaved={step && RUNNING}>
       {!may && <p className="small" role="status" data-noline>{line ? 'On this GateCape server Git connects to git servers only for its administrators. Repositories that are on your Disk can be opened.' : 'GateCape\u2019s server cannot connect to git servers yet: it needs its update. Repositories that are on your Disk can be opened.'}</p>}
       {now && !engine.config.diskPack && <p className="small" role="status" data-nopack>GateCape’s server cannot take whole repositories onto the Disk yet: it needs its update.</p>}
       {shut && <div data-shut><p className="small">{shut}</p><button name="git-unlock" onClick={() => void load()}>Open the Disk</button></div>}
@@ -191,6 +194,36 @@ export default function Git({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** A certificate that browsers would not take, before anything is sent to the server. */
+function CertAsk({ q, done }: CertAskOf) {
+  const s = q.says, day = (t?: number) => (t === undefined ? 'not said' : new Date(t).toLocaleDateString([], { dateStyle: 'medium' })), has = (f: string) => q.faults.includes(f);
+  const what = [
+    has('expired') && `It ran out${s?.to !== undefined ? ` on ${day(s.to)}` : ''}.`,
+    has('early') && `It is valid only from ${s?.from !== undefined ? day(s.from) : 'a later day'}.`,
+    has('name') && `It is made for another name than ${q.host}.`,
+    has('unknown') && (s?.self ? 'The server signed it itself, so nobody else vouches for it.' : 'It is signed by nobody that browsers trust.'),
+    has('other') && 'It cannot be checked as browsers do it.',
+  ].filter(Boolean);
+  return (
+    <Ask onClose={() => done(false)}>
+      <b>Is this your server?</b>
+      <p className="small" data-faults={q.faults.join(',')}>The certificate of {q.host}{q.port !== 443 && `:${q.port}`} is not in order. {what.join(' ')} Nothing has been sent yet.</p>
+      <div className="gtcert" data-cert>
+        {s ? <>
+          <span>For</span><b>{s.subject}</b>
+          <span>Signed by</span><b>{s.self ? 'itself' : s.issuer}</b>
+          <span>Valid</span><b className={has('expired') || has('early') ? 'error' : undefined}>{day(s.from)} to {day(s.to)}</b>
+        </> : <><span>Certificate</span><b>could not be read; only its fingerprint is known</b></>}
+        <span>SHA-256</span><b className="sxprint" data-print>{pairs(q.print)}</b>
+      </div>
+      <p className="small">Your password or token goes over this connection. GateCape cannot tell your server from somebody in between, so compare the fingerprint with the one on the server.</p>
+      <p className="small muted">If you go on, this certificate is kept for this server. Should the server ever show another one that is not in order, the connection stops and nothing is sent.</p>
+      <button name="git-certyes" onClick={() => done(true)}>It is my server, go on</button>
+      <button className="secondary" name="git-certno" autoFocus onClick={() => done(false)}>Cancel</button>
+    </Ask>
+  );
+}
+
 function MeAsk({ done }: { done: (a: Author | null) => void }) {
   const [name, setName] = useState(engine.me?.name ?? ''), [email, setEmail] = useState('');
   return (
@@ -208,29 +241,30 @@ function MeAsk({ done }: { done: (a: Author | null) => void }) {
 }
 
 // ---------- accounts ----------
-function Accounts({ book, may, onBook, onBack, onClose }: { book: Book; may: boolean; onBook: () => Promise<Book>; onBack: () => void; onClose: () => void }) {
-  const [add, setAdd] = useState<'github' | 'token' | 'ssh' | null>(null);
+function Accounts({ book, may, need, onBook, onBack, onClose }: { book: Book; may: boolean; /** The server an account is needed for: its form is open at once, and after it one is back where one was. */ need?: Remote; onBook: () => Promise<Book>; onBack: () => void; onClose: () => void }) {
+  const [add, setAdd] = useState<'github' | 'token' | 'ssh' | null>(!need ? null : need.kind === 'ssh' ? 'ssh' : need.host === GITHUB && !need.port ? 'github' : 'token');
   const [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false);
-  const [p, setP] = useState({ host: '', user: '', token: '' }), [keys, setKeys] = useState<Key[]>([]), [key, setKey] = useState(''), [shown, setShown] = useState<{ host: string; key: Key } | null>(null);
-  const [gone, setGone] = useState<Account | null>(null), [mine, setMine] = useState(false);
+  const [p, setP] = useState({ host: need ? `${need.host}${need.kind !== 'ssh' && need.port ? `:${need.port}` : ''}` : '', user: '', token: '' }), [keys, setKeys] = useState<Key[]>([]), [key, setKey] = useState(''), [shown, setShown] = useState<{ host: string; key: Key } | null>(null);
+  const [gone, setGone] = useState<Account | null>(null), [mine, setMine] = useState(false), [away, setAway] = useState<Cert | null>(null);
   const me = meOf(book);
   useEffect(() => { void usableKeys().then((k) => { setKeys(k); setKey((x) => x || k[0]?.id || ''); }); }, [add]);
   const start = (k: typeof add) => { setAdd(k); setErr(null); setP({ host: k === 'ssh' ? GITHUB : '', user: '', token: '' }); };
   const act = (f: () => Promise<void>) => { setBusy(true); setErr(null); void f().catch((e) => { if (!(e instanceof VaultClosed)) setErr(words(e)); }).finally(() => setBusy(false)); };
   const where = (): { host: string; port?: number } => { const r = readRemote(`https://${p.host.trim().replace(/^https:\/\//i, '').replace(/\/.*$/, '')}/x/y`); return { host: r.host, ...(r.port ? { port: r.port } : {}) }; };
   const keepToken = (secret: string, from?: string) => act(async () => {
-    const t = secret.trim();
-    if (!t || /[^\x21-\x7e]/.test(t)) throw new Error('This is not a token: it has spaces or signs that no token has.');
+    // A password of an own server may hold spaces and any letters, so it is taken as it was typed.
+    const t = add === 'github' ? secret.trim() : secret;
+    if (add === 'github' ? /[^\x21-\x7e]/.test(t) || !t : !secretOk(t)) throw new Error(add === 'github' ? 'This is not a token: it has spaces or signs that no token has.' : 'This password or token cannot be used: it is empty, too long, or has signs that cannot be typed.');
     const at = add === 'github' ? { host: GITHUB } : where();
     let user = p.user.trim();
     if (add === 'github') {
       const w = await whoami(t); user = w.login;
       if (!me && w.email) await setMe(w.name, w.email);
     }
-    if (!user || /[^\x21-\x7e]|:/.test(user)) throw new Error('Type the user name you have at this server.');
-    const a = { ...at, user }, [vault] = await vaultKeep([{ ...entryFor(a, t), ...(from ? { from } : {}) }], `To keep your token for ${at.host}`);
+    if (!userOk(user)) throw new Error('Type the user name you have at this server. It cannot have a colon in it.');
+    const a = { ...at, user }, [vault] = await vaultKeep([{ ...entryFor(a, t), ...(from ? { from } : {}) }], `To keep your ${add === 'github' ? 'token' : 'password'} for ${at.host}`);
     await change((b) => { const had = b.accounts.find((x) => x.kind === 'token' && x.host === at.host && x.port === a.port && x.user === user); if (had) { forgetToken(had.id); had.vault = vault; } else { if (b.accounts.length >= ACCOUNTS_MAX) throw new Error('There are too many accounts here.'); b.accounts.push({ id: crypto.randomUUID(), kind: 'token', ...a, vault }); } });
-    await onBook(); setAdd(null); setP({ host: '', user: '', token: '' });
+    await onBook(); if (need) return onBack(); setAdd(null); setP({ host: '', user: '', token: '' });
   });
   const keepSsh = (make: boolean) => act(async () => {
     const { host } = where(), k = make ? await newGitKey(host) : keys.find((x) => x.id === key);
@@ -244,23 +278,25 @@ function Accounts({ book, may, onBook, onBack, onClose }: { book: Book; may: boo
     await change((b) => { b.accounts = b.accounts.filter((x) => x.id !== a.id); }); await onBook();
   });
   return (
-    <Box name="Accounts" onBack={add ? () => setAdd(null) : onBack} onClose={onClose}>
+    <Box name="Accounts" onBack={add && !need ? () => setAdd(null) : onBack} onClose={onClose} unsaved={!!add && !!(p.token || p.user) && TYPED}>
       {err && <p className="error small" role="alert">{err}</p>}
       {!add && <>
         <div className="shnew"><button name="git-addgithub" disabled={!may} onClick={() => start('github')}>Add GitHub</button><button className="secondary" name="git-addssh" onClick={() => start('ssh')}>Add an SSH key</button><button className="secondary" name="git-addtoken" onClick={() => start('token')}>Other server</button></div>
-        {book.accounts.map((a) => <div key={a.id} className="shrow" data-account={accountTitle(a)}><span className="rowbtn"><span className="shmark gtmark" aria-hidden="true"><Icon d={a.kind === 'ssh' ? <><circle cx="8" cy="15.500" r="4" /><path d="m11 12.500 8.500-8.500M16 7.500l2.500 2.500" /></> : G.mark} size={22} /></span><span className="grow"><span className="rowtitle">{accountTitle(a)}</span><span className="small muted">{a.kind === 'ssh' ? 'Its private half is in your Vault' : 'Its token is in your Vault'}</span></span></span>
+        {book.accounts.map((a) => <div key={a.id} className="shrow" data-account={accountTitle(a)}><span className="rowbtn"><span className="shmark gtmark" aria-hidden="true"><Icon d={a.kind === 'ssh' ? <><circle cx="8" cy="15.500" r="4" /><path d="m11 12.500 8.500-8.500M16 7.500l2.500 2.500" /></> : G.mark} size={22} /></span><span className="grow"><span className="rowtitle">{accountTitle(a)}</span><span className="small muted">{a.kind === 'ssh' ? 'Its private half is in your Vault' : `Its ${a.host === GITHUB ? 'token' : 'password'} is in your Vault`}</span></span></span>
           <button className="round flat" name="git-dropaccount" aria-label={`Remove ${accountTitle(a)}`} disabled={busy} onClick={() => setGone(a)}><Icon d={I.trash} size={20} /></button></div>)}
+        {book.certs.map((c) => <div key={c.id} className="shrow" data-keptcert={c.place}><span className="rowbtn"><span className="shmark gtmark" aria-hidden="true"><Icon d={I.shield} size={22} /></span><span className="grow"><span className="rowtitle">Certificate of {c.place.replace(/:443$/, '')}</span><span className="small muted sxline">SHA-256 {pairs(c.print).slice(0, 23)}…</span></span></span>
+          <button className="secondary" name="git-forgetcert" aria-label={`Forget the certificate of ${c.place}`} disabled={busy} onClick={() => setAway(c)}>Forget</button></div>)}
         {!book.accounts.length && <p className="small" data-noaccounts>No account yet. Public repositories can be cloned without one; for private ones, and to push, add one.</p>}
         <p className="small">Commits are from: <b data-me>{me ? `${me.name} <${me.email}>` : 'not set yet'}</b> <button className="link" name="git-me" onClick={() => setMine(true)}>Change</button></p>
-        <p className="small muted">The list of accounts is the same on all your devices. Tokens and keys are kept in your Vault and nowhere else; while Git is open a token stays in memory, for ten minutes after its last use.</p>
+        <p className="small muted">The lists of accounts and accepted certificates are the same on all your devices. Passwords, tokens and keys are kept in your Vault and nowhere else; while Git is open a password or token stays in memory, for ten minutes after its last use.</p>
       </>}
       {(add === 'github' || add === 'token') && <form className="sxform" onSubmit={(e) => { e.preventDefault(); keepToken(p.token); }}>
         {add === 'github'
           ? <><p className="small">GitHub lets programs in with a token. Make one there, choose only the repositories you want to use here, and paste it below. It needs the permission “Contents: Read and write”, which the link fills in.</p><a className="button secondary" href={TOKEN_PAGE} target="_blank" rel="noopener noreferrer" data-tokenpage>Make a token at GitHub</a></>
           : <><label>Server<input name="git-host" autoComplete="off" autoCapitalize="none" spellCheck={false} placeholder="gitlab.com" maxLength={260} value={p.host} onChange={(e) => setP({ ...p, host: e.target.value })} /></label><label>User name<input name="git-user" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={100} value={p.user} onChange={(e) => setP({ ...p, user: e.target.value })} /></label></>}
-        <label>Token<input name="git-token" type="password" autoComplete="off" maxLength={1000} value={p.token} onChange={(e) => setP({ ...p, token: e.target.value })} /></label>
-        <button name="git-keeptoken" disabled={busy || !p.token.trim()}>{busy ? 'Checking…' : 'Keep in the Vault'}</button>
-        <button type="button" className="secondary" name="git-fromvault" disabled={busy} onClick={() => act(async () => { const e = await vaultChoose('password', 'To choose a token', (i) => (/git|token/i.test(`${i.name} ${i.site}`) ? 1 : 0)); if (e) keepToken(e.secret, e.id); })}>Choose one from the Vault</button>
+        <label>{add === 'github' ? 'Token' : 'Password or token'}<input name="git-token" type="password" autoComplete="off" maxLength={1000} value={p.token} onChange={(e) => setP({ ...p, token: e.target.value })} /></label>
+        <button name="git-keeptoken" disabled={busy || !p.token}>{busy ? 'Checking…' : 'Keep in the Vault'}</button>
+        <button type="button" className="secondary" name="git-fromvault" disabled={busy} onClick={() => act(async () => { const e = await vaultChoose('password', add === 'github' ? 'To choose a token' : 'To choose a password or token', (i) => (/git|token/i.test(`${i.name} ${i.site}`) || (add === 'token' && !!p.host.trim() && i.site.includes(p.host.trim())) ? 1 : 0)); if (e) keepToken(e.secret, e.id); })}>Choose one from the Vault</button>
       </form>}
       {add === 'ssh' && <form className="sxform" onSubmit={(e) => { e.preventDefault(); keepSsh(false); }}>
         <label>Server<input name="git-host" autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={260} value={p.host} onChange={(e) => setP({ ...p, host: e.target.value })} /></label>
@@ -276,7 +312,8 @@ function Accounts({ book, may, onBook, onBack, onClose }: { book: Book; may: boo
         {shown.host === GITHUB && <a className="button secondary" href="https://github.com/settings/ssh/new" target="_blank" rel="noopener noreferrer">Open GitHub’s page for keys</a>}
         <button className="secondary" name="git-keydone" onClick={() => setShown(null)}>Done</button>
       </Ask>}
-      {gone && <Ask onClose={() => setGone(null)}><b>Remove {accountTitle(gone)}?</b><p className="small muted">{gone.kind === 'token' ? 'Its token is deleted from your Vault too. At the server it stays valid until you delete it there.' : 'The key stays in your Vault and in the SSH client.'}</p><button className="danger" name="git-dropyes" onClick={() => { const a = gone; setGone(null); drop(a); }}>Remove</button><button className="secondary" onClick={() => setGone(null)}>Cancel</button></Ask>}
+      {gone && <Ask onClose={() => setGone(null)}><b>Remove {accountTitle(gone)}?</b><p className="small muted">{gone.kind === 'token' ? gone.host === GITHUB ? 'Its token is deleted from your Vault too. At the server it stays valid until you delete it there.' : 'Its password is deleted from your Vault too. At the server nothing changes.' : 'The key stays in your Vault and in the SSH client.'}</p><button className="danger" name="git-dropyes" onClick={() => { const a = gone; setGone(null); drop(a); }}>Remove</button><button className="secondary" onClick={() => setGone(null)}>Cancel</button></Ask>}
+      {away && <Ask onClose={() => setAway(null)}><b>Forget the certificate of {away.place.replace(/:443$/, '')}?</b><p className="small muted">The next time you connect, the server’s certificate is shown to you again, and nothing is sent before you answer.</p><p className="sxprint">{pairs(away.print)}</p><button name="git-forgetyes" onClick={() => { const c = away; setAway(null); act(async () => { await forgetCert(c.place); await onBook(); }); }}>Forget it</button><button className="secondary" onClick={() => setAway(null)}>Cancel</button></Ask>}
       {mine && <MeAsk done={(a) => { setMine(false); if (a) act(async () => { await setMe(a.name, a.email); await onBook(); }); }} />}
     </Box>
   );
@@ -284,7 +321,7 @@ function Accounts({ book, may, onBook, onBack, onClose }: { book: Book; may: boo
 
 // ---------- cloning ----------
 const DEPTHS: [string, string][] = [['50', 'The last 50 commits'], ['500', 'The last 500 commits'], ['', 'The whole history']];
-function Clone({ now, book, address, step, setStep, waysFor, onAccounts, onBack, onClose, onDone }: { now: DiskNow; book: Book; address?: string; step: Step; setStep: (s: Step) => void; waysFor: (r: Remote, account: () => string | undefined) => Ways; onAccounts: () => void; onBack: () => void; onClose: () => void; onDone: (r: Repo) => void }) {
+function Clone({ now, book, address, step, setStep, waysFor, onAccounts, onBack, onClose, onDone }: { now: DiskNow; book: Book; address?: string; step: Step; setStep: (s: Step) => void; waysFor: (r: Remote, account: () => string | undefined) => Ways; onAccounts: (need?: Remote & { address: string }) => void; onBack: () => void; onClose: () => void; onDone: (r: Repo) => void }) {
   const [text, setText] = useState(address ?? ''), [name, setName] = useState<string | null>(null), [parent, setParent] = useState(''), [depth, setDepth] = useState('50');
   const [err, setErr] = useState<string | null>(null), [denied, setDenied] = useState(false), [list, setList] = useState<OnGithub[] | null>(null), [q, setQ] = useState(''), [who, setWho] = useState('');
   const run = useRef<Repo | null>(null), live = useRef(true);
@@ -304,11 +341,11 @@ function Clone({ now, book, address, step, setStep, waysFor, onAccounts, onBack,
       const done = await Repo.clone(await diskNow(), parent || null, folder, r, { ...(depth ? { depth: Number(depth) } : {}), account }, waysFor(r, () => account), (x) => { run.current = x; });
       run.current = null;
       if (live.current) onDone(done); else done.close();
-    } catch (e: any) { run.current = null; if (live.current && !(e instanceof VaultClosed)) { setErr(words(e)); setDenied(e?.code === 'denied' && !fits.length); } } finally { if (live.current) setStep(null); }
+    } catch (e: any) { run.current = null; if (live.current && !(e instanceof VaultClosed)) { setErr(words(e)); setDenied(e?.code === 'denied'); } } finally { if (live.current) setStep(null); }
   };
   const shown = (list ?? []).filter((x) => x.full.toLowerCase().includes(q.trim().toLowerCase()));
   return (
-    <Box name="Clone a repository" onBack={step ? () => {} : onBack} onClose={onClose}>
+    <Box name="Clone a repository" onBack={step ? () => {} : onBack} onClose={onClose} unsaved={step ? { title: 'Stop the clone and close Git?', yes: 'Stop and close' } : null}>
       {!step && github.length > 0 && !list && <div className="shnew">{github.map((a) => <button key={a.id} className="secondary" name="git-mine" onClick={() => void mine(a)}>My repositories{github.length > 1 ? ` (${a.user})` : ' on GitHub'}</button>)}</div>}
       {!step && list && <>
         <input name="git-search" placeholder="Search your repositories" autoComplete="off" autoCapitalize="none" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -320,7 +357,7 @@ function Clone({ now, book, address, step, setStep, waysFor, onAccounts, onBack,
         <label>Name of the new folder<input name="git-folder" autoComplete="off" maxLength={200} disabled={!!step} value={folder} onChange={(e) => setName(e.target.value)} /></label>
         <label>History<select name="git-depth" disabled={!!step} value={depth} onChange={(e) => setDepth(e.target.value)}>{DEPTHS.map(([v, t]) => <option key={v} value={v}>{t}</option>)}</select></label>
         {err && <p className="error small" role="alert">{err}</p>}
-        {denied && <button type="button" className="secondary" name="git-toaccounts" onClick={onAccounts}>Add an account</button>}
+        {denied && <button type="button" className="secondary" name="git-toaccounts" onClick={() => onAccounts(fits.length || !remote ? undefined : { ...remote, address: text })}>{fits.length ? 'Accounts' : 'Add an account'}</button>}
         {step ? <Progress step={step} onStop={run.current ? () => { run.current?.stop(); setStep({ text: 'Stopping…' }); } : undefined} /> : <button name="git-go" disabled={!text.trim() || !folder.trim()}>Clone</button>}
         <p className="small muted">{remote ? (fits.length ? `Signs in as ${accountTitle(fits.find((a) => a.id === who) ?? fits[0])}. ` : remote.kind === 'ssh' ? 'An SSH address needs a key: add one under Accounts. ' : 'Without an account only public repositories can be cloned. ') : ''}Your Disk has room for {now.free.items.toLocaleString('en')} more files and folders, {sizeText(now.free.bytes)}.</p>
       </form>
@@ -396,7 +433,7 @@ function Work({ repo, may, step, setStep, note, setNote, author, reopen, onBack,
           <button className="secondary" name="git-pull" disabled={busy || !may || !!merge} onClick={() => void pull()}><Icon d={G.down} size={17} /> Pull{where.behind > 0 && <span className="gtcount">{where.behind}</span>}</button>
           <button name="git-push" disabled={busy || !may || !!merge || !where.head || (where.ahead === 0 && !!where.remote)} onClick={() => setDlg({ is: 'push' })}><Icon d={G.up} size={17} /> Push{where.ahead > 0 && <span className="gtcount">{where.ahead}</span>}</button>
           <button className="round flat" name="git-more" aria-label="More" aria-expanded={menu} disabled={busy} onClick={() => setMenu(!menu)}><Icon d={G.more} /></button>
-          <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
+          <CloseX onClose={onClose} unsaved={busy ? RUNNING : msg.trim() ? { title: 'Close without committing?', text: 'The message you typed for your commit is lost. Your changed files stay as they are.', yes: 'Close' } : null} />
         </header>
         {menu && <div className="gtmenu" role="menu" onClick={() => setMenu(false)}>
           <button role="menuitem" name="git-look" onClick={() => void act(() => repo.status())}>Look for changes again</button>

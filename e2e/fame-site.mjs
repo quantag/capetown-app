@@ -114,11 +114,11 @@ try {
   // Without scripts every address has its own title and its own address for search engines; the sitemap lists them.
   const ctx0 = await b.newContext({ javaScriptEnabled: false }); const rawp = await ctx0.newPage();
   await rawp.goto(`${URL}/games/fame/`);
-  check('the halls page without scripts', /^Halls of fame/.test(await rawp.title()) && (await rawp.getAttribute('link[rel=canonical]', 'href')).endsWith('/games/fame/') && (await rawp.locator('.gseo a[href^="/games/fame/"]').count()) >= 18);
+  check('the halls page without scripts', /^Halls of fame/.test(await rawp.title()) && (await rawp.getAttribute('link[rel=canonical]', 'href')).endsWith('/apps/games/fame/') && (await rawp.locator('.gseo a[href^="/games/fame/"]').count()) >= 18);
   await rawp.goto(`${URL}/games/fame/chess/`);
-  check('a table page without scripts', /^Chess hall of fame/.test(await rawp.title()) && (await rawp.getAttribute('link[rel=canonical]', 'href')).endsWith('/games/fame/chess/') && (await rawp.textContent('h1')) === 'Chess: hall of fame');
+  check('a table page without scripts', /^Chess hall of fame/.test(await rawp.title()) && (await rawp.getAttribute('link[rel=canonical]', 'href')).endsWith('/apps/games/fame/chess/') && (await rawp.textContent('h1')) === 'Chess: hall of fame');
   const map = await (await ctx0.request.get(`${URL}/sitemap.xml`)).text();
-  check('the sitemap lists the halls', map.includes('/games/fame/</loc>') && map.includes('/games/fame/salvo/</loc>'));
+  check('the sitemap lists the halls', map.includes('/apps/games/fame/</loc>') && map.includes('/apps/games/fame/artillery/</loc>'));
   await ctx0.close();
 
   // Hiding and leaving take a person off the server's public answer at once.

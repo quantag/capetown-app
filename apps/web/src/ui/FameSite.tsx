@@ -102,7 +102,7 @@ function One({ spec, tables, err, to }: { spec: FameSpec; tables: Tables | null;
             </ol>
           )}
           <div className="gameacts">
-            <a className="gbtn" href={gamePath(spec.id)} onClick={to(gamePath(spec.id))} data-fame-play>Play {spec.name}</a>
+            <a className="gbtn" href={`${gamePath(spec.id)}#play`} onClick={to(`${gamePath(spec.id)}#play`)} data-fame-play>Play {spec.name}</a>
             <a className="gbtn secondary" href={FAME_PATH} onClick={to(FAME_PATH)}>All halls of fame</a>
           </div>
           <p className="fhow">{FAME_HOW}</p>

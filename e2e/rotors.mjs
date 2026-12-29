@@ -19,7 +19,7 @@ const mk = async (opts) => {
   const p = await (await b.newContext(opts)).newPage();
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await p.goto(`${URL}/games/rotors/`); await p.waitForSelector('.rotors canvas');
+  await p.goto('about:blank'); await p.goto(`${URL}/games/rotors/#play`); await p.waitForSelector('.rotors canvas');
   return p;
 };
 const phase = (p) => p.getAttribute('.rotors', 'data-rotors');

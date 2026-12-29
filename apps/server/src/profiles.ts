@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { FastifyInstance } from 'fastify';
+import { settledAccount } from './newcomer.js';
 import { z } from 'zod';
 import { NAME_SQL, PUBLIC_PHOTO_SQL, signAttachment, USERNAME } from './api.js';
 import { businessCover, publicBusiness } from './business.js';
@@ -128,7 +129,7 @@ export function profileRoutes(app: FastifyInstance) {
     return { ...pageOf(u?.page), ...birthOf(u?.page), ...(u?.cover_at ? { cover: Number(u.cover_at) } : {}) };
   });
   // My own cover. Like the page, only with a listed public profile; it is erased with the page.
-  app.put('/me/cover', { preHandler: requireDevice, bodyLimit: COVER_MAX * 2 }, async (req, reply) => {
+  app.put('/me/cover', { preHandler: [requireDevice, settledAccount], bodyLimit: COVER_MAX * 2 }, async (req, reply) => {
     const { jpeg } = z.object({ jpeg: z.string().max(Math.ceil(COVER_MAX / 3) * 4 + 4).regex(/^[A-Za-z0-9+/]+={0,2}$/) }).parse(req.body);
     const clean = cleanCover(Buffer.from(jpeg, 'base64'));
     if (!clean) return reply.code(400).send({ error: 'This picture cannot be a cover.' });
@@ -182,7 +183,7 @@ export function profileRoutes(app: FastifyInstance) {
     if (!r.rowCount) return reply.code(400).send({ error: 'Everyone can see it only on a listed public profile with a @username.' });
     return { shown: true };
   });
-  app.post('/me/page', { preHandler: requireDevice }, async (req, reply) => {
+  app.post('/me/page', { preHandler: [requireDevice, settledAccount] }, async (req, reply) => {
     const body = PAGE.parse(req.body);
     // What is not shown is not kept: a line that is switched off does not stay readable on the server.
     if (body.show.about === false) body.about = '';

@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { settledAccount } from './newcomer.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { readMeta, removeAttachment, signAttachment } from './api.js';
@@ -26,7 +27,7 @@ async function drop(owner: string, rows: { files: string[] }[]): Promise<void> {
 }
 
 export function shareRoutes(app: FastifyInstance) {
-  app.post('/me/shares', { preHandler: requireDevice }, async (req, reply) => {
+  app.post('/me/shares', { preHandler: [requireDevice, settledAccount] }, async (req, reply) => {
     const body = z.object({ item: UUID, forUser: UUID.optional(), sealed: Text64(8000), box: Text64(400), files: z.array(UUID).length(2) }).parse(req.body);
     const me = req.session!.userId;
     for (const id of body.files) {

@@ -24,7 +24,7 @@ async function open(opts, email) {
   await ctx.route(/\/lib\/cars\/worker\.ts/, async (r) => { const a = await r.fetch(); await r.fulfill({ response: a, headers: { ...a.headers(), 'content-security-policy': CSP } }); });
   await p.goto(URL); await p.fill('input[type=email]', email); await p.click('.devlogin button:has-text("Sign in")'); await p.click('.welcome button:has-text("Continue")'); await p.waitForSelector('.sidebar');
   if (opts.isMobile) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
-  await p.click('button[name=folder-life]'); await p.click('button[name=tool-cars]'); await p.waitForSelector(`${C}[data-cars=home]`);
+  await p.click('button[name=folder-ai]'); await p.click('button[name=tool-cars]'); await p.waitForSelector(`${C}[data-cars=home]`);
   return p;
 }
 // A picture with no car in it: lines of text, drawn in the page.

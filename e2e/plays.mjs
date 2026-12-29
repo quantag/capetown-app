@@ -25,7 +25,7 @@ async function mk(viewport = { width: 1100, height: 800 }, touch = false) {
   p.on('request', (r) => { if (r.url() === `${API}/plays` && r.method() === 'POST') p.sent.push({ body: r.postData(), auth: !!r.headers().authorization, ref: r.headers().referer }); });
   return p;
 }
-const open = async (p, id) => { await p.goto(`${URL}/games/${id}/`); await p.waitForSelector(`.gamemodal.${id} .gtitle`); await p.waitForTimeout(700); };
+const open = async (p, id) => { await p.goto('about:blank'); await p.goto(`${URL}/games/${id}/#play`); await p.waitForSelector(`.gamemodal.${id} .gtitle`); await p.waitForTimeout(700); };
 const games = (p) => p.sent.map((x) => JSON.parse(x.body).game).join();
 try {
   // The server: a number per game, no account needed, only games it knows.
@@ -124,7 +124,7 @@ try {
       await p.route(`${API}/plays`, (x) => x.request().method() === 'GET' ? x.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*', 'content-type': 'application/json' }, body: JSON.stringify({ plays: Object.fromEntries(ids.map((i) => [i, 123456])) }) }) : x.abort());
       const bad = [];
       for (const id of ids) {
-        await p.goto(`${URL}/games/${id}/`); await p.waitForSelector(`.gamemodal.${id} [data-plays]`, { timeout: 15000 }).catch(() => {});
+        await p.goto('about:blank'); await p.goto(`${URL}/games/${id}/#play`); await p.waitForSelector(`.gamemodal.${id} [data-plays]`, { timeout: 15000 }).catch(() => {});
         const t = await p.evaluate((id) => { const s = document.querySelector(`.gamemodal.${id} [data-plays]`), h = s?.closest('.ghead'); return s && { text: s.textContent, cut: s.scrollWidth > s.clientWidth, wide: h.scrollWidth > h.clientWidth, seen: s.getBoundingClientRect().height > 8 }; }, id);
         if (!t || t.text !== 'Played 123,456 times' || t.cut || t.wide || !t.seen) bad.push([id, t]);
       }

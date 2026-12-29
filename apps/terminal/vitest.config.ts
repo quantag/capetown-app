@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { defineConfig } from 'vitest/config';
+import { defineConfig, mergeConfig } from 'vitest/config';
+import program from './vite.config.ts';
 
-export default defineConfig({ test: { environment: 'node', include: ['test/*.test.ts'] } });
+export default mergeConfig(program, defineConfig({ test: { environment: 'node', include: ['test/*.test.ts'] } }));

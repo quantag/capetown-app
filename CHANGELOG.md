@@ -3,6 +3,94 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.270.0 (2026-12-29)
+- GateCape Village has a portal, a ring of old stones beside the square. It leads to another planet with two suns, trees that curl, mushrooms as high as houses and strange animals. It is a little scary there, but nothing hurts you. A portal and a button lead back.
+- People who are there together see each other, and the map of the village tells who has gone.
+- Shadows of people move with their steps.
+- On a device that cannot keep up, the village lowers the sharpness of its picture by itself, so that walking stays smooth.
+
+## 1.269.0 (2026-12-29)
+- GateCape Village has a map: small in the corner, large when you press it. In your account it shows everybody you meet there and where each one is, live, with a list in words. Somebody who hides from others is not on it.
+- Press a house on the map to see what is in it, or any other place to walk there.
+
+## 1.268.0 (2026-12-29)
+- Sign in with your name and Face ID, your fingerprint or the PIN of your device. There is no password, and the server never has one. Google, Microsoft and ORCID stay.
+- Message on somebody's profile page: type your name, confirm, and the chat with them opens.
+- When the page was opened inside another app, where signing in does not work, a button leads to the same profile in Safari or your browser.
+- A recovery key for the day every device is lost: made on your device, shown once, and the server keeps only its hash.
+- A new account made this way writes first to five people a day during its first three days, and the people it writes to see that it is new.
+- Settings, Passkeys: such an account cannot remove its last way in, and every device says when a passkey was added or removed. Its name is changed in Settings.
+- Passkeys of accounts that had none now belong to gatecape.app. Older ones go on working: "Use an older passkey" on the sign-in screen.
+
+## 1.267.0 (2026-12-29)
+- When you are signed in, the browser no longer translates chats, names, calls or tools with your own things, such as Mail, the Vault and Documents: a browser's translation sends the words on the screen to the browser's maker. Games you play alone, the list of apps, Cars, Math and Tuner can still be translated. So can gatecape.com, except for documents and passwords in the tools you try there.
+
+## 1.266.2 (2026-12-29)
+- Fixed: with the browser's translation switched on, as Chrome on Android offers it, Preferans went blank in the middle of a deal. The same could happen anywhere in GateCape and on gatecape.com. Translated pages now go on working, and words that change are translated again.
+
+## 1.266.1 (2026-12-29)
+- gatecape.com, Help: the part about GateCape in the terminal shows both ways to use it, the full screen and plain lines, with pictures of the program, and has a list of what to do when something is wrong.
+- GateCape in the terminal 1.3.0 carries the new name. A command in a script no longer makes your other devices send their settings, and a chosen message is marked across the whole line.
+
+## 1.266.0 (2026-12-29)
+- Apps, Development has PC, for administrators first: a small Linux computer of your own on the server, with a terminal and root, so that you can install packages and run things. What you install stays. Up to four terminals; they go on when you close the window or the phone sleeps, and show their last lines when you come back. It turns itself off 30 minutes after the last terminal was closed.
+- PC runs on the server, so it is not end-to-end encrypted. The window says so before you start.
+- Server: `server-setup.sh pc on` prepares it, `pc off` stops every machine at once. Off until then.
+
+## 1.265.0 (2026-12-29)
+- FM, a new tool in Productivity: a file manager with two panels side by side for the files on your Disk. F5 copies to the other panel, F6 moves or renames, F7 makes a folder, F8 deletes, F2 uploads and F9 downloads. Every key has a button too, and Alt with a number stands for an F key.
+- FM: type the first letters of a name and the cursor goes there. Mark several files with Space, the right mouse button or a long press. Sort by name, type, size or date, in columns or with details; the choice is the same on all your devices.
+- FM: F3 shows texts, pictures and the bytes of any other file, F4 edits a text file.
+- FM on a phone: one panel at a time behind two tabs, both when the phone lies on its side.
+- gatecape.com: a page for FM, with example files to try it.
+
+## 1.264.2 (2026-12-29)
+- Empires: hold the left mouse button and pull the land to move the map. To choose several people, hold Shift while pulling a frame round them, or press Frame first.
+
+## 1.264.1 (2026-12-29)
+- gatecape.com: shorter words on the pages of the games and tools about what an account adds.
+
+## 1.264.0 (2026-12-29)
+- DB: edit a table right in its grid. Press a cell twice and type; Enter, Tab and the arrow keys work as in a spreadsheet. Changed cells are marked, "Add row" and "Delete row" wait in the same way, and nothing reaches the database before you press Save (or Ctrl+S). "Drop changes" takes all of it back.
+- DB: a Save goes in completely or not at all. If the database refuses something, you see its own words, the row is marked, and your changes are still there. A cell that somebody else changed meanwhile is not overwritten: DB says so.
+- DB: turning a page, sorting, another table, going back or closing DB with unsaved changes asks first.
+- DB: a table with no primary key can only be read, and says why. Long texts and texts with several lines open in a window of their own; a cell that is shown cut can be loaded whole.
+- DB: add columns and change them in the Structure of a table: name, type, length or precision, NOT NULL, default and comment. The exact SQL is shown before you press Save, with a word of care where it can lock a large table.
+- gatecape.com: the example database can be edited in the same way, to try it. Saving asks you to sign in.
+
+## 1.263.0 (2026-12-29)
+- gatecape.com: every game and every tool has a page of its own that tells what it is, with screenshots, how to start, a specification and answers to common questions. The app opens over it only at the press of Play or Try, and closing it leads back to the page.
+- gatecape.com: addresses use the names people see: gatecape.com/apps/tools/vrchat/, gatecape.com/apps/games/snake/. Every folder has a page too, such as gatecape.com/apps/vr/ and gatecape.com/apps/games/puzzles/. All earlier addresses lead to the new ones.
+- gatecape.app opens a game or a tool by the new names as well, such as gatecape.app/apps/tools/spreadsheet/.
+
+## 1.262.0 (2026-12-29)
+- Git: your own git server may have a certificate that ran out, is for another name or was signed by the server itself. Git shows it to you with what is wrong and its fingerprint, before anything is sent. If you accept it, it counts for that one server only; if the server shows another one later, the connection stops. Accepted certificates are listed under Accounts, where you can forget one.
+- Git: sign in to your own server with a user name and a password as well as with a token. Spaces and letters of any language are fine. If a clone needs an account, one press opens the form with the server filled in and brings you back.
+- An X at the top right on every page of Git, the SSH client, VPN and Contacts closes the tool in one press; the arrow at the left goes one step back. If something you typed is not saved, or a clone is running, the X asks first.
+
+## 1.261.0 (2026-12-29)
+- Server: more API nodes. `server-setup.sh node local <count>` runs further ones on the same server, `node add <name>` prints one line that turns another server into a node over a private encrypted link, and `node remove <name>` takes it out again and cleans up there. Requests are shared out among all nodes, and an update no longer interrupts the service once there are two.
+- Server: the limits of the SSH, Mail and VPN lines and what the monitor knows are the same on all nodes. Redis asks for a password.
+
+## 1.260.0 (2026-12-29)
+- DB: an SQL field in the open table. It holds the statement of the rows you see; write any SQL of your own there, press Run, and the result stands in the place of the rows. One press leads back to the table.
+- DB: the entry at the left for longer work, with statements you keep, is named "SQL" now (it was "Statements").
+- DB: a pager. First, previous, next and last page, the number of the page among all pages (type another to go there), and 50, 200 or 1,000 rows on a page, the same on all your devices. Tables of up to about 200,000 rows are counted by themselves; for larger ones, views and rows with a condition, "last page" counts first.
+- DB: the results of your own SQL have pages too, up to 50,000 rows instead of 1,000. They are held on your device, so turning a page never runs your SQL again.
+- DB: a connection through an SSH tunnel asks for the Vault once, for the SSH server and the database together. The same for a server behind a VPN in the SSH client and the Monitor.
+- DB: an X at the top right closes DB and its connection in one press.
+- gatecape.com: the example database has the SQL field and the pager.
+
+## 1.259.3 (2026-12-29)
+- gatecape.com and the home page speak of GateCape alone: what it does and how it protects you.
+- Invite: copy your link, send it by email, or press Share to choose any app on your device.
+
+## 1.259.2 (2026-12-29)
+- Cars is in the folder AI now, beside MultiAI. Its address stays the same.
+
+## 1.259.1 (2026-12-29)
+- The window's title is simply "GateCape" from the first moment, in the browser, the installed app and the Windows program. The long title for search engines no longer shows while GateCape loads.
+
 ## 1.259.0 (2026-12-29)
 - New in Apps, Life: Cars, a library of 10,600 car models of 670 makes, from the first motor cars to this year's. Find a make or a model, or look through a make. A car shows when it was made, its body and class, what it runs on, its sizes and weight, and which model came before and after it, with the way to its page on Wikipedia.
 - Which car is this? Take or choose a photo, and Cars names the five most likely models. The photo is looked at on your device, after one download of 49 MB: it goes to no server and is not kept. It is a guess: in our tests the right model was among the five in about seven photos of ten.
@@ -440,7 +528,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 
 ## 1.194.0 (2026-12-27)
 - New in Apps, Tools: Contacts, an address book. The people of your GateCape contacts are in it by themselves, and each can get a card with everything else you know of them; people with no GateCape get cards too. From a person of the messenger, Message, Call, Video and Profile are one press away.
-- A card holds a photo, the parts of a name, a nickname, company, department and job title, any number of phones, mail addresses and addresses (each Home, Work or a label of your own), links to Instagram, Facebook, X, Telegram, WhatsApp, LinkedIn, TikTok, YouTube, GitHub and others or to any web site, a birthday (with or without the year) and other days, fields of your own making, groups, a note, and a star for favourites. Paste a whole address such as instagram.com/name and its network is found by itself.
+- A card holds a photo, the parts of a name, a nickname, company, department and job title, any number of phones, mail addresses and addresses (each Home, Work or a label of your own), links to the person's pages on social networks or to any web site, a birthday (with or without the year) and other days, fields of your own making, groups, a note, and a star for favourites. Paste a whole address such as instagram.com/name and its network is found by itself.
 - The list is searched by name, company, number or mail address, filtered by group, and says whose birthday comes in the next week.
 - Import: vCard files (.vcf, versions 2.1, 3.0 and 4.0, with pictures) as phones, Apple, Google and mail programs write them, and tables (.csv) as Google Contacts and Outlook export them. Before anything is kept you see how many are new and how many you have already; a card you have gets what the file adds, and nothing of yours is removed.
 - Export: all contacts, a group or the favourites, as vCard 3.0 or 4.0, or as a table for Google or for Outlook. One card can be saved as a file or sent to a chat.
@@ -1424,7 +1512,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - The hall of fame of Buggies needs the server update; until it is applied the game works and its tables stay empty.
 
 ## 1.86.0 (2026-12-24)
-- Invite somebody who has no account yet to a game. In the window "New game" of Chess, Checkers and Reversi there is a new button, "Invite someone who is not on CapeTown yet". It gives a link to send in any other app (Telegram, WhatsApp, Viber, email, or copied).
+- Invite somebody who has no account yet to a game. In the window "New game" of Chess, Checkers and Reversi there is a new button, "Invite someone who is not on CapeTown yet". It gives a link to send in any other app or by email, or to copy.
 - The person who opens the link sees, before anything else, that they are invited to a game. They sign in with Google, CapeTown shows who invites them, and "Play" opens the board in a new chat with that person. Who moves first is drawn at that moment.
 - If the inviting person is not in the app right then, the game waits: the newcomer sees the board and whose move it is, and the other side gets the game when CapeTown is next opened. With a private profile it arrives as a message request, like every first message from somebody new.
 - Opening the link starts nothing by itself. Only "Play" opens the chat, so a link pressed by mistake contacts nobody. "Not now" drops the invitation. A link that nobody signed in for is forgotten after a week.
@@ -1963,7 +2051,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - The home page footer has a copyright line.
 
 ## 1.43.0 (2026-12-22)
-- Block now works the way people expect from other messengers. Someone you blocked sees you as "last seen a long time ago", never online and never with a time. They lose your photo, About and emoji status. What they write in your chat no longer reaches you and stays on one tick for them. Nothing tells them they are blocked.
+- Block now works the way people expect. Someone you blocked sees you as "last seen a long time ago", never online and never with a time. They lose your photo, About and emoji status. What they write in your chat no longer reaches you and stays on one tick for them. Nothing tells them they are blocked.
 - Unblock gives it all back from that moment on. Messages they wrote while blocked do not arrive later.
 - They also cannot add you to a group or a channel any more. As before: their calls do not ring, new chats from them are refused, and stories are hidden in both directions. Groups you are both already in stay as they are.
 - Old messages in the chat stay as they were: an edit or "delete for everyone" they make while blocked does not change your copy.
@@ -1971,7 +2059,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - Fixed: your own photo for a contact now also reaches a newly added device that already knew the person.
 
 - The home page says it now: CapeTown is open source under Apache 2.0, with links to the code, and "Found a bug? Tell us" leads to its Discussions. The same line is in Settings under the version.
-- Easier to find: search engines and link previews now read the home page's words without running the app, with a proper title and description, and the page has a new part for people looking for a Telegram or WhatsApp alternative.
+- Easier to find: search engines and link previews now read the home page's words without running the app, with a proper title and description, and the page has a new part on why to use the messenger.
 - The home page heading is now "Written by AI, for humans".
 - The Google button on the sign-in is always in English, like the rest of the app.
 
@@ -2031,7 +2119,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 
 ## 1.34.0 (2026-12-22)
 - The home page can be opened when you are signed in: Settings, About CapeTown, or the site's address followed by #about. It has a Back to chats button instead of the sign-in. Opening the site as usual still goes straight to your chats.
-- The home page now says it in one line, "The best of Telegram, WhatsApp and Snapchat", and lists what arrived since: pinned, scheduled and disappearing messages, scheduled calls, channels.
+- The home page now lists what arrived since: pinned, scheduled and disappearing messages, scheduled calls, channels.
 
 ## 1.33.0 (2026-12-22)
 - Support: Help gets a Contact support button that opens a chat with the official CapeTown account. The chat is end-to-end encrypted like any other. The button appears once the account has been set up.
@@ -2205,7 +2293,7 @@ raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so o
 - Easier groups: New Group is on the pencil button, and members are picked from your contacts with search and checkboxes, also when adding people to an existing group.
 
 ## 1.6.0 (2026-12-21)
-- Invite people from Browse People: a personal link to share by Telegram, WhatsApp, Viber, email or any other app. It opens your profile after they sign in.
+- Invite people from Browse People: a personal link to share by email or in any other app. It opens your profile after they sign in.
 
 ## 1.5.0 (2026-12-21)
 - New emoji picker with the full emoji set: large tiles, search, recently used and category tabs.

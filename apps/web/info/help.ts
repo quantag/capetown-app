@@ -33,8 +33,9 @@ const table = (rows: [string, string][]) => `<table>${rows.map(([k, v]) => `<tr>
 
 const FAQ: [string, string][] = [
   ['Is GateCape free?', 'Yes. There are no ads, and the games inside are free too.'],
-  ['How do I sign in?', 'With an account you already have at Google, Microsoft or ORCID. Your email is not shown to other people, and GateCape keeps no password of yours.'],
+  ['How do I sign in?', 'Type your name and confirm with Face ID, your fingerprint or the PIN of your device. Or continue with Google, Microsoft or ORCID. Your email is not shown to other people, and GateCape keeps no password of yours.'],
   ['How do I invite someone?', 'Open the menu in GateCape and send your personal invite link in any app you like. Whoever opens it and signs in sees your profile.'],
+  ['What is the recovery key?', 'If your account opens with a passkey, make a recovery key in Settings, Privacy and Security, <b>Passkeys</b>, and keep it away from your devices, for example on paper. When every device is lost, press <b>Lost your passkey?</b> on the sign-in screen and type it. It works once. Without your devices, your passkey and this key nobody can give you the account back, and neither can we.'],
   ['How do I add another device?', 'Sign in on the new device, then approve it on one you already use, with the code the new device shows. Or, on the new device, choose <b>Link with a QR code</b> and scan it from the old one: Settings, Devices, <b>Scan QR code</b>.'],
   ...(TERMINAL ? [['Is there a version for the terminal?', `Yes, for Linux, macOS and FreeBSD. It works with the keyboard only, also over SSH, and scripts can send messages with it. <a href="${TERMINAL_HELP}">How to install and use it</a>.`] as [string, string]] : []),
   ['I lost my phone. What now?', 'If you have another device, open Settings, Devices there and remove the lost one. If it was your only device, sign in on a new one and start a new identity. Your account stays, the old messages do not, and your contacts are told that your keys changed.'],
@@ -55,7 +56,7 @@ const SPECS: [id: string, title: string, rows: [string, string][]][] = [
   ['platform', 'The platform', [
     ['One account', 'The same account opens the messenger, the tools, the games and the pages of a business, on all your devices. Your @username and your profile are the same everywhere'],
     ['One Vault', 'Mail, the SSH client, VPN, DB, Git, Monitor, Tester, Money, MultiAI and the calendars you follow by a secret address keep their passwords and keys in the Vault, and the key of your Disk lies there too. An app asks the Vault when it needs one'],
-    ['One Disk', 'Encrypted storage for files and folders, the same on all your devices. Documents, Spreadsheet, PDFs, PhotoEdit, Convert and the Code editor open files from the Disk and save them there, eBook opens books and DJ opens music from it, MultiAI reads files from it, Mail takes attachments from it and saves them to it, and Git keeps its repositories there as folders. Each asks your Vault for the key of the Disk and lets it go when you close the app. The device stays a second place for files everywhere'],
+    ['One Disk', 'Encrypted storage for files and folders, the same on all your devices. Documents, Spreadsheet, PDFs, PhotoEdit, Convert and the Code editor open files from the Disk and save them there, FM sorts, copies and moves its files in two panels, eBook opens books and DJ opens music from it, MultiAI reads files from it, Mail takes attachments from it and saves them to it, and Git keeps its repositories there as folders. Each asks your Vault for the key of the Disk and lets it go when you close the app. The device stays a second place for files everywhere'],
     ['The same on every device', 'Your devices pass on to each other, encrypted, your calendar, tasks and contacts, documents, spreadsheets, the settings of the apps and the best results of the games. What belongs to one device stays there: App Lock, the choice of camera and microphone, and the files of PDFs and books'],
     ['Talking is built in', 'Chats and calls are in the same app as the tools and games. A PDF or an edited photo goes to a chat from its tool, a call is scheduled in the chat it belongs to, and games for two or more have a chat and a voice call of their own'],
     ['Work on the device', 'Documents, spreadsheets, PDFs, photos, conversions, translations and mathematics are worked on in the browser on your device, not on our server'],
@@ -100,8 +101,8 @@ const SPECS: [id: string, title: string, rows: [string, string][]][] = [
   ['account', 'Account', [
     // The ways the sign-in screen of gatecape.app offers: the server's /config says microsoft and orcid (true on 2026-12-28).
     // A way that is switched off there must leave this row and the first answer of FAQ.
-    ['Sign-in', 'Through Google, Microsoft or ORCID (OpenID Connect). No password is kept by GateCape'],
-    ['Second step', 'Passkeys (WebAuthn), with recovery codes of which the server keeps only hashes'],
+    ['Sign-in', 'A name and a passkey (WebAuthn, always with the check of the person), or Google, Microsoft or ORCID (OpenID Connect). No password is kept by GateCape'],
+    ['Second step', 'Passkeys (WebAuthn), with recovery codes or a recovery key of which the server keeps only hashes'],
     ['What others see', 'Your email is never shown to other people'],
     ['Leaving', 'You can delete your account in Settings'],
   ]],
@@ -129,7 +130,7 @@ ${SPECS.map(([id, title, rows]) => `<h3 id="${id}">${title}</h3>\n${table(rows)}
 <h2 id="server">What the server knows</h2>
 <div class="knows">
   <div><h3>In chats and calls it cannot read</h3><ul><li>Messages, reactions and stories</li><li>Private photos, videos, voice messages and files</li><li>Sound and picture of calls</li><li>Any key that opens them</li></ul></div>
-  <div><h3>It does know</h3><ul><li>The id, email and name that the service you sign in with gives</li><li>Your @username and public profile, if you made one</li><li>Your devices, their public keys and when they were last online</li><li>Which devices belong to which chat, because it has to deliver there</li></ul></div>
+  <div><h3>It does know</h3><ul><li>Your name, and the id and email that Google, Microsoft or ORCID gives if you sign in there</li><li>Your @username and public profile, if you made one</li><li>Your devices, their public keys and when they were last online</li><li>Which devices belong to which chat, because it has to deliver there</li></ul></div>
 </div>
 <p>Encrypted messages that could not be delivered are deleted after 30 days.</p>
 <p>What you publish yourself is readable by design, for the server as for everybody it is meant for: your public profile with its cover and the photos in its <b>Public</b> part, a public channel, what you offer in the Market, and the page and shop of a business. The same holds for messages you choose to attach when you report somebody; the app says so before you send a report.</p>

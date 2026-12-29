@@ -105,6 +105,8 @@ export const vaultSite = (s: Pick<Server, 'user' | 'host' | 'port' | 'via'>) => 
 export const keptBefore = (e: { user: string; site: string; note: string }, s: Pick<Server, 'user' | 'host' | 'port' | 'came' | 'via'>) => !e.site && !s.came && !s.via && e.user === s.user && e.note === `SSH server ${s.host}:${s.port}`;
 /** Whether an entry of the Vault was kept for this user on this server. */
 export const keptFor = (e: { user: string; site: string; note: string }, s: Pick<Server, 'user' | 'host' | 'port' | 'came' | 'via'>) => (e.site ? e.site === vaultSite(s) : keptBefore(e, s));
+/** The Vault's entry this server signs in with, for vaultTogether (lib/vault/apps.ts). */
+export const vaultNeed = (s: Server, keys: Key[]) => ({ id: s.auth === 'key' ? keys.find((k) => k.id === s.keyId)?.vault : s.vault, place: (e: { kind: string; user: string; site: string; note: string }) => (e.kind === 'password' && keptBefore(e, s) ? vaultSite(s) : undefined) });
 
 /** What a server's key is kept under. A server inside a VPN is pinned together with its profile. */
 export const hostId = (s: Pick<Server, 'host' | 'port' | 'via'>) => `${s.host}:${s.port}${s.via ? `@${s.via}` : ''}`;

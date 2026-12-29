@@ -11,7 +11,7 @@ import { cleanupState } from './jobs.js';
 import { staff } from './mod.js';
 import { CODES, type Code } from './monitor-core.js';
 import { nodes } from './node.js';
-import { sharedState } from './shared.js';
+import { getJson, sharedState } from './shared.js';
 
 /**
  * Settings, Backend (admin): how the servers are doing right now. Reading only: nothing here starts, stops or
@@ -54,10 +54,10 @@ async function database(): Promise<DbState> {
 export interface MonitorPart { code: Code; down: boolean; since: number; note?: string }
 export interface MonitorState { at: number; parts: MonitorPart[] }
 
-/** What the monitor last saw, or null when its file is not on this node (or not readable). Nothing but the parts. */
+/** What the monitor last saw: from its file, or from the shared store on a node that has no such file. Null when neither has it. Nothing but the parts. */
 export async function monitorPicture(file = join(dirname(config.monitorSealed), 'monitor.json')): Promise<MonitorState | null> {
   try {
-    const s = JSON.parse(await readFile(file, 'utf8')) as { at?: unknown; state?: { parts?: Record<string, { down?: unknown; since?: unknown; note?: unknown }> } } | null;
+    const s = (await readFile(file, 'utf8').then((t) => JSON.parse(t), () => getJson('monitor:picture'))) as { at?: unknown; state?: { parts?: Record<string, { down?: unknown; since?: unknown; note?: unknown }> } } | null;
     const parts = s?.state?.parts;
     if (!parts || typeof parts !== 'object') return null;
     const out: MonitorPart[] = [];

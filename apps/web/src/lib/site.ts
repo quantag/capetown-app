@@ -76,7 +76,7 @@ export const SECURITY: { title: string; text: string }[] = [
 
 export const OPEN = SOURCE_URL !== '';
 export const MOTTO = 'Made by AI for Humans';
-export const HEADLINE = OPEN ? 'The open source alternative to Telegram and WhatsApp' : 'A private alternative to Telegram and WhatsApp';
+export const HEADLINE = OPEN ? 'The open source messenger with every chat end-to-end encrypted' : 'The messenger with every chat end-to-end encrypted';
 export const LEAD = 'Chats, calls, stories and files, end-to-end encrypted from the first message. GateCape runs in the browser on any phone or computer, with nothing to download.';
 /**
  * The top of the information site. The slogan is the owner's choice of words. So is PROMISE; it stands alone, with
@@ -94,36 +94,35 @@ export const WHOLE_SUB = 'What you do in one app of GateCape is already there in
 export const INFO_TITLE = `GateCape: most secure messenger${OPEN ? ', open source' : ''}, no back door`;
 /** At most about 160 characters: search engines cut the rest. */
 export const INFO_DESCRIPTION = `${OPEN ? 'Open source, end-to-end' : 'End-to-end'} encrypted messenger with no back door: private chats, groups, video calls and free tools. No ads. PQC enabled (optional).`;
-export const FEATURES_TITLE = 'The best of Telegram, WhatsApp and Snapchat';
-export const FEATURES_SUB = 'The features you like in each of them, in one private messenger, built so that only you and the people you talk to can see them.';
+export const FEATURES_TITLE = 'Everything you expect from a messenger';
+export const FEATURES_SUB = 'The features you use every day, in one private messenger, built so that only you and the people you talk to can see them.';
 export const SECURITY_TITLE = 'Secure by design';
 export const SECURITY_SUB = 'No software can honestly promise perfect security. What we can do is tell you exactly how GateCape protects you.';
 
 /**
- * For people who search for a replacement. Each line says what GateCape does; none claims anything about the
- * other services, and their names are used only to say what a reader is comparing with.
+ * Three reasons, each about GateCape alone. RULE (the owner's, 2026-12-29): no text names another messenger.
  */
-export const WHY_TITLE = 'Looking for a Telegram or WhatsApp alternative?';
+export const WHY_TITLE = 'Why GateCape';
 export const WHY: { title: string; text: string }[] = [
   {
-    title: OPEN ? 'An open source Telegram alternative' : 'A private Telegram alternative',
+    title: 'Groups and channels, encrypted too',
     text: `Channels, groups, reactions and emoji, every device in sync. In GateCape all of it is end-to-end encrypted by default, group chats included.${OPEN ? ' The code of the app and of the server is open.' : ''}`,
   },
   {
-    title: 'A WhatsApp alternative that leaves your address book alone',
+    title: 'Your address book stays yours',
     text: 'Chats, groups, voice and video calls, end-to-end encrypted the way you expect. GateCape does not read your address book.',
   },
   {
-    title: 'A Snapchat alternative for private moments',
+    title: 'Made for private moments',
     text: 'Stories that last a day, photos and texts to view once, and chats that clear themselves on a timer. No ads.',
   },
 ];
 
-export const SEO_TITLE = OPEN ? 'GateCape: open source alternative to Telegram and WhatsApp' : 'GateCape: private alternative to Telegram and WhatsApp';
-export const SEO_DESCRIPTION = `GateCape is ${OPEN ? 'an open source' : 'a private'} messenger: a Telegram alternative and WhatsApp alternative with end-to-end encrypted chats, groups, channels, voice and video calls. Runs in the browser on any device. PQC enabled: optional post-quantum encryption.`;
+export const SEO_TITLE = OPEN ? 'GateCape: open source messenger with end-to-end encryption' : 'GateCape: private messenger with end-to-end encryption';
+export const SEO_DESCRIPTION = `GateCape is ${OPEN ? 'an open source' : 'a private'} messenger with end-to-end encrypted chats, groups, channels, voice and video calls. Runs in the browser on any device. PQC enabled: optional post-quantum encryption.`;
 export const SEO_KEYWORDS = [
-  ...(OPEN ? ['open source messenger', 'open source Telegram alternative', 'open source WhatsApp alternative'] : []),
-  'Telegram alternative', 'WhatsApp alternative', 'Snapchat alternative', 'private messenger', 'secure messenger',
+  ...(OPEN ? ['open source messenger', 'open source encrypted messenger'] : []),
+  'private messenger', 'secure messenger',
   'end-to-end encrypted messenger', 'encrypted group chat', 'encrypted video calls',
   'web messenger', 'MLS messenger', 'PQC enabled messenger', 'PQC messenger', 'post-quantum messenger', 'post-quantum encryption', 'post-quantum cryptography', 'ML-KEM', 'GateCape',
 ];

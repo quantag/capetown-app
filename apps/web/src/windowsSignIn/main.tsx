@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../styles.css';
 import { api, type ServerConfig } from '../lib/api';
+import { surviveTranslation } from '../lib/translated';
 import { loadGis } from '../lib/gis';
 import { passkeyAssertion, passkeysSupported } from '../lib/passkeys';
 import { answerAddress, readAsked } from '../lib/windowsSignIn';
@@ -92,6 +93,7 @@ function SignIn() {
           <Warning />
           {cfg?.googleClientId && <div ref={btn} className="gbtn" />}
           {cfg?.passkeys && passkeysSupported() && <button className="secondary passkeybtn" disabled={busy} onClick={() => run(() => passkeyAssertion())}>Use a passkey</button>}
+          {cfg?.passkeys && cfg.rpBefore && passkeysSupported() && <button className="link" name="olderpasskey" disabled={busy} onClick={() => run(() => passkeyAssertion(undefined, true))}>Use an older passkey</button>}
           {cfg?.devLogin && (
             <form className="devlogin" onSubmit={(e) => { e.preventDefault(); run(() => api('POST', '/auth/dev', { email })); }}>
               <p className="small muted">Development login</p>
@@ -107,6 +109,7 @@ function SignIn() {
   );
 }
 
+surviveTranslation();
 createRoot(document.getElementById('root')!).render(
   <div className="center"><div className="card login"><img src="/icon-192.png" width={72} height={72} alt="" /><SignIn /></div></div>,
 );

@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { Door, Say } from './engine';
+import { judged, type Certs } from './certs';
 import { ask } from './http';
 import { pathOk, type Remote } from './remote';
 import { masked } from './tokens';
@@ -15,11 +16,12 @@ const mb = (n: number) => `${(n / 1_048_576).toFixed(1)} MB`;
  * The way to a git server over https, for one action. The token is put in here, on the page's side, and only for the
  * repository's own host. A server may answer the very first request with another path of the same host (a repository
  * that was renamed); then this action goes on there and it is said. Any other forwarding is not followed.
+ * `certs`: what the person has accepted for this server, and the question about a certificate browsers would not take.
  */
-export function httpsDoor(r: Remote, pushing: boolean, sign: { user: string; token: string } | null, stop: AbortSignal, say: Say, moved: (path: string) => void): Door {
+export function httpsDoor(r: Remote, pushing: boolean, sign: { user: string; token: string } | null, stop: AbortSignal, say: Say, moved: (path: string) => void, certs: Certs): Door {
   let path = `/${r.path}`, open = true;
   const auth: [string, string][] = sign ? [['Authorization', `Basic ${btoa(String.fromCharCode(...new TextEncoder().encode(`${sign.user}:${sign.token}`)))}`]] : [];
-  const one = (tail: string, first: boolean, headers: [string, string][], body: Uint8Array) => ask({ method: first ? 'GET' : 'POST', host: r.host, port: r.port ?? 443, path: path + tail, headers: [...headers, AGENT, ...auth], ...(first ? {} : { body }), max: MAX }, stop, (n) => { if (n > 100_000) say(`Received ${mb(n)}`); });
+  const one = (tail: string, first: boolean, headers: [string, string][], body: Uint8Array) => judged(r, certs, stop, (cert) => ask({ method: first ? 'GET' : 'POST', host: r.host, port: r.port ?? 443, path: path + tail, headers: [...headers, AGENT, ...auth], ...(first ? {} : { body }), max: MAX }, stop, (n) => { if (n > 100_000) say(`Received ${mb(n)}`); }, cert));
   return {
     pushing,
     async go(service, first, headers, body) {

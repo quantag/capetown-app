@@ -30,7 +30,7 @@ export function BoardTalk({ c, msgId, over, where }: { c: Conversation; msgId: s
   if (over || c.left || mayShow || talk === 'asked') return null;
   const other = c.userIds.find((u) => u !== engine.me?.id) ?? '';
   return (
-    <div className="gtalk gtask">
+    <div className="gtalk gtask" translate="no">
       <button type="button" name="talk-open" className="gtbtn" onClick={() => setTalk('asked')}><Icon d={I.chats} size={18} stroke={2} /><span>Chat and call {where}</span></button>
       <span className="small muted">{talk === 'failed' ? 'Could not connect. Try again later.' : `${engine.nameOf(other)} will see that you are here.`}</span>
     </div>

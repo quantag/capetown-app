@@ -9,6 +9,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173';
 const b = await chromium.launch();
 const errors = [];
+const OTHERS = /telegram|whats ?app|viber|snapchat/i;
 const s = Date.now();
 try {
   for (const [name, viewport] of [['desktop', { width: 1280, height: 800 }], ['phone', { width: 390, height: 844 }]]) {
@@ -21,9 +22,11 @@ try {
     const icons = await p.evaluate(async () => Promise.all((await (await fetch('/manifest.webmanifest')).json()).icons.map(async (i) => { const r = await fetch(i.src); return [i.src, r.ok && /^image\//.test(r.headers.get('content-type') ?? '')]; })));
     const lost = icons.filter(([src, ok]) => !ok || src.startsWith('/icons/')); if (!icons.length || lost.length) throw new Error(`manifest icons: ${lost}`);
     const h1 = await p.textContent('.landing h1');
-    if (!/^GateCape: .*alternative to Telegram and WhatsApp$/.test(await p.title())) throw new Error(`visitor title: ${await p.title()}`);
-    if ((await p.locator('.lwhy .lfeat').count()) !== 3) throw new Error('alternatives section missing');
-    if (!/alternative to Telegram and WhatsApp/.test(h1)) throw new Error(`headline: ${h1}`);
+    if ((await p.title()) !== 'GateCape') throw new Error(`visitor title: ${await p.title()}`);
+    if ((await p.locator('.lwhy .lfeat').count()) !== 3) throw new Error('the three reasons are missing');
+    if (!/messenger with every chat end-to-end encrypted/.test(h1)) throw new Error(`headline: ${h1}`);
+    // The owner's rule: no text names another messenger.
+    const named = (await p.textContent('.landing')).match(OTHERS); if (named) throw new Error(`the page names another messenger: ${named[0]}`);
     if (!(await p.textContent('.landing')).includes('Made by AI for Humans')) throw new Error('motto missing');
     if (!(await p.textContent('.lfoot')).includes('© GateCape 2027')) throw new Error('copyright line missing');
     // Open source: said in the headline, with links to the code that all point at the same public address. While the
@@ -137,11 +140,12 @@ try {
     const q = await ctx.newPage();
     await q.goto(URL);
     const raw = { title: await q.title(), h1: await q.textContent('h1'), desc: await q.getAttribute('meta[name=description]', 'content'), keys: await q.getAttribute('meta[name=keywords]', 'content'), canon: await q.getAttribute('link[rel=canonical]', 'href'), ld: JSON.parse(await q.textContent('script[type="application/ld+json"]')), text: await q.textContent('#root') };
-    if (!/alternative to Telegram and WhatsApp/.test(raw.title) || !/alternative to Telegram and WhatsApp/.test(raw.h1)) throw new Error(`static title/h1: ${raw.title} / ${raw.h1}`);
-    for (const k of ['Telegram alternative', 'WhatsApp alternative']) if (!raw.desc.includes(k) || !raw.keys.includes(k) || !raw.text.includes(k)) throw new Error(`"${k}" missing from the static page`);
+    // The window's title bar shows the title while the program loads: only the name, from the first moment.
+    if (raw.title !== 'GateCape' || !/end-to-end encrypted/.test(raw.h1)) throw new Error(`static title/h1: ${raw.title} / ${raw.h1}`);
+    const named = (await q.content()).match(OTHERS); if (named) throw new Error(`the static page names another messenger: ${named[0]}`);
     if (raw.ld['@type'] !== 'SoftwareApplication' || raw.ld.name !== 'GateCape' || !raw.canon.startsWith('https://')) throw new Error('structured data or canonical address wrong');
     // "Open source" is said in every place or in none.
-    const says = [raw.title, raw.h1, raw.desc, raw.keys].map((t) => /open source/i.test(t));
+    const says = [raw.h1, raw.desc, raw.keys].map((t) => /open source/i.test(t));
     if (new Set(says).size !== 1 || says[0] !== !!raw.ld.license) throw new Error(`open source wording differs between places: ${says}`);
     for (const k of ['Add to Home Screen', 'Install GateCape on Android with Chrome', 'Add to Dock']) if (!raw.text.includes(k)) throw new Error(`install steps: "${k}" missing from the static page`);
     if ((await q.locator('.lgame img').count()) < 3) throw new Error('game screenshots missing from the static page');

@@ -47,7 +47,7 @@ function Scroll({ game, onDone }: { game: GameId; onDone: () => void }) {
   const how = typeof r.how === 'string' ? r.how : touch ? r.how.touch : r.how.keys;
   return (
     <div className="backdrop top" onClick={onDone}>
-      <div className={`rscroll g-${game}`} role="dialog" aria-modal="true" aria-labelledby="rscroll-name" data-rules={game} onClick={(e) => e.stopPropagation()}>
+      <div className={`rscroll g-${game}`} translate="yes" role="dialog" aria-modal="true" aria-labelledby="rscroll-name" data-rules={game} onClick={(e) => e.stopPropagation()}>
         <i className="rrod" aria-hidden="true" />
         <div className="rpaper">
           <CardArt game={game} />

@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { describe, expect, it } from 'vitest';
-import { BODY, allDoors, doorAt, doorOf, fromHouse, fromStreet, into, plan, route, settle, type CityFolder } from '../src/lib/city/plan';
+import { GROWN, PLANET_EDGE, POOL, RETURN, high, nearReturn, routePlanet, settlePlanet } from '../src/lib/city/planet';
+import { BODY, allDoors, doorAt, doorOf, fromHouse, fromStreet, into, nearestTo, plan, route, settle, type CityFolder } from '../src/lib/city/plan';
 
 const folder = (id: string, n: number): CityFolder => ({ id, name: id, apps: Array.from({ length: n }, (_, i) => ({ id: `${id}${i}`, name: `${id} ${i}`, path: `/x/${id}${i}/`, colour: '#888' })) });
 const TOWNS: CityFolder[][] = [
@@ -18,7 +19,7 @@ describe('the city of apps', () => {
     for (const town of TOWNS) {
       const c = plan(town), apps = town.flatMap((f) => f.apps);
       expect(c.buildings.map((b) => b.folder.id)).toEqual(town.filter((f) => f.apps.length).map((f) => f.id));
-      expect(allDoors(c).map((d) => d.app.id).sort()).toEqual([...apps.map((a) => a.id), 'messenger'].sort());
+      expect(allDoors(c).map((d) => d.app.id).sort()).toEqual([...apps.map((a) => a.id), 'messenger', 'portal'].sort());
     }
   });
 
@@ -94,6 +95,36 @@ describe('the city of apps', () => {
 });
 
 import { pack, shownName, unpack } from '../src/lib/city/people';
+describe('the portal and the other planet', () => {
+  it('has a portal near the square, before no house and on no street, and one can stand at it', () => {
+    for (const town of TOWNS) {
+      const c = plan(town), p = c.portal;
+      expect(Math.hypot(p.x, p.z)).toBeLessThan(75); expect(fromStreet(c, p.x, p.z)).toBeGreaterThan(5);
+      for (const b of c.buildings) expect(fromHouse(b, p.x, p.z)).toBeGreaterThan(6);
+      const [x, z] = settle(c, p.sx, p.sz); expect(Math.hypot(x - p.sx, z - p.sz)).toBeLessThan(1e-6); expect(doorAt(c, x, z)).toBe(p);
+      // Through the ring one can walk, through its stones not.
+      expect(settle(c, p.x, p.z)).toEqual([p.x, p.z]); const [fx, fz] = [p.x + Math.cos(p.a) * 2.25, p.z - Math.sin(p.a) * 2.25], [gx, gz] = settle(c, fx, fz); expect(Math.hypot(gx - fx, gz - fz)).toBeGreaterThan(0.5);
+    }
+  });
+  it('leaves room to arrive and to go back, keeps out of the pool and inside the mountains', () => {
+    expect(settlePlanet(RETURN.sx, RETURN.sz)).toEqual([RETURN.sx, RETURN.sz]); expect(nearReturn(RETURN.sx, RETURN.sz)).toBe(RETURN); expect(nearReturn(0, 0)).toBeNull();
+    expect(Math.abs(high(0, 0))).toBeLessThan(0.05);
+    for (const g of GROWN) { expect(Math.hypot(g.x - RETURN.x, g.z - RETURN.z)).toBeGreaterThan(6); expect(Math.hypot(g.x - POOL.x, g.z - POOL.z)).toBeGreaterThan(POOL.r); }
+    for (let i = 0; i < 400; i++) { const [x, z] = settlePlanet(Math.sin(i) * i, Math.cos(i * 1.7) * i); expect(Math.hypot(x, z)).toBeLessThan(PLANET_EDGE + 0.01); expect(Math.hypot(x - POOL.x, z - POOL.z)).toBeGreaterThan(POOL.r - 0.01); expect(Number.isFinite(high(x, z))).toBe(true); }
+    for (const [x, z] of routePlanet([-55, -40], [-5, -40])) expect(Math.hypot(x - POOL.x, z - POOL.z)).toBeGreaterThan(POOL.r);
+  });
+  it('is told in the same six bytes', () => {
+    const raw = pack({ x: 3, z: -4, face: 1, walking: true, planet: true }); expect(raw).toHaveLength(6); expect(unpack(raw)).toMatchObject({ x: 3, z: -4, walking: true, planet: true });
+    expect(unpack(pack({ x: 3, z: -4, face: 1, walking: false }))!.planet).toBeUndefined();
+  });
+});
+describe('the map in words', () => {
+  it('says near which house somebody is, and never at which door', () => {
+    const c = plan(TOWNS[1]);
+    for (const b of c.buildings) for (const d of b.doors) { const said = nearestTo(c, d.sx, d.sz); expect(said).not.toContain(d.app.name); expect(said).toMatch(/^near |^at the lake$|^on the square$/); }
+    expect(nearestTo(c, c.gate.sx, c.gate.sz)).toBe('at the gate'); expect(nearestTo(c, 12, 5)).toBe('on the square'); expect(nearestTo(c, c.lake.x + c.lake.r + 1, c.lake.z)).toBe('at the lake');
+  });
+});
 describe('what people in the city tell each other', () => {
   it('is six bytes that say where somebody stands', () => {
     const raw = pack({ x: -12.34, z: 56.78, face: Math.PI / 2, walking: true });
@@ -105,7 +136,7 @@ describe('what people in the city tell each other', () => {
   it('is nothing else: no text, no other length', () => {
     expect(unpack(new TextEncoder().encode('hello!!'))).toBeNull();
     expect(unpack(new Uint8Array(5))).toBeNull(); expect(unpack(new Uint8Array(7))).toBeNull(); expect(unpack(new Uint8Array(0))).toBeNull();
-    expect(unpack(new Uint8Array([0, 0, 0, 0, 0, 2]))).toBeNull();
+    expect(unpack(new Uint8Array([0, 0, 0, 0, 0, 4]))).toBeNull();
     expect(unpack('abcdef' as unknown as Uint8Array)).toBeNull();
   });
   it('shows only a name the server could have written', () => {

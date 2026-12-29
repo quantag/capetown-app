@@ -12,8 +12,13 @@ import * as guides from './src/lib/guides';
 import * as gs from './src/lib/gamesSite';
 import { gameGroups, toolGroups } from './src/lib/appGroups';
 import * as ts from './src/lib/toolsSite';
+import { APP_FOLDERS } from './src/lib/appFolders';
+import { named, present, type Named } from './src/lib/addresses';
 import * as cs from './src/lib/citySite';
-import { VR_GUIDE, type Guide } from './src/lib/vr/guide';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { AppPage, appGroupOf } from './src/ui/AppPage';
+import { shotsOf, wordsOf, type AppKind } from './src/lib/appPages';
 import { translateFiles } from './vite.translate';
 import { carFiles } from './vite.cars';
 import { depthFiles } from './vite.depth';
@@ -117,21 +122,36 @@ const seoHtml = (): Plugin => ({
       `<footer class="lfoot"><div class="lwrap"><span>${esc(site.COPYRIGHT)}</span></div></footer>`,
       `</div>`,
     ].join('');
-    return html.replace('<title>GateCape</title>', `<title>${esc(site.SEO_TITLE)}</title>`).replace('<!--seo-head-->', head).replace('<!--seo-body-->', body);
+    return html.replace('<!--seo-head-->', head).replace('<!--seo-body-->', body);
   },
 });
 
 /**
- * The public pages of the Apps tab: games/ and one address per game, games/<id>/, playable with no account, and the
- * same for the tools (the program is src/games/main.tsx, the words are src/lib/gamesSite.ts and toolsSite.ts). The
- * information site also has /apps/ with both (ON_INFO in src/lib/site.ts). The build writes a real index.html for each address, with
+ * The public pages of the Apps tab: a list of the games and one address per game, playable with no account, and the
+ * same for the tools (the program is src/games/main.tsx, the words are src/lib/gamesSite.ts and toolsSite.ts). On the
+ * information site (ON_INFO in src/lib/site.ts) they are below /apps/, with a page per folder (src/lib/addresses.ts). The build writes a real index.html for each address, with
  * its own title, description, structured data and the words of the page, so the web server needs no rule for them
- * and a search engine reads each game's page without running anything. sitemap.xml is written from the same list.
+ * and a search engine reads each game's page without running anything. What an app's page says is in src/lib/appPages. sitemap.xml is written from the same list.
  */
-interface PublicPage { title: string; description: string; keywords: string[]; url: string; image: string; small: boolean; ld: unknown; main: string; more: [title: string, text: string] }
-/** How to start with a tool, step by step. Its window has the same; kept out of lib/toolsSite.ts, which is a part of the messenger's first download. */
-const GUIDES: Record<string, Guide[] | undefined> = { vr: VR_GUIDE };
+interface PublicPage { title: string; description: string; keywords: string[]; url: string; image: string; small: boolean; ld: unknown; /** Further structured data, a block each. */ lds?: unknown[]; main: string; more: [title: string, text: string] }
 const free = { isAccessibleForFree: true, offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' } };
+/** The page of one game or tool, drawn by the same component as in the browser, so that the two cannot drift apart. */
+const appHtml = (kind: AppKind, id: string): string => renderToStaticMarkup(createElement(AppPage, { kind, id }));
+const crumbsLd = (steps: [string, string][]) => ({ '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: [['Apps', ts.appsUrl()], ...steps].map(([n, item], i) => ({ '@type': 'ListItem', position: i + 1, name: n, item })) });
+/** Where the page stands in the site, and its questions, for search engines. */
+const appLds = (kind: AppKind, id: string, name: string, url: string): unknown[] => {
+  const list = kind === 'game' ? gs.gameUrl() : ts.toolUrl(), faq = wordsOf(kind, id)?.faq ?? [];
+  const folder = APP_FOLDERS.find((f) => f.kind === kind && f.id === appGroupOf(kind, id).id);
+  return [
+    crumbsLd([[kind === 'game' ? 'Games' : 'Tools', list], ...(folder ? [[folder.name, folder.url] as [string, string]] : []), [name, url]]),
+    ...(faq.length ? [{ '@context': 'https://schema.org', '@type': 'FAQPage', mainEntity: faq.map((x) => ({ '@type': 'Question', name: x.q, acceptedAnswer: { '@type': 'Answer', text: x.a } })) }] : []),
+  ];
+};
+/** The pictures and the abilities of an app, as its structured data names them. */
+const appLd = (kind: AppKind, id: string) => {
+  const shots = shotsOf(kind, id), points = (kind === 'tool' ? ts.siteTool(id)?.account?.points : undefined) ?? wordsOf(kind, id)?.points;
+  return { ...(shots.length ? { screenshot: shots.map((x) => `${site.INFO_URL}${x.src}`) } : {}), ...(points ? { featureList: points } : {}), inLanguage: 'en' };
+};
 /** Puts one page's words into the built file: the tags for search engines and link previews, and the text itself. */
 const fill = (html: string, p: PublicPage): string => {
   const head = [
@@ -149,7 +169,7 @@ const fill = (html: string, p: PublicPage): string => {
     `<meta name="twitter:image" content="${p.image}" />`,
     `<meta name="twitter:title" content="${esc(p.title)}" />`,
     `<meta name="twitter:description" content="${esc(p.description)}" />`,
-    `<script type="application/ld+json">${JSON.stringify(p.ld).replace(/</g, '\\u003c')}</script>`,
+    ...[p.ld, ...(p.lds ?? [])].map((x) => `<script type="application/ld+json">${JSON.stringify(x).replace(/</g, '\\u003c')}</script>`),
   ].join('\n    ');
   const body = [
     `<div class="landing gsite gseo">`,
@@ -162,13 +182,13 @@ const fill = (html: string, p: PublicPage): string => {
   return html.replace('<!--games-head-->', () => head).replace('<!--games-body-->', () => body);
 };
 const heroHtml = (eyebrow: string, h1: string, lead: string) => `<section class="lhero ghero"><div class="lwrap"><p class="leyebrow">GateCape ${eyebrow}</p><h1>${esc(h1)}</h1><p class="llead">${esc(lead)}</p></div></section>`;
-/** 'apps': the page with the two folders. 'tools': the list of tools. 'tools/<id>': one tool. */
+/** 'apps': the page with all folders. 'tools': the list of tools. 'tools/<id>': one tool. */
 const toolPage = (address: string): PublicPage => {
   const t = ts.siteTool(address.slice(6)), og = `${site.INFO_URL}/og.png`;
   if (address === 'apps') return {
     title: ts.APPS_SEO_TITLE, description: ts.APPS_SEO_DESCRIPTION, keywords: [...gs.GAMES_KEYWORDS.slice(0, 4), ...ts.TOOLS_KEYWORDS], url: ts.appsUrl(), image: og, small: false,
     ld: { '@context': 'https://schema.org', '@type': 'CollectionPage', name: ts.APPS_HEAD, url: ts.appsUrl(), description: ts.APPS_SEO_DESCRIPTION, hasPart: [{ '@type': 'WebPage', name: 'Games', url: gs.gameUrl() }, { '@type': 'WebPage', name: 'Tools', url: ts.toolUrl() }] },
-    main: `${heroHtml('Apps', ts.APPS_HEAD, ts.APPS_LEAD)}<section class="lsec gsec"><div class="lwrap"><h2><a href="${gs.GAMES_PATH}">Games</a></h2><p>${esc(ts.APPS_GAMES_TEXT)}</p>${toolGroups(ts.SITE_TOOLS.map((x) => x.id)).map((grp) => `<h2><a href="${ts.TOOLS_PATH}#${grp.id}">${esc(grp.name)}</a></h2><p>${esc(grp.ids.map((id) => ts.SITE_TOOLS.find((x) => x.id === id)!.name).join(', '))}.</p>`).join('')}</div></section>`,
+    main: `${heroHtml('Apps', ts.APPS_HEAD, ts.APPS_LEAD)}<section class="lsec gsec"><div class="lwrap"><h2><a href="${gs.GAMES_PATH}">Games</a></h2><p>${esc(ts.APPS_GAMES_TEXT)}</p>${toolGroups(ts.SITE_TOOLS.map((x) => x.id)).map((grp) => `<h2><a href="${ts.toolFolderPath(grp.id)}">${esc(grp.name)}</a></h2><p>${esc(grp.ids.map((id) => ts.SITE_TOOLS.find((x) => x.id === id)!.name).join(', '))}.</p>`).join('')}</div></section>`,
     more: [gs.GAMES_MORE_TITLE, gs.GAMES_MORE_TEXT],
   };
   const more: [string, string] = [ts.TOOLS_MORE_TITLE, ts.TOOLS_MORE_TEXT];
@@ -180,9 +200,22 @@ const toolPage = (address: string): PublicPage => {
   };
   return {
     title: ts.toolSeoTitle(t), description: ts.toolSeoDescription(t), keywords: [t.name, `${t.name} online`, `${t.name} free`, ...(t.account ? [t.kind] : [`${t.name} no account`, ...ts.TOOLS_KEYWORDS])], url: ts.toolUrl(t.id), image: `${site.INFO_URL}${ts.toolShot(t.id)}`, small: true,
-    ld: { '@context': 'https://schema.org', '@type': 'WebApplication', name: t.name, url: ts.toolUrl(t.id), description: t.lead, image: `${site.INFO_URL}${ts.toolShot(t.id)}`, operatingSystem: 'Web browser (Android, iOS, Windows, macOS, Linux)', applicationCategory: t.id === 'synth' ? 'MultimediaApplication' : 'BusinessApplication', ...free, publisher: { '@type': 'Organization', name: 'GateCape', url: `${site.INFO_URL}/` } },
-    main: `<section class="lhero ghero"><div class="lwrap gseoone"><p class="leyebrow">GateCape Tools</p><h1>${esc(t.name)}</h1><p class="llead">${esc(t.lead)}</p><img src="${ts.toolShot(t.id)}" alt="Screenshot of ${esc(t.name)}" width="812" height="812" />${t.account ? `<p>${esc(ts.TOOLS_TRY)} ${esc(t.tries ?? '')}</p><p><a class="gbtn" href="${site.inApp(`tools/${t.id}/`)}">Open in GateCape</a></p><ul>${t.account.points.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}<h2>How ${esc(t.name)} works</h2><p>${esc(t.how)}</p>${(GUIDES[t.id] ?? []).map((g) => `<h2>${esc(g.title)}</h2><ol>${g.steps.map((x) => `<li>${esc(x.text)}${x.link ? ` <a href="${x.link.href}" rel="noopener noreferrer">${esc(x.link.name)}</a>` : ''}</li>`).join('')}</ol>${g.note ? `<p>${esc(g.note)}</p>` : ''}`).join('')}${t.account || t.asks ? '' : `<p>${esc(ts.TOOLS_PRIVATE)}</p>`}<p><a href="${ts.TOOLS_PATH}">All tools</a></p></div></section>`,
+    ld: { '@context': 'https://schema.org', '@type': 'WebApplication', name: t.name, url: ts.toolUrl(t.id), description: t.lead, image: `${site.INFO_URL}${ts.toolShot(t.id)}`, operatingSystem: 'Web browser (Android, iOS, Windows, macOS, Linux)', applicationCategory: t.id === 'synth' ? 'MultimediaApplication' : 'BusinessApplication', ...appLd('tool', t.id), ...free, publisher: { '@type': 'Organization', name: 'GateCape', url: `${site.INFO_URL}/` } },
+    lds: appLds('tool', t.id, t.name, ts.toolUrl(t.id)),
+    main: appHtml('tool', t.id),
     more,
+  };
+};
+/** 'folder/<kind>/<id>': a folder of games or tools, on the information site. */
+const folderPage = (address: string): PublicPage => {
+  const [, kind, id] = address.split('/'), f = APP_FOLDERS.find((x) => x.kind === kind && x.id === id)!, game = kind === 'game';
+  const cards = [...f.games.map((x) => ({ x, href: gs.gamePath(x.id), pic: gs.gameShot(x.id), url: gs.gameUrl(x.id) })), ...f.tools.map((x) => ({ x, href: x.href ?? ts.toolPath(x.id), pic: x.href ? '' : ts.toolShot(x.id), url: x.href ?? ts.toolUrl(x.id) }))];
+  return {
+    title: f.title, description: f.lead, keywords: [f.head, ...cards.map((c) => c.x.name), ...(game ? gs.GAMES_KEYWORDS.slice(0, 4) : ts.TOOLS_KEYWORDS.slice(0, 1))], url: f.url, image: `${site.INFO_URL}/og.png`, small: false,
+    ld: { '@context': 'https://schema.org', '@type': 'CollectionPage', name: f.head, url: f.url, description: f.lead, mainEntity: { '@type': 'ItemList', numberOfItems: cards.length, itemListElement: cards.map((c, i) => ({ '@type': 'ListItem', position: i + 1, name: c.x.name, url: c.url })) } },
+    lds: [crumbsLd([[game ? 'Games' : 'Tools', game ? gs.gameUrl() : ts.toolUrl()], [f.name, f.url]])],
+    main: `<section class="lhero ghero"><div class="lwrap"><nav class="apcrumbs" aria-label="Where this is"><a href="${ts.APPS_PATH}">Apps</a><a href="${game ? gs.GAMES_PATH : ts.TOOLS_PATH}">${game ? 'Games' : 'Tools'}</a></nav><h1>${esc(f.head)}</h1><p class="llead">${esc(f.lead)}</p></div></section><section class="lsec lgames gsec"><div class="lwrap"><div class="lgamegrid">${cards.map(({ x, href, pic }) => `<a class="lgame gplay${game ? ` g-${x.id}` : ''}" href="${href}">${pic ? `<img src="${pic}" alt="Screenshot of ${esc(x.name)}" width="812" height="812" loading="lazy" />` : ''}<span class="gplayrow"><h3>${esc(x.name)}</h3></span><p>${esc(x.lead)}</p></a>`).join('')}</div><p class="gothers"><a href="${game ? gs.GAMES_PATH : ts.TOOLS_PATH}">All ${game ? 'games' : 'tools'}</a></p></div></section>`,
+    more: game ? [gs.GAMES_MORE_TITLE, gs.GAMES_MORE_TEXT] : [ts.TOOLS_MORE_TITLE, ts.TOOLS_MORE_TEXT],
   };
 };
 /** 'city': the city of apps. Its words, and every door as a plain link, for search engines and for browsers without 3D. */
@@ -194,6 +227,7 @@ const cityPage = (): PublicPage => ({
 });
 const gameHtml = (html: string, address: string | null): string => {
   if (address === 'city') return fill(html, cityPage());
+  if (address?.startsWith('folder/')) return fill(html, folderPage(address));
   if (address === 'apps' || address === 'tools' || address?.startsWith('tools/')) return fill(html, toolPage(address));
   // 'fame' and 'fame/<id>' are the halls of fame: all of them, or one game's table.
   const fame = address === 'fame' || !!address?.startsWith('fame/'), id = fame ? address!.slice(5) || null : address;
@@ -204,39 +238,41 @@ const gameHtml = (html: string, address: string | null): string => {
   const ld = fame
     ? { '@context': 'https://schema.org', '@type': 'WebPage', name: g ? `${g.name}: hall of fame` : gs.FAME_HEAD, url, description, isPartOf: { '@type': 'WebSite', name: 'GateCape', url: `${site.INFO_URL}/` } }
     : g
-    ? { '@context': 'https://schema.org', '@type': 'VideoGame', name: g.name, url, description: g.lead, image, genre: g.kind, gamePlatform: 'Web browser', operatingSystem: 'Web browser (Android, iOS, Windows, macOS, Linux)', applicationCategory: 'Game', playMode: g.two ? 'MultiPlayer' : 'SinglePlayer', ...free, publisher: { '@type': 'Organization', name: 'GateCape', url: `${site.INFO_URL}/` } }
+    ? { '@context': 'https://schema.org', '@type': 'VideoGame', name: g.name, url, description: g.lead, image, genre: g.kind, gamePlatform: 'Web browser', operatingSystem: 'Web browser (Android, iOS, Windows, macOS, Linux)', applicationCategory: 'Game', playMode: g.two ? 'MultiPlayer' : 'SinglePlayer', ...appLd('game', g.id), ...free, publisher: { '@type': 'Organization', name: 'GateCape', url: `${site.INFO_URL}/` } }
     : { '@context': 'https://schema.org', '@type': 'ItemList', name: gs.GAMES_HEAD, url, numberOfItems: gs.SITE_GAMES.length, itemListElement: gs.SITE_GAMES.map((x, i) => ({ '@type': 'ListItem', position: i + 1, name: x.name, url: gs.gameUrl(x.id) })) };
-  const card = (x: gs.SiteGame) => `<a class="lgame gplay g-${x.id}" href="${gs.gamePath(x.id)}"><img src="${gs.gameShot(x.id)}" alt="Screenshot of ${esc(x.name)}" width="812" height="812" loading="lazy" /><span class="gplayrow"><h3>${esc(x.name)}</h3><span class="gplaybtn">Play</span></span><p>${esc(x.lead)}</p></a>`;
+  const card = (x: gs.SiteGame) => `<a class="lgame gplay g-${x.id}" href="${gs.gamePath(x.id)}"><img src="${gs.gameShot(x.id)}" alt="Screenshot of ${esc(x.name)}" width="812" height="812" loading="lazy" /><span class="gplayrow"><h3>${esc(x.name)}</h3><span class="gplaybtn">See more</span></span><p>${esc(x.lead)}</p></a>`;
   const grids = gameGroups(gs.SITE_GAMES.map((x) => x.id)).map((grp) => `<section class="lsec lgames gsec"><div class="lwrap"><h2>${esc(grp.name)}</h2><div class="lgamegrid">${grp.ids.map((id) => gs.SITE_GAMES.find((x) => x.id === id)!).map(card).join('')}</div></div></section>`).join('');
   const halls = `<ul>${gs.FAME_SITE_GAMES.map((x) => `<li><a href="${gs.famePath(x.id)}">${esc(x.name)}: hall of fame</a></li>`).join('')}</ul>`;
   const main = fame
-    ? `<section class="lhero ghero"><div class="lwrap gseoone"><p class="leyebrow">GateCape Games</p><h1>${esc(g ? `${g.name}: hall of fame` : gs.FAME_HEAD)}</h1><p class="llead">${esc(g ? gs.fameSeoDescription(g) : gs.FAME_LEAD)}</p><p>${esc(gs.FAME_HOW)}</p>${g ? `<p><a href="${gs.gamePath(g.id)}">Play ${esc(g.name)}</a></p><p><a href="${gs.FAME_PATH}">All halls of fame</a></p>` : halls}<p><a href="${gs.GAMES_PATH}">All games</a></p></div></section>`
+    ? `<section class="lhero ghero"><div class="lwrap gseoone"><p class="leyebrow">GateCape Games</p><h1>${esc(g ? `${g.name}: hall of fame` : gs.FAME_HEAD)}</h1><p class="llead">${esc(g ? gs.fameSeoDescription(g) : gs.FAME_LEAD)}</p><p>${esc(gs.FAME_HOW)}</p>${g ? `<p><a href="${gs.gamePath(g.id)}#play">Play ${esc(g.name)}</a></p><p><a href="${gs.FAME_PATH}">All halls of fame</a></p>` : halls}<p><a href="${gs.GAMES_PATH}">All games</a></p></div></section>`
     : g
-    ? `<section class="lhero ghero"><div class="lwrap gseoone"><p class="leyebrow">GateCape Games</p><h1>${esc(g.name)}</h1><p class="llead">${esc(g.lead)}</p><img src="${gs.gameShot(g.id)}" alt="Screenshot of ${esc(g.name)}" width="812" height="812" /><h2>How to play ${esc(g.name)}</h2><p>${esc(g.how)}</p><p>${esc(gs.GAMES_PRIVATE)}</p><p><a href="${gs.GAMES_PATH}">All games</a></p></div></section>`
+    ? appHtml('game', g.id)
     : `${heroHtml('Games', gs.GAMES_HEAD, gs.GAMES_LEAD)}${grids}`;
   const keywords = g ? [g.name, `${g.name} online`, `${g.name} free`, `${g.name} no account`, g.kind, ...gs.GAMES_KEYWORDS.slice(0, 4)] : gs.GAMES_KEYWORDS;
-  return fill(html, { title, description, keywords, url, image, small: !!g, ld, main, more: [gs.GAMES_MORE_TITLE, gs.GAMES_MORE_TEXT] });
+  return fill(html, { title, description, keywords, url, image, small: !!g, ld, lds: g && !fame ? appLds('game', g.id, g.name, url) : undefined, main, more: [gs.GAMES_MORE_TITLE, gs.GAMES_MORE_TEXT] });
 };
-/** Every public page by the name gameHtml knows it by (null: the list of games), and where its file goes below a folder. */
-const PUBLIC_PAGES: [address: string | null, folder: string][] = [
-  [null, 'games'], ...gs.SITE_GAMES.map((g): [string, string] => [g.id, `games/${g.id}`]),
-  ['fame', 'games/fame'], ...gs.FAME_SITE_GAMES.map((g): [string, string] => [`fame/${g.id}`, `games/fame/${g.id}`]),
-  ['tools', 'tools'], ...ts.TOOL_PAGES.map((t): [string, string] => [`tools/${t.id}`, `tools/${t.id}`]),
-  ['city', 'city'],
+/** Every public page: the name gameHtml knows it by (null: the list of games) and what it is among the addresses (lib/addresses.ts). */
+const PUBLIC_PAGES: [address: string | null, what: Named][] = [
+  ['apps', { list: 'apps' }],
+  [null, { list: 'games' }], ...gs.SITE_GAMES.map((g): [string, Named] => [g.id, { list: 'games', app: g.id }]),
+  ['fame', { list: 'games', fame: true }], ...gs.FAME_SITE_GAMES.map((g): [string, Named] => [`fame/${g.id}`, { list: 'games', fame: true, app: g.id }]),
+  ['tools', { list: 'tools' }], ...ts.TOOL_PAGES.map((t): [string, Named] => [`tools/${t.id}`, { list: 'tools', app: t.id }]),
+  ...APP_FOLDERS.map((f): [string, Named] => [`folder/${f.kind}/${f.id}`, { list: f.kind === 'game' ? 'games' : 'tools', folder: f.id }]),
+  ['city', { list: 'city' }],
 ];
-/** Addresses of before that still answer, with the page of where the thing is now (the page changes its address itself, src/games/main.tsx). Not for search engines. */
-const PAST_PAGES: [address: string, folder: string][] = [['tools/synth', 'games/synth']];
 /** Their addresses on the information site, for search engines. */
-export const publicUrls = (): string[] => [ts.appsUrl(), ...PUBLIC_PAGES.map(([, folder]) => `${site.INFO_URL}/${folder}/`)];
+export const publicUrls = (): string[] => PUBLIC_PAGES.map(([, what]) => site.INFO_URL + present(what));
+/** A page by the names of before, which are those of the code: games/<id>, tools/<id>. Beside a messenger that is still its address. */
+const before = (w: Named): string | null => w.folder || w.list === 'apps' ? null : w.list === 'city' ? 'city' : `${w.list}${w.fame ? '/fame' : ''}${w.app ? `/${w.app}` : ''}`;
 /** While developing: which page an address is, or undefined for one that is not a public page. */
 const publicPage = (url: string): string | null | undefined => {
-  const path = url.replace(/[?#].*$/, '');
-  const [folder, a, b] = path.slice(1).split('/');
-  if (folder === 'city') return 'city';
-  if (folder === 'tools') return a && ts.siteTool(a) ? `tools/${a}` : 'tools';
-  if (folder === 'games' && a === 'synth') return 'tools/synth';
-  if (folder === 'games' && a !== 'index.html') return a === 'fame' && b ? `fame/${b}` : a || null;
-  return folder === 'apps' && site.ON_INFO ? 'apps' : undefined;
+  const path = url.replace(/[?#].*$/, ''), n = named(path);
+  // Beside a messenger /apps/ is the account's, and there are no pages for folders.
+  if (!n || path === '/games/index.html' || (!site.ON_INFO && /^\/apps(\/|$)/.test(path))) return undefined;
+  if (n.folder) return site.ON_INFO ? `folder/${n.list === 'games' ? 'game' : 'tool'}/${n.folder}` : undefined;
+  if (n.list === 'apps' || n.list === 'city') return n.list;
+  if (n.list === 'tools') return ts.siteTool(n.app) ? `tools/${n.app}` : 'tools';
+  return n.fame ? (n.app ? `fame/${n.app}` : 'fame') : n.app ?? null;
 };
 export const gamesPages = (): Plugin => ({
   name: 'capetown-games-pages',
@@ -266,14 +302,15 @@ export const gamesPages = (): Plugin => ({
     const dir = options.dir!, built = readFileSync(`${dir}/games/index.html`, 'utf8');
     if (!built.includes('<!--games-head-->') || !built.includes('<!--games-body-->')) throw new Error('games/index.html lost its markers; the games pages cannot be written.');
     const put = (folder: string, address: string | null) => { mkdirSync(`${dir}/${folder}`, { recursive: true }); writeFileSync(`${dir}/${folder}/index.html`, gameHtml(built, address)); };
-    for (const [address, folder] of PUBLIC_PAGES) {
-      put(folder, address);
-      // The information site had them below /apps/ for a while. Those files stay for the links that are out there: the
-      // same page, which names its new address to search engines and changes to it when it starts (src/games/main.tsx).
-      if (site.ON_INFO) put(`apps/${folder}`, address);
+    for (const [address, what] of PUBLIC_PAGES) {
+      const old = before(what);
+      // The addresses of before stay for the links that are out there: the same page, which names its address of today to
+      // search engines and changes to it when it starts (src/games/main.tsx).
+      const all = site.ON_INFO ? [...(old ? [old, `apps/${old}`] : []), present(what).slice(1, -1)] : old ? [old] : [];
+      for (const folder of new Set(all)) put(folder, address);
     }
-    for (const [address, folder] of PAST_PAGES) { put(folder, address); if (site.ON_INFO) put(`apps/${folder}`, address); }
-    if (site.ON_INFO) put('apps', 'apps');
+    // The synthesizer stood among the games for a while.
+    for (const folder of ['games/synth', ...(site.ON_INFO ? ['apps/games/synth'] : [])]) put(folder, 'tools/synth');
   },
 });
 

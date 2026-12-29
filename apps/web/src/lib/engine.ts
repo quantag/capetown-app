@@ -6,6 +6,7 @@
  * The server only ever sees ciphertext; every conversation (1:1 included) is an MLS group
  * whose members are devices with credential identity "userId:deviceId".
  */
+import { makeAccount, recoverWithKey } from './ownSign';
 import { isAged, isBirth, type BirthFor } from './birth';
 import { NET_MOVE_MAX } from './games/salvoNet';
 import { DOUBLE_WINDOW, endAfter, gameName, isGameKind, lastMover, legalNext, LEFT_AFTER, MAX_MOVES, toMove, type Game, type GameKind } from './games';
@@ -242,6 +243,10 @@ export interface Conversation {
   pq?: boolean;
 }
 
+/** The passkeys of an account made here open it by themselves, so they are announced like its other ways to sign in. */
+export const withPasskeys = (all: { signIns: { id: string; kind: string; email: string }[]; passkeys?: { id: string; name: string; byKey?: boolean }[] }): { id: string; kind: string; email: string; byKey?: boolean }[] =>
+  [...all.signIns, ...(all.passkeys ?? []).map((p) => ({ id: `pk:${p.id}`, kind: 'passkey', email: p.name, byKey: p.byKey }))];
+
 export interface Contact {
   id: string;
   name: string;
@@ -250,6 +255,8 @@ export interface Contact {
   username?: string | null;
   /** Their profile is private and they have not answered me yet: no name, no photo. */
   closed?: boolean;
+  /** Their account was made here a few days ago, or I have not answered them yet: shown beside the name in a request. */
+  fresh?: boolean;
   /** The email I typed to find them. While the profile is closed to me it is my own name for them (alias), which is never sent to anybody else; it goes when their name arrives. */
   foundBy?: string;
   /** Pinned identity key (base64), trust on first use. */
@@ -848,10 +855,35 @@ export class Engine {
     await this.startSession(r.token!, r.user!);
   }
   /** Second step with the passkey, or (without a ticket) sign-in with the passkey alone. */
-  async loginPasskey(): Promise<void> {
-    const r = await passkeyAssertion(this.passkeyTicket ?? undefined);
+  async loginPasskey(before = false): Promise<void> {
+    const r = await passkeyAssertion(this.passkeyTicket ?? undefined, before);
     this.passkeyTicket = null;
     await this.startSession(r.token, r.user);
+  }
+  /**
+   * A new account with a name and a passkey (lib/ownSign.ts). `straight`: somebody pressed Message on a profile, so the
+   * chat comes right after; the account starts private and the welcome step is left out (Settings has the same choices).
+   */
+  async loginNew(name: string, straight: boolean): Promise<void> {
+    const r = await makeAccount(name);
+    this.straightIn = straight;
+    try { await this.startSession(r.token, r.user); } finally { this.straightIn = false; }
+    // A browser may clear a site's storage when space runs short; the chats and keys of this account lie only there.
+    void navigator.storage?.persist?.().catch(() => false);
+  }
+  private straightIn = false;
+  async loginWithKey(key: string): Promise<void> {
+    const r = await recoverWithKey(key);
+    await this.startSession(r.token, r.user);
+  }
+  /** An account made here that has no recovery key yet: a line over the chats asks to make one. */
+  needsRecoveryKey = false;
+  recoveryKeySaved() { this.needsRecoveryKey = false; this.emit(); }
+  async setName(name: string): Promise<void> {
+    const r = await api<{ name: string }>('POST', '/me/name', { name });
+    this.session = { ...this.session!, user: { ...this.session!.user, name: r.name } };
+    await kvSet('session', this.session);
+    this.emit();
   }
   /** A session made in the person's browser for the Windows program (lib/windowsSignIn.ts). */
   async loginToken(token: string): Promise<void> {
@@ -1117,7 +1149,7 @@ export class Engine {
     const sigKey = mls.signaturePublicKey;
     const name = deviceName();
     let body: any = { id: deviceId, name, signatureKey: b64(sigKey) };
-    if (!s.user.identityKey && !opts.reset && !s.user.official) {
+    if (!s.user.identityKey && !opts.reset && !s.user.official && !this.straightIn) {
       // A brand-new account: ask for profile type and username once it is set up.
       this.welcomePending = true;
       await kvSet('welcomePending', true);
@@ -1360,7 +1392,7 @@ export class Engine {
   /** When another device of the account last added or removed a way to sign in (ui/SignIns.tsx). */
   signInsChangedAt = 0;
   /** Ways to sign in that came into the account or left it since this device last looked; shown until dismissed. */
-  signInNotices: { id: string; what: 'added' | 'removed'; label: string; at: string }[] = [];
+  signInNotices: { id: string; what: 'added' | 'removed'; label: string; at: string; /** A passkey that came with the recovery key. */ byKey?: boolean }[] = [];
   private knownSignIns: Record<string, string> | null = null;
   private signInsLoad?: Promise<void>;
   /**
@@ -1368,22 +1400,27 @@ export class Engine {
    * closed: it compares the list with the one it knew. The first look only remembers what is there. `own`: the
    * change was made right here (ui/SignIns.tsx), so there is nothing to tell this device.
    */
-  async noteSignIns(list?: { id: string; kind: string; email: string }[], own = false): Promise<void> {
+  async noteSignIns(list?: { id: string; kind: string; email: string; byKey?: boolean }[], own = false): Promise<void> {
     if (!this.config?.signIns || !this.session?.approved || this.me?.official) return;
     this.signInsLoad ??= (async () => {
       this.knownSignIns = (await kvGet<Record<string, string>>('knownSignIns')) ?? null;
       this.signInNotices = (await kvGet<typeof this.signInNotices>('signInNotices')) ?? [];
     })();
     await this.signInsLoad;
-    list ??= (await api<{ signIns: { id: string; kind: string; email: string }[] }>('GET', '/me/sign-ins')).signIns;
+    if (!list) {
+      const all = await api<{ signIns: { id: string; kind: string; email: string }[]; passkeys?: { id: string; name: string; byKey?: boolean }[]; recoveryKey?: boolean }>('GET', '/me/sign-ins');
+      list = withPasskeys(all);
+      const needs = all.recoveryKey === false;
+      if (needs !== this.needsRecoveryKey) { this.needsRecoveryKey = needs; this.emit(); }
+    }
     const now: Record<string, string> = {};
-    for (const w of list) now[w.id] = `${({ google: 'Google', microsoft: 'Microsoft', orcid: 'ORCID' } as Record<string, string>)[w.kind] ?? w.kind} ${w.email}`.trim();
+    for (const w of list) now[w.id] = `${({ google: 'Google', microsoft: 'Microsoft', orcid: 'ORCID', passkey: 'Passkey' } as Record<string, string>)[w.kind] ?? w.kind} ${w.email}`.trim();
     const before = this.knownSignIns;
     this.knownSignIns = now;
     if (before && !own) {
       const at = new Date().toISOString();
       const fresh = [
-        ...Object.keys(now).filter((id) => !(id in before)).map((id) => ({ id, what: 'added' as const, label: now[id]!, at })),
+        ...Object.keys(now).filter((id) => !(id in before)).map((id) => ({ id, what: 'added' as const, label: now[id]!, at, ...(list!.find((w) => w.id === id)?.byKey ? { byKey: true } : {}) })),
         ...Object.keys(before).filter((id) => !(id in now)).map((id) => ({ id, what: 'removed' as const, label: before[id]!, at })),
       ];
       if (fresh.length) {
@@ -1591,7 +1628,7 @@ export class Engine {
       if (!u.identityKey) continue;
       let c = this.contacts.get(u.id);
       if (!c) {
-        c = { id: u.id, name: u.name, email: u.id === this.me?.id ? u.email : '', picture: u.picture, username: u.username, identityKey: u.identityKey, verified: u.id === this.me?.id, ...(u.private ? { closed: true } : {}) };
+        c = { id: u.id, name: u.name, email: u.id === this.me?.id ? u.email : '', picture: u.picture, username: u.username, identityKey: u.identityKey, verified: u.id === this.me?.id, ...(u.fresh ? { fresh: true } : {}), ...(u.private ? { closed: true } : {}) };
         this.nameClosed(u, c);
         this.contacts.set(u.id, c);
         changed = true;
@@ -1600,6 +1637,7 @@ export class Engine {
         if (c.name !== u.name || c.picture !== u.picture) changed = true;
         c.name = u.name;
         c.picture = u.picture;
+        if (!!c.fresh !== !!u.fresh) { changed = true; if (u.fresh) c.fresh = true; else delete c.fresh; }
         if (!!c.closed !== !!u.private) { changed = true; if (u.private) c.closed = true; else delete c.closed; }
         if (c.username !== u.username) changed = true;
         c.username = u.username;
@@ -2350,7 +2388,7 @@ export class Engine {
           }
         }
         if (!mine && c.request) {
-          if (w.t !== 'call') notifyLocal(this.nameOf(userId), undefined, `Message request from ${this.nameOf(userId)}`, undefined, undefined, c.id);
+          if (w.t !== 'call') notifyLocal(this.nameOf(userId), undefined, `Message request from ${this.nameOf(userId)}${this.contacts.get(userId)?.fresh ? ' (new account)' : ''}`, undefined, undefined, c.id);
         } else if (!mine && w.t !== 'call' && !c.archived) notifyLocal(this.nameOf(userId), c.kind === 'group' ? this.groupName(c) : undefined, undefined, undefined, undefined, c.id);
         if (!mine && w.t === 'call' && w.action === 'invite' && this.mayCall(c, userId)) notifyLocal(this.nameOf(userId), c.kind === 'group' ? this.groupName(c) : undefined, `Incoming ${w.video ? 'video' : 'voice'} call from ${this.nameOf(userId)}`, 'capetown', w.callId);
         break;

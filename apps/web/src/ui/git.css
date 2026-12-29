@@ -44,3 +44,4 @@ button.gtbranch { max-width: 34%; min-width: 0; flex: 0 1 auto !important; backg
   /* The public page keeps its line, two rows of text here, free below the window. */
   .gsite.trying .backdrop.gtback { height: calc(var(--app-height, 100%) - 58px - env(safe-area-inset-bottom)); }
 }
+.gtcert { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--text) 6%, var(--panel)); font-size: 14px; text-align: left; } .gtcert > span { color: var(--muted); } .gtcert > b { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }

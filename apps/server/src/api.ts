@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { noteLimit } from './attacks.js';
 import type { FastifyInstance } from 'fastify';
 import { resetRateLimits } from './ratelimit.js';
 import { dropValues, giveBack, locked, take } from './shared.js';
@@ -52,6 +53,9 @@ import { resetMailLimits } from './mail.js';
 import { resetTesterLimits } from './tester.js';
 import { resetDbLimits } from './pg.js';
 import { qrLinkRoutes } from './qrlink.js';
+import { EMAIL_CLOSED, FIRST_FULL, isOwn, mayWake, NEW_FULL, NEW_SQL, OWN_SQL, ownRoom, ownUpload, reachBusiness, reachOut, settledAccount, share, takeNewClaim, takeUnanswered, takeUsername, UNANSWERED_FULL } from './newcomer.js';
+import { ownSignRoutes } from './ownsign.js';
+import { callerAddress } from './caller.js';
 import { notOfficial, officialMessageAllowed, officialRoutes, reservedUsername } from './official.js';
 
 const B64 = z.string().max(4 * 1024 * 1024);
@@ -151,6 +155,13 @@ function KNOWS_SQL(me: string) {
               AND (cv.created_by=u.id OR (cv.created_by=${me} AND EXISTS (SELECT 1 FROM ring_ok r WHERE r.conversation_id=cv.id AND r.user_id=u.id)))))`);
 }
 
+/** The asker has made a chat with this person, or answered in one. */
+const ANSWERED_SQL = (me: string) =>
+  `EXISTS (SELECT 1 FROM conversation_devices a JOIN conversation_devices b ON b.conversation_id=a.conversation_id
+            JOIN conversations cv ON cv.id=a.conversation_id AND NOT cv.channel
+            WHERE a.user_id=${me} AND b.user_id=u.id
+              AND (cv.created_by=${me} OR EXISTS (SELECT 1 FROM ring_ok r WHERE r.conversation_id=cv.id AND r.user_id=${me})))`;
+
 /**
  * The name somebody else gets. Of a private profile, or a public one whose owner took the name off their page, people
  * get the @username alone, until that person has met them (KNOWS_SQL): found by exact email or written to by a
@@ -205,6 +216,21 @@ async function wakeDevices(deviceIds: string[], conversationId?: string, noPush 
   }
 }
 
+/** A direct chat in which the other side has not said anything, nor accepted the request. The support account does not count. */
+async function unanswered(conversationId: string, userId: string): Promise<boolean> {
+  return (await pool.query(
+    `SELECT 1 FROM conversations c WHERE c.id=$1 AND c.kind='direct' AND c.created_by=$2
+        AND NOT EXISTS (SELECT 1 FROM ring_ok r WHERE r.conversation_id=c.id AND r.user_id<>$2)
+        AND NOT EXISTS (SELECT 1 FROM conversation_devices cd JOIN users u ON u.id=cd.user_id AND u.official WHERE cd.conversation_id=c.id)`, [conversationId, userId])).rowCount! > 0;
+}
+/** Of these devices, those that a new account may still wake today (newcomer.ts). The rest get the message without a push. */
+async function wakable(userId: string, deviceIds: string[]): Promise<Set<string>> {
+  if (!deviceIds.length) return new Set();
+  const { rows } = await pool.query('SELECT id, user_id FROM devices WHERE id = ANY($1::uuid[])', [deviceIds]);
+  const people = await mayWake(userId, rows.map((r) => r.user_id as string));
+  return new Set(rows.filter((r) => people.has(r.user_id)).map((r) => r.id as string));
+}
+
 /** The people, of those given, who have a device connected right now (any of their devices, in this chat or not). */
 async function usersConnected(userIds: string[]): Promise<Set<string>> {
   const on = new Set<string>();
@@ -217,11 +243,12 @@ async function usersConnected(userIds: string[]): Promise<Set<string>> {
 async function userInfo(userId: string) {
   const { rows } = await pool.query(
     `SELECT id, email, name, picture, username, public, privacy, identity_key, identity_epoch, official,
+            EXISTS (SELECT 1 FROM sign_ins w WHERE w.user_id=users.id AND w.kind='passkey') AS own,
             official AND NOT EXISTS (SELECT 1 FROM passkeys p WHERE p.user_id = users.id) AS needs_passkey
        FROM users WHERE id=$1`, [userId]);
   const u = rows[0];
   return u && {
-    id: u.id, email: u.email, name: u.name, picture: u.picture, username: u.username, public: u.public, privacy: u.privacy, identityKey: u.identity_key ? b64(u.identity_key) : null, identityEpoch: u.identity_epoch,
+    id: u.id, email: u.email, name: u.name, picture: u.picture, username: u.username, public: u.public, privacy: u.privacy, identityKey: u.identity_key ? b64(u.identity_key) : null, identityEpoch: u.identity_epoch, ...(u.own ? { own: true } : {}),
     // Only the official account's own devices get these: they switch on its stricter rules in the app.
     ...(u.official ? { official: true, needsPasskey: u.needs_passkey } : {}),
   };
@@ -230,7 +257,7 @@ async function userInfo(userId: string) {
 // Relay budget: what one account may put into other devices' queues per hour, as bytes times recipients. Without
 // it one signed-in account could fill the database's disk with large messages in minutes. Counted in the shared
 // store, like the upload quota. An ordinary message is a few kilobytes, so nobody meets this limit by writing.
-const takeRelayBudget = (userId: string, bytes: number): Promise<boolean> => take(`relay:${userId}`, config.relayBytesPerHour, 3_600_000, bytes);
+const takeRelayBudget = (s: { userId: string; fresh: boolean }, bytes: number): Promise<boolean> => take(`relay:${s.userId}`, share(s.fresh, config.relayBytesPerHour), 3_600_000, bytes);
 const RELAY_FULL = { error: 'You are sending a lot of data. Please wait a while and try again.', code: 'relay_limit' };
 
 // Key packages are single-use, and anyone signed in may take one of any device (that is how people are added to
@@ -285,7 +312,7 @@ export async function api(app: FastifyInstance) {
   if (config.devLogin) {
     app.log.warn('DEV_LOGIN is enabled: anyone can log in as any email');
     // The browser tests all come from one address and would use up each other's limits (e2e/run-all.sh).
-    app.post('/dev/reset-limits', async () => { await resetRateLimits(); await resetSeats(); resetSshLimits(); resetMailLimits(); resetVpnLimits(); await resetTesterLimits(); await resetDbLimits(); await resetWeather(); await resetSky(); return { ok: true }; });
+    app.post('/dev/reset-limits', async () => { await resetRateLimits(); await resetSeats(); await resetSshLimits(); await resetMailLimits(); await resetVpnLimits(); await resetTesterLimits(); await resetDbLimits(); await resetWeather(); await resetSky(); return { ok: true }; });
     // e2e/wake.mjs: which devices the server decided to wake by push since the last look (nothing is sent in a test).
     // e2e/monitor.mjs: every watch of the Monitor is due at once and is checked, without the wait between two checks and
     // without what another watch of the same address learned a moment ago.
@@ -321,11 +348,13 @@ export async function api(app: FastifyInstance) {
     passkeys: true,
     // An account can have several ways to sign in, managed in Settings (signins.ts).
     signIns: true,
+    // New accounts with a name and a passkey (ownsign.ts). `rp`: the domain a new passkey belongs to, `rpBefore` that of older ones.
+    ownSignIn: config.ownSignIn || undefined, rp: config.webauthn.newRpId, ...(config.webauthn.rpId !== config.webauthn.newRpId ? { rpBefore: config.webauthn.rpId } : {}),
     // The outside services, besides Google, that this server is set up to sign in with.
     microsoft: outsideOn('microsoft') || undefined, orcid: outsideOn('orcid') || undefined,
     // The server can reach the iPhone app through Apple, and takes `ring` on a message.
     nativePush: nativePushOn() || undefined, ring: true,
-    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, softSend: true, staffSend: true, fame: true, seek: true, city: true, screenTime: config.screenTime, backend: true, adminApp: true, analytics: true, appUse: config.appUse, disk: config.disk.on || undefined, publicGallery: config.publicGallery, galleryShares: true, publicProfiles: config.publicProfiles, profilePage: config.publicProfiles, profileBirth: config.publicProfiles, market: config.market.on || undefined, businesses: config.businesses || undefined, qrLink: true, ssh: config.sshRelay === 'off' ? undefined : config.sshRelay, mail: config.mailRelay === 'off' ? undefined : config.mailRelay, tester: config.testerRelay === 'off' ? undefined : config.testerRelay, db: config.dbRelay === 'off' ? undefined : config.dbRelay, calendarLine: config.calendarRelay === 'off' ? undefined : config.calendarRelay, gitLine: config.gitRelay === 'off' ? undefined : config.gitRelay, diskPack: config.disk.on || undefined, checks: config.checks === 'off' ? undefined : config.checks, vpn: config.vpnRelay === 'off' ? undefined : config.vpnRelay, sky: config.sky.on || undefined,
+    channels: true, publicChannels: true, reports: true, services: true, pushTest: true, quietChats: true, quietSend: true, softSend: true, staffSend: true, fame: true, seek: true, city: true, screenTime: config.screenTime, backend: true, adminApp: true, analytics: true, appUse: config.appUse, disk: config.disk.on || undefined, publicGallery: config.publicGallery, galleryShares: true, publicProfiles: config.publicProfiles, profilePage: config.publicProfiles, profileBirth: config.publicProfiles, market: config.market.on || undefined, businesses: config.businesses || undefined, qrLink: true, ssh: config.sshRelay === 'off' ? undefined : config.sshRelay, mail: config.mailRelay === 'off' ? undefined : config.mailRelay, tester: config.testerRelay === 'off' ? undefined : config.testerRelay, db: config.dbRelay === 'off' ? undefined : config.dbRelay, calendarLine: config.calendarRelay === 'off' ? undefined : config.calendarRelay, gitLine: config.gitRelay === 'off' ? undefined : config.gitRelay, diskPack: config.disk.on || undefined, pc: config.pc.who === 'off' ? undefined : config.pc.who, checks: config.checks === 'off' ? undefined : config.checks, vpn: config.vpnRelay === 'off' ? undefined : config.vpnRelay, sky: config.sky.on || undefined,
     // A little under the limit: the sealed file is larger than the file itself.
     bigFiles: config.bigFilesUrl ? { url: config.bigFilesUrl, over: Math.floor(config.maxAttachmentBytes * 0.999), max: config.maxBigFileBytes } : undefined,
     // This server keeps post-quantum key packages apart from classical ones. An app must see this before it
@@ -334,6 +363,7 @@ export async function api(app: FastifyInstance) {
   }));
 
   passkeyRoutes(app, userInfo);
+  ownSignRoutes(app, userInfo);
   signInRoutes(app);
   await modRoutes(app);
   channelRoutes(app);
@@ -505,7 +535,8 @@ export async function api(app: FastifyInstance) {
     // While the account still has approved devices the reset waits, so they can be told and can cancel it.
     // An account with passkeys only gets here after a passkey or recovery code (requireFresh), which is proof enough.
     // The official account never skips the wait: its one-time code is not a strong factor.
-    const waiting = await resetGate(s, { strong: !s.official && (await hasPasskeys(s.userId)) });
+    // Nor does a session from a recovery key: whoever found the key could otherwise sign the owner's devices out at once.
+    const waiting = await resetGate(s, { strong: !s.official && !s.byKey && (await hasPasskeys(s.userId)) });
     if (waiting) return reply.code(202).send(waiting);
     let revoked: string[] = [];
     const deviceId = await tx(async (c) => {
@@ -566,27 +597,35 @@ export async function api(app: FastifyInstance) {
               ($3 AND EXISTS (SELECT 1 FROM key_packages k WHERE k.device_id=d.id AND k.suite='pq')) AS pq,
               CASE WHEN u.id=$2 THEN u.email ELSE '' END AS email,
               CASE WHEN u.id=$2 THEN u.picture ELSE ${PHOTO_SQL('$2')} END AS picture,
-              (u.id<>$2 AND ${all ? 'false' : CLOSED_SQL('$2')}) AS private
+              (u.id<>$2 AND ${all ? 'false' : CLOSED_SQL('$2')}) AS private,
+              (u.id<>$2 AND ${OWN_SQL('u')} AND (${NEW_SQL('u')} OR NOT ${ANSWERED_SQL('$2')})) AS fresh
        FROM users u LEFT JOIN devices d ON d.user_id=u.id AND d.cert IS NOT NULL AND d.revoked_at IS NULL
        WHERE u.id = ANY($1)`,
       [userIds, req.session!.userId, config.pq],
     );
     const out: Record<string, any> = {};
     for (const r of rows) {
-      out[r.user_id] ??= { id: r.user_id, name: r.name, email: r.email, picture: r.picture, username: r.username, identityKey: r.identity_key ? b64(r.identity_key) : null, identityEpoch: r.identity_epoch, ...(r.private ? { private: true } : {}), devices: [] };
+      out[r.user_id] ??= { id: r.user_id, name: r.name, email: r.email, picture: r.picture, username: r.username, identityKey: r.identity_key ? b64(r.identity_key) : null, identityEpoch: r.identity_epoch, ...(r.private ? { private: true } : {}), ...(r.fresh ? { fresh: true } : {}), devices: [] };
       if (r.device_id) out[r.user_id].devices.push({ id: r.device_id, signatureKey: b64(r.signature_key), cert: b64(r.cert), pq: r.pq });
     }
     return Object.values(out);
   });
 
   /** Claims one KeyPackage per requested device (consumed). */
-  app.post('/key-packages/claim', { preHandler: requireDevice }, async (req) => {
+  app.post('/key-packages/claim', { preHandler: requireDevice }, async (req, reply) => {
     const { deviceIds, suite } = z.object({ deviceIds: z.array(UUID).max(500), suite: SUITE }).parse(req.body);
     const out: Record<string, string | null> = {};
     // My own devices are not counted: a new device of mine has to be added to every chat I am in, by my other
     // devices, and the limit exists to stop somebody else from emptying a supply.
     const own = new Set((await pool.query('SELECT id FROM devices WHERE user_id=$1 AND id = ANY($2::uuid[])', [req.session!.userId, deviceIds])).rows.map((r) => r.id as string));
+    // A new account takes them only of people it may turn to today.
+    const s = req.session!;
+    if (s.fresh) {
+      const who = (await pool.query('SELECT DISTINCT user_id FROM devices WHERE id = ANY($1::uuid[])', [deviceIds])).rows.map((r) => r.user_id as string);
+      if (!(await reachOut(s.userId, callerAddress(req.ip), who))) { noteLimit(req, 'new-first'); return reply.code(429).send(FIRST_FULL); }
+    }
     for (const d of suite === 'pq' && !config.pq ? [] : [...new Set(deviceIds)]) {
+      if (s.fresh && !own.has(d) && !(await takeNewClaim(d))) { out[d] = null; continue; }
       if (!own.has(d) && !(await mayClaim(req.session!.userId, d))) { out[d] = null; continue; }
       const { rows } = await pool.query(
         `DELETE FROM key_packages WHERE id = (SELECT id FROM key_packages WHERE device_id=$1 AND suite=$2 ORDER BY id LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING data`,
@@ -603,6 +642,8 @@ export async function api(app: FastifyInstance) {
     const { q, email } = z.object({ q: z.string().trim().min(1).max(254).optional(), email: z.string().optional() }).parse(req.query);
     const query = (q ?? email ?? '').trim();
     const byEmail = query.includes('@') && !query.startsWith('@');
+    // Whether an address has an account here is not for accounts that cost nothing to ask.
+    if (byEmail && req.session!.fresh) return reply.code(403).send(EMAIL_CLOSED);
     const value = byEmail ? query : query.replace(/^@/, '');
     if (!byEmail && !USERNAME.test(value)) return reply.code(400).send({ error: 'enter an email or a @username' });
     // The answer never carries an email, even when the caller searched by one.
@@ -713,8 +754,9 @@ export async function api(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.post('/me/public', { preHandler: [requireUser, notOfficial] }, async (req) => {
+  app.post('/me/public', { preHandler: [requireUser, notOfficial] }, async (req, reply) => {
     const { public: isPublic } = z.object({ public: z.boolean() }).parse(req.body);
+    if (isPublic && req.session!.fresh) return settledAccount(req, reply);
     // Going private erases what was public by choice: the services lists and "open to work".
     await pool.query(`UPDATE users SET public=$2${isPublic ? '' : ", offers='{}', needs='{}', open_to_work=false, page='{}', cover=NULL, cover_at=NULL"} WHERE id=$1`, [req.session!.userId, isPublic]);
     return { public: isPublic };
@@ -803,6 +845,7 @@ export async function api(app: FastifyInstance) {
     }
     // Names that would pass for the service itself. Same answer as for a name somebody else holds.
     if (value !== null && reservedUsername(value)) return reply.code(409).send({ error: 'That username is taken.' });
+    if (value !== null && req.session!.fresh && !(await takeUsername(req.session!.userId, callerAddress(req.ip)))) return reply.code(429).send({ error: 'Too many usernames were chosen today. Try again tomorrow.', code: 'new_account' });
     try {
       const ok = await tx(async (c) => {
         // People and businesses share one space of names.
@@ -827,6 +870,11 @@ export async function api(app: FastifyInstance) {
     if (kind === 'direct' && (!peer || peer === s.userId)) return reply.code(400).send({ error: 'direct chat needs another user' });
     if (kind === 'group' && s.official) return reply.code(403).send({ error: 'Not available for this account.' });
     const directKey = kind === 'direct' ? [s.userId, peer!].sort().join(':') : null;
+    // Whom a new account turns to first is counted (newcomer.ts); people put into a group are when they are added.
+    if (s.fresh) {
+      const ip = callerAddress(req.ip);
+      if (!(peer ? await reachOut(s.userId, ip, [peer]) : business && !team ? await reachBusiness(s.userId, ip, business) : true)) { noteLimit(req, 'new-first'); return reply.code(429).send(FIRST_FULL); }
+    }
     const made = await tx(async (c) => {
       // A direct chat this user has left (none of their devices remain in it) no longer blocks a new one.
       // Two who have just found each other in a game's waiting room (seek.ts) may also start anew when it was the
@@ -904,10 +952,14 @@ export async function api(app: FastifyInstance) {
     const s = req.session!;
     // Checked before anything is written: an error object returned from tx() would still commit.
     if (body.addDevices.length && !body.welcome) return reply.code(400).send({ error: 'welcome required when adding devices' });
+    if (s.fresh && body.addDevices.length) {
+      const who = (await pool.query('SELECT DISTINCT user_id FROM devices WHERE id = ANY($1)', [body.addDevices])).rows.map((r) => r.user_id as string);
+      if (!(await reachOut(s.userId, callerAddress(req.ip), who))) { noteLimit(req, 'new-first'); return reply.code(429).send(FIRST_FULL); }
+    }
     // Counted against the sender's relay budget before anything is stored: the commit goes to every member device,
     // the welcome to every added one.
     const members = (await pool.query('SELECT count(*)::int AS n FROM conversation_devices WHERE conversation_id=$1', [id])).rows[0].n as number;
-    if (!(await takeRelayBudget(s.userId, Math.ceil(body.commit.length * 0.75) * members + Math.ceil((body.welcome?.length ?? 0) * 0.75) * body.addDevices.length))) {
+    if (!(await takeRelayBudget(s, Math.ceil(body.commit.length * 0.75) * members + Math.ceil((body.welcome?.length ?? 0) * 0.75) * body.addDevices.length))) {
       return reply.code(429).header('retry-after', 600).send(RELAY_FULL);
     }
     const result = await tx(async (c) => {
@@ -985,7 +1037,7 @@ export async function api(app: FastifyInstance) {
     // A commit is the apps' own business (a new device of somebody, new keys): it goes out to those who are connected
     // and waits for the rest. A push only for people who were not in the chat until now. Linking one new device makes
     // a commit in every chat, and each of them used to show "New activity" on every closed app in that chat.
-    await wakeDevices(result.wake!, id, false, result.invited);
+    await wakeDevices(result.wake!, id, false, s.fresh ? await wakable(s.userId, [...result.invited!]) : result.invited);
     return { epoch: result.epoch };
   });
 
@@ -1046,7 +1098,10 @@ export async function api(app: FastifyInstance) {
     }
     const reached = rows.filter((r) => (!staff || r.runs) && r.device_id !== s.deviceId && !r.out);
     const targets = reached.map((r) => r.device_id as string);
-    if (!(await takeRelayBudget(s.userId, data.length * targets.length))) return reply.code(429).header('retry-after', 600).send(RELAY_FULL);
+    const plain = quiet === true || staff === true || soft === true || own === true;
+    // A direct chat that the other side has not answered: a new account goes on there only for a while.
+    if (s.fresh && !plain && (await unanswered(id, s.userId)) && !(await takeUnanswered(s.userId, id))) return reply.code(429).header('retry-after', 3600).send(UNANSWERED_FULL);
+    if (!(await takeRelayBudget(s, data.length * targets.length))) return reply.code(429).header('retry-after', 600).send(RELAY_FULL);
     if (targets.length) {
       await pool.query(
         `INSERT INTO inbox (device_id, conversation_id, kind, sender_device, epoch, payload)
@@ -1065,7 +1120,9 @@ export async function api(app: FastifyInstance) {
       const who = await ringable([...new Set(people.map((p) => p.user).filter((u) => u !== s.userId))], id, s.userId);
       rings = { call: ring, devices: new Set(people.filter((p) => who.has(p.user)).map((p) => p.device)) };
     }
-    await wakeDevices(targets, id, noPush, new Set(devicesToPush(people, { sender: s.userId, own: own === true, soft: soft === true, usersOnline })), rings);
+    let push = new Set(devicesToPush(people, { sender: s.userId, own: own === true, soft: soft === true, usersOnline }));
+    if (s.fresh && !noPush) push = await wakable(s.userId, [...push]);
+    await wakeDevices(targets, id, noPush, push, rings);
     return { ok: true };
   });
 
@@ -1122,12 +1179,16 @@ export async function api(app: FastifyInstance) {
     // keep: a file in the uploader's Saved Messages. It is exempt from the 30-day cleanup and counts against a
     // per-account and a server-wide limit instead. The server cannot check what the file is for, only the limits.
     // disk: a file of the uploader's Disk (disk.ts): no cleanup either, and limits of its own.
+    const me = req.session!.userId;
     const { size, ttl, keep, disk } = z.object({ size: z.number().int().positive(), ttl: z.number().int().positive().max(30 * 24 * 3600).optional(), keep: z.boolean().optional(), disk: z.boolean().optional() }).parse(req.body);
     if (disk && (keep || !config.disk.on)) return reply.code(400).send({ error: 'bad request' });
     if (size > config.maxAttachmentBytes) return reply.code(413).send({ error: 'too large' });
     if (!(await takeUploadQuota(req.session!.userId, size))) return reply.code(429).send({ error: 'daily upload limit reached, try again later' });
     if (keep) {
       const used = await keptBytes(req.session!.userId);
+      const own = await ownRoom(me, 'keep', size, config.keepBytesPerUser, config.keepBytesTotal);
+      if (own && own.perUser < config.keepBytesPerUser && used.mine + size > own.perUser) return reply.code(507).send({ error: NEW_FULL, code: 'keep_full' });
+      if (own?.full) return reply.code(507).send({ error: 'The server has no room for more saved files right now.', code: 'keep_full' });
       if (used.mine + size > config.keepBytesPerUser) return reply.code(507).send({ error: 'Your Saved Messages storage is full. Delete some saved files to make room.', code: 'keep_full' });
       if (used.all + size > config.keepBytesTotal) return reply.code(507).send({ error: 'The server has no room for more saved files right now.', code: 'keep_full' });
     }
@@ -1135,13 +1196,17 @@ export async function api(app: FastifyInstance) {
     if (disk) {
       // The look at the room and the writing down of this upload are one step per account: several announcements
       // at the same moment must not all pass on the room that only one of them fits into.
-      const me = req.session!.userId;
       const full = await locked(`disk-room:${me}`, async () => {
         const no = await diskRoom(me, size);
         if (!no) await writeMeta(id, { owner: me, disk: true, size });
         return no;
       });
       if (full) return reply.code(507).send({ error: full, code: 'disk_full' });
+      return { id, uploadUrl: signAttachment('PUT', id, size) };
+    }
+    if (!keep && !disk && (await isOwn(me))) {
+      const no = await ownUpload(req, size, () => writeMeta(id, { owner: me, exp: ttl ? Date.now() + ttl * 1000 : undefined, size }));
+      if (no) return reply.code(429).send(no);
       return { id, uploadUrl: signAttachment('PUT', id, size) };
     }
     await writeMeta(id, { owner: req.session!.userId, exp: !keep && !disk && ttl ? Date.now() + ttl * 1000 : undefined, ...(keep ? { keep: true, size } : {}), ...(disk ? { disk: true, size } : {}) });

@@ -28,6 +28,7 @@ import { config } from './config.js';
 import { ATTACK_SQL } from './attack-sql.js';
 import { pool } from './db.js';
 import { isPushEndpoint } from './push.js';
+import { setJson, startShared } from './shared.js';
 import { type Alert, type Code, type Result, type State, CODES, emptyState, isWave, noteApiStart, step } from './monitor-core.js';
 
 const num = (name: string, fallback: number) => { const n = Number(process.env[name]); return Number.isFinite(n) && n > 0 ? n : fallback; };
@@ -73,6 +74,18 @@ function save(s: Saved): void {
     writeFileSync(cfg.stateFile + '.tmp', JSON.stringify(s), { mode: 0o600 });
     renameSync(cfg.stateFile + '.tmp', cfg.stateFile);
   } catch (e) { log('cannot write the state file', { err: why(e) }); }
+}
+
+/**
+ * For API nodes that cannot read these two files (nodes on other servers): the parts of the picture, and the sealed
+ * alerts, in the shared store. Never the push addresses. Not reachable now: said again in the next round.
+ */
+async function tellNodes(s: Saved): Promise<void> {
+  await setJson('monitor:picture', { at: s.at, state: { parts: s.state.parts } }, 10 * 60_000);
+  let sealed: { until?: number };
+  try { sealed = JSON.parse(readFileSync(cfg.sealedFile, 'utf8')); } catch { return; }
+  const left = Number(sealed.until) - Date.now();
+  if (left > 0) await setJson('monitor:sealed', sealed, left);
 }
 
 // ---------- checks ----------
@@ -292,6 +305,7 @@ async function round(saved: Saved): Promise<void> {
   await seal(saved, now);
   saved.at = now;
   save(saved);
+  await tellNodes(saved).catch(() => {});
 }
 
 const NAMES: Record<Code, string> = {
@@ -339,6 +353,7 @@ if (cmd === 'status' || cmd === 'test') {
   process.on('unhandledRejection', (e) => log('unhandled error; the monitor keeps running', { err: why(e) }));
   process.on('uncaughtException', (e) => log('unhandled error; the monitor keeps running', { err: why(e) }));
   process.on('SIGTERM', () => process.exit(0));
+  startShared();
   const saved = load();
   log('monitor started', { everySeconds: cfg.intervalMs / 1000, api: cfg.api, site: cfg.site, gate: cfg.gate, calls: cfg.calls, push: pushOn ? 'on' : 'off (no VAPID keys)' });
   let busy = false;

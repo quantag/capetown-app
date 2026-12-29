@@ -13,7 +13,7 @@ const b = await chromium.launch();
 const errors = [];
 let ok = true;
 const check = (name, v) => { console.log(`${name}:`, v); if (!v) ok = false; };
-const open = async (p) => { await p.goto(`${URL}/games/cellars`); await p.waitForSelector('.cellars canvas'); await p.waitForFunction(() => window.__cellars?.current); };
+const open = async (p) => { await p.goto('about:blank'); await p.goto(`${URL}/games/cellars/#play`); await p.waitForSelector('.cellars canvas'); await p.waitForFunction(() => window.__cellars?.current); };
 const shot = async (p, name) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${name}.png` }); };
 const inState = (p, st) => p.waitForFunction((x) => document.querySelector('.cellars')?.dataset.cellars === x, st);
 const until = (p, f, arg) => p.waitForFunction(f, arg, { timeout: 20000 });

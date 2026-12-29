@@ -106,7 +106,7 @@ function Shelf({ disk, guest, onOpen, onClose }: { disk: DiskDoor; guest: boolea
             <div key={s.id} className="pprow" data-paper={s.name}>
               <button className="rowbtn" name="paper-item" onClick={() => open(s.id)}>
                 <span className="ppmark" aria-hidden="true"><Icon d={P.doc} size={22} /></span>
-                <span className="grow"><span className="rowtitle">{s.name}</span><span className="small muted">Changed {dateTime(s.at)}</span></span>
+                <span className="grow"><span className="rowtitle" translate="no">{s.name}</span><span className="small muted">Changed {dateTime(s.at)}</span></span>
               </button>
               <button className="round flat" aria-label={`Delete ${s.name}`} title="Delete" onClick={() => setGone(s)}><Icon d={I.trash} size={20} /></button>
             </div>
@@ -183,7 +183,7 @@ function Editor({ disk, start, note, guest, Send, onBack, onClose, onCame }: { d
     const pictures = (list: FileList | undefined | null) => [...(list ?? [])].filter((f) => f.type.startsWith('image/'));
     const v = new EditorView(host.current!, {
       state: stateOf(start.doc),
-      attributes: { class: 'pppage', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Document', spellcheck: 'true' },
+      attributes: { class: 'pppage', translate: 'no', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Document', spellcheck: 'true' },
       dispatchTransaction(tr) { v.updateState(v.state.apply(tr)); if (tr.docChanged) { changed(); setErr(null); } setTick((n) => n + 1); },
       handlePaste(_v, e) { const fs = pictures(e.clipboardData?.files); if (!fs.length || e.clipboardData?.getData('text/html')) return false; for (const f of fs.slice(0, 5)) void putPicture(f); return true; },
       handleDrop(_v, e) { const fs = pictures(e.dataTransfer?.files); if (!fs.length) return false; e.preventDefault(); for (const f of fs.slice(0, 5)) void putPicture(f); return true; },
@@ -232,7 +232,7 @@ function Editor({ disk, start, note, guest, Send, onBack, onClose, onCame }: { d
         <header>
           <button className="round flat" name="paper-back" aria-label="All documents" title="All documents" onClick={leave(onBack)}><Icon d={I.back} /></button>
           {name === null
-            ? <button className="ppname" name="paper-name" title="Rename" onClick={() => setName(paper.name)}><b>{paper.name}</b></button>
+            ? <button className="ppname" translate="no" name="paper-name" title="Rename" onClick={() => setName(paper.name)}><b>{paper.name}</b></button>
             : <form className="grow" onSubmit={(e) => { e.preventDefault(); (e.currentTarget.firstChild as HTMLElement).blur(); }}><input name="paper-newname" aria-label="Name" autoFocus maxLength={NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setName(null); } }} onBlur={() => { const t = name.replace(/\s+/g, ' ').trim(); if (t && t !== paper.name) { setPaper({ ...paperR.current, name: t }); dirty.current = true; flush(); } setName(null); }} /></form>}
           {guest && <button className="ppsave" name="paper-save" onClick={() => { flush(); setToKeep({ tool: 'docs', doc: current() }); }}>Save</button>}
           <button className="round flat" name="paper-about" aria-label="Help" title="Help" onClick={() => setAbout(true)}><Icon d={I.info} /></button>

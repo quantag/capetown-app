@@ -1,8 +1,8 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// The Apps tab by address. On the information site, built and served here as the web server does it, /games/ and
-// /tools/ are open to everybody, /apps/ has both, and their former addresses below /apps/ lead there. At gatecape.app the
+// The Apps tab by address. On the information site, built and served here as the web server does it, /apps/ has
+// the folders and a page for every game and tool (app-pages.mjs), and their former addresses lead there. At gatecape.app the
 // same addresses open the game or tool in the person's own account, after the sign-in if there is none yet.
 import { createRequire } from 'node:module';
 import { createServer } from 'node:http';
@@ -45,16 +45,16 @@ try {
   // ---------- the information site, without scripts ----------
   const plain = await (await b.newContext({ javaScriptEnabled: false })).newPage();
   for (const [path, title, canon] of [
-    ['/apps/', /^Free browser games and tools/, '/apps/'], ['/games/', /^Free browser games/, '/games/'], ['/games/mines/', /^Mines/, '/games/mines/'], ['/games/fame/', /^Halls of fame/, '/games/fame/'],
-    ['/tools/', /^Free online tools/, '/tools/'], ['/tools/sheet/', /^Spreadsheet/, '/tools/sheet/'], ['/tools/synth/', /^Pocket Synth/, '/tools/synth/'], ['/games/synth/', /^Pocket Synth/, '/tools/synth/'], ['/apps/tools/synth/', /^Pocket Synth/, '/tools/synth/'],
-    ['/apps/games/', /^Free browser games/, '/games/'], ['/apps/games/mines/', /^Mines/, '/games/mines/'], ['/apps/games/fame/chess/', /^Chess hall/, '/games/fame/chess/'], ['/apps/tools/sheet/', /^Spreadsheet/, '/tools/sheet/'],
+    ['/apps/', /^Free browser games and tools/, '/apps/'], ['/games/', /^Free browser games/, '/apps/games/'], ['/games/mines/', /^Mines/, '/apps/games/mines/'], ['/games/fame/', /^Halls of fame/, '/apps/games/fame/'],
+    ['/tools/', /^Free online tools/, '/apps/tools/'], ['/tools/sheet/', /^Spreadsheet/, '/apps/tools/spreadsheet/'], ['/tools/synth/', /^Pocket Synth/, '/apps/tools/pocket-synth/'], ['/games/synth/', /^Pocket Synth/, '/apps/tools/pocket-synth/'], ['/apps/tools/synth/', /^Pocket Synth/, '/apps/tools/pocket-synth/'],
+    ['/apps/games/', /^Free browser games/, '/apps/games/'], ['/apps/games/mines/', /^Mines/, '/apps/games/mines/'], ['/apps/games/fame/chess/', /^Chess hall/, '/apps/games/fame/chess/'], ['/apps/tools/sheet/', /^Spreadsheet/, '/apps/tools/spreadsheet/'],
   ]) {
     const r = await plain.goto(SITE + path), c = await plain.getAttribute('link[rel=canonical]', 'href').catch(() => null);
     check(`${path} is a page of its own, named ${canon}`, r.status() === 200 && title.test(await plain.title()) && c === INFO + canon, `${r.status()} ${await plain.title()} ${c}`);
   }
   await plain.goto(`${SITE}/`);
   const hrefs = await plain.$$eval('a[href^="/"]', (l) => [...new Set(l.map((x) => new URL(x.href).pathname))]);
-  check('the home page: the slogan, two ways in, and one press to a game or tool', (await plain.textContent('h1')) === 'Gate to Better' && (await plain.locator('.doors h2 a').allTextContents()).join() === 'Messenger,Apps' && (await plain.locator('header.top nav a').allTextContents()).join() === 'Messenger,Apps,Help' && !/independent project|Open source messenger/.test(await plain.textContent('footer.foot')) && /© GateCape 2027$/.test((await plain.textContent('footer.foot')).trim()) && ['/messenger/', '/apps/', '/games/ahoy/', '/tools/sheet/'].every((x) => hrefs.includes(x)), hrefs.join(' '));
+  check('the home page: the slogan, two ways in, and one press to a game or tool', (await plain.textContent('h1')) === 'Gate to Better' && (await plain.locator('.doors h2 a').allTextContents()).join() === 'Messenger,Apps' && (await plain.locator('header.top nav a').allTextContents()).join() === 'Messenger,Apps,Help' && !/independent project|Open source messenger/.test(await plain.textContent('footer.foot')) && /© GateCape 2027$/.test((await plain.textContent('footer.foot')).trim()) && ['/messenger/', '/apps/', '/apps/games/pirates/', '/apps/tools/spreadsheet/'].every((x) => hrefs.includes(x)), hrefs.join(' '));
   check('it does not sell itself with "no sign-up"', !/sign.?up|no account|registration/i.test(await plain.textContent('body')));
   // GateCape as one platform (info/whole.ts): the ways between the apps, chosen with no program, and everything there is.
   check('the home page presents one platform', /^One platform to talk, work and play$/.test(await plain.textContent('.one')) && /One platform/.test(await plain.title()) && (await plain.locator('.whole h2, .every h2, .under h2').count()) === 3);
@@ -67,14 +67,14 @@ try {
     signs.push(steps === 1 && named.length >= 3 && (await plain.locator('.map g:visible').count()) === 1 && on.length === named.length && named.every((x) => on.includes(x)));
   }
   check('a way that is picked shows its steps and lights its apps on the map', ways === 7 && signs.every(Boolean), signs.join());
-  check('every folder of Apps stands on the home page', (await plain.locator('.shelf h3').allTextContents()).join() === 'Messenger,Games,Productivity,AI,Development,Life,Media,Music,Business,VR,Tools' && hrefs.includes('/tools/tuner/'));
+  check('every folder of Apps stands on the home page', (await plain.locator('.shelf h3').allTextContents()).join() === 'Messenger,Games,Productivity,AI,Development,Life,Media,Music,Business,VR,Tools' && hrefs.includes('/apps/tools/tuner/'));
   await plain.goto(`${SITE}/messenger/`);
   hrefs.push(...await plain.$$eval('a[href^="/"]', (l) => l.map((x) => new URL(x.href).pathname)));
-  check('the messenger has a page of its own, with the terms of the post-quantum encryption', /Most secure messenger/.test(await plain.textContent('h1')) && /optional and off by default/.test(await plain.textContent('body')) && ['/tools/calendar/', '/tools/mail/', '/tools/vault/', '/tools/ssh/', '/tools/translate/', '/games/builder/'].every((x) => hrefs.includes(x)));
-  check('nothing leads to the old addresses', !hrefs.some((x) => /^\/apps\/./.test(x)), hrefs.join(' '));
+  check('the messenger has a page of its own, with the terms of the post-quantum encryption', /Most secure messenger/.test(await plain.textContent('h1')) && /optional and off by default/.test(await plain.textContent('body')) && ['/apps/tools/calendar/', '/apps/tools/mail/', '/apps/tools/vault/', '/apps/tools/ssh-client/', '/apps/tools/translator/', '/apps/games/builder/'].every((x) => hrefs.includes(x)));
+  check('nothing leads to the old addresses', !hrefs.some((x) => /^\/(games|tools)\//.test(x)), hrefs.join(' '));
   for (const h of hrefs) if (!existsSync(join(dir, h))) check(`${h} exists`, false);
   const map = readFileSync(join(dir, 'sitemap.xml'), 'utf8');
-  check('the sitemap has the new addresses only', ['/apps/', '/tools/', '/tools/synth/', '/games/pizza/', '/games/fame/mines/'].every((x) => map.includes(`<loc>${INFO}${x}</loc>`)) && !map.includes(`${INFO}/apps/games/`) && !map.includes(`${INFO}/games/synth/`));
+  check('the sitemap has the new addresses only', ['/apps/', '/apps/tools/', '/apps/tools/pocket-synth/', '/apps/games/pizza-driver/', '/apps/games/fame/mines/', '/apps/music/'].every((x) => map.includes(`<loc>${INFO}${x}</loc>`)) && !map.includes(`${INFO}/games/`) && !map.includes(`${INFO}/tools/`));
   // ---------- the documentation: one page, Help ----------
   await plain.goto(`${SITE}/help/`);
   const helpText = await plain.textContent('main'), ids = await plain.$$eval('[id]', (l) => l.map((x) => x.id));
@@ -138,17 +138,17 @@ try {
     await p.goto(`${SITE}/apps/`); await p.waitForSelector('[data-folder=tools]'); await p.waitForTimeout(300);
     check(`${name}: /apps/ shows Games and a folder for each kind of tool`, (await p.locator('[data-folder]').evaluateAll((els) => els.map((e) => e.dataset.folder).join())) === 'games,productivity,ai,development,life,media,music,business,vr,tools' && await fits()); await shot(p, `apps-${name}`);
     await p.click('[data-folder=games]'); await p.waitForSelector('a[data-game=chess]');
-    check(`${name}: Games opens under its address`, at(p) === '/games/' && await fits());
+    check(`${name}: Games opens under its address`, at(p) === '/apps/games/' && await fits());
     check(`${name}: the menu has one way to the apps`, (await p.locator('.lhead nav a').allTextContents()).join() === 'Apps,Messenger');
     await p.click('a[data-nav-apps]'); await p.waitForSelector('[data-folder=productivity]'); check(`${name}: Apps in the menu leads to the folders`, at(p) === '/apps/');
     await p.click('[data-folder=productivity]'); await p.waitForSelector('a[data-tool=sheet]'); await p.waitForTimeout(300);
-    check(`${name}: a folder leads to its group among the tools`, await p.evaluate(() => { const r = document.querySelector('[data-group=productivity]').getBoundingClientRect(); return location.hash === '#productivity' && r.top < innerHeight && r.bottom > 0; }));
-    await p.evaluate(() => { history.replaceState(null, '', '/tools/'); scrollTo(0, 0); });
-    check(`${name}: Tools has its thirty-three cards`, at(p) === '/tools/' && (await p.locator('a[data-tool]').count()) === 33 && await fits() && (await p.getAttribute('a[data-tool=shareit]', 'href')) === 'https://share-it.site/'); await shot(p, `tools-${name}`);
+    check(`${name}: a folder has a page of its own`, at(p) === '/apps/productivity/' && await fits());
+    await p.click('.gothers a'); await p.waitForSelector('[data-group=productivity]');
+    check(`${name}: Tools has its thirty-four cards`, at(p) === '/apps/tools/' && (await p.locator('a[data-tool]').count()) === 34 && await fits() && (await p.getAttribute('a[data-tool=shareit]', 'href')) === 'https://share-it.site/'); await shot(p, `tools-${name}`);
     check(`${name}: who has an account finds the way`, (await p.getAttribute('[data-inapp]', 'href')) === `${APP}/apps/tools/`);
 
-    await p.click('a[data-tool=sheet]'); await p.click('button[name=sheet-new]'); await p.waitForSelector('.shgrid');
-    check(`${name}: the spreadsheet opens under its address`, at(p) === '/tools/sheet/' && /^Spreadsheet/.test(await p.title()));
+    await p.click('a[data-tool=sheet]'); await p.locator('[data-try=sheet]').first().click(); await p.click('button[name=sheet-new]'); await p.waitForSelector('.shgrid');
+    check(`${name}: the spreadsheet opens under its address`, at(p) === '/apps/tools/spreadsheet/#try' && /^Spreadsheet/.test(await p.title()));
     if (name === 'desktop') {
       await p.click('.shc[data-k=A1]'); for (const x of ['2', '3', '=A1*A2']) { await p.keyboard.type(x); await p.keyboard.press('Enter'); }
       check('a formula is counted', (await p.textContent('.shc[data-k=A3]')) === '6');
@@ -162,9 +162,9 @@ try {
     const [csv] = await Promise.all([p.waitForEvent('download'), p.click('button[name=keep-file]')]);
     check(`${name}: or it makes a CSV file`, csv.suggestedFilename() === 'Spreadsheet.csv' && !(await p.$('.keepwork')) && await p.isVisible('.shgrid'));
 
-    await p.goto(`${SITE}/tools/docs/`); await p.click('button[name=paper-new]'); await p.waitForSelector('.pppage');
+    await p.goto('about:blank'); await p.goto(`${SITE}/tools/docs/#try`); await p.click('button[name=paper-new]'); await p.waitForSelector('.pppage');
     await p.click('.pppage'); await p.keyboard.type('Dear Ana'); await p.waitForTimeout(900);
-    check(`${name}: Documents opens under its address, and its libraries came only now`, at(p) === '/tools/docs/' && /^Documents/.test(await p.title()) && (await p.textContent('.pppage')) === 'Dear Ana');
+    check(`${name}: Documents opens under its address, and its libraries came only now`, at(p) === '/apps/tools/documents/#try' && /^Documents/.test(await p.title()) && (await p.textContent('.pppage')) === 'Dear Ana');
     await p.click('button[name=paper-save]'); await p.waitForSelector('[data-savework=ready]');
     links[`docs-${name}`] = await p.getAttribute('a[data-keep-link]', 'href');
     check(`${name}: a document can be kept in the messenger`, links[`docs-${name}`].startsWith(`${APP}/apps/tools/#keep=docs.`));
@@ -172,14 +172,14 @@ try {
     check(`${name}: or it makes a Word file`, word.suggestedFilename() === 'Document.docx' && !(await p.$('.keepwork')));
 
     // The code editor: a file typed with no account goes along into the messenger, or becomes a file.
-    await p.goto(`${SITE}/tools/code/`); await p.click('button[name=code-new]'); await p.fill('input[name=code-newname]', 'hi.py'); await p.keyboard.press('Enter'); await p.waitForSelector('.cdwin[data-lang=py]');
+    await p.goto('about:blank'); await p.goto(`${SITE}/tools/code/#try`); await p.click('button[name=code-new]'); await p.fill('input[name=code-newname]', 'hi.py'); await p.keyboard.press('Enter'); await p.waitForSelector('.cdwin[data-lang=py]');
     await p.click('.cdhost .cm-content'); await p.keyboard.type('print("hi")'); await p.waitForSelector('.cdhost .tok-string'); await p.waitForSelector('[data-kept=yes]');
-    check(`${name}: the code editor opens under its address and colours code`, at(p) === '/tools/code/' && /^Code editor/.test(await p.title()) && /Draft in this browser/.test(await p.textContent('.shfoot')));
+    check(`${name}: the code editor opens under its address and colours code`, at(p) === '/apps/tools/code-editor/#try' && /^Code editor/.test(await p.title()) && /Draft in this browser/.test(await p.textContent('.shfoot')));
     await p.click('button[name=code-save]'); await p.waitForSelector('[data-savework=ready]');
     links[`code-${name}`] = await p.getAttribute('a[data-keep-link]', 'href');
     check(`${name}: Save leads into the messenger, with the file behind the #`, links[`code-${name}`].startsWith(`${APP}/apps/tools/#keep=code.`));
     { const [f] = await Promise.all([p.waitForEvent('download'), p.click('button[name=keep-file]')]); check(`${name}: or it makes a file`, f.suggestedFilename() === 'hi.py' && !(await p.$('.keepwork'))); }
-    await p.goto(`${SITE}/games/synth/`); await p.waitForSelector('.pxkeys'); check(`${name}: the synthesizer is in Music among the tools, and its address among the games leads there`, at(p) === '/tools/synth/' && (await p.locator('[data-group=music] a[data-tool=synth]').count()) === 1);
+    await p.goto('about:blank'); await p.goto(`${SITE}/games/synth/#try`); await p.waitForSelector('.pxkeys'); check(`${name}: the synthesizer is in Music among the tools, and its address among the games leads there`, at(p) === '/apps/tools/pocket-synth/#try' && (await p.locator('.apcrumbs a[href="/apps/music/"]').count()) === 1);
     await p.click('button[name=px-play]');
     check(`${name}: the synthesizer sounds`, await p.waitForFunction(() => { const w = document.querySelector('.pxmeter i')?.style.width; return w && w !== '0%'; }, null, { timeout: 8000 }).then(() => true, () => false));
     await p.click('button[name=synth-send]'); await p.waitForSelector('[data-savework=ready]'); await shot(p, `save-synth-${name}`);
@@ -192,12 +192,12 @@ try {
     await p.click('button[name=px-slot-8]'); await p.click('button[name=px-mic]');
     check(`${name}: the microphone is left to the messenger`, /messenger/.test(await p.textContent('.pxnote')));
     await p.click('.pxhead button[aria-label=Close]'); await p.waitForSelector('.pxkeys', { state: 'detached' });
-    check(`${name}: closing leads to the list`, at(p) === '/tools/');
+    check(`${name}: closing leads to its page`, at(p) === '/apps/tools/pocket-synth/' && await p.isVisible('.appage'));
 
     // The weather: the town is found in the page, and the server is asked about it by name of nobody.
     const told = [], T0 = Math.floor(Date.now() / 3600_000) * 3600;
     await ctx.route('https://api.capetown-app.site/weather', (r) => { if (r.request().method() === 'POST') told.push(r.request().postData()); return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' }, body: JSON.stringify({ made: T0, steps: Array.from({ length: 50 }, (_, i) => ({ t: T0 + i * 3600, n: 1, c: 20 + (i % 5), s: 'fair_day', s6: 'fair_day', r: 0, w: 3 })) }) }); });
-    await p.goto(`${SITE}/tools/weather/`); await p.waitForSelector('input[name=wx-find]');
+    await p.goto('about:blank'); await p.goto(`${SITE}/tools/weather/#try`); await p.waitForSelector('input[name=wx-find]');
     check(`${name}: the weather does not ask where one is`, !(await p.$('button[name=wx-here]')) && !told.length);
     await p.fill('input[name=wx-find]', 'Lisboa'); await p.click('button[name=wx-found]'); await p.waitForSelector('.weather[data-weather=ready]');
     check(`${name}: the weather of a town`, (await p.textContent('.wxnow h2')) === 'Lisbon' && told.join() === '{"lat":38.73,"lon":-9.15}', told.join()); await shot(p, `weather-${name}`);
@@ -206,7 +206,7 @@ try {
     const orbits = [], epoch = new Date().toISOString().replace('Z', '000');
     await ctx.route('https://api.capetown-app.site/sky/satellites', (r) => { if (r.request().method() === 'POST') orbits.push(r.request().postData() ?? ''); return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ made: Date.now(), sats: [25544, 48274, 20580].map((id, i) => ({ name: `SAT ${id}`, id, epoch, mm: 13 + i * 0.2, ecc: 0.001, inc: 60 + i * 5, node: i * 120, peri: 90, anom: i * 100, bstar: 0.0001, dot: 0.00001, ddot: 0 })) }) }); });
     // The town of the Weather, picked a moment ago in this browser, is taken to begin with.
-    await p.goto(`${SITE}/tools/astro/`); await p.waitForSelector('.astro[data-astro=ready] canvas[data-as-sky=ready]');
+    await p.goto('about:blank'); await p.goto(`${SITE}/tools/astro/#try`); await p.waitForSelector('.astro[data-astro=ready] canvas[data-as-sky=ready]');
     check(`${name}: Astro begins with the town of the Weather`, (await p.textContent('button[name=as-place]')).trim() === 'Lisbon');
     await p.click('button[name=as-place]'); await p.waitForSelector('input[name=as-find]');
     check(`${name}: Astro does not ask where one is`, !(await p.$('button[name=as-here]')));
@@ -219,7 +219,7 @@ try {
     // and writing to a seller leads to the listing's address in the messenger.
     const mk = { id: 'k7m2p9xqa4', kind: 'sell', title: 'Road bike', body: 'As new.', price: 32000, currency: 'EUR', category: 'sport', place: 'Lisbon', state: 'open', photos: 0, photosAt: 0, at: Date.now(), seller: { name: '', username: null } }, sentWith = [];
     await ctx.route(/^https:\/\/api\.capetown-app\.site\/market/, (r) => { sentWith.push(r.request().headers().authorization ?? ''); return r.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(/\/market\/k7/.test(r.request().url()) ? mk : { listings: [mk] }) }); });
-    await p.goto(`${SITE}/tools/market/`); await p.waitForSelector('.mkcard[data-listing=k7m2p9xqa4]');
+    await p.goto('about:blank'); await p.goto(`${SITE}/tools/market/#try`); await p.waitForSelector('.mkcard[data-listing=k7m2p9xqa4]');
     check(`${name}: the Market shows the list, asked for by nobody`, /320/.test(await p.textContent('.mkcard .mkprice')) && sentWith.length > 0 && sentWith.every((x) => !x) && await fits());
     await p.click('.mkcard'); await p.waitForSelector('.mkone');
     check(`${name}: writing to a seller leads to the listing in the messenger`, (await p.getAttribute('[data-mk-message]', 'href')) === 'https://gatecape.app/market/k7m2p9xqa4' && /a GateCape user/.test(await p.textContent('.mkseller')));
@@ -228,11 +228,11 @@ try {
     await p.click('button[name=account-no]');
 
     // Links that people already have.
-    for (const [from, to] of [['/apps/games/mines/', '/games/mines/'], ['/apps/tools/', '/tools/'], ['/apps/games/fame/mines/?level=medium', '/games/fame/mines/?level=medium']]) {
+    for (const [from, to] of [['/games/mines/', '/apps/games/mines/'], ['/tools/', '/apps/tools/'], ['/games/fame/mines/?level=medium', '/apps/games/fame/mines/?level=medium']]) {
       await p.goto(SITE + from); await p.waitForFunction((x) => location.pathname + location.search === x, to).catch(() => {});
       check(`${name}: ${from} becomes ${to}`, at(p) === to, at(p));
     }
-    await p.goto(`${SITE}/apps/games/mines/`); await p.waitForSelector('.gamemodal.mines, .rscroll.g-mines'); check(`${name}: and the game is open`, true);
+    await p.goto('about:blank'); await p.goto(`${SITE}/games/mines/#play`); await p.waitForSelector('.gamemodal.mines, .rscroll.g-mines'); check(`${name}: with #play the game is open`, at(p) === '/apps/games/mines/#play');
     // By the name alone: the letters a build adds to it can spell anything.
     const ours = (u) => /mls|engine|livekit|\.wasm/i.test(u.replace(/-[\w-]{8}\.js/, '.js'));
     check(`${name}: nothing of the messenger is loaded`, !asked.some(ours), asked.filter(ours).join(' '));
@@ -251,7 +251,7 @@ try {
   const p = await ctx.newPage(); p.setDefaultTimeout(20000);
   p.on('pageerror', (e) => { if (!/WebSocket/.test(e.message)) errors.push(e.message); });
   await p.goto(`${APP}/apps/games/mines/`); await p.waitForSelector('[data-opensapp]');
-  check('signed out: the sign-in says what comes after it, and names the open page', /The game opens after you sign in/.test(await p.textContent('[data-opensapp]')) && (await p.getAttribute('[data-opensapp] a', 'href')) === `${INFO}/games/mines/`); await shot(p, 'sign-in');
+  check('signed out: the sign-in says what comes after it, and names the open page', /The game opens after you sign in/.test(await p.textContent('[data-opensapp]')) && (await p.getAttribute('[data-opensapp] a', 'href')) === `${INFO}/apps/games/mines/`); await shot(p, 'sign-in');
   await p.reload(); await p.waitForSelector('[data-opensapp]'); check('a reload keeps the address', at(p) === '/apps/games/mines/');
   await p.fill('input[type=email]', `appslink${Date.now()}@x.dev`); await p.click('.devlogin button:has-text("Sign in")');
   await p.click('.welcome button:has-text("Continue")'); await p.waitForSelector('.gamemodal.mines');
@@ -260,7 +260,7 @@ try {
   check('closed, it stays closed in the Games folder', !(await p.$('.gamemodal')) && (await p.textContent('.tabhead h1')) === 'Puzzles');
   await p.click('button[name=folderback]').then(() => p.click('button[name=folderback]')); await p.click('button[name=folder-games]').then(() => p.click('button[name=sub-all]')); await p.waitForTimeout(300);
   check('and does not open again with the folder', !(await p.$('.gamemodal')));
-  for (const [path, wait, head] of [['/apps/', '.appfolders', 'Apps'], ['/apps/games/', 'button[name=sub-board]', 'Games'], ['/apps/tools', 'button[name=folder-productivity]', 'Apps'], ['/apps/tools/sheet/', '.shshelf', 'Productivity'], ['/apps/tools/synth/', '.pxkeys', 'Music'], ['/apps/games/synth/', '.pxkeys', 'Music'], ['/apps/games/nothing/', 'button[name=sub-board]', 'Games'], ['/apps/tools/shareit/', 'a[data-tool=shareit]', 'Tools']]) {
+  for (const [path, wait, head] of [['/apps/', '.appfolders', 'Apps'], ['/apps/games/', 'button[name=sub-board]', 'Games'], ['/apps/tools', 'button[name=folder-productivity]', 'Apps'], ['/apps/tools/sheet/', '.shshelf', 'Productivity'], ['/apps/tools/spreadsheet/', '.shshelf', 'Productivity'], ['/apps/music/', '.appfolders', 'Apps'], ['/apps/tools/synth/', '.pxkeys', 'Music'], ['/apps/games/synth/', '.pxkeys', 'Music'], ['/apps/games/nothing/', 'button[name=sub-board]', 'Games'], ['/apps/tools/shareit/', 'a[data-tool=shareit]', 'Tools']]) {
     await p.goto(APP + path); await p.waitForSelector(wait).catch(() => {});
     check(`${path} opens in the account`, !!(await p.$(wait)) && (await p.textContent('.tabhead h1')) === head && at(p) === '/', at(p));
   }
@@ -304,7 +304,7 @@ try {
   await p.goto(`${APP}/games/doubles/`).catch(() => {}); await p.waitForSelector('.sidebar'); await p.waitForSelector('.gamemodal.doubles');
   check('/games/doubles/ there is the game in the account too', true);
   await p.goto(`${APP}/games/fame/mines/`).catch(() => {}); await p.waitForURL(`${INFO}/**`);
-  check('the public halls of fame are on the information site', p.url() === `${INFO}/games/fame/mines/`, p.url());
+  check('the public halls of fame are on the information site', p.url() === `${INFO}/apps/games/fame/mines/`, p.url());
 } catch (e) { console.log(String(e?.stack ?? e).slice(0, 1200)); failed = true; }
 check('no page errors', errors.length === 0, errors.join(' | ').slice(0, 800));
 await b.close(); server.close(); rmSync(dir, { recursive: true, force: true });

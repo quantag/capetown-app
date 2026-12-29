@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { isNew, isOwn, share } from './newcomer.js';
 import type { FastifyInstance } from 'fastify';
 import { request as httpRequest } from 'node:http';
 import { request as httpsRequest } from 'node:https';
@@ -228,7 +229,8 @@ export async function askTarget(t: Target, dest: string): Promise<Result | null>
 export const mayCheck = async (userId: string): Promise<{ admin: boolean; ok: boolean }> => { const admin = (await activeRole(userId)) === 'admin'; return { admin, ok: admin || config.checks === 'all' }; };
 export const ONE_PLACE_A_MINUTE = ONE_PLACE;
 /** One more of the different places an account may have checked in a day; false when the day's are used up. */
-export const takePlace = (userId: string, admin: boolean): Promise<boolean> => take(`probe:places:${userId}`, (admin ? ADMIN : ANYBODY).places, DAY);
+export const takePlace = async (userId: string, admin: boolean): Promise<boolean> =>
+  (admin || !(await isOwn(userId)) || (await take('probe:places-own', config.own.linesPerDay, DAY))) && take(`probe:places:${userId}`, admin ? ADMIN.places : share(await isNew(userId), ANYBODY.places), DAY);
 export const givePlaceBack = (userId: string): Promise<void> => giveBack(`probe:places:${userId}`);
 
 export async function probes(app: FastifyInstance) {
@@ -248,7 +250,7 @@ export async function probes(app: FastifyInstance) {
     const max = admin ? ADMIN : ANYBODY, ip = callerAddress(req.ip);
     reply.header('cache-control', 'no-store');
 
-    if (!(await take(`probe:u:${s.userId}`, max.minute, MIN)) || (!admin && !(await take(`probe:ip:${ip}`, ONE_ADDRESS, MIN)))) {
+    if (!(await take(`probe:u:${s.userId}`, share(s.fresh, max.minute), MIN)) || (!admin && !(await take(`probe:ip:${ip}`, ONE_ADDRESS, MIN)))) {
       req.log.warn({ user: s.userId }, 'check refused: too many');
       return busy(reply);
     }
@@ -262,7 +264,7 @@ export async function probes(app: FastifyInstance) {
     // The first question of the day to a place: counted among the places of the account, and written down.
     const place = `probe:p:${s.userId}:${dest}:${t.port}`;
     if (!(await getJson<number>(place))) {
-      if (!(await take(`probe:places:${s.userId}`, max.places, DAY))) {
+      if (!(await takePlace(s.userId, admin))) {
         req.log.warn({ user: s.userId }, 'check refused: too many places');
         return reply.code(429).header('retry-after', 3600).send({ error: 'This account has checked very many different addresses today. Please try again tomorrow.' });
       }

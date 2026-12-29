@@ -27,13 +27,25 @@ services:
       # account that has administrative rights.
       DATABASE_URL: postgres://${DB_APP_USER:-capetown}:${DB_APP_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/capetown
       REQUIRE_LIMITED_DB: ${DB_APP_USER:+1}
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://${REDIS_PASSWORD:+:${REDIS_PASSWORD}@}redis:6379
       # The addresses of the messenger. The monitor watches the first one. EXTRA_ORIGINS and INFO_ORIGIN are set to
       # nothing in .env.example, so a server of your own trusts only your own domain.
       CORS_ORIGINS: https://${DOMAIN},https://www.${DOMAIN}${EXTRA_ORIGINS-}
       # Passkeys belong to this name for good, whatever addresses are added. PASSKEY_ORIGINS are the pages that may use
       # them; https://${DOMAIN}/.well-known/webauthn tells browsers the same.
       WEBAUTHN_RP_ID: ${DOMAIN}
+      # The domain for the passkeys of accounts that have none yet. Not one of PASSKEY_ORIGINS (your own server at another
+      # address): the name above is used. OWN_SIGN_IN=0: no new accounts with a name and a passkey; those there go on.
+      WEBAUTHN_NEW_RP_ID: ${WEBAUTHN_NEW_RP_ID-gatecape.app}
+      OWN_SIGN_IN: ${OWN_SIGN_IN:-1}
+      OWN_PER_HOUR: ${OWN_PER_HOUR:-10}
+      OWN_PER_DAY: ${OWN_PER_DAY:-30}
+      OWN_NET_PER_DAY: ${OWN_NET_PER_DAY:-60}
+      OWN_ALL_PER_HOUR: ${OWN_ALL_PER_HOUR:-300}
+      OWN_NEW_DAYS: ${OWN_NEW_DAYS:-3}
+      OWN_LINES_PER_DAY: ${OWN_LINES_PER_DAY:-2000}
+      OWN_FILES_BYTES_PER_USER: ${OWN_FILES_BYTES_PER_USER:-524288000}
+      OWN_FILES_BYTES_TOTAL: ${OWN_FILES_BYTES_TOTAL:-5368709120}
       PASSKEY_ORIGINS: https://${DOMAIN},https://www.${DOMAIN}${EXTRA_ORIGINS-}
       # The information site: may read the public tables of the games and count plays, nothing else.
       INFO_ORIGIN: ${INFO_ORIGIN-}
@@ -113,6 +125,10 @@ services:
       # of an SSH server, at public addresses only and within limits (apps/server/src/probe.ts).
       CHECKS: ${CHECKS:-all}
       CHECK_ANCHORS: ${CHECK_ANCHORS:-}
+      # PC in Apps, Development: small Linux machines on this server. off or admin; switched by: server-setup.sh pc on|off
+      # (deploy/pc.sh). The API reaches the service below only through the socket in /pc.
+      PC: ${PC:-off}
+      PC_KEY: ${PC_KEY:-}
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET}
       PUBLIC_API_URL: https://api.${DOMAIN}
@@ -140,7 +156,7 @@ services:
       FILE_STORE: ${FILE_STORE:-main}
       NODE_URL: ${NODE_URL:-}
       NODE_PEERS: ${NODE_PEERS:-}
-    volumes: [attachments:/data/attachments, "monitor_state:/state:ro", "/var/lib/capetown-watch:/host-attacks:ro"]
+    volumes: [attachments:/data/attachments, "monitor_state:/state:ro", "/var/lib/capetown-watch:/host-attacks:ro", "pc_door:/pc:ro"]
     # "Ready" means this node reaches the database. Docker only shows it (docker compose ps); whatever shares
     # requests out among several nodes asks the same address, /ready.
     healthcheck:
@@ -160,7 +176,7 @@ services:
     command: ["node", "dist/monitor.js"]
     environment:
       DATABASE_URL: postgres://${DB_APP_USER:-capetown}:${DB_APP_PASSWORD:-${POSTGRES_PASSWORD}}@postgres:5432/capetown
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://${REDIS_PASSWORD:+:${REDIS_PASSWORD}@}redis:6379
       CORS_ORIGINS: https://${DOMAIN}
       PUBLIC_API_URL: https://api.${DOMAIN}
       LIVEKIT_URL: wss://livekit.${DOMAIN}
@@ -180,6 +196,8 @@ services:
   postgres:
     image: postgres:16
     restart: unless-stopped
+    # Each API node may hold 20 connections (apps/server/src/db.ts); nodes.sh refuses more nodes than fit in here.
+    command: ["postgres", "-c", "max_connections=${DB_CONNECTIONS:-300}"]
     environment:
       POSTGRES_USER: capetown
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
@@ -192,14 +210,17 @@ services:
       retries: 3
 
   # Trusted like the database: the API nodes keep sign-ins that are under way (QR codes) and every limit here. It
-  # has no published port and must never get one; see "Several API nodes" in README.md before another server
-  # reaches it. The memory cap is far above what is used; if it were ever reached, what ends soonest goes first.
+  # has no published port and must never get one. Nodes on other servers reach it through deploy/nodes.sh's private
+  # link alone, and with the password server-setup.sh puts into .env ("Several API nodes" in README.md). The memory cap is far above what is used; if it were ever reached, what ends soonest goes first.
   redis:
     image: redis:7
     restart: unless-stopped
-    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "512mb", "--maxmemory-policy", "volatile-ttl"]
+    command: ["redis-server", "--save", "", "--appendonly", "no", "--maxmemory", "512mb", "--maxmemory-policy", "volatile-ttl", "--requirepass", "${REDIS_PASSWORD:-}"]
+    environment:
+      # For the check below.
+      REDISCLI_AUTH: ${REDIS_PASSWORD:-}
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli ping 2>/dev/null | grep -q PONG"]
       interval: 15s
       timeout: 5s
       retries: 3
@@ -217,7 +238,44 @@ services:
     environment:
       LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
 
+  # The machines of "PC" (pc/, pc.sh, README.md). Started only by pc.sh. It is a Docker of its own, so it needs much: not
+  # "privileged", but the capabilities named here, which are close to root on this server. What keeps people's programs
+  # away from that is gVisor, the only runtime there is inside. It has no disk of the server, no secret, no published port,
+  # no way to the other services here, and a limit on everything it uses.
+  pc:
+    profiles: [pc]
+    build: { context: ./pc }
+    restart: unless-stopped
+    networks: [pc]
+    cap_drop: [ALL]
+    cap_add: [SYS_ADMIN, NET_ADMIN, NET_RAW, SYS_CHROOT, SYS_PTRACE, MKNOD, SETUID, SETGID, SETPCAP, SETFCAP, CHOWN, DAC_OVERRIDE, DAC_READ_SEARCH, FOWNER, FSETID, KILL, NET_BIND_SERVICE, AUDIT_WRITE]
+    security_opt: ["apparmor=unconfined", "seccomp=unconfined", "systempaths=unconfined"]
+    cgroup: private
+    sysctls: { net.ipv4.ip_forward: 1 }
+    mem_limit: 8g
+    memswap_limit: 8g
+    cpuset: ${PC_CORES:-}
+    cpu_shares: 128
+    pids_limit: 8000
+    oom_score_adj: 500
+    blkio_config:
+      device_read_bps: [{ path: "${PC_DRIVE:-/dev/null}", rate: 150mb }]
+      device_write_bps: [{ path: "${PC_DRIVE:-/dev/null}", rate: 60mb }]
+    logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+    environment:
+      PC_OWN_ADDRESSES: ${PC_OWN_ADDRESSES:-}
+    volumes:
+      - { type: bind, source: /var/lib/capetown-pc-disk, target: /pcs, bind: { create_host_path: false } }
+      - pc_door:/door
+
+networks:
+  # For "pc" alone. Its name is what the server's firewall rules (pc.sh) go by.
+  pc:
+    driver: bridge
+    driver_opts: { com.docker.network.bridge.name: capetown-pc }
+
 volumes:
+  pc_door:
   pg_data:
   attachments:
   monitor_state:

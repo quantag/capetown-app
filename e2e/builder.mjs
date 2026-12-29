@@ -29,7 +29,7 @@ const mk = async (opts) => {
   await p.addInitScript(drawLess); p.setDefaultTimeout(75000);
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  await p.goto(`${URL}/games/builder/`); await p.waitForSelector('[data-builder=menu]', { timeout: 30000 });
+  await p.goto('about:blank'); await p.goto(`${URL}/games/builder/#play`); await p.waitForSelector('[data-builder=menu]', { timeout: 30000 });
   return p;
 };
 const state = (p, v) => p.waitForSelector(`.builder[data-builder=${v}]`, { timeout: 60000 });
@@ -161,7 +161,7 @@ try {
   await p.keyboard.press('p'); await state(p, 'paused'); await p.click('button[name=bu-menu]'); await p.waitForSelector('.bumenu'); check('the menu knows the running island', /Go on: day/.test(await p.textContent('button[name=bu-adventure]')));
   await p.click('button[name=bu-free]'); await state(p, 'play'); await p.keyboard.press('e'); check('free building has every cube', (await p.$$('.bucells button')).length >= 30 && (await p.getAttribute('.builder', 'data-mode')) === 'free'); await p.keyboard.press('e'); await state(p, 'play');
   await p.keyboard.press('f'); await p.keyboard.down(' '); check('it flies', await until(p, () => { const m = window.__builder.current.me; return m.fly && !m.ground && m.y > window.__builder.current.world.start.y + 2; })); await p.keyboard.up(' '); await shot(p, 'flying');
-  await p.keyboard.press('p'); await p.click('.builder button[aria-label=Close]'); await p.waitForTimeout(400); await p.goto(`${URL}/games/builder/`); await p.waitForSelector('[data-builder=menu]'); await p.click('button[name=bu-adventure]'); await state(p, 'play'); check('the island is kept', (await G(p, () => { const g = window.__builder.current; return g.tools.pick === 1 && g.world.edits.size >= 1; })));
+  await p.keyboard.press('p'); await p.click('.builder button[aria-label=Close]'); await p.waitForTimeout(400); await p.goto('about:blank'); await p.goto(`${URL}/games/builder/#play`); await p.waitForSelector('[data-builder=menu]'); await p.click('button[name=bu-adventure]'); await state(p, 'play'); check('the island is kept', (await G(p, () => { const g = window.__builder.current; return g.tools.pick === 1 && g.world.edits.size >= 1; })));
   }
   }
 

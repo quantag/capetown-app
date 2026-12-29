@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { FastifyInstance } from 'fastify';
+import { settledAccount } from './newcomer.js';
 import { z } from 'zod';
 import { readMeta, removeAttachment } from './api.js';
 import { requireDevice, requireUser } from './auth.js';
@@ -54,7 +55,7 @@ export function galleryRoutes(app: FastifyInstance) {
     return rows.map((r) => ({ id: r.id, at: new Date(r.at).getTime(), file: r.file, thumb: r.thumb, ...(r.caption ? { caption: r.caption } : {}), ...(r.dur ? { dur: r.dur } : {}), ...(r.removed ? { removed: r.removed } : {}) }));
   });
 
-  app.post('/me/gallery', { preHandler: requireDevice }, async (req, reply) => {
+  app.post('/me/gallery', { preHandler: [requireDevice, settledAccount] }, async (req, reply) => {
     const body = z.object({ file: z.union([Photo, Video]), thumb: ref(z.literal('image/jpeg'), 512 * 1024), caption: Caption.optional(), dur: z.number().positive().max(61).optional() }).parse(req.body);
     const me = req.session!.userId;
     // Only files this account uploaded, and only ones that stay (the others go after 30 days).

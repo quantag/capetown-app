@@ -22,6 +22,7 @@ scrollpos
 passkeys
 sign-ins
 outside-signin
+own-signin
 official
 moderation
 contact-photo
@@ -44,7 +45,10 @@ limits
 # The tools that keep their secrets in the Vault share its calls.
 @ ^apps/web/src/lib/(vault|ssh|mail|vpn|tools)(/|\.) : vault ssh mail vpn settings-transfer docs-transfer code-server db
 # Git: its line, the way of many files to the Disk, and the program for SSH.
-@ ^(apps/server/src/(tester|disk|files)\.ts|apps/web/src/lib/(git|disk|ssh)/|apps/web/src/ui/Git|crates/ssh-wasm/) : git disk-pack disk code-disk
+@ ^(apps/server/src/(tester|disk|files)\.ts|apps/web/src/lib/(git|disk|ssh)/|apps/web/src/ui/Git|crates/(ssh|tls)-wasm/) : git git-cert disk-pack disk code-disk
+# The window of the small tools, with its arrow and its X.
+@ ^(apps/server/src/pc\.ts|apps/web/src/(lib/pc/|ui/(Pc|TermScreen)\.)) : pc ssh
+@ ^apps/web/src/ui/ToolBox\. : git-cert git ssh vpn contacts
 # DB: the PostgreSQL client, its line on the server, TLS and the SSH tunnel.
 @ ^(apps/server/src/pg\.ts|apps/web/src/lib/db/|apps/web/src/ui/Db\.|crates/(tls|ssh)-wasm/) : db settings-transfer ssh mail
 # The code editor: its files on the device, and on servers through the SSH client.
@@ -57,6 +61,8 @@ limits
 # The Disk's files are opened by the other tools too, through one pair of windows.
 @ ^apps/web/src/(lib/disk/|ui/(DiskFiles|useDisk)\.) : disk code-disk disk-apps mail
 @ ^apps/web/src/ui/(Paper|Sheet|Pdf|PhotoEdit|Ebook|Convert|Dj)\.tsx$ : disk-apps
+# FM: its panels, its work on files, and what the public page shows of it.
+@ ^apps/web/src/(lib/(fm|disk|code)/|ui/Fm) : fm
 # The Calendar fetches calendars by address through a kind of the Tester's line.
 @ ^(apps/server/src/tester\.ts|apps/web/src/lib/(tester|calendar)/) : tester calendar-subs calendar-file
 # eBook: the readers of the formats and the page that shows a book.
@@ -90,7 +96,7 @@ limits
 ! session-end
 ! limits
 ! profile-link
-! api-hostile
+! api-hostile 900
 ! ssh
 ! code-server
 ! mail
@@ -115,6 +121,7 @@ limits
 disk
 signout-no-stores
 # The public pages' tools: what decides that a tool opens there with no account and where it asks for the sign-in.
+@ ^apps/web/(info/games\.css|src/(lib/(appPages/|appFolders|appGroups|addresses|gamesSite|toolsSite)|ui/(AppPage|GamesSite))) : app-pages
 @ ^apps/web/src/(lib/(guest|guestHost|host|toolsSite)\.ts|ui/(toolList|GamesSite|AccountAsk|[A-Za-z]+Try)\.tsx)$ : tools-try apps-site
 # Analytics: the visits, on the plain pages, the games and tools, and the messenger.
 @ ^apps/(server/src/(attacks|attack-sql|ratelimit)\.ts|web/src/(lib/analytics/|ui/Analytics)) : attacks alerts analytics

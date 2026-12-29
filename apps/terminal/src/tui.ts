@@ -195,7 +195,7 @@ export async function runTui(newer: () => Promise<string>): Promise<string> {
       return draw();
     }
     const c = conv();
-    if (name === 'ctrl+g') { const d = engine.addedDevices[0]; if (d) engine.dismissAdded(d.id).catch(() => {}); return draw(); }
+    if (name === 'ctrl+g') { const d = engine.addedDevices[0], n = engine.signInNotices[0]; if (d) engine.dismissAdded(d.id).catch(() => {}); else if (n) engine.dismissSignIn(n.id).catch(() => {}); return draw(); }
     if (name === 'ctrl+n') return newChat();
     if (name === 'pageup' || name === 'pagedown') { up = Math.max(0, up + (name === 'pageup' ? 1 : -1) * Math.max(1, screen.rows - 8)); draw(); return readNow(); }
     if (focus === 'list') listKey(k, name);
@@ -416,6 +416,8 @@ export async function runTui(newer: () => Promise<string>): Promise<string> {
     if (engine.resetPending) warn('Someone asked to replace all devices of your account. If it was not you, open GateCape on your phone and cancel it.');
     for (const d of engine.pendingDevices.slice(0, 1)) warn(`New sign-in on "${clean(d.name)}". Open GateCape on your phone to approve or refuse it.`);
     for (const d of engine.addedDevices.slice(0, 1)) warn(`"${clean(d.name)}" was added to your account on ${new Date(d.at).toLocaleDateString()}. Not you? Remove it in Settings, Devices, on your phone. Ctrl+G closes this.`);
+    // One at a time, because Ctrl+G closes the one that is shown.
+    if (!engine.addedDevices.length) for (const n of engine.signInNotices.slice(0, 1)) warn(`${clean(n.label)} was ${n.what} as a way to sign in to your account. Not you? Look at Settings, Sign-in Methods, on your phone. Ctrl+G closes this.`);
     const h = H - top.length - 1;
     let body: string[], cursor: { x: number; y: number } | null = null;
     if (help) {

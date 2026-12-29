@@ -537,7 +537,7 @@ function jobOk(j: Job | undefined, deep = 0): boolean {
   return j.t === 'move' ? onLand(j.x, j.y) : j.t === 'hit' ? fin(j.id) && jobOk(j.then, deep + 1) : j.t === 'gather' ? Number.isInteger(j.i) && j.i >= -1 && j.i < N * N && Object.hasOwn(KIND_OF, j.r) : j.t === 'farm' || j.t === 'build' ? fin(j.id) : false;
 }
 function readGame(q: Game): Game | undefined {
-  if (typeof q !== 'object' || q.end || !LEVELS.includes(q.level) || !Number.isInteger(q.seed) || !fin(q.time, q.next, q.alarm, q.ai?.size, q.ai?.at, q.ai?.frac)) return undefined;
+  if (typeof q !== 'object' || q.end || !LEVELS.includes(q.level) || !Number.isInteger(q.seed) || !fin(q.time, q.next, q.alarm, q.ai?.size, q.ai?.at, q.ai?.frac) || q.time < 0) return undefined;
   if (!Array.isArray(q.units) || !Array.isArray(q.builds) || q.units.length > 200 || q.builds.length > 200 || !q.left || typeof q.left !== 'object') return undefined;
   if (q.res?.length !== 2 || !q.res.every((r) => fin(r.food, r.wood, r.gold) && Math.min(r.food, r.wood, r.gold) >= 0)) return undefined;
   if (!q.units.every((u) => Object.hasOwn(UNITS, u.k) && (u.o === 0 || u.o === 1) && onLand(u.x, u.y) && fin(u.id, u.hp, u.f, u.cd, u.wait, u.scan, u.load, u.work) && jobOk(u.job) && (u.carry === undefined || Object.hasOwn(KIND_OF, u.carry)))) return undefined;

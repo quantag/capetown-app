@@ -18,7 +18,7 @@ const mk = async (opts) => {
   const p = await (await b.newContext(opts)).newPage();
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await p.goto(`${URL}/games/trains/`); await p.waitForSelector('.trains canvas[tabindex]');
+  await p.goto('about:blank'); await p.goto(`${URL}/games/trains/#play`); await p.waitForSelector('.trains canvas[tabindex]');
   return p;
 };
 const attr = (p, a) => p.getAttribute('.trains', `data-${a}`);
@@ -129,7 +129,7 @@ try {
   await p.click('.trains button[name=tr-mode-easy]'); check('the other game waited', (await attr(p, 'hearts')) === '2');
   // The kept land is the one of the seed: lay the plan, so that every rail lies where it may.
   await p.evaluate(async () => { const m = await import('/src/lib/games/trains.ts'), g = window.__trains.current; g.land = m.landOf(g.seed, g.mode); g.track.fill(0); for (const [i, c] of m.planOf(g)) g.track[i] = c; });
-  await p.click('.trains button[aria-label="Close"]'); await p.waitForTimeout(300); await p.goto(`${URL}/games/trains/`); await p.waitForSelector('.trains[data-hearts="2"]');
+  await p.click('.trains button[aria-label="Close"]'); await p.waitForTimeout(300); await p.goto('about:blank'); await p.goto(`${URL}/games/trains/#play`); await p.waitForSelector('.trains[data-hearts="2"]');
   check('the running game is kept', Math.abs((await p.evaluate(() => window.__trains.current.time)) - t0) < 0.1 && (await p.evaluate(() => window.__trains.current.track.filter(Boolean).length)) > 15);
   // The end.
   await p.evaluate(() => { const g = window.__trains.current; g.hearts = 1; g.time = 83; g.track.fill(0); g.trains = []; g.due = [{ at: 0, from: 0, to: 1, cars: 1, pace: 2 }]; g.next = 500; });

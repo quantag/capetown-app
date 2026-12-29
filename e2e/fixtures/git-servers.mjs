@@ -24,8 +24,9 @@ export function repository(root, name, files) {
   git(own, 'add', '-A'); git(own, 'commit', '-qm', 'The beginning'); git(own, 'push', '-q', 'origin', 'HEAD:main');
   return { bare, own, commit(changes, message) { for (const [p, t] of Object.entries(changes)) if (t === null) git(own, 'rm', '-q', p); else put(own, p, t); git(own, 'add', '-A'); git(own, 'commit', '-qm', message); git(own, 'push', '-q', 'origin', 'HEAD'); } };
 }
-/** `asked` holds every request: method, address, headers. Everything under /private/ needs the token. */
-export function httpsGit(root, cert, { user, token }) {
+/** `asked` holds every request: method, address, headers. Everything under /private/ needs the token, with `closed` everything.
+ * `use` puts another certificate there for the connections that come after. */
+export function httpsGit(root, cert, { user, token, closed = false }) {
   const asked = [], right = `Basic ${Buffer.from(`${user}:${token}`).toString('base64')}`;
   const srv = createServer({ ...cert }, (q, a) => {
     asked.push({ method: q.method, url: q.url, headers: q.headers });
@@ -36,7 +37,7 @@ export function httpsGit(root, cert, { user, token }) {
     }
     if (u.pathname.startsWith('/old/')) { a.writeHead(301, { location: q.url.replace('/old/', '/open/') }); return a.end(); }
     if (u.pathname.startsWith('/away/')) { a.writeHead(302, { location: `https://127.0.0.1:1${q.url}` }); return a.end(); }
-    if ((u.pathname.startsWith('/private/') || q.url.includes('git-receive-pack')) && q.headers.authorization !== right) { a.writeHead(401, { 'www-authenticate': 'Basic realm="git"' }); return a.end(); }
+    if ((closed || u.pathname.startsWith('/private/') || q.url.includes('git-receive-pack')) && q.headers.authorization !== right) { a.writeHead(401, { 'www-authenticate': 'Basic realm="git"' }); return a.end(); }
     const p = spawn('git', ['http-backend'], { env: { ...env, GIT_PROJECT_ROOT: root, GIT_HTTP_EXPORT_ALL: '1', PATH_INFO: decodeURIComponent(u.pathname), QUERY_STRING: u.search.slice(1), REQUEST_METHOD: q.method, CONTENT_TYPE: q.headers['content-type'] ?? '', REMOTE_USER: user, REMOTE_ADDR: '127.0.0.1', ...(q.headers['git-protocol'] ? { GIT_PROTOCOL: q.headers['git-protocol'] } : {}) } });
     q.pipe(p.stdin); p.stdin.on('error', () => {});
     let head = Buffer.alloc(0), open = false;
@@ -50,7 +51,7 @@ export function httpsGit(root, cert, { user, token }) {
     });
     p.stdout.on('end', () => a.end());
   });
-  return new Promise((r) => srv.listen(0, '127.0.0.1', () => r({ port: srv.address().port, asked, close: () => srv.close() })));
+  return new Promise((r) => srv.listen(0, '127.0.0.1', () => r({ port: srv.address().port, asked, use: (c) => srv.setSecureContext(c), close: () => srv.close() })));
 }
 /** `ran` holds every command that was asked for. Only the key in `allow` is let in. */
 export function sshGit(root, allow) {

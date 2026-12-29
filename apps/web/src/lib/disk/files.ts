@@ -48,6 +48,11 @@ export async function during<T>(f: () => Promise<T>): Promise<T> {
   running++;
   try { return await f(); } finally { running--; touchDisk(); }
 }
+/** Inside such a step a question to the person, or the device's own share sheet: with nobody there the ten minutes do end. */
+export async function aside<T>(f: () => Promise<T>): Promise<T> {
+  running--; touchDisk();
+  try { return await f(); } finally { running++; }
+}
 // GateCape locks: the key goes, as the Vault shuts. (Signing out closes the app's window, which calls closeDisk.)
 onLock(() => { if (isLocked()) closeDisk(); });
 

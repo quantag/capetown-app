@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import type { FastifyInstance } from 'fastify';
+import { settledAccount } from './newcomer.js';
 import { randomInt } from 'node:crypto';
 import { z } from 'zod';
 import { NAME_SQL } from './api.js';
@@ -232,7 +233,7 @@ export function marketRoutes(app: FastifyInstance) {
   });
 
   const BODY = 5 * 1024 * 1024;
-  app.post('/me/market', { preHandler: requireDevice, bodyLimit: BODY }, async (req, reply) => {
+  app.post('/me/market', { preHandler: [requireDevice, settledAccount], bodyLimit: BODY }, async (req, reply) => {
     const body = Listing.parse(req.body), me = req.session!.userId, biz = body.business;
     const photos = cleaned(body.photos);
     if (!photos || photos.some((p) => 'keep' in p)) return reply.code(400).send({ error: BAD_PHOTO });

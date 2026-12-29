@@ -27,24 +27,24 @@ describe('the ports of the mail line', () => {
 });
 
 describe('many quick lines to a mailbox, as guessing passwords looks', () => {
-  it('slow the account down, and only then', () => {
-    resetMailLimits();
+  it('slow the account down, and only then', async () => {
+    await resetMailLimits();
     const t = 1_000_000;
     // Lines that lived long or brought much are a person reading mail.
-    for (let i = 0; i < 100; i++) { ended('reader', 60_000, 2000, t); ended('reader', 1000, 500_000, t); }
-    expect(slowed('reader', t)).toBe(0);
-    for (let i = 0; i < 23; i++) ended('guesser', 1500, 6000, t + i);
-    expect(slowed('guesser', t + 100)).toBe(0);
-    ended('guesser', 1500, 6000, t + 100);
+    for (let i = 0; i < 100; i++) { await ended('reader', 60_000, 2000, t); await ended('reader', 1000, 500_000, t); }
+    expect(await slowed('reader', t)).toBe(0);
+    for (let i = 0; i < 23; i++) await ended('guesser', 1500, 6000, t + i);
+    expect(await slowed('guesser', t + 100)).toBe(0);
+    await ended('guesser', 1500, 6000, t + 100);
     // From here each line starts ten seconds after the one before, and a fourth in the queue is refused.
-    expect(slowed('guesser', t + 200)).toBe(0);
-    expect(slowed('guesser', t + 200)).toBe(10_000);
-    expect(slowed('guesser', t + 200)).toBe(20_000);
-    expect(slowed('guesser', t + 200)).toBe(30_000);
-    expect(slowed('guesser', t + 200)).toBe(-1);
-    expect(slowed('other', t + 200)).toBe(0);
+    expect(await slowed('guesser', t + 200)).toBe(0);
+    expect(await slowed('guesser', t + 200)).toBe(10_000);
+    expect(await slowed('guesser', t + 200)).toBe(20_000);
+    expect(await slowed('guesser', t + 200)).toBe(30_000);
+    expect(await slowed('guesser', t + 200)).toBe(-1);
+    expect(await slowed('other', t + 200)).toBe(0);
     // Ten quiet minutes, and it is forgotten.
-    expect(slowed('guesser', t + 11 * 60_000)).toBe(0);
-    expect(slowed('guesser', t + 11 * 60_000)).toBe(0);
+    expect(await slowed('guesser', t + 11 * 60_000)).toBe(0);
+    expect(await slowed('guesser', t + 11 * 60_000)).toBe(0);
   });
 });

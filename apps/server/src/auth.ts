@@ -6,6 +6,8 @@ import { OAuth2Client } from 'google-auth-library';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { randomToken, sha256 } from './crypto.js';
+import { callerAddress } from './caller.js';
+import { NEW_SQL, takeNewRequest } from './newcomer.js';
 import { bareAllowed, linkedAllowed } from './official.js';
 
 export interface Session {
@@ -20,6 +22,12 @@ export interface Session {
   bare: boolean;
   /** Came from a sign-in code of another device and its device is not approved yet (official.ts). */
   linked: boolean;
+  /** Opened with a passkey that a recovery key added less than a week ago (ownsign.ts). */
+  byKey: boolean;
+  /** The same, and its device is not approved: only KEY_ROUTES. */
+  keyOnly?: boolean;
+  /** An account made here with a passkey, in its first days (newcomer.ts). */
+  fresh: boolean;
 }
 
 declare module 'fastify' {
@@ -42,11 +50,11 @@ export async function verifyGoogleIdToken(idToken: string) {
 }
 
 /** `fresh` false: the session has not proved a strong factor (used for the official account's one-time code). */
-export async function createSession(userId: string, fresh = true): Promise<string> {
+export async function createSession(userId: string, fresh = true, passkey: string | null = null): Promise<string> {
   const token = randomToken();
   await pool.query(
-    `INSERT INTO sessions (token_hash, user_id, expires_at, fresh_at) VALUES ($1,$2, now() + make_interval(days => $3), CASE WHEN $4 THEN now() END)`,
-    [sha256(token), userId, config.sessionDays, fresh],
+    `INSERT INTO sessions (token_hash, user_id, expires_at, fresh_at, passkey_id) VALUES ($1,$2, now() + make_interval(days => $3), CASE WHEN $4 THEN now() END, $5)`,
+    [sha256(token), userId, config.sessionDays, fresh, passkey],
   );
   return token;
 }
@@ -84,6 +92,8 @@ export async function sessionFromToken(token: string | undefined): Promise<Sessi
             u.official AND NOT EXISTS (SELECT 1 FROM passkeys p WHERE p.user_id = u.id) AS bare,
             d.cert IS NOT NULL AND (s.extended_at IS NULL OR s.extended_at < now() - interval '1 day') AS extend,
             s.linked_at IS NOT NULL AND d.cert IS NULL AS linked, s.linked_at < now() - interval '15 minutes' AS link_late,
+            EXISTS (SELECT 1 FROM passkeys p WHERE p.id=s.passkey_id AND p.user_id=u.id AND p.by_key_at > now() - interval '7 days') AS by_key, d.cert IS NOT NULL AS approved,
+            ${NEW_SQL('u')} AS fresh,
             CASE WHEN u.suspended_until = 'infinity' THEN NULL ELSE u.suspended_until END AS until, u.suspended_reason
        FROM sessions s JOIN users u ON u.id = s.user_id LEFT JOIN devices d ON d.id = s.device_id
       WHERE s.token_hash=$1 AND s.expires_at > now()`,
@@ -100,7 +110,8 @@ export async function sessionFromToken(token: string | undefined): Promise<Sessi
   }
   if (r.extend) await pool.query('UPDATE sessions SET extended_at=now(), expires_at=now() + make_interval(days => $2) WHERE token_hash=$1', [h, config.deviceSessionDays]);
   return {
-    userId: r.user_id, deviceId: r.device_id, tokenHash: h, official: r.official, bare: r.bare, linked: r.linked,
+    userId: r.user_id, deviceId: r.device_id, tokenHash: h, official: r.official, bare: r.bare, linked: r.linked, byKey: r.by_key, fresh: r.fresh,
+    ...(r.by_key && !r.approved ? { keyOnly: true } : {}),
     ...(r.suspended ? { suspended: { until: r.until ? new Date(r.until).toISOString() : null, reason: r.suspended_reason ?? 'other' } } : {}),
   };
 }
@@ -114,6 +125,18 @@ function suspendedStop(req: FastifyRequest, reply: FastifyReply, s: Session): bo
   if (!s.suspended || SUSPENDED_MAY.has(`${req.method} ${req.routeOptions.url}`)) return false;
   reply.code(403).send({ error: 'This account is suspended.', code: 'suspended', until: s.suspended.until, reason: s.suspended.reason });
   return true;
+}
+
+/**
+ * What a session from a recovery key may do until its device is approved or a reset went through: set the device up,
+ * ask for the reset and look at it, confirm, sign out. A found key opens nothing else.
+ */
+const KEY_ROUTES = new Set(['GET /me', 'GET /config', 'GET /devices', 'POST /devices', 'DELETE /devices/:id', 'POST /identity/reset', 'GET /identity/reset', 'POST /auth/confirm', 'POST /auth/confirm/options', 'GET /passkeys', 'POST /auth/logout']);
+/** The stops that both checks below share. True: the answer has been sent. */
+async function stopped(req: FastifyRequest, reply: FastifyReply, s: Session): Promise<boolean> {
+  if (s.keyOnly && !KEY_ROUTES.has(`${req.method} ${req.routeOptions.url}`)) { reply.code(403).send({ error: 'This device has to be approved first.', code: 'approval_required' }); return true; }
+  if (s.fresh && !(await takeNewRequest(callerAddress(req.ip)))) { reply.code(429).header('retry-after', 60).send({ error: 'Too many requests. Please wait a moment and try again.' }); return true; }
+  return false;
 }
 
 const PASSKEY_FIRST = { error: 'Add a passkey to this account first.', code: 'passkey_required' };
@@ -131,6 +154,7 @@ export async function requireUser(req: FastifyRequest, reply: FastifyReply) {
   if (suspendedStop(req, reply, s)) return reply;
   if (s.bare && !bareAllowed(req)) return reply.code(403).send(PASSKEY_FIRST);
   if (s.linked && !linkedAllowed(req)) return reply.code(403).send({ error: 'This device has to be approved first.', code: 'approval_required' });
+  if (await stopped(req, reply, s)) return reply;
   req.session = s;
 }
 
@@ -141,6 +165,7 @@ export async function requireDevice(req: FastifyRequest, reply: FastifyReply) {
   if (suspendedStop(req, reply, s)) return reply;
   if (s.bare && !bareAllowed(req)) return reply.code(403).send(PASSKEY_FIRST);
   if (s.linked && !linkedAllowed(req)) return reply.code(403).send({ error: 'This device has to be approved first.', code: 'approval_required' });
+  if (await stopped(req, reply, s)) return reply;
   if (!s.deviceId) return reply.code(403).send({ error: 'device not registered' });
   const { rows } = await pool.query('SELECT cert FROM devices WHERE id=$1', [s.deviceId]);
   if (!rows[0]?.cert) return reply.code(403).send({ error: 'device pending approval' });

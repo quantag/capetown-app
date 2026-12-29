@@ -28,6 +28,8 @@ export const linked = (): boolean => !!engine.session?.approved && !engine.sessi
 /** Loads the account. With `online`, returns once the server has confirmed it and everything waiting there is read. */
 export async function start(online: boolean, ms = 20_000): Promise<void> {
   await dropLeftovers();
+  // The terminal keeps no settings of tools: a question for them would make every other device send all of them, at each command.
+  engine.askTools = async () => {};
   await engine.init();
   if (!online || !linked()) return;
   // A dead connection shows soon; reading what has waited here for weeks may take a while.
@@ -50,6 +52,7 @@ export async function idle(): Promise<void> {
 
 export function titleOf(c: Conversation): string {
   if (c.saved) return 'Saved Messages';
+  if (c.biz) return clean(engine.groupName(c) ?? 'Business'); // or a customer's chat would pass for one among colleagues
   if (c.title) return clean(c.title);
   const others = c.userIds.filter((u) => u !== engine.me?.id);
   if (!others.length) return c.kind === 'direct' ? 'Waiting for contact…' : 'Just you';
@@ -67,6 +70,9 @@ export const usernameOf = (c: Conversation): string | undefined => {
   const other = c.kind === 'direct' ? c.userIds.find((u) => u !== engine.me?.id) : undefined;
   return (other && engine.contacts.get(other)?.username) || undefined;
 };
+
+/** The name I gave somebody. While a profile is closed the engine puts a stand-in there (foundBy), which can be a name the person chose: no name of mine. */
+const aliasOf = (user: string): string | undefined => { const p = engine.contacts.get(user); return p?.alias && p.alias !== p.foundBy ? p.alias : undefined; };
 
 /**
  * The one chat that `what` names: an id from `capetown chats`, @username, "saved", the exact title of a group, or the
@@ -91,7 +97,7 @@ export async function findChat(what: string): Promise<Conversation> {
     }
   } else {
     hits = all.filter((c) => (c.kind === 'group' && !c.saved ? c.title?.trim().toLowerCase() === low
-      : c.userIds.some((u) => u !== engine.me?.id && engine.contacts.get(u)?.alias?.trim().toLowerCase() === low)));
+      : c.userIds.some((u) => u !== engine.me?.id && aliasOf(u)?.trim().toLowerCase() === low)));
   }
   if (!q.startsWith('@')) {
     if (was) {

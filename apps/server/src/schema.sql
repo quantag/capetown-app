@@ -643,7 +643,7 @@ CREATE INDEX IF NOT EXISTS gallery_shares_item ON gallery_shares (user_id, item)
 -- of an earlier version still finds every account.
 CREATE TABLE IF NOT EXISTS sign_ins (
   id        uuid NOT NULL UNIQUE DEFAULT gen_random_uuid(),
-  kind      text NOT NULL,           -- 'google'; 'dev' for the development login
+  kind      text NOT NULL,           -- 'google', 'microsoft', 'orcid'; 'passkey': the account opens with its passkeys alone (ownsign.ts); 'dev' for the development login
   subject   text NOT NULL,
   user_id   uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   email     text NOT NULL DEFAULT '', -- as the service gave it at the last sign-in; shown only to the owner
@@ -658,7 +658,7 @@ INSERT INTO sign_ins (kind, subject, user_id, email, added_at)
   SELECT CASE WHEN u.google_sub LIKE 'dev:%' THEN 'dev' ELSE 'google' END,
          CASE WHEN u.google_sub LIKE 'dev:%' THEN substr(u.google_sub, 5) ELSE u.google_sub END, u.id, u.email, u.created_at
     FROM users u
-   WHERE NOT u.official AND u.google_sub NOT LIKE 'official:%' AND NOT EXISTS (SELECT 1 FROM sign_ins s WHERE s.user_id = u.id)
+   WHERE NOT u.official AND u.google_sub NOT LIKE 'official:%' AND u.google_sub NOT LIKE 'passkey:%' AND NOT EXISTS (SELECT 1 FROM sign_ins s WHERE s.user_id = u.id)
   ON CONFLICT (kind, subject) DO NOTHING;
 
 -- Several API nodes on one database (multi-node backend).
@@ -801,3 +801,41 @@ ALTER TABLE market_listings ADD COLUMN IF NOT EXISTS business UUID REFERENCES bu
 CREATE INDEX IF NOT EXISTS market_listings_business ON market_listings (business, at DESC) WHERE business IS NOT NULL;
 -- The listing a report is about, if it is about one.
 ALTER TABLE reports ADD COLUMN IF NOT EXISTS listing TEXT;
+
+-- PC in Apps, Development (pc.ts): which account a machine belongs to. The id is a keyed hash. A deleted account leaves
+-- its row behind with nobody in it, until the machine is erased.
+CREATE TABLE IF NOT EXISTS pcs (
+  id      text PRIMARY KEY,
+  user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+  made    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS pcs_user ON pcs (user_id);
+-- And when one was started, for 14 days, to answer complaints about what came from this server's address.
+CREATE TABLE IF NOT EXISTS pc_starts (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  at      timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS pc_starts_at ON pc_starts (at);
+
+-- Accounts made here with a name and a passkey (ownsign.ts).
+-- The domain a passkey belongs to for good. Those from before this column are of the first address; the server fills
+-- it in at its start, because only its configuration knows that name (passkeys.ts).
+ALTER TABLE passkeys ADD COLUMN IF NOT EXISTS rp_id text;
+-- Added with a recovery key, and when: for a week it does not count as a proof that hurries anything.
+ALTER TABLE passkeys ADD COLUMN IF NOT EXISTS by_key_at timestamptz;
+-- The passkey this session was opened or last confirmed with.
+ALTER TABLE sessions ADD COLUMN IF NOT EXISTS passkey_id text;
+-- The spare key such an account's owner keeps: made on the device, here only its hash. It does not sign in, it only
+-- lets a new passkey be added, once.
+CREATE TABLE IF NOT EXISTS recovery_keys (
+  user_id  uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  key_hash bytea NOT NULL UNIQUE,
+  made_at  timestamptz NOT NULL DEFAULT now()
+);
+-- Which account an outside way (Google, Microsoft, ORCID) speaks for, so that one of them does not lift the first days'
+-- limits of many accounts made here (newcomer.ts). Only a hash of its id.
+CREATE TABLE IF NOT EXISTS way_lifts (
+  way_hash bytea PRIMARY KEY,
+  user_id  uuid NOT NULL,
+  at       timestamptz NOT NULL DEFAULT now()
+);

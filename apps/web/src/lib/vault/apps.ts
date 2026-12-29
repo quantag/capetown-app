@@ -57,13 +57,43 @@ async function using<T>(why: string, f: (v: typeof import('./vault')) => Promise
  * was kept for yet, the tool that kept it says the place (or nothing), and it is written into the entry, with all
  * else as it was. If that cannot be written, the entry is given as it is.
  */
-export const vaultRead = (id: string, why: string, place?: (e: Entry) => string | undefined): Promise<Entry | null> => using(why, async (v) => {
+export const vaultRead = (id: string, why: string, place?: Place): Promise<Entry | null> => using(why, (v) => take(v, id, place));
+type Place = (e: Entry) => string | undefined;
+async function take(v: typeof import('./vault'), id: string, place?: Place): Promise<Entry | null> {
   const x = await v.reveal(id);
   if (!x || x.gone) return null;
   const site = !x.site && place ? place(x) : undefined;
   if (!site) return x;
   try { await v.save({ id, kind: x.kind, name: x.name, user: x.user, site, public: x.public, print: x.print, secret: x.secret, note: x.note, pass: x.pass }); return { ...x, site }; } catch (e) { console.warn('the place was not written into the entry', e); return x; }
-});
+}
+/**
+ * One press that needs several entries one after the other (a VPN and the server behind it; an SSH server and the
+ * database behind it): the person is asked once. `needs` are in the order in which they are wanted. The first `read`
+ * takes its entry and those that come after it, and shuts the Vault as any reading does; the later ones are given from
+ * there. They are held in memory for this one connection: until `end`, which the caller calls when it stands or has
+ * failed, a minute at most, and never while the page is out of sight. After that, and for an entry that is not
+ * among `needs`, `read` asks as vaultRead does. Whether an entry may be sent to a place is for the caller to check, as always.
+ */
+export interface Need { id?: string; place?: Place }
+export interface OneOpening { read: typeof vaultRead; end: () => void }
+const HOLD_MS = 60_000;
+export function vaultTogether(needs: Need[], why: string): OneOpening {
+  const held = new Map<string, Entry | null>(), all = needs.filter((n): n is Need & { id: string } => !!n.id);
+  let t: ReturnType<typeof setTimeout> | undefined, over = false;
+  const drop = () => { clearTimeout(t); held.clear(); document.removeEventListener('visibilitychange', hidden); };
+  const hidden = () => { if (document.hidden) drop(); };
+  return {
+    async read(id, whyOne, place) {
+      if (held.has(id)) return held.get(id)!;
+      const at = all.findIndex((n) => n.id === id), rest = at < 0 || over ? [] : all.slice(at + 1).filter((n) => n.id !== id);
+      if (!rest.length) return vaultRead(id, whyOne, place);
+      const got = await using(why, async (v) => { const l: [string, Entry | null][] = [[id, await take(v, id, place)]]; for (const n of rest) l.push([n.id, await take(v, n.id, n.place)]); return l; });
+      if (!over && !document.hidden) { drop(); for (const [k, e] of got) held.set(k, e); t = setTimeout(drop, HOLD_MS); document.addEventListener('visibilitychange', hidden); }
+      return got[0][1];
+    },
+    end() { over = true; drop(); },
+  };
+}
 /** Adds an entry, or changes the one with its id. Gives the id. */
 export const vaultSave = (d: Draft, why: string): Promise<string> => using(why, (v) => v.save(d));
 /**

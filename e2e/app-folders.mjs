@@ -46,7 +46,7 @@ try {
   // Every kind of tool is a folder of its own beside Games, and every tool is in one of them.
   seen = [];
   for (const f of ROOT.split(',').slice(1)) { await A.click(`button[name=${f}]`); seen.push(...(await names(A)).split(',')); await A.click('button[name=folderback]'); }
-  check('every tool is in one folder', seen.length === 33 && new Set(seen).size === 33, seen.join());
+  check('every tool is in one folder', seen.length === 34 && new Set(seen).size === 34, seen.join());
   await A.click('button[name=folder-development]');
   check('a folder holds its tools only', (await names(A)) === 'code,vpn,monitor,ssh,db,git,tester' && (await head(A)) === 'Development' && !(await A.$('.appfolder')), await names(A));
   await shot(A, 'folder-development-desktop');

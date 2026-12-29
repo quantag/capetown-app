@@ -3,17 +3,19 @@
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { engine } from '../lib/engine';
-import { KINDS, columns, constraints, countSql, databases, deleteRow, indexes, pageSql, relations, rowKey, schemas, setCell, toCsv, viewText, type Col, type Rel } from '../lib/db/catalog';
+import { KINDS, columns, constraints, countSql, databases, indexes, pageSql, relations, rowKey, schemas, toCsv, viewText, type Col, type Rel } from '../lib/db/catalog';
 import { pairs } from '../lib/db/cert';
 import { connect, type Live, type Typed, type Ui } from '../lib/db/connect';
 import type { Shown } from '../lib/db/line';
+import { RowFault, atomic, dirty, noDraft, readOnly, saveDraft, wholeCell } from '../lib/db/edit';
 import { CONNS_MAX, KEPT_MAX, SQL_MAX, change, loadBook, placeId, readAddress, title, vaultSite, type Book, type Conn, type Kept } from '../lib/db/store';
-import { CAPS, DbError, PgError, kindOf, type Answer, type Result } from '../lib/db/wire';
+import { CAPS, DbError, PgError, type Answer, type Result } from '../lib/db/wire';
 import { saveFile } from '../lib/files/device';
 import { loadBook as loadSsh, title as sshTitle } from '../lib/ssh/store';
 import { VaultClosed, endLease, vaultChoose } from '../lib/vault/apps';
 import { onToolsArrived } from '../lib/tools/changed';
-import { Grid } from './DbGrid';
+import { Ask, CellView, ColumnForm, Columns, EditGrid, useDraft, useLeave, type Guard } from './DbEdit';
+import { Grid, Paged, Pager, SIZES } from './DbGrid';
 import { I, Icon } from './icons';
 import './sheet.css';
 import './ssh.css';
@@ -30,7 +32,15 @@ import './db.css';
 const D = { mark: <><ellipse cx="12" cy="6" rx="7.500" ry="3" /><path d="M4.500 6v6c0 1.700 3.400 3 7.500 3s7.500-1.300 7.500-3V6M4.500 12v6c0 1.700 3.400 3 7.500 3s7.500-1.300 7.500-3v-6" /></>, run: <path d="M8 5.500v13l10.500-6.500z" />, stop: <rect x="6.500" y="6.500" width="11" height="11" rx="1.500" />, tree: <path d="M4 6h16M4 12h10M4 18h13" />, again: <path d="M19.500 12a7.500 7.500 0 1 1-2.200-5.300M19.500 4.500v4h-4" /> };
 type Page = { is: 'list' } | { is: 'edit'; id?: string } | { is: 'work'; id: string };
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
-const PAGE = 200;
+/** What is held of the answer to a statement of the person's own. All of it is here, and turning its pages runs nothing again. */
+const MINE = { ...CAPS, rows: 50_000, held: 32 * 1024 * 1024 };
+/** A table of about this many rows is counted by itself, so that the pages have their number. */
+const COUNT_UP_TO = 200_000;
+/** Rows on a page: the same on all devices (lib/tools/kept.ts). */
+function useSize(): [number, (n: number) => void] {
+  const [size, set] = useState(() => { let n = 0; try { n = Number(localStorage.getItem('capetown.db.rows')); } catch { /* as if never chosen */ } return SIZES.includes(n) ? n : 200; });
+  return [size, (n) => { set(n); try { localStorage.setItem('capetown.db.rows', String(n)); } catch { /* for this window only */ } }];
+}
 
 export default function Db({ onClose }: { onClose: () => void }) {
   const [book, setBook] = useState<Book | null>(null);
@@ -43,8 +53,8 @@ export default function Db({ onClose }: { onClose: () => void }) {
   const back = (said?: string) => { setNote(said ?? null); setPage({ is: 'list' }); again(); };
   if (!book) return <Box name="DB" onClose={onClose}>{err ? <p className="error small" role="alert">{err}</p> : <p className="small muted">…</p>}</Box>;
   const one = page.is !== 'list' && page.id ? book.conns.find((c) => c.id === page.id) : undefined;
-  if (page.is === 'edit') return <Edit book={book} conn={one} servers={servers} onBack={back} />;
-  if (page.is === 'work' && one) return <Work key={one.id} conn={one} book={book} onBack={() => back()} onBook={again} />;
+  if (page.is === 'edit') return <Edit book={book} conn={one} servers={servers} onBack={back} onClose={onClose} />;
+  if (page.is === 'work' && one) return <Work key={one.id} conn={one} book={book} onBack={() => back()} onClose={onClose} onBook={again} />;
   const direct = engine.config.db === 'all' || (engine.config.db === 'admin' && engine.role === 'admin');
   return (
     <Box name="DB" onClose={onClose}>
@@ -74,19 +84,16 @@ function Box({ name, onBack, onClose, children }: { name: string; onBack?: () =>
         <header>
           {onBack && <button className="round flat" name="db-back" aria-label="Back" onClick={onBack}><Icon d={I.back} /></button>}
           <b className="grow">{name}</b>
-          {!onBack && <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>}
+          <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
         <div className="body">{children}</div>
       </div>
     </div>
   );
 }
-const Ask = ({ onClose, children, wide }: { onClose: () => void; children: ReactNode; wide?: boolean }) => (
-  <div className="backdrop top sxask" onClick={(e) => { e.stopPropagation(); onClose(); }}><div className={`modal confirm${wide ? ' dbwide' : ''}`} onClick={(e) => e.stopPropagation()}>{children}</div></div>
-);
 
 // ---------- a connection's settings ----------
-function Edit({ book, conn, servers, onBack }: { book: Book; conn?: Conn; servers: { id: string; title: string }[]; onBack: (said?: string) => void }) {
+function Edit({ book, conn, servers, onBack, onClose }: { onClose: () => void; book: Book; conn?: Conn; servers: { id: string; title: string }[]; onBack: (said?: string) => void }) {
   const [p, setP] = useState({ name: conn?.name ?? '', host: conn?.host ?? '', port: String(conn?.port ?? 5432), user: conn?.user ?? '', database: conn?.database ?? '', ssh: conn?.ssh ?? '' });
   const [err, setErr] = useState<string | null>(null);
   const [gone, setGone] = useState(false);
@@ -118,7 +125,7 @@ function Edit({ book, conn, servers, onBack }: { book: Book; conn?: Conn; server
     } catch (e) { setErr(words(e)); }
   };
   return (
-    <Box name={conn ? 'Database' : 'Add a database'} onBack={() => onBack()} onClose={() => onBack()}>
+    <Box name={conn ? 'Database' : 'Add a database'} onBack={() => onBack()} onClose={onClose}>
       <form className="sxform" autoComplete="off" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         <div className="sxtwo">
           <label>Address<input name="db-host" autoFocus={!conn} autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={2000} placeholder="db.example.com or postgres://…" value={p.host} onChange={(e) => host(e.target.value)} /></label>
@@ -245,7 +252,7 @@ const saveCsv = (r: Result, name: string) => saveFile(csvName(name), new Blob([t
 
 // ---------- the window of one database ----------
 type View = { is: 'query' } | { is: 'table'; schema: string; rel: Rel };
-function Work({ conn, book, onBack, onBook }: { conn: Conn; book: Book; onBack: () => void; onBook: () => void }) {
+function Work({ conn, book, onBack, onClose, onBook }: { conn: Conn; book: Book; onBack: () => void; /** Closes DB, and with it the connection. */ onClose: () => void; onBook: () => void }) {
   const [live, setLive] = useState<Live | null>(null);
   const [database, setDatabase] = useState<string | undefined>(undefined);
   const [said, setSaid] = useState('Connecting…');
@@ -258,6 +265,7 @@ function Work({ conn, book, onBack, onBook }: { conn: Conn; book: Book; onBack: 
   const [side, setSide] = useState(false);
   const [state, setState] = useState('I');
   const liveRef = useRef<Live | null>(null);
+  const { guard, leave, question } = useLeave();
 
   useEffect(() => {
     let off = false;
@@ -302,11 +310,12 @@ function Work({ conn, book, onBack, onBook }: { conn: Conn; book: Book; onBack: 
     <div className="backdrop top sxover dbback">
       <div className="modal dbwin" data-db={name} data-state={live ? (lost ? 'lost' : 'open') : err ? 'failed' : 'connecting'}>
         <header>
-          <button className="round flat" name="db-back" aria-label="Back to the list" onClick={onBack}><Icon d={I.back} /></button>
+          <button className="round flat" name="db-back" aria-label="Back to the list" onClick={() => leave(onBack)}><Icon d={I.back} /></button>
           <button className="round flat dbtreebtn" name="db-tree" aria-label="Tables" aria-pressed={side} onClick={() => setSide(!side)}><Icon d={D.tree} /></button>
           <b className="grow dbtitle">{name}</b>
           {state !== 'I' && live && <span className={`dbbadge${state === 'E' ? ' bad' : ''}`} data-transaction={state}>{state === 'E' ? 'failed transaction: ROLLBACK' : 'in a transaction'}</span>}
-          {live && dbs.length > 1 && <select name="db-database" aria-label="Database" value={live.database} onChange={(e) => setDatabase(e.target.value)}>{dbs.map((d) => <option key={d} value={d}>{d}</option>)}</select>}
+          {live && dbs.length > 1 && <select name="db-database" aria-label="Database" value={live.database} onChange={(e) => { const to = e.target.value; leave(() => setDatabase(to)); }}>{dbs.map((d) => <option key={d} value={d}>{d}</option>)}</select>}
+          <button className="round flat" name="db-close" aria-label="Close" onClick={() => leave(onClose)}><Icon d={I.close} /></button>
         </header>
         {!live ? (
           <div className="dbwait">
@@ -315,27 +324,28 @@ function Work({ conn, book, onBack, onBook }: { conn: Conn; book: Book; onBack: 
         ) : (
           <div className="dbmain">
             <nav className={`dbside${side ? ' on' : ''}`} aria-label="Schemas and tables">
-              <button className={`dbnode dbq${view.is === 'query' ? ' on' : ''}`} name="db-query" onClick={() => { setView({ is: 'query' }); setSide(false); }}><Icon d={I.edit} size={17} /> Statements</button>
+              <button className={`dbnode dbq${view.is === 'query' ? ' on' : ''}`} name="db-query" onClick={() => leave(() => { setView({ is: 'query' }); setSide(false); })}><Icon d={I.edit} size={17} /> SQL</button>
               {tree.schemas.map((s) => { const rels = tree.rels[s]; return (
                 <div key={s} data-schema={s}>
                   <button className="dbnode dbschema" name="db-schema" aria-expanded={rels !== undefined} onClick={() => toggle(s)}><span aria-hidden="true">{rels !== undefined ? '▾' : '▸'}</span> {s}</button>
                   {rels === 'loading' ? <p className="small muted dbleaf">…</p> : typeof rels === 'string' ? <p className="small error dbleaf">{rels}</p> : rels?.map((r) => (
-                    <button key={r.oid} className={`dbnode dbleaf${view.is === 'table' && view.rel.oid === r.oid ? ' on' : ''}`} name="db-rel" data-rel={r.name} title={KINDS[r.kind]} onClick={() => { setView({ is: 'table', schema: s, rel: r }); setSide(false); }}><i className={`dbk k${r.kind}`} aria-hidden="true">{r.kind === 'r' || r.kind === 'p' ? 'T' : r.kind === 'S' ? '#' : 'V'}</i>{r.name}</button>
+                    <button key={r.oid} className={`dbnode dbleaf${view.is === 'table' && view.rel.oid === r.oid ? ' on' : ''}`} name="db-rel" data-rel={r.name} title={KINDS[r.kind]} onClick={() => { if (view.is === 'table' && view.rel.oid === r.oid) setSide(false); else leave(() => { setView({ is: 'table', schema: s, rel: r }); setSide(false); }); }}><i className={`dbk k${r.kind}`} aria-hidden="true">{r.kind === 'r' || r.kind === 'p' ? 'T' : r.kind === 'S' ? '#' : 'V'}</i>{r.name}</button>
                   ))}
                   {Array.isArray(rels) && !rels.length && <p className="small muted dbleaf">nothing in it</p>}
                 </div>
               ); })}
             </nav>
             <section className="dbpane">
-              {(err || lost) && <div className="dberr" role="alert" data-lost><b>{err ?? 'The connection to the database ended.'}</b><button name="db-again" onClick={() => setRound(round + 1)}>Connect again</button></div>}
+              {(err || lost) && <div className="dberr" role="alert" data-lost><b>{err ?? 'The connection to the database ended.'}</b><button name="db-again" onClick={() => leave(() => setRound(round + 1))}>Connect again</button></div>}
               {live.note && <p className="small" role="status" data-note>{live.note}</p>}
               <div hidden={view.is !== 'query'} className="dbfill"><Query live={live} book={book} onBook={onBook} onState={setState} name={name} /></div>
-              {view.is === 'table' && <Table key={`${view.schema}.${view.rel.oid}`} live={live} schema={view.schema} rel={view.rel} onState={setState} />}
+              {view.is === 'table' && <Table key={`${view.schema}.${view.rel.oid}`} live={live} schema={view.schema} rel={view.rel} onState={setState} guard={guard} leave={leave} />}
             </section>
           </div>
         )}
         {live && <footer className="dbfoot small muted" data-info>{live.info}</footer>}
       </div>
+      {question}
       {q?.is === 'password' && <PasswordAsk conn={conn} q={q} />}
       {q?.is === 'cert' && <CertAsk q={q} />}
       {q?.is === 'plain' && <PlainAsk conn={conn} q={q} />}
@@ -344,23 +354,52 @@ function Work({ conn, book, onBack, onBook }: { conn: Conn; book: Book; onBack: 
 }
 
 // ---------- statements ----------
-function Query({ live, book, onBook, onState, name }: { live: Live; book: Book; onBook: () => void; onState: (s: string) => void; name: string }) {
-  const [sql, setSql] = useState('');
+type Ran = { answer: Answer; sql: string };
+/** Runs what the person wrote, on a press only. Everything the database allows them runs as it stands; for the SQL entry and for the field in an open table. */
+function useRun(live: Live, onState: (s: string) => void) {
   const [busy, setBusy] = useState(false);
-  const [a, setA] = useState<{ answer: Answer; sql: string } | null>(null);
+  const [a, setA] = useState<Ran | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [keeping, setKeeping] = useState<string | null>(null);
-  const [shown, setShown] = useState<string | null | undefined>(undefined);
-  const box = useRef<HTMLTextAreaElement>(null);
-  const run = async () => {
-    const t = box.current, picked = t && t.selectionEnd > t.selectionStart ? sql.slice(t.selectionStart, t.selectionEnd) : sql;
-    if (busy || !picked.trim()) return;
+  const run = async (sql: string) => {
+    if (busy || !sql.trim()) return;
     setBusy(true); setErr(null);
     try {
-      const answer = await live.session.run(picked, CAPS, () => { void live.stop().catch(() => {}); });
-      setA({ answer, sql: picked }); onState(answer.state);
+      const answer = await live.session.run(sql, MINE, () => { void live.stop().catch(() => {}); });
+      setA({ answer, sql }); onState(answer.state);
     } catch (e) { setErr(words(e)); setA(null); } finally { setBusy(false); }
   };
+  const stop = () => { void live.stop().catch((e) => setErr(`The database could not be asked to stop (${words(e)}).`)); };
+  return { a, setA, err, setErr, busy, run, stop };
+}
+/** The marked part of the field, or all of it. */
+const marked = (t: HTMLTextAreaElement | null, sql: string) => (t && t.selectionEnd > t.selectionStart ? sql.slice(t.selectionStart, t.selectionEnd) : sql);
+/** What the database answered: every result as a table, the fault, its remarks. */
+function Answered({ a, name, onFault }: { a: Ran; name: string; onFault: (e: string) => void }) {
+  const [shown, setShown] = useState<string | null | undefined>(undefined);
+  const [size, setSize] = useSize();
+  return (
+    <>
+      {a.answer.results.map((r, i) => (
+        <div key={i} className="dbres" data-result={i}>
+          <div className="dbtag small"><b data-tag>{r.tag || 'empty statement'}</b>{r.columns.length > 0 && <span className="muted"> · {r.rows.length.toLocaleString()} {r.rows.length === 1 ? 'row' : 'rows'}</span>}{capsNote(r) && <span className="dbwarn" data-caps> · {capsNote(r)}</span>}{r.rows.length > 0 && <button className="secondary dbsmall" name="db-csv" onClick={() => void saveCsv(r, name).catch((e) => onFault(words(e)))}>Save as CSV</button>}</div>
+          {r.columns.length > 0 && <Paged r={r} size={size} onSize={setSize} onCell={(n, c) => setShown(r.rows[n][c])} />}
+        </div>
+      ))}
+      {a.answer.over && <p className="dbwarn small" role="status" data-over>The answer grew larger than {Math.round(CAPS.bytes / 1024 / 1024)} MB, so the database was asked to stop.</p>}
+      {a.answer.error && <Fault e={a.answer.error} sql={a.sql} />}
+      {a.answer.notices.length > 0 && <pre className="dbnotes" data-notices>{a.answer.notices.join('\n')}</pre>}
+      <p className="small muted" data-took>{a.answer.error ? 'Stopped at the error' : 'Done'} in {a.answer.ms.toLocaleString()} ms.</p>
+      {shown !== undefined && <CellView value={shown} onClose={() => setShown(undefined)} />}
+    </>
+  );
+}
+
+function Query({ live, book, onBook, onState, name }: { live: Live; book: Book; onBook: () => void; onState: (s: string) => void; name: string }) {
+  const [sql, setSql] = useState('');
+  const { a, setA, err, setErr, busy, run, stop } = useRun(live, onState);
+  const [keeping, setKeeping] = useState<string | null>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const go = () => void run(marked(box.current, sql));
   const keep = async () => {
     const n = (keeping ?? '').trim();
     if (!n || !sql.trim()) return;
@@ -371,11 +410,11 @@ function Query({ live, book, onBook, onState, name }: { live: Live; book: Book; 
   return (
     <>
       <div className="dbedit">
-        <textarea ref={box} name="db-sql" spellCheck={false} autoCapitalize="none" autoCorrect="off" placeholder="SELECT …" maxLength={SQL_MAX} value={sql} onChange={(e) => setSql(e.target.value)} onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); void run(); } }} />
+        <textarea ref={box} name="db-sql" spellCheck={false} autoCapitalize="none" autoCorrect="off" placeholder="Any SQL, for example  SELECT …" maxLength={SQL_MAX} value={sql} onChange={(e) => setSql(e.target.value)} onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); go(); } }} />
         <div className="dbbar">
           {busy
-            ? <button className="danger" name="db-stop" onClick={() => { void live.stop().catch((e) => setErr(`The database could not be asked to stop (${words(e)}).`)); }}><Icon d={D.stop} size={18} /> Stop</button>
-            : <button name="db-run" disabled={!sql.trim()} onClick={() => void run()}><Icon d={D.run} size={18} /> Run</button>}
+            ? <button className="danger" name="db-stop" onClick={stop}><Icon d={D.stop} size={18} /> Stop</button>
+            : <button name="db-run" disabled={!sql.trim()} onClick={go}><Icon d={D.run} size={18} /> Run</button>}
           {book.kept.length > 0 && <select name="db-kept" aria-label="Kept statements" value={loaded?.id ?? ''} onChange={(e) => { const k = book.kept.find((x) => x.id === e.target.value); if (k) { setSql(k.sql); setA(null); } }}><option value="">Kept statements…</option>{book.kept.map((k) => <option key={k.id} value={k.id}>{k.name}</option>)}</select>}
           {keeping === null
             ? <button className="secondary" name="db-keepsql" disabled={!sql.trim()} onClick={() => setKeeping(loaded?.name ?? '')}>Keep</button>
@@ -387,51 +426,15 @@ function Query({ live, book, onBook, onState, name }: { live: Live; book: Book; 
       <div className="dbout" data-out>
         {err && <div className="dberr" role="alert"><b>{err}</b></div>}
         {!a && !err && <p className="small muted">Ctrl+Enter runs what is in the field, or only the part that is marked. A kept statement is put into the field and waits for Run. Kept statements are the same on all your devices.</p>}
-        {a && <>
-          {a.answer.results.map((r, i) => (
-            <div key={i} className="dbres" data-result={i}>
-              <div className="dbtag small"><b data-tag>{r.tag || 'empty statement'}</b>{r.columns.length > 0 && <span className="muted"> · {r.rows.length.toLocaleString()} {r.rows.length === 1 ? 'row' : 'rows'} shown</span>}{capsNote(r) && <span className="dbwarn" data-caps> · {capsNote(r)}</span>}{r.rows.length > 0 && <button className="secondary dbsmall" name="db-csv" onClick={() => void saveCsv(r, name).catch((e) => setErr(words(e)))}>Save as CSV</button>}</div>
-              {r.columns.length > 0 && <Grid r={r} onCell={(n, c) => setShown(r.rows[n][c])} />}
-            </div>
-          ))}
-          {a.answer.over && <p className="dbwarn small" role="status" data-over>The answer grew larger than {Math.round(CAPS.bytes / 1024 / 1024)} MB, so the database was asked to stop.</p>}
-          {a.answer.error && <Fault e={a.answer.error} sql={a.sql} />}
-          {a.answer.notices.length > 0 && <pre className="dbnotes" data-notices>{a.answer.notices.join('\n')}</pre>}
-          <p className="small muted" data-took>{a.answer.error ? 'Stopped at the error' : 'Done'} in {a.answer.ms.toLocaleString()} ms.</p>
-        </>}
+        {a && <Answered a={a} name={name} onFault={setErr} />}
       </div>
-      {shown !== undefined && <CellView value={shown} onClose={() => setShown(undefined)} />}
     </>
   );
 }
 
-/** One cell, whole, to read and copy. With `onSave`, to change. */
-function CellView({ value, column, onClose, onSave, onDelete }: { value: string | null; column?: string; onClose: () => void; onSave?: (v: string | null) => Promise<void>; onDelete?: () => Promise<void> }) {
-  const [v, setV] = useState(value ?? '');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [sure, setSure] = useState(false);
-  const cut = value !== null && value.length >= CAPS.cell;
-  const act = (f: () => Promise<void>) => { if (busy) return; setBusy(true); setErr(null); f().then(onClose, (e) => { setErr(e instanceof PgError ? [e.message, e.detail].filter(Boolean).join(' ') : words(e)); setBusy(false); }); };
-  return (
-    <Ask onClose={onClose} wide>
-      <b>{column ?? 'Cell'}{value === null && <span className="muted"> · NULL</span>}</b>
-      <textarea name="db-cell" className="dbcell" rows={8} spellCheck={false} readOnly={!onSave || cut} value={v} onChange={(e) => setV(e.target.value)} />
-      {cut && <p className="small muted">This cell is longer than {CAPS.cell.toLocaleString()} signs and is shown cut, so it cannot be changed here.</p>}
-      {err && <p className="error small" role="alert">{err}</p>}
-      {onSave && !cut && <button name="db-cellsave" disabled={busy || (v === (value ?? '') && value !== null)} onClick={() => act(() => onSave(v))}>Save</button>}
-      {onSave && value !== null && <button className="secondary" name="db-cellnull" disabled={busy} onClick={() => act(() => onSave(null))}>Set to NULL</button>}
-      <button className="secondary" name="db-cellcopy" onClick={() => { void navigator.clipboard?.writeText(value ?? '').catch(() => {}); }}>Copy</button>
-      {onDelete && (sure
-        ? <button className="danger" name="db-rowdeleteyes" disabled={busy} onClick={() => act(onDelete)}>Yes, delete this row</button>
-        : <button className="secondary sxdel" name="db-rowdelete" onClick={() => setSure(true)}>Delete the row</button>)}
-      <button className="secondary" onClick={onClose}>Close</button>
-    </Ask>
-  );
-}
 
 // ---------- a table ----------
-function Table({ live, schema, rel, onState }: { live: Live; schema: string; rel: Rel; onState: (s: string) => void }) {
+function Table({ live, schema, rel, onState, guard, leave }: { live: Live; schema: string; rel: Rel; onState: (s: string) => void; guard: { current: Guard | null }; /** Goes on at once, or asks first where changes are not saved. */ leave: (f: () => void) => void }) {
   const [tab, setTab] = useState<'data' | 'structure'>(rel.kind === 'S' ? 'structure' : 'data');
   const [cols, setCols] = useState<Col[] | null>(null);
   const [r, setR] = useState<Result | null>(null);
@@ -441,76 +444,158 @@ function Table({ live, schema, rel, onState }: { live: Live; schema: string; rel
   const [asked, setAsked] = useState('');
   const [order, setOrder] = useState<{ column: string; down: boolean } | undefined>(undefined);
   const [offset, setOffset] = useState(0);
-  const [count, setCount] = useState<string | null>(null);
-  const [at, setAt] = useState<{ row: number; col: number } | null>(null);
+  const [count, setCount] = useState<number | null>(null);
+  const [counting, setCounting] = useState(false);
+  const [size, setSize] = useSize();
+  const d = useDraft();
+  const [bad, setBad] = useState<number | null>(null);
+  const [form, setForm] = useState<{ col?: Col } | null>(null);
   const [more, setMore] = useState<{ indexes: Result; rules: Result; view: string } | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [turn, setTurn] = useState(0);
+  /** Counts the changes made to the table's columns. */
+  const [built, setBuilt] = useState(0);
   const data = rel.kind !== 'S';
+  // The SQL field: the statement of the rows shown, until the person writes their own (`typed`).
+  const own = useMemo(() => (cols ? pageSql(schema, rel.name, { where: asked, order, keys: cols.filter((c) => c.key).map((c) => c.name), limit: size, offset }) : ''), [cols, asked, order, offset, size]);
+  const [typed, setTyped] = useState<string | null>(null);
+  const mine = useRun(live, onState), sql = typed ?? own, box = useRef<HTMLTextAreaElement>(null);
+  const answered = !!mine.a || !!mine.err;
+  const again = () => { setCount(null); setTurn((t) => t + 1); };
+  const go = () => leave(() => { const t = marked(box.current, sql); if (t.trim() === own.trim()) { if (answered) back(); else again(); } else void mine.run(t); });
+  /** Back to the table's rows, read anew: the person's statement may have changed them. */
+  const back = () => { setTyped(null); mine.setA(null); mine.setErr(null); again(); };
 
-  useEffect(() => { let off = false; columns(live.session, rel.oid).then((c) => { if (!off) setCols(c); }, (e) => { if (!off) setFault(e instanceof PgError ? e : words(e)); }); return () => { off = true; }; }, [rel.oid]);
+  useEffect(() => { let off = false; columns(live.session, rel.oid).then((c) => { if (!off) setCols(c); }, (e) => { if (!off) setFault(e instanceof PgError ? e : words(e)); }); return () => { off = true; }; }, [rel.oid, built]);
   useEffect(() => {
     // The columns first: with a key, the rows come in its order.
     if (!data || tab !== 'data' || !cols) return;
     let off = false;
-    setBusy(true); setFault(null);
-    live.session.run(pageSql(schema, rel.name, { where: asked, order, keys: cols.filter((c) => c.key).map((c) => c.name), limit: PAGE, offset }), { ...CAPS, rows: PAGE }).then((a) => {
+    setBusy(true); setFault(null); setBad(null);
+    live.session.run(own, { ...CAPS, rows: size }).then((a) => {
       if (off) return;
-      onState(a.state);
+      onState(a.state); d.set(noDraft());
       if (a.error) { setFault(a.error); setR(null); } else setR(a.results[0] ?? null);
     }, (e) => { if (!off) setFault(words(e)); }).finally(() => { if (!off) setBusy(false); });
     return () => { off = true; };
-  }, [tab, asked, order, offset, turn, cols]);
+  }, [tab, asked, order, offset, size, turn, cols]);
   useEffect(() => {
-    if (tab !== 'structure' || more) return;
+    if (tab !== 'structure') return;
     let off = false;
     Promise.all([indexes(live.session, rel.oid), constraints(live.session, rel.oid), rel.kind === 'v' || rel.kind === 'm' ? viewText(live.session, rel.oid) : Promise.resolve('')]).then(([i, c, v]) => { if (!off) setMore({ indexes: i, rules: c, view: v }); }, (e) => { if (!off) setFault(e instanceof PgError ? e : words(e)); });
     return () => { off = true; };
-  }, [tab]);
+  }, [tab, built]);
 
   const names = r?.columns.map((c) => c.name) ?? [];
-  const key = at && r && cols && (rel.kind === 'r' || rel.kind === 'p') ? rowKey(cols, names, r.rows[at.row]) : null;
-  const exact = async () => { setCount('…'); const a = await live.session.run(countSql(schema, rel.name, asked)).catch(() => null); setCount(a && !a.error ? Number(a.results[0]?.rows[0]?.[0] ?? 0).toLocaleString() : null); if (a) onState(a.state); };
-  const changed = (tag: string, want: string) => { if (tag !== want) throw new Error(`The database answered "${tag}" where "${want}" was expected, so check the row.`); setSaid(tag); setTurn((t) => t + 1); };
+  // How many rows there are. The last page tells it; else the database counts, by itself only where that is quick.
+  const total = count ?? (r && r.rows.length < size && (r.rows.length || !offset) ? offset + r.rows.length : null);
+  const now = useRef(''); now.current = `${asked}\n${turn}`;
+  const exact = async (): Promise<number | null> => {
+    const of = now.current; setCounting(true);
+    try {
+      const a = await live.session.run(countSql(schema, rel.name, asked)); onState(a.state);
+      if (a.error) throw a.error;
+      const n = Number(a.results[0]?.rows[0]?.[0]);
+      if (now.current !== of || !Number.isSafeInteger(n)) return null;
+      setCount(n); return n;
+    } finally { setCounting(false); }
+  };
+  // (Not inside a transaction of the person's: a count that fails would throw all of it away. Not with their condition, a view or a foreign table: those can be slow, or fail.)
+  useEffect(() => { if (r && total === null && !counting && live.session.state === 'I' && !asked && (rel.kind === 'r' || rel.kind === 'm') && rel.rows >= 0 && rel.rows <= COUNT_UP_TO) void exact().catch(() => {}); }, [r]);
+  const page = Math.floor(offset / size) + 1, pages = total === null ? null : Math.max(1, Math.ceil(total / size));
+  const last = async () => { try { const n = total ?? await exact(); if (n !== null) setOffset(Math.max(0, Math.ceil(n / size) - 1) * size); } catch (e) { setFault(e instanceof PgError ? e : words(e)); } };
+  const resize = (n: number) => { setSize(n); setOffset(Math.floor(offset / n) * n); };
+  const pager = (where: 'top' | 'end') => <Pager at={where} page={page} pages={pages} about={!asked && rel.rows > 0 ? Math.ceil(rel.rows / size) : undefined} more={pages === null ? !!r && r.rows.length === size : page < pages} size={size} busy={busy} onPage={(n) => leave(() => setOffset((n - 1) * size))} onLast={() => leave(() => void last())} onSize={(n) => leave(() => resize(n))} />;
+  const why = cols && readOnly(rel.kind, cols), saving = useRef<Promise<boolean> | null>(null), [busySave, setBusySave] = useState(false);
+  /** Sends the draft: all of it is in the database afterwards, or nothing. */
+  const save = (): Promise<boolean> => {
+    if (!r || !cols || !dirty(d.ref.current)) return Promise.resolve(true);
+    return saving.current ??= send(r, cols);
+  };
+  const send = async (r: Result, cols: Col[]): Promise<boolean> => {
+    setBusySave(true); setFault(null); setBad(null); setSaid(null);
+    try {
+      await saveDraft(live.session, schema, rel.name, cols, r, d.ref.current);
+      d.set(noDraft()); setSaid(live.session.state === 'T' ? 'Saved within your open transaction: others see it after COMMIT.' : 'Saved'); again();
+      return true;
+    } catch (e) {
+      const x = e instanceof RowFault ? e.why : e;
+      if (e instanceof RowFault) setBad(e.row);
+      setFault(x instanceof PgError ? x : words(x)); setLost(true);
+      return false;
+    } finally { onState(live.session.state); setBusySave(false); saving.current = null; }
+  };
+  const [lost, setLost] = useState(false); // the fault shown is that of a Save
+  useEffect(() => { if (!fault) setLost(false); }, [fault]);
+  useEffect(() => { guard.current = { dirty: () => dirty(d.ref.current), saving: () => !!saving.current, save, drop: () => d.set(noDraft()) }; });
+  useEffect(() => () => { guard.current = null; }, []);
+  const stop = () => { void live.stop().catch((e) => setFault(`The database could not be asked to stop (${words(e)}).`)); };
+  const whole = async (row: number, col: number) => { const k = r && cols && rowKey(cols, names, r.rows[row]); if (!k) throw new Error('This row has no key to find it by.'); return wholeCell(live.session, schema, rel.name, k, names[col]); };
+  /** A column's statements, as the form shows them: together or not at all. Whoever waits for the table longer than ten seconds gives up, because everybody after them would wait too. */
+  const first = live.session.state === 'I' ? "SET LOCAL lock_timeout = '10s'" : null;
+  const build = async (sql: string[]) => {
+    if ((await live.session.idle() === 'I') !== !!first) throw new Error('A transaction was opened or ended meanwhile, so other statements would run than those shown here. Close this form and open it again.');
+    try {
+      await atomic(live.session, async () => { for (const x of [...(first ? [first] : []), ...sql]) { const a = await live.session.ask(x); if (a.error) throw a.error; } });
+    } catch (e) { throw e instanceof PgError && e.code === '55P03' ? new Error('Somebody else is using the table, and it did not become free within ten seconds. Try again later.') : e; } finally { onState(live.session.state); }
+    setOrder(undefined); setAsked(''); setWhere(''); setOffset(0); setCount(null); setFault(null); setBuilt((n) => n + 1);
+  };
+  const table = rel.kind === 'r' || rel.kind === 'p';
+  const shownFault = fault && (typeof fault === 'string' ? <div className="dberr" role="alert"><b>{fault}</b></div> : <Fault e={fault} />);
   return (
     <div className="dbfill" data-table={rel.name}>
       <div className="dbhead">
         <b className="dbtitle">{schema}.{rel.name}</b><span className="small muted">{KINDS[rel.kind] ?? ''}</span>
         <div className="dbtabs" role="tablist">
           {data && <button role="tab" aria-selected={tab === 'data'} name="db-tabdata" className={tab === 'data' ? 'on' : ''} onClick={() => setTab('data')}>Rows</button>}
-          <button role="tab" aria-selected={tab === 'structure'} name="db-tabstructure" className={tab === 'structure' ? 'on' : ''} onClick={() => setTab('structure')}>Structure</button>
+          <button role="tab" aria-selected={tab === 'structure'} name="db-tabstructure" className={tab === 'structure' ? 'on' : ''} onClick={() => leave(() => setTab('structure'))}>Structure</button>
         </div>
       </div>
       {tab === 'data' && <>
-        <form className="dbbar" onSubmit={(e) => { e.preventDefault(); setOffset(0); setCount(null); setAsked(where); setTurn((t) => t + 1); }}>
+        <div className="dbsql">
+          <textarea ref={box} name="db-tsql" aria-label="SQL" rows={2} spellCheck={false} autoCapitalize="none" autoCorrect="off" placeholder="Any SQL" maxLength={SQL_MAX} value={sql} onChange={(e) => setTyped(e.target.value === own ? null : e.target.value)} onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); go(); } }} />
+          {mine.busy
+            ? <button className="danger" name="db-tstop" onClick={mine.stop}><Icon d={D.stop} size={18} /> Stop</button>
+            : <button name="db-trun" title="Run this SQL (Ctrl+Enter)" disabled={!sql.trim()} onClick={go}><Icon d={D.run} size={18} /> Run</button>}
+        </div>
+        {(typed !== null || answered) && <div className="dbtag small"><button className="secondary dbsmall" name="db-trows" disabled={mine.busy} onClick={back}>Back to the rows of {rel.name}</button>{mine.busy && <span className="muted" role="status">Running…</span>}</div>}
+        {answered && <div className="dbout" data-tout>
+          {mine.err && <div className="dberr" role="alert"><b>{mine.err}</b></div>}
+          {mine.a && <Answered a={mine.a} name={rel.name} onFault={mine.setErr} />}
+        </div>}
+      </>}
+      {tab === 'data' && !answered && <>
+        <form className="dbbar" onSubmit={(e) => { e.preventDefault(); leave(() => { setOffset(0); setCount(null); setAsked(where); setTurn((t) => t + 1); }); }}>
           <input name="db-where" className="dbwhere" spellCheck={false} autoCapitalize="none" autoCorrect="off" placeholder="Only rows where…  for example  price > 10 AND name LIKE 'A%'" value={where} onChange={(e) => setWhere(e.target.value)} />
           <button name="db-refresh" aria-label="Show the rows again" title="Show the rows again"><Icon d={D.again} size={18} /></button>
         </form>
         <div className="dbtag small">
-          <button className="secondary dbsmall" name="db-prev" disabled={busy || offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>Earlier</button>
-          <span data-range>{r ? (r.rows.length ? `Rows ${(offset + 1).toLocaleString()} to ${(offset + r.rows.length).toLocaleString()}` : offset ? 'No more rows' : 'No rows') : busy ? '…' : ''}</span>
-          <button className="secondary dbsmall" name="db-next" disabled={busy || !r || r.rows.length < PAGE} onClick={() => setOffset(offset + PAGE)}>Later</button>
-          <span className="muted" data-count>{count !== null ? `${count} in all` : !asked && rel.rows >= 0 ? `about ${rel.rows.toLocaleString()} in all` : ''}</span>
-          {count === null && <button className="secondary dbsmall" name="db-count" onClick={() => void exact()}>Count</button>}
-          {r && r.rows.length > 0 && <button className="secondary dbsmall" name="db-csv" onClick={() => void saveCsv(r, rel.name).catch((e) => setFault(words(e)))}>Save as CSV</button>}
+          {pager('top')}
+          <span data-range>{r ? (r.rows.length ? `Rows ${(offset + 1).toLocaleString()} to ${(offset + r.rows.length).toLocaleString()}` : offset ? 'No rows on this page' : 'No rows') : busy ? '…' : ''}</span>
+          <span className="muted" data-count>{total !== null ? `${total.toLocaleString()} in all` : counting ? 'counting…' : !asked && rel.rows >= 0 ? `about ${rel.rows.toLocaleString()} in all` : ''}</span>
+          {total === null && !counting && <button className="secondary dbsmall" name="db-count" onClick={() => void exact().catch((e) => setFault(e instanceof PgError ? e : words(e)))}>Count</button>}
+          {r && r.rows.length > 0 && <button className="secondary dbsmall" name="db-csv" title="The rows of this page" onClick={() => void saveCsv(r, rel.name).catch((e) => setFault(words(e)))}>Save as CSV</button>}
           {r && capsNote(r) && <span className="dbwarn" data-caps>{capsNote(r)}</span>}
           {said && <span role="status" data-said>{said}</span>}
         </div>
-        {fault && (typeof fault === 'string' ? <div className="dberr" role="alert"><b>{fault}</b></div> : <Fault e={fault} />)}
-        {r && <Grid r={r} order={order} onOrder={(c) => { setOffset(0); setOrder(order?.column === c ? (order.down ? undefined : { column: c, down: true }) : { column: c, down: false }); }} onCell={(row, col) => { setSaid(null); setAt({ row, col }); }} />}
+        {r && cols && <EditGrid r={r} from={offset} cols={cols} d={d} order={order} why={why} busy={busySave} loading={busy || mine.busy} bad={bad} onSave={() => void save()} onStop={stop} whole={whole}
+          onOrder={(c) => leave(() => { setOffset(0); setOrder(order?.column === c ? (order.down ? undefined : { column: c, down: true }) : { column: c, down: false }); })}>
+          {fault && lost && <p className="dbsaid small" role="alert" data-notsaved>Nothing was saved; your changes are still here.</p>}
+          {shownFault}
+        </EditGrid>}
+        {!r && shownFault}
+        {pager('end')}
       </>}
       {tab === 'structure' && (
         <div className="dbout">
-          {fault && (typeof fault === 'string' ? <div className="dberr" role="alert"><b>{fault}</b></div> : <Fault e={fault} />)}
-          {cols && <Grid r={{ columns: ['Column', 'Type', 'Empty allowed', 'If nothing is given', 'Key'].map((n) => ({ name: n, type: 25, table: 0, attr: 0 })), rows: cols.map((c) => [c.name, c.type, c.notNull ? 'no' : 'yes', c.fallback, c.key ? 'key' : '']), tag: '', dropped: 0, cut: 0 }} />}
+          {shownFault}
+          {cols && <Columns cols={cols} wait={mine.busy} onAdd={table ? () => setForm({}) : undefined} onOpen={table ? (c) => setForm({ col: c }) : undefined} />}
           {more && more.indexes.rows.length > 0 && <Grid r={more.indexes} />}
           {more && more.rules.rows.length > 0 && <Grid r={more.rules} />}
           {more?.view && <pre className="dbnotes" data-view>{more.view}</pre>}
         </div>
       )}
-      {at && r && r.rows[at.row] && <CellView value={r.rows[at.row][at.col]} column={names[at.col]} onClose={() => setAt(null)}
-        onSave={key ? async (v) => changed(await setCell(live.session, schema, rel.name, key, names[at.col], v), 'UPDATE 1') : undefined}
-        onDelete={key ? async () => changed(await deleteRow(live.session, schema, rel.name, key), 'DELETE 1') : undefined} />}
+      {form && cols && <ColumnForm schema={schema} table={rel.name} col={form.col} taken={cols.map((c) => c.name)} first={first} onClose={() => setForm(null)} onRun={build} onStop={stop} />}
     </div>
   );
 }

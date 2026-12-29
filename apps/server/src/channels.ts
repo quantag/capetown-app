@@ -5,6 +5,7 @@ import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import type pg from 'pg';
 import { requireDevice } from './auth.js';
+import { JOINS_FULL, settledAccount, takeChannelJoin } from './newcomer.js';
 import { pool, tx } from './db.js';
 import { notify } from './hub.js';
 import { take } from './shared.js';
@@ -117,6 +118,7 @@ export function channelRoutes(app: FastifyInstance) {
     }).parse(req.body);
     if (body.icon && !isJpeg(body.icon)) return reply.code(400).send({ error: 'This picture cannot be used.' });
     const s = req.session!;
+    if (body.public && s.fresh) return settledAccount(req, reply);
     const title = clean(body.title ?? '');
     if (body.public && !title) return reply.code(400).send({ error: 'A public channel needs a name.' });
     const res = await tx(async (c) => {
@@ -227,6 +229,7 @@ export function channelRoutes(app: FastifyInstance) {
       const n = (await pool.query('SELECT count(*)::int AS n FROM channel_joins WHERE user_id=$1', [s.userId])).rows[0].n as number;
       if (n >= MAX_WAITING) return reply.code(429).send({ error: 'You are waiting to join many channels. Please wait for those first.' });
       // New requests are limited per account and per channel: each one costs every device in the channel a message.
+      if (s.fresh && !(await takeChannelJoin(s.userId))) return reply.code(429).send(JOINS_FULL);
       if (!(await takeJoin(`u:${s.userId}`, JOINS_PER_HOUR))) return reply.code(429).header('retry-after', 600).send({ error: 'You have asked to join many channels. Please try again later.' });
       if (!(await takeJoin(`c:${id}`, CHANNEL_JOINS_PER_HOUR))) return reply.code(429).header('retry-after', 600).send({ error: 'Many people are joining this channel right now. Please try again later.' });
       await pool.query(`DELETE FROM channel_joins WHERE created_at < now() - interval '7 days'`);

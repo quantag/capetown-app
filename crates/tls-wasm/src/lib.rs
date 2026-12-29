@@ -13,8 +13,9 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use rustls::client::WebPkiServerVerifier;
+use rustls::client::{verify_server_name, WebPkiServerVerifier};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
+use rustls::server::ParsedCertificate;
 use rustls::time_provider::TimeProvider;
 use rustls::{ClientConfig, ClientConnection, RootCertStore};
 use wasm_bindgen::prelude::*;
@@ -28,11 +29,54 @@ impl TimeProvider for Clock {
     }
 }
 
-/// What a server showed: its certificate, and whether the authorities that browsers trust vouch for it.
-type Seen = Arc<Mutex<Option<(Vec<u8>, bool)>>>;
+/// What a server showed: its certificate, and what is wrong with it. Nothing wrong: the authorities that browsers trust
+/// vouch for it, for the name that was asked, today.
+type Seen = Arc<Mutex<Option<(Vec<u8>, Vec<&'static str>)>>>;
 
-/// For servers that seldom have a certificate browsers trust (databases): the certificate is checked as always, but one
-/// that fails the check does not end the handshake. It is noted, with the result, for the page, which must ask the
+/// Everything that is wrong with a certificate, for the person who has to decide about it; empty if it passes the check.
+/// The library stops at the first thing it finds, and an expired certificate may be for another name or signed by nobody
+/// as well. So after a wrong date the check is made once more for a day on which the date was right, and the name is
+/// looked at by itself. Only the check for today decides whether the certificate passes.
+fn faults(inner: &WebPkiServerVerifier, end_entity: &CertificateDer<'_>, intermediates: &[CertificateDer<'_>], server_name: &ServerName<'_>, ocsp_response: &[u8], now: UnixTime) -> Vec<&'static str> {
+    use rustls::{CertificateError as C, Error as E};
+    if inner.verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now).is_ok() {
+        return Vec::new();
+    }
+    let mut out: Vec<&'static str> = Vec::new();
+    let note = |out: &mut Vec<&'static str>, x: &'static str| if !out.contains(&x) { out.push(x) };
+    let mut at = now;
+    for _ in 0..4 {
+        match inner.verify_server_cert(end_entity, intermediates, server_name, ocsp_response, at) {
+            Ok(_) | Err(E::InvalidCertificate(C::NotValidForName | C::NotValidForNameContext { .. })) => break,
+            Err(E::InvalidCertificate(C::ExpiredContext { not_after, .. })) => {
+                note(&mut out, "expired");
+                at = not_after;
+            }
+            Err(E::InvalidCertificate(C::NotValidYetContext { not_before, .. })) => {
+                note(&mut out, "early");
+                at = not_before;
+            }
+            Err(E::InvalidCertificate(C::UnknownIssuer)) => {
+                note(&mut out, "unknown");
+                break;
+            }
+            Err(_) => {
+                note(&mut out, "other");
+                break;
+            }
+        }
+    }
+    if !ParsedCertificate::try_from(end_entity).is_ok_and(|c| verify_server_name(&c, server_name).is_ok()) {
+        note(&mut out, "name");
+    }
+    if out.is_empty() {
+        out.push("other");
+    }
+    out
+}
+
+/// For servers that seldom have a certificate browsers trust (databases, a git server of one's own): the certificate is
+/// checked as always, but one that fails the check does not end the handshake. It is noted, with the result, for the page, which must ask the
 /// person or compare it with the one it knows before it sends anything (as the SSH client does with a server's key).
 /// That the server holds the certificate's key is still proven here: the signatures of the handshake are checked.
 #[derive(Debug)]
@@ -42,8 +86,8 @@ struct Shown {
 }
 impl ServerCertVerifier for Shown {
     fn verify_server_cert(&self, end_entity: &CertificateDer<'_>, intermediates: &[CertificateDer<'_>], server_name: &ServerName<'_>, ocsp_response: &[u8], now: UnixTime) -> Result<ServerCertVerified, rustls::Error> {
-        let trusted = self.inner.verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now).is_ok();
-        *self.seen.lock().map_err(|_| rustls::Error::General("lock".into()))? = Some((end_entity.as_ref().to_vec(), trusted));
+        let wrong = faults(&self.inner, end_entity, intermediates, server_name, ocsp_response, now);
+        *self.seen.lock().map_err(|_| rustls::Error::General("lock".into()))? = Some((end_entity.as_ref().to_vec(), wrong));
         Ok(ServerCertVerified::assertion())
     }
     fn verify_tls12_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<HandshakeSignatureValid, rustls::Error> {
@@ -93,7 +137,7 @@ impl Tls {
         Ok(Tls { conn, seen: None })
     }
 
-    /// For the database client only. As `new`, but a certificate that the authorities do not vouch for does not end the
+    /// For the database client and Git only. As `new`, but a certificate that the authorities do not vouch for does not end the
     /// handshake: after it, `print` and `trusted` say what the server showed, and the page must not send anything
     /// before the person, or the certificate it has kept for this server, has said yes to it.
     pub fn shown(host: &str, extra_root: Option<Vec<u8>>) -> Result<Tls, JsError> {
@@ -121,8 +165,14 @@ impl Tls {
     pub fn trusted(&self) -> bool {
         match &self.seen {
             None => !self.conn.is_handshaking(),
-            Some(s) => s.lock().ok().and_then(|g| g.as_ref().map(|x| x.1)).unwrap_or(false),
+            Some(s) => s.lock().ok().and_then(|g| g.as_ref().map(|x| x.1.is_empty())).unwrap_or(false),
         }
+    }
+
+    /// What is wrong with it, with commas between: "expired", "early" (not valid yet), "unknown" (signed by nobody that
+    /// browsers trust), "name" (for another name), "other". Empty: nothing, or no certificate was seen yet (`trusted` tells).
+    pub fn faults(&self) -> String {
+        self.seen.as_ref().and_then(|s| s.lock().ok().and_then(|g| g.as_ref().map(|x| x.1.join(",")))).unwrap_or_default()
     }
 
     /// What came from the line. Answers with what the server said, decrypted; empty while the handshake goes on.

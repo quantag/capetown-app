@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { Bone, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, Group, LatheGeometry, MeshLambertMaterial, MeshStandardMaterial, SRGBColorSpace, Skeleton, SkinnedMesh, Sphere, SphereGeometry, TextureLoader, TorusGeometry, Vector2, Vector3, type Material, type Texture } from 'three';
+import { Bone, BoxGeometry, BufferAttribute, BufferGeometry, Color, CylinderGeometry, DoubleSide, EqualStencilFunc, Group, IncrementStencilOp, LatheGeometry, MeshLambertMaterial, MeshStandardMaterial, SRGBColorSpace, ShaderMaterial, Skeleton, SkinnedMesh, Sphere, SphereGeometry, TextureLoader, TorusGeometry, Vector2, Vector3, type Material, type Texture } from 'three';
 import { gunzipSync } from 'fflate';
 import DATA from '../assets/city/people.bin.gz?url';
 import PICTURE from '../assets/city/people.webp?url';
@@ -24,6 +24,11 @@ export interface Figure {
   top: number;
   /** A pale figure one can see through. */
   ghost(): void;
+  /**
+   * Its shadow on the ground, moving as it moves: the same shape laid flat along the light of a sun that stands at
+   * `sun`, on ground with this slope (its upright). Null: none. One more call for the graphics card, no shadow picture.
+   */
+  shade(sun: Vector3 | null, slope: Vector3, dark: number): void;
   /** Frees what the figure holds on the graphics card. */
   close(): void;
 }
@@ -71,6 +76,25 @@ const stuff = (light: boolean): Material => {
   if (!m) { const o = { map: people!.picture, vertexColors: true, alphaTest: 0.42, side: DoubleSide }; m = light ? new MeshLambertMaterial(o) : new MeshStandardMaterial({ ...o, roughness: 0.78, metalness: 0, envMapIntensity: 0.9 }); stuffs.set(k, m); }
   return m;
 };
+
+/** Lays a figure flat on the ground along the light. The stencil lets each point grow dark only once, however many limbs lie over it. */
+let flat: ShaderMaterial | null = null;
+const shadow = (): ShaderMaterial => flat ??= new ShaderMaterial({
+  transparent: true, depthWrite: false, side: DoubleSide, stencilWrite: true, stencilRef: 0, stencilFunc: EqualStencilFunc, stencilZPass: IncrementStencilOp,
+  uniforms: { map: { value: people!.picture }, sun: { value: new Vector3() }, slope: { value: new Vector3() }, dark: { value: 0.6 } },
+  vertexShader: `#include <common>
+    #include <skinning_pars_vertex>
+    uniform vec3 sun, slope; varying vec2 at; varying float far;
+    void main() {
+      #include <begin_vertex>
+      #include <skinbase_vertex>
+      #include <skinning_vertex>
+      vec4 w = modelMatrix * vec4(transformed, 1.0); vec3 foot = modelMatrix[3].xyz + slope * 0.07;
+      float up = dot(w.xyz - foot, slope); w.xyz -= sun * max(up, 0.0) / max(dot(sun, slope), 0.12); far = up; at = uv;
+      gl_Position = projectionMatrix * viewMatrix * w;
+    }`,
+  fragmentShader: 'uniform sampler2D map; uniform float dark; varying vec2 at; varying float far; void main() { if (texture2D(map, at).a < 0.42) discard; gl_FragColor = vec4(0.03, 0.03, 0.06, dark * (1.0 - 0.3 * clamp(far / 1.8, 0.0, 1.0))); }',
+});
 
 export function makeFigure(look: Look, light = false): Figure {
   if (!people) throw new Error('loadPeople first');
@@ -138,7 +162,7 @@ export function makeFigure(look: Look, light = false): Figure {
   const up1: Record<string, string> = { chest: 'hips', head: 'chest', armL: 'chest', armR: 'chest', foreL: 'armL', foreR: 'armR', legL: 'hips', legR: 'hips', shinL: 'legL', shinR: 'legR', footL: 'shinL', footR: 'shinR' };
   head.bones.forEach((name, i) => { const own = joints[i], p = up1[name], from = p ? joints[B(p)] : [0, 0, 0]; bone[i].position.set(own[0] - from[0], own[1] - from[1], own[2] - from[2]); if (p) at(p).add(bone[i]); });
   const all = new Group(); body.add(at('hips')); all.add(body); all.updateMatrixWorld(true); body.bind(new Skeleton(bone)); all.scale.setScalar(tall);
-  const ground = at('hips').position.y; let mine: Material | null = null;
+  const ground = at('hips').position.y; let mine: Material | null = null, cast: SkinnedMesh | null = null; const light3 = { sun: new Vector3(), slope: new Vector3(0, 1, 0), dark: 0.6 };
   return {
     all, top: up * tall,
     swing(phase, much) {
@@ -151,6 +175,16 @@ export function makeFigure(look: Look, light = false): Figure {
       }
       const hips = at('hips'), chest = at('chest'), h = at('head');
       hips.position.y = ground - (0.035 - 0.05 * Math.abs(c)) * much; hips.rotation.set(0.05 * much, s * 0.09 * much, c * 0.03 * much); chest.rotation.set(0.03 * much, -s * 0.2 * much, -c * 0.03 * much); h.rotation.set(-0.07 * much, s * 0.11 * much, 0);
+    },
+    shade(sun, slope, dark) {
+      if (!sun) { if (cast) cast.visible = false; return; }
+      light3.sun.copy(sun); light3.slope.copy(slope); light3.dark = dark;
+      if (!cast) {
+        cast = new SkinnedMesh(g, shadow()); cast.bind(body.skeleton, body.bindMatrix); cast.boundingSphere = new Sphere(new Vector3(0, 0.6, 0), 5); cast.raycast = () => {}; all.add(cast);
+        // One material for everybody: each figure puts its own light into it before it is drawn.
+        cast.onBeforeRender = (_r, _s, _c, _g, m) => { const u = (m as ShaderMaterial).uniforms; u.sun.value.copy(light3.sun); u.slope.value.copy(light3.slope); u.dark.value = light3.dark; (m as ShaderMaterial).uniformsNeedUpdate = true; };
+      }
+      cast.visible = true;
     },
     ghost() {
       const m = stuff(light).clone() as MeshLambertMaterial; m.emissive.set('#5fb8ff'); m.emissiveIntensity = 0.55; m.transparent = true; m.opacity = 0.46; m.alphaTest = 0.2; mine = m; body.material = m;

@@ -3,18 +3,10 @@
 
 import { useEffect, useState } from 'react';
 import { addPasskey, listPasskeys, newRecoveryCodes, passkeysSupported, removePasskey, renamePasskey, type PasskeyList } from '../lib/passkeys';
+import { deviceLabel } from '../lib/ownSign';
+import { engine } from '../lib/engine';
+import { RecoveryKeyMake } from './OwnSignIn';
 import { I, Icon } from './icons';
-
-/** A sensible default name for a new passkey: the kind of device it is made on. */
-function deviceLabel(): string {
-  const ua = navigator.userAgent;
-  if (/iPhone/.test(ua)) return 'iPhone';
-  if (/iPad/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)) return 'iPad';
-  if (/Android/.test(ua)) return 'Android phone';
-  if (/Windows/.test(ua)) return 'Windows PC';
-  if (/Macintosh/.test(ua)) return 'Mac';
-  return 'This device';
-}
 
 /** Settings, Privacy and Security, Passkeys: add, rename and remove passkeys, and manage recovery codes. */
 export function Passkeys() {
@@ -24,8 +16,11 @@ export function Passkeys() {
   const [error, setError] = useState<string | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [asking, setAsking] = useState<'first' | null>(null);
+  const [making, setMaking] = useState(false);
   const load = () => listPasskeys().then(setList).catch((e) => setError(e.message));
   useEffect(() => { load(); }, []);
+  /** A change made right here needs no notice on this device; the others announce it. */
+  const tellNoOne = async () => { await engine.noteSignIns(undefined, true).catch(() => {}); };
   const run = async (f: () => Promise<unknown>) => {
     setBusy(true);
     setError(null);
@@ -42,6 +37,7 @@ export function Passkeys() {
     setAsking(null);
     const c = await addPasskey(name.trim() || deviceLabel());
     if (c) setCodes(c);
+    if (list?.own) await tellNoOne();
   });
 
   if (!passkeysSupported()) return <div className="pagebody"><p className="muted">This browser does not support passkeys.</p></div>;
@@ -49,7 +45,7 @@ export function Passkeys() {
   return (
     <div className="pagebody passkeys">
       <p className="muted small">
-        A passkey uses Face ID, Touch ID, Windows Hello or a security key. With one on your account, signing in needs Google and the passkey, so a stolen Google account is not enough. A passkey can also sign you in on its own.
+        A passkey uses Face ID, Touch ID, Windows Hello or a security key. {list?.own ? 'It is how you open your account: there is no password. Add one on every device you use.' : 'With one on your account, signing in needs Google and the passkey, so a stolen Google account is not enough. A passkey can also sign you in on its own.'}
       </p>
       {list && !has && <p className="muted">No passkeys yet.</p>}
       {list?.passkeys.map((p) => (
@@ -60,17 +56,25 @@ export function Passkeys() {
             <div className="muted small">Added {new Date(p.createdAt).toLocaleDateString()}{p.lastUsed ? `, last used ${new Date(p.lastUsed).toLocaleDateString()}` : ''}</div>
           </div>
           <button className="link" disabled={busy} onClick={() => { const n = prompt('Name for this passkey', p.name)?.trim(); if (n) run(() => renamePasskey(p.id, n)); }}>Rename</button>
-          <button className="link dangertext" disabled={busy} onClick={() => {
+          {!(list.only && list.passkeys.length === 1) && <button className="link dangertext" disabled={busy} onClick={() => {
             const last = list.passkeys.length === 1;
-            if (confirm(last ? `Remove "${p.name}"? It is your only passkey: your account will go back to Google sign-in alone, and the recovery codes stop working.` : `Remove "${p.name}"?`)) run(() => removePasskey(p.id));
-          }}>Remove</button>
+            if (confirm(last ? `Remove "${p.name}"? It is your only passkey: your account then opens with your other ways to sign in alone, and the recovery codes or key stop working.` : `Remove "${p.name}"?`)) run(async () => { await removePasskey(p.id); if (list.own) await tellNoOne(); });
+          }}>Remove</button>}
         </div>
       ))}
       <label className="small muted">Name for the new passkey
         <input name="passkeyname" value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />
       </label>
-      <button disabled={busy || !list} onClick={() => (has ? add() : setAsking('first'))}>Add a passkey</button>
-      {has && (
+      <button disabled={busy || !list} onClick={() => (has || list?.own ? add() : setAsking('first'))}>Add a passkey</button>
+      {list?.own && (
+        <div className="recovery">
+          <b>Recovery key</b>
+          <p className={`small ${list.recoveryKeyAt ? 'muted' : 'error'}`}>{list.recoveryKeyAt ? `Made ${new Date(list.recoveryKeyAt).toLocaleDateString()}. It lets you add a new passkey if you lose every device. A new key replaces it.` : 'You have none. If you lose every device, nobody can give you the account back.'}</p>
+          <button className="secondary" name="newkey" disabled={busy} onClick={() => setMaking(true)}>{list.recoveryKeyAt ? 'New recovery key' : 'Make a recovery key'}</button>
+        </div>
+      )}
+      {making && <RecoveryKeyMake onDone={() => { setMaking(false); void load(); }} />}
+      {has && !list?.own && (
         <div className="recovery">
           <b>Recovery codes</b>
           <p className={`small ${list!.recoveryCodesLeft <= 2 ? 'error' : 'muted'}`}>

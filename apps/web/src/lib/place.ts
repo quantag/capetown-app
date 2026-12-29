@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { idOf, named, present } from './addresses';
 import { INFO_URL, NEW_APP_URL, PAST_APP_URL, PAST_INFO_URL, SITE_URL } from './site';
 
 /**
@@ -49,8 +50,8 @@ const staying = (() => {
   } catch { return false; }
 })();
 
-/** An address that names something in the Apps tab: /apps/, /apps/games/, /apps/games/mines/, /apps/tools/sheet/. */
-const APPS = /^\/apps(?:\/(games|tools)(?:\/([a-z]+)(?:\/.*)?)?)?\/?$/;
+/** An address that names something in the Apps tab: /apps/, /apps/games/, /apps/games/mines/, /apps/tools/sheet/, also by the name gatecape.com uses, /apps/tools/spreadsheet/. */
+const APPS = /^\/apps(?:\/(games|tools)(?:\/([a-z0-9-]+)(?:\/.*)?)?)?\/?$/;
 /** The Market's own address: /market/ is its list, /market/<id> one listing. It opens the tool like /apps/tools/market/. */
 const MARKET = /^\/market(?:\/([a-z2-9]{10}))?\/?$/;
 /** The city of apps (ui/City.tsx): /city/, and /apps/city/ as a public page that led here names it. */
@@ -60,7 +61,7 @@ export interface AppLink { folder: 'games' | 'tools' | null; id?: string; /** Op
 export function marketLink(): string | null { const m = MARKET.exec(location.pathname); return m ? m[1] ?? '' : null; }
 /** An address of a profile, which the messenger opens too (lib/profileLink.ts). */
 const inProfiles = (path: string) => /^\/profiles(\/|$)/.test(path);
-const appLinkOf = (path: string): AppLink | null => { if (CITY.test(path)) return { folder: null, city: true }; const k = MARKET.exec(path); if (k) return { folder: 'tools', id: 'market', ...(k[1] ? { item: k[1] } : {}) }; const m = APPS.exec(path); return m ? { folder: (m[1] as 'games' | 'tools' | undefined) ?? null, id: m[2] } : null; };
+const appLinkOf = (path: string): AppLink | null => { if (CITY.test(path)) return { folder: null, city: true }; const k = MARKET.exec(path); if (k) return { folder: 'tools', id: 'market', ...(k[1] ? { item: k[1] } : {}) }; const m = APPS.exec(path); if (m) return { folder: (m[1] as 'games' | 'tools' | undefined) ?? null, id: m[2] && idOf(m[1] === 'games' ? 'game' : 'tool', m[2]) }; /* A folder by its address on the information site, /apps/music/: the first screen of Apps. */ return path.startsWith('/apps/') && named(path) ? { folder: null } : null; };
 /**
  * The game or tool this window was opened for. The address keeps it through the sign-in and its reloads, until the
  * messenger is there and takes it; then the address is the messenger's own again, so a reload does not open it twice.
@@ -104,7 +105,8 @@ export function leaveOldSite(): boolean {
  */
 export function leaveForApps(): boolean {
   if (!appSite()) return false;
-  location.replace((/^\/games\/fame(\/|$)/.test(arrived.path) ? INFO_URL : '/apps') + arrived.path + arrived.search + arrived.hash);
+  const n = named(arrived.path);
+  location.replace((n?.fame ? INFO_URL + present(n) : `/apps${arrived.path}`) + arrived.search + arrived.hash);
   return true;
 }
 
@@ -120,7 +122,8 @@ export async function leaveOldGames(): Promise<boolean> {
   let saved = true;
   try { saved = (await indexedDB.databases()).some((d) => d.name === 'capetown-games'); } catch { /* as above */ }
   if (saved && !(oldSite() && OLD_SITE_CLOSED)) return false;
-  location.replace(INFO_URL + arrived.path.replace(/^\/apps(?=\/(games|tools)(\/|$))/, '') + arrived.search + arrived.hash);
+  const n = named(arrived.path);
+  location.replace(INFO_URL + (n ? present(n) : arrived.path) + arrived.search + arrived.hash);
   return true;
 }
 

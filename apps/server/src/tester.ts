@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { share } from './newcomer.js';
 import type { FastifyInstance } from 'fastify';
 import { connect, isIP, type Socket } from 'node:net';
 import { sessionFromToken } from './auth.js';
@@ -9,7 +10,8 @@ import { config } from './config.js';
 import { pool } from './db.js';
 import { listen } from './hub.js';
 import { activeRole } from './mod.js';
-import { dropValues, getJson, giveBack, setJson, take } from './shared.js';
+import { takeLine as takeCounts } from './lines.js';
+import { dropValues, take } from './shared.js';
 import { HOST, OwnAddresses, addresses, barred, lineMark, ownNames } from './ssh.js';
 
 /**
@@ -94,28 +96,9 @@ const KINDS = [TESTER, CALENDAR, GIT, AI];
 
 const open = new Map<string, number>(), waiting = new Map<string, number>();
 const bump = (m: Map<string, number>, k: string, d: number) => { const n = (m.get(k) ?? 0) + d; if (n > 0) m.set(k, n); else m.delete(k); };
-const today = () => Math.floor(Date.now() / DAY);
 
-/**
- * Takes a place in every count a new line needs. Null: taken. Else the word for what is used up; what was taken
- * before it is given back.
- */
-export async function takeLine(who: [string, Limits][], to: string, kind: Kind = TESTER): Promise<'busy' | 'day' | 'places' | null> {
-  const n = kind.name;
-  const took: string[] = [];
-  const back = async (why: 'busy' | 'day' | 'places') => { await Promise.all(took.map((k) => giveBack(k).catch(() => {}))); return why; };
-  for (const [k, max] of who) {
-    // The different services first: a refusal there must not use up the day's lines.
-    const key = `${n}-places:${k}:${today()}`, seen = (await getJson<string[]>(key)) ?? [];
-    if (!seen.includes(to)) { if (seen.length >= (max.places)) return back('places'); await setJson(key, [...seen, to], DAY); }
-    if (!(await take(`${n}-m:${k}`, max.minute, MIN))) return back('busy');
-    took.push(`${n}-m:${k}`);
-    if (!(await take(`${n}-d:${k}`, max.day, DAY))) return back('day');
-    took.push(`${n}-d:${k}`);
-  }
-  if (!(await take(`${n}-all`, ALL_PER_DAY, DAY))) return back('busy');
-  return null;
-}
+/** Takes a place in every count a new line of this kind needs (lines.ts). Null: taken, else the word for what is used up. */
+export const takeLine = (who: [string, Limits][], to: string, kind: Kind = TESTER) => takeCounts(kind.name, who, to, ALL_PER_DAY);
 
 /** For the browser tests only (POST /dev/reset-limits): the different services of the day are forgotten; the counts go with resetCounters. */
 export const resetTesterLimits = async (): Promise<void> => { for (const k of KINDS) await dropValues(`${k.name}-places:`); };
@@ -170,7 +153,9 @@ export async function tester(app: FastifyInstance) {
         const { rows } = await pool.query('SELECT cert IS NOT NULL AS ok FROM devices WHERE id=$1', [s.deviceId]);
         if (!rows[0]?.ok) return 'unauthorized';
         const max = (await activeRole(s.userId)) === 'admin' ? room.admin : kind.relay() === 'all' ? room.anybody : null;
-        return max ? { userId: s.userId, deviceId: s.deviceId, max } : 'admins';
+        if (!max) return 'admins';
+        // The numbers of lines are made smaller in takeLine; the bytes here.
+        return { userId: s.userId, deviceId: s.deviceId, max: s.fresh && max !== room.admin ? { ...max, bytes: share(true, max.bytes), ...(max.out ? { out: share(true, max.out) } : {}) } : max };
       };
       const s = await allowed();
       if (typeof s === 'string') return end(s);

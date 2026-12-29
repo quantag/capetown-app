@@ -58,6 +58,10 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
 }
 
 export interface ServerConfig {
+  /** New accounts with a name and a passkey (its ownsign.ts). */
+  ownSignIn?: boolean;
+  /** Older passkeys belong to this other domain: they have a button of their own. */
+  rpBefore?: string;
   /** The server has the Market (its market.ts). */
   market?: boolean;
   /** The server keeps halls of fame for the games (older servers don't send this). */
@@ -82,6 +86,8 @@ export interface ServerConfig {
   diskPack?: boolean;
   /** The server has the line of Git (tester.ts, GIT), and who may use it. */
   gitLine?: 'admin' | 'all';
+  /** PC: who may have a machine on this server. Not there: nobody. */
+  pc?: 'admin' | 'all';
   /** The server keeps the Public part of profile galleries (older servers don't send this). */
   publicGallery?: boolean;
   /** The server keeps links to single private photos and videos (older servers don't send this). */
@@ -170,6 +176,10 @@ export interface UserInfo {
   privacy?: Partial<Privacy>;
   identityKey: string | null;
   identityEpoch: number;
+  /** My own account, made here with a name and a passkey: it opens with its passkeys, and its name is changed here. */
+  own?: boolean;
+  /** Somebody else's account, made here a few days ago or not answered by me yet. */
+  fresh?: boolean;
   /** Only on the official account's own devices (see lib/official.ts and the server's official.ts). */
   official?: boolean;
   /** The official account has no passkey yet: the server refuses everything but adding one. */

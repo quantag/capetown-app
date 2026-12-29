@@ -75,7 +75,7 @@ try {
   const E = await page(true);
   // Copied from D with its current use counter: a copy with an old counter is refused as a possible clone.
   for (const c of (await D.cdp.send('WebAuthn.getCredentials', { authenticatorId: D.authenticatorId })).credentials) await E.cdp.send('WebAuthn.addCredential', { authenticatorId: E.authenticatorId, credential: c });
-  await E.p.click('button:has-text("Use a passkey")');
+  await E.p.click('.passkeybtn');
   await E.p.waitForSelector('text=Link to my other device', { timeout: 15000 });
   check('sign-in with the passkey alone', true);
 

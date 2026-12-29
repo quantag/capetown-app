@@ -112,6 +112,10 @@ const LOCAL: Record<string, { ok: (v: string | null) => boolean; set?: (v: strin
   'capetown.vr.pair': { ok: (v) => v === null || v === 'cross' },
   // My figure in 3D (lib/figure/look.ts): one sign per choice.
   'capetown.figure': { ok: (v) => v === null || /^[0-9a-z]{14}$/.test(v) },
+  // How many rows a page of DB has (ui/DbGrid.tsx).
+  'capetown.db.rows': { ok: (v) => v === null || v === '50' || v === '200' || v === '1000' },
+  // How FM shows its panels, and in which order (lib/fm/look.ts).
+  'capetown.fm': { ok: (v) => v === null || /^(brief|full)\.(name|type|size|time)\.(up|down)$/.test(v) },
   'capetown.code.wrap': { ok: (v) => v === null || v === '0' || v === '1' },
   // How eBook shows a page (lib/ebook/look.ts, which checks every piece of it again when it reads it).
   'capetown.ebook.look': { ok: (v) => { if (v === null) return true; try { const o = JSON.parse(v); return v.length <= 300 && !!o && typeof o === 'object' && !Array.isArray(o) && Object.values(o).every((x) => typeof x === 'number' || (typeof x === 'string' && x.length <= 12)); } catch { return false; } } },

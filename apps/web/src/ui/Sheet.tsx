@@ -97,7 +97,7 @@ function Shelf({ disk, guest, onOpen, onClose }: { disk: DiskDoor; guest: boolea
             <div key={s.id} className="shrow" data-sheet={s.name}>
               <button className="rowbtn" name="sheet-item" onClick={() => open(s.id)}>
                 <span className="shmark" aria-hidden="true"><Icon d={S.sheet} size={22} /></span>
-                <span className="grow"><span className="rowtitle">{s.name}</span><span className="small muted">Changed {dateTime(s.at)}</span></span>
+                <span className="grow"><span className="rowtitle" translate="no">{s.name}</span><span className="small muted">Changed {dateTime(s.at)}</span></span>
               </button>
               <button className="round flat" aria-label={`Delete ${s.name}`} title="Delete" onClick={() => setGone(s)}><Icon d={I.trash} size={20} /></button>
             </div>
@@ -505,7 +505,7 @@ function Editor({ disk, start, guest, onBack, onClose }: { disk: DiskDoor; start
         <header>
           <button className="round flat" name="sheet-back" aria-label="All spreadsheets" title="All spreadsheets" onClick={leave(onBack)}><Icon d={I.back} /></button>
           {name === null
-            ? <button className="shname" name="sheet-name" title="Rename" onClick={() => { commit(); setName(doc.name); }}><b>{doc.name}</b></button>
+            ? <button className="shname" translate="no" name="sheet-name" title="Rename" onClick={() => { commit(); setName(doc.name); }}><b>{doc.name}</b></button>
             : <form className="grow" onSubmit={(e) => { e.preventDefault(); (e.currentTarget.firstChild as HTMLElement).blur(); }}><input name="sheet-newname" aria-label="Name" autoFocus maxLength={NAME_MAX} value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => e.target.select()} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setName(null); } }} onBlur={() => { const n = name.trim(); if (n && n !== doc.name) setDoc({ ...docR.current, name: n, at: Date.now() }); setName(null); }} /></form>}
           {guest && <button className="shsave" name="sheet-save" onClick={() => { commit(); flush(); setToKeep({ tool: 'sheet', doc: docR.current }); }}>Save</button>}
           <button className="round flat" name="sheet-about" aria-label="Help" title="Help" onClick={() => { commit(); setAbout(true); }}><Icon d={I.info} /></button>
@@ -530,7 +530,7 @@ function Editor({ disk, start, guest, onBack, onClose }: { disk: DiskDoor; start
           {edit?.where === 'bar' && <button className="round flat" name="sheet-done" aria-label="Done" onMouseDown={keep} onClick={() => { commit(); rest(); }}><Icon d={I.tick} /></button>}
         </div>
         {edit?.where === 'bar' && <div className="shkeys">{['=', '+', '-', '*', '/', '(', ')', ':', ';', '%', 'SUM('].map((s) => <button key={s} aria-label={`Type ${s}`} onMouseDown={keep} onClick={() => insert(s === 'SUM(' && !editR.current?.text ? '=SUM(' : s)}>{s === '*' ? '×' : s === '/' ? '÷' : s === '-' ? '−' : s === 'SUM(' ? 'SUM' : s}</button>)}</div>}
-        <div className="shgrid" ref={grid} role="grid" aria-label={doc.name} aria-rowcount={doc.rows} aria-colcount={doc.cols} tabIndex={0} onScroll={look} onKeyDown={onKey} onPointerDown={onDown}
+        <div className="shgrid" translate="no" ref={grid} role="grid" aria-label={doc.name} aria-rowcount={doc.rows} aria-colcount={doc.cols} tabIndex={0} onScroll={look} onKeyDown={onKey} onPointerDown={onDown}
           onMouseDown={(e) => { if (editR.current && !(e.target as Element).closest('input')) e.preventDefault(); }}
           onClick={(e) => { if (touch.current && !(e.target as Element).closest('input,button,.shresize,.shhandle')) press(e, null); }}
           onDoubleClick={(e) => { if (!touch.current && under(e.target as Element)?.k === 'cell' && !(e.target as Element).closest('input') && !editR.current) begin('cell'); }}>

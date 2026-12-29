@@ -19,7 +19,7 @@ const mk = async (opts) => {
   const p = await (await b.newContext(opts)).newPage();
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await p.goto(`${URL}/games/volley/`); await p.waitForFunction(() => window.__volley?.current);
+  await p.goto('about:blank'); await p.goto(`${URL}/games/volley/#play`); await p.waitForFunction(() => window.__volley?.current);
   return p;
 };
 const waitState = (p, st) => p.waitForFunction((x) => document.querySelector('.volley')?.dataset.volley === x, st, { timeout: 15000 });

@@ -42,7 +42,8 @@ async function check(resumed: boolean) {
     const { build } = (await res.json()) as { build: string };
     if (!build || build === BUILD) return;
     navigator.serviceWorker?.getRegistration().then((r) => r?.update()).catch(() => {});
-    if (resumed && !inCall()) {
+    // A window with work that is not saved anywhere (ui/DbEdit.tsx) holds the reload by refusing this event.
+    if (resumed && !inCall() && window.dispatchEvent(new Event('gatecape-reload', { cancelable: true }))) {
       applyUpdate();
       return;
     }

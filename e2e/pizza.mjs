@@ -15,7 +15,7 @@ const mk = async (opts) => {
   const p = await (await b.newContext(opts)).newPage();
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  await p.goto(`${URL}/games/pizza/`); await p.waitForSelector('.pizza .pzcard');
+  await p.goto('about:blank'); await p.goto(`${URL}/games/pizza/#play`); await p.waitForSelector('.pizza .pzcard');
   return p;
 };
 const state = (p, a = 'pizza') => p.getAttribute('.pizza', `data-${a}`);

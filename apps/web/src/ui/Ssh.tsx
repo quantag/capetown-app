@@ -2,24 +2,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { OWN_BAR } from '../lib/keyboard';
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as Ptr, type ReactNode } from 'react';
-import { Terminal } from '@xterm/xterm';
-import { FitAddon } from '@xterm/addon-fit';
-import '@xterm/xterm/css/xterm.css';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Terminal } from '@xterm/xterm';
 import './sheet.css';
 import './ssh.css';
 import { engine } from '../lib/host';
 import { Connection, keyInfo, keyLocked, makeKey, type Answer, type Place, type Question } from '../lib/ssh/client';
-import { change, hostId, hostName, keptBefore, loadBook, readAddress, title, vaultSite, type Book, type HostKey, type Key, type Server } from '../lib/ssh/store';
+import { change, hostId, hostName, keptBefore, loadBook, readAddress, title, vaultNeed, vaultSite, type Book, type HostKey, type Key, type Server } from '../lib/ssh/store';
 import { NoCheck, openKey, openPassword, openSafe, sealKey, sealPassword, startSafe } from '../lib/ssh/safe';
 import { FaceCancelled, faceMaybe, faceName, faceNever } from '../lib/vault/face';
-import { VaultClosed, endLease, vaultChoose, vaultExists, vaultKeep, vaultRead } from '../lib/vault/apps';
+import { VaultClosed, endLease, vaultChoose, vaultExists, vaultKeep, vaultTogether } from '../lib/vault/apps';
 import { onToolsArrived } from '../lib/tools/changed';
 import { loadBook as loadVpn, type Profile } from '../lib/vpn/store';
-import { tunnelOf } from '../lib/vpn/keys';
+import { tunnelOf, vpnNeed } from '../lib/vpn/keys';
 import { isIPv4 } from '../lib/vpn/line';
+import { Ask, LEAVE, TermScreen } from './TermScreen';
 import Vpn from './Vpn';
 import { I, Icon } from './icons';
+import { ToolBox, TYPED, type Unsaved } from './ToolBox';
 
 /**
  * The SSH client, a tool in Apps: the person's servers, the keys to sign in with, and terminals, several at once.
@@ -246,10 +246,10 @@ export default function Ssh({ onClose }: { onClose: () => void }) {
     {page && book && (page.is === 'servers'
       ? <Shelf book={book} err={err} note={note} toVault={() => { toVault().catch((e) => setErr(e.message)); }} protect={() => { protect().catch((e) => setErr(e.message)); }} connect={(s) => { connect(s).catch((e) => setErr(e.message)); }} go={setPage} onClose={leavePage} />
       : page.is === 'vpn'
-      ? <Vpn onClose={() => setPage({ is: 'servers' })} />
+      ? <Vpn onBack={() => setPage({ is: 'servers' })} onClose={leavePage} />
       : page.is === 'keys'
-        ? <Keys book={book} save={save} onBack={() => setPage({ is: 'servers' })} />
-        : <Edit book={book} server={page.server} save={save} onBack={() => setPage({ is: 'servers' })} />)}
+        ? <Keys book={book} save={save} onBack={() => setPage({ is: 'servers' })} onClose={leavePage} />
+        : <Edit book={book} server={page.server} save={save} onBack={() => setPage({ is: 'servers' })} onClose={leavePage} />)}
     {!book && err && <Box name="SSH client" onClose={onClose}><p className="error" role="alert">{err}</p></Box>}
     {leave !== null && (
       <Ask onClose={() => setLeave(null)}>
@@ -263,23 +263,7 @@ export default function Ssh({ onClose }: { onClose: () => void }) {
   </Safety.Provider>;
 }
 
-function Box({ name, onBack, onClose, children }: { name: string; onBack?: () => void; onClose: () => void; children: ReactNode }) {
-  return (
-    <div className="backdrop top sxover" onClick={onBack ?? onClose}>
-      <div className="modal sxbox" onClick={(e) => e.stopPropagation()}>
-        <header>
-          {onBack && <button className="round flat" name="ssh-back" aria-label="Back" onClick={onBack}><Icon d={I.back} /></button>}
-          <b className="grow">{name}</b>
-          {!onBack && <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>}
-        </header>
-        <div className="body">{children}</div>
-      </div>
-    </div>
-  );
-}
-const Ask = ({ onClose, children }: { onClose: () => void; children: ReactNode }) => (
-  <div className="backdrop top sxask" onClick={(e) => { e.stopPropagation(); onClose(); }}><div className="modal confirm" onClick={(e) => e.stopPropagation()}>{children}</div></div>
-);
+const Box = (p: { name: string; onBack?: () => void; onClose: () => void; unsaved?: Unsaved | false | null; children: ReactNode }) => <ToolBox back="ssh-back" over="sxover" box="sxbox" {...p} />;
 
 // ---------- the servers ----------
 function Shelf({ book, err, note, toVault, protect, connect, go, onClose }: { book: Book; err: string | null; note: string | null; toVault: () => void; protect: () => void; connect: (s: Server) => void; go: (p: Page) => void; onClose: () => void }) {
@@ -316,8 +300,9 @@ function Shelf({ book, err, note, toVault, protect, connect, go, onClose }: { bo
   );
 }
 
-function Edit({ book, server, save, onBack }: { book: Book; server: Server | null; save: (f: (b: Book) => void) => Promise<void>; onBack: () => void }) {
+function Edit({ book, server, save, onBack, onClose }: { onClose: () => void; book: Book; server: Server | null; save: (f: (b: Book) => void) => Promise<void>; onBack: () => void }) {
   const [s, setS] = useState({ name: server?.name ?? '', host: server?.host ?? '', port: String(server?.port ?? 22), user: server?.user ?? '', auth: server?.auth ?? 'password', keyId: server?.keyId ?? book.keys[0]?.id ?? '', password: '', from: undefined as { id: string; name: string; secret: string } | undefined, vault: server?.vault, sealed: server?.sealed, via: server?.via ?? '' });
+  const [first] = useState(s), typed = JSON.stringify(s) !== JSON.stringify(first);
   const [profiles] = useProfiles();
   const { can, check } = useContext(Safety);
   const vault = useVaultHere(), [busy, setBusy] = useState(false);
@@ -379,7 +364,7 @@ function Edit({ book, server, save, onBack }: { book: Book; server: Server | nul
   useEffect(() => () => endLease(), []);
   const known = server && book.hosts[hostId(server)];
   return (
-    <Box name={server ? 'Server' : 'New server'} onBack={onBack} onClose={onBack}>
+    <Box name={server ? 'Server' : 'New server'} onBack={onBack} onClose={onClose} unsaved={typed && TYPED}>
       <form className="sxform" autoComplete="off" onSubmit={(e) => { e.preventDefault(); if (!busy) void store(); }}>
         <label>Address<input name="ssh-host" autoFocus={!server} placeholder="example.org" autoCapitalize="none" autoCorrect="off" spellCheck={false} maxLength={300} value={s.host} onChange={(e) => set({ host: e.target.value })} onBlur={() => s.host && setS(parts())} /></label>
         <div className="sxtwo">
@@ -421,7 +406,7 @@ function Edit({ book, server, save, onBack }: { book: Book; server: Server | nul
 }
 
 // ---------- the keys ----------
-function Keys({ book, save, onBack }: { book: Book; save: (f: (b: Book) => void) => Promise<void>; onBack: () => void }) {
+function Keys({ book, save, onBack, onClose }: { onClose: () => void; book: Book; save: (f: (b: Book) => void) => Promise<void>; onBack: () => void }) {
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [paste, setPaste] = useState<string | null>(null);
@@ -485,7 +470,7 @@ function Keys({ book, save, onBack }: { book: Book; save: (f: (b: Book) => void)
   });
   const copy = (k: Key) => navigator.clipboard.writeText(k.public).then(() => { setErr(null); setNote(`The public half of "${k.name}" is copied. It goes on your server as a line in ~/.ssh/authorized_keys.`); }, () => setErr('The browser did not allow copying.'));
   return (
-    <Box name="Keys" onBack={onBack} onClose={onBack}>
+    <Box name="Keys" onBack={onBack} onClose={onClose} unsaved={!!paste?.trim() && TYPED}>
       <div className="shnew">
         <button name="ssh-makekey" disabled={busy} onClick={make}><Icon d={I.plus} size={18} /> New key</button>
         <button className="secondary" name="ssh-openkey" disabled={busy} onClick={() => file.current?.click()}>Open a key file</button>
@@ -571,79 +556,14 @@ function Prompt({ q, onDone }: { q: Question; onDone: (a: Answer | null) => void
 }
 
 // ---------- a terminal ----------
-const enc = new TextEncoder();
-const COLOURS = { background: '#10151b', foreground: '#dfe6ec', cursor: '#7fd6c9', cursorAccent: '#10151b', selectionBackground: '#35506a', black: '#1b232c', red: '#f0716b', green: '#7cc77f', yellow: '#e5c268', blue: '#6aaef0', magenta: '#c792ea', cyan: '#62cfc6', white: '#d5dde4', brightBlack: '#6d7b89', brightRed: '#ff8f89', brightGreen: '#9be09d', brightYellow: '#f5d98a', brightBlue: '#8cc4ff', brightMagenta: '#dcb0f7', brightCyan: '#86e6de', brightWhite: '#ffffff' };
-/**
- * Text from the clipboard as it may go to a terminal: without control characters, which a page can hide in what one
- * copies from it (they would press keys, or end the paste early so that the rest runs), and without the line end after a
- * single line, so that a copied command waits for Enter.
- */
-export function pasteText(text: string): string {
-  const t = text.replace(/\r\n?/g, '\n').replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, '');
-  return /^[^\n]*\n+$/.test(t) ? t.replace(/\n+$/, '') : t;
-}
-
-/** The keys a phone's keyboard has not. Arrows, Home and End depend on what the program in the terminal has asked for. */
-const KEYS: [string, string, string][] = [['Esc', '\x1b', 'Escape'], ['Tab', '\t', 'Tab'], ['ctrl', '', 'Ctrl'], ['alt', '', 'Alt'], ['←', 'D', 'Left'], ['↑', 'A', 'Up'], ['↓', 'B', 'Down'], ['→', 'C', 'Right'], ['/', '/', 'Slash'], ['|', '|', 'Pipe'], ['-', '-', 'Minus'], ['~', '~', 'Tilde'], ['Home', 'H', 'Home'], ['End', 'F', 'End'], ['PgUp', '\x1b[5~', 'Page up'], ['PgDn', '\x1b[6~', 'Page down']];
-
 function Term({ tab, front, shown, save, alive, onDrop }: { tab: Tab; front: boolean; shown: boolean; save: (f: (b: Book) => void) => Promise<void>; alive: (id: number, on: boolean) => void; onDrop: () => void }) {
-  const box = useRef<HTMLDivElement>(null), term = useRef<Terminal | null>(null), fit = useRef<FitAddon | null>(null), line = useRef<Connection | null>(null);
+  const term = useRef<Terminal | null>(null), line = useRef<Connection | null>(null);
   const [round, setRound] = useState(0);
   const [state, setState] = useState<{ is: 'wait' | 'open' | 'over'; text: string; bad?: boolean }>({ is: 'wait', text: 'Connecting…' });
   const [ask, setAsk] = useState<{ q: Question; done: (a: Answer | null) => void } | null>(null);
   const [host, setHost] = useState<{ now: HostKey; was?: HostKey; done: (ok: boolean) => void } | null>(null);
-  const [held, setHeld] = useState({ ctrl: false, alt: false });
-  /** Several lines that wait for a yes, or `hand`: the browser did not give the clipboard, so the person pastes into a field. */
   const { check } = useContext(Safety);
-  const [pasting, setPasting] = useState<{ text: string; hand?: string } | null>(null);
-  const heldR = useRef(held); heldR.current = held;
   const server = tab.server, now = useRef(server);
-
-  const type = (text: string) => {
-    const h = heldR.current;
-    if ((h.ctrl || h.alt) && text.length === 1) {
-      if (h.ctrl) { const c = text.toUpperCase().charCodeAt(0); if (c >= 63 && c <= 95) text = c === 63 ? '\x7f' : String.fromCharCode(c & 31); else if (text === ' ') text = '\0'; }
-      if (h.alt) text = `\x1b${text}`;
-      setHeld({ ctrl: false, alt: false });
-    }
-    line.current?.write(enc.encode(text));
-  };
-
-  const put = (text: string) => { setPasting(null); setHeld({ ctrl: false, alt: false }); heldR.current = { ctrl: false, alt: false }; term.current?.paste(text); };
-  /** Everything that is pasted comes through here. A program that knows about pasting (most shells do) gets it as one piece; for others each line end is an Enter, so that is asked first. */
-  const insert = (raw: string) => {
-    const text = pasteText(raw);
-    if (!text || !line.current) return;
-    if (text.includes('\n') && !term.current?.modes.bracketedPasteMode) setPasting({ text }); else put(text);
-  };
-
-  // The screen of the terminal stays through a new connection, so what was there can still be read.
-  useEffect(() => {
-    const t = new Terminal({ theme: COLOURS, fontFamily: 'ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", "Liberation Mono", monospace', fontSize: innerWidth < 500 ? 12 : 14, lineHeight: 1.15, cursorBlink: true, scrollback: 5000, macOptionIsMeta: true,
-      // A link that a server's output hides behind other words is not opened from here.
-      linkHandler: { activate: () => {} } });
-    const f = new FitAddon(); t.loadAddon(f); t.open(box.current!);
-    term.current = t; fit.current = f;
-    t.onData(type);
-    t.onBinary((s) => line.current?.write(Uint8Array.from(s, (c) => c.charCodeAt(0))));
-    t.onResize(({ cols, rows }) => line.current?.resize(cols, rows));
-    // Ctrl+C with a selection copies, as people expect on Windows; Ctrl+V is left to the browser, which pastes.
-    t.attachCustomKeyEventHandler((e) => {
-      if (e.type !== 'keydown' || !e.ctrlKey || e.altKey || e.metaKey) return true;
-      const k = e.key.toLowerCase();
-      if (k === 'c' && (e.shiftKey || t.hasSelection())) { e.preventDefault(); if (t.hasSelection()) { navigator.clipboard.writeText(t.getSelection()).catch(() => {}); t.clearSelection(); } return false; }
-      return k !== 'v';
-    });
-    // Before xterm.js, which would send the text as it is.
-    const onPaste = (e: ClipboardEvent) => { e.preventDefault(); e.stopPropagation(); insert(e.clipboardData?.getData('text/plain') ?? ''); };
-    box.current!.addEventListener('paste', onPaste, true);
-    // When the phone's keyboard comes up the screen gets shorter: the line being typed stays in sight.
-    const size = () => { if (!box.current?.offsetParent) return; f.fit(); if (document.documentElement.classList.contains('kb-open')) t.scrollToBottom(); };
-    const o = new ResizeObserver(size); o.observe(box.current!); size();
-    return () => { o.disconnect(); t.dispose(); term.current = null; };
-  }, []);
-  useLayoutEffect(() => { if (shown) fit.current?.fit(); }, [shown]);
-  useEffect(() => { if (front && state.is === 'open' && !ask && !host && !pasting) term.current?.focus(); }, [front, state.is, ask, host, pasting]);
 
   useEffect(() => {
     let gone = false, open: Connection | null = null;
@@ -655,6 +575,10 @@ function Term({ tab, front, shown, save, alive, onDrop }: { tab: Tab; front: boo
       now.current = mine;
       const t = term.current!, id = hostId(mine), known = book.hosts[id];
       setState({ is: 'wait', text: 'Connecting…' });
+      // Behind a VPN its keys and the server's are two entries of the Vault: one question for both. The server's is
+      // among them only once its key was checked.
+      const vault = vaultTogether(mine.via ? [await vpnNeed(mine.via), known ? vaultNeed(mine, book.keys) : {}] : [], `To connect to ${title(mine)} through its VPN`);
+      if (gone) return;
       const c = (open = line.current = new Connection(mine, book.keys.find((k) => k.id === mine.keyId), known, {
         say: (text) => { if (!gone) setState({ is: 'wait', text }); },
         newKey: (now) => new Promise<boolean>((done) => { if (gone) done(false); else setHost({ now, was: known, done }); }).then(async (ok) => { if (!gone) setHost(null); if (ok) await save((b) => { b.hosts[id] = now; }); return ok; }),
@@ -674,64 +598,32 @@ function Term({ tab, front, shown, save, alive, onDrop }: { tab: Tab; front: boo
           return typeof r !== 'string' ? { secret: r.got } : r === 'alt' ? 'type' : 'closed';
         },
         forget: () => { save((b) => { const s = b.servers.find((x) => x.id === mine.id); if (s && s.sealed === mine.sealed) delete s.sealed; }).catch(() => {}); },
-        fromVault: (id, why) => vaultRead(id, why, (e) => (e.kind === 'password' && keptBefore(e, mine) ? vaultSite(mine) : undefined)).then((e) => e && { secret: e.secret, pass: e.pass, user: e.user, site: e.site, note: e.note }, (e) => { if (e instanceof VaultClosed) return 'closed' as const; throw e; }),
+        fromVault: (id, why) => vault.read(id, why, (e) => (e.kind === 'password' && keptBefore(e, mine) ? vaultSite(mine) : undefined)).then((e) => e && { secret: e.secret, pass: e.pass, user: e.user, site: e.site, note: e.note }, (e) => { if (e instanceof VaultClosed) return 'closed' as const; throw e; }),
         data: (b) => new Promise((done) => { if (gone) done(); else t.write(b, done); }),
         size: () => ({ cols: t.cols, rows: t.rows }),
-        open: () => { if (!gone) { alive(tab.id, true); setState({ is: 'open', text: '' }); } },
-      }, mine.via ? (say) => tunnelOf(mine.via!, say) : undefined));
+        open: () => { vault.end(); if (!gone) { alive(tab.id, true); setState({ is: 'open', text: '' }); } },
+      }, mine.via ? (say) => tunnelOf(mine.via!, say, vault.read) : undefined));
       const end = await c.run().then((text) => ({ text }), (e) => ({ text: e.message as string, bad: true }));
+      vault.end();
       if (gone) return;
-      endLease(); alive(tab.id, false); setAsk(null); setHost(null); setPasting(null); setHeld({ ctrl: false, alt: false });
-      // A program that took the whole screen, or the mouse, would leave the terminal in that state.
-      t.write('\x1b[?1049l\x1b[?1000l\x1b[?1002l\x1b[?1003l\x1b[?1006l\x1b[?2004l\x1b[?25h\x1b[0m\r\n');
+      endLease(); alive(tab.id, false); setAsk(null); setHost(null);
+      t.write(LEAVE);
       setState({ is: 'over', ...end });
     })().catch((e) => { if (!gone) setState({ is: 'over', text: e.message, bad: true }); });
     return () => { gone = true; open?.close(); alive(tab.id, false); };
   }, [round]);
 
-  const hold = (e: Ptr) => e.preventDefault(); // the keyboard of the phone stays up
-  const press = (label: string, code: string) => {
-    if (label === 'ctrl' || label === 'alt') return setHeld((h) => ({ ...h, [label]: !h[label as 'ctrl' | 'alt'] }));
-    type(/^[A-H]$/.test(code) ? `\x1b${term.current?.modes.applicationCursorKeysMode ? 'O' : '['}${code}` : code);
-  };
-  const paste = async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      if (text) insert(text); else setPasting({ text: '', hand: 'There is no text in the clipboard.' });
-    } catch { setPasting({ text: '', hand: 'The browser did not hand over the clipboard. Press and hold in the field and choose Paste.' }); }
-  };
   return (
     <div className="sxterm" data-ssh={state.is} hidden={!shown}>
-      <div className="sxscreen" ref={box} />
+      <TermScreen term={term} open={state.is === 'open'} shown={shown} focus={front && !ask && !host} write={(b) => line.current?.write(b)} resize={(c, r) => line.current?.resize(c, r)}>
       {state.is !== 'open' && (
         <div className="sxstate" role="status">
           <span className={state.bad ? 'error' : undefined}>{state.text}</span>
           {state.is === 'over' && <><button name="ssh-again" onClick={() => setRound((n) => n + 1)}>Connect again</button><button className="secondary" name="ssh-done" onClick={onDrop}>Close</button></>}
         </div>
       )}
-      {state.is === 'open' && (
-        <div className="sxkeys" role="toolbar" aria-label="Keys">
-          <button className="sxpaste" name="ssh-paste" onPointerDown={hold} onClick={paste}>Paste</button>
-          {KEYS.map(([label, code, say]) => <button key={label} aria-label={say} aria-pressed={label in held ? held[label as 'ctrl' | 'alt'] : undefined} className={label in held && held[label as 'ctrl' | 'alt'] ? 'on' : ''} onPointerDown={hold} onClick={() => press(label, code)}>{label === 'ctrl' ? 'Ctrl' : label === 'alt' ? 'Alt' : label}</button>)}
-        </div>
-      )}
+      </TermScreen>
       {ask && shown && <Prompt q={ask.q} key={ask.q.title + (ask.q.error ?? '')} onDone={ask.done} />}
-      {pasting && shown && (pasting.hand
-        ? <Ask onClose={() => setPasting(null)}>
-          <b>Paste</b>
-          <p className="small muted">{pasting.hand}</p>
-          <textarea name="ssh-pastefield" autoFocus rows={5} autoCapitalize="none" autoCorrect="off" spellCheck={false} value={pasting.text} onChange={(e) => setPasting({ ...pasting, text: e.target.value })} />
-          <button name="ssh-pasteyes" disabled={!pasting.text} onClick={() => insert(pasting.text)}>Continue</button>
-          <button className="secondary" name="ssh-pasteno" onClick={() => setPasting(null)}>Cancel</button>
-        </Ask>
-        : <Ask onClose={() => setPasting(null)}>
-          <b>Paste {pasting.text.replace(/\n$/, '').split('\n').length} lines?</b>
-          <p className="small muted">The program in this terminal takes each line as if you had pressed Enter after it, so commands run at once.</p>
-          <pre className="sxpasted">{pasting.text}</pre>
-          {/* Many press Enter right after pasting: that must not be the yes. */}
-          <button name="ssh-pasteyes" onClick={() => put(pasting.text)}>Paste</button>
-          <button className="secondary" name="ssh-pasteno" autoFocus onClick={() => setPasting(null)}>Cancel</button>
-        </Ask>)}
       {host && shown && (
         <Ask onClose={() => host.done(false)}>
           <b>{host.was ? 'The key of this server has changed' : 'Is this your server?'}</b>

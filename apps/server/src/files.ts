@@ -4,7 +4,7 @@
 import type { FastifyInstance } from 'fastify';
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, stat, statfs, unlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
@@ -149,6 +149,7 @@ export async function adoptAll(): Promise<number> {
 // ---------- the bytes ----------
 /** Takes an upload into this store. Not if there is one already, or it is not what the link said. */
 export async function takeUpload(id: string, body: Readable, size: number): Promise<'ok' | 'exists' | 'failed'> {
+  if (config.away) return 'failed';
   await mkdir(dir(), { recursive: true });
   const final = blobPath(id);
   const r = await rowOf(id);
@@ -175,7 +176,9 @@ export async function openBlob(id: string): Promise<{ size: number; stream: Read
   if (!meta || (meta.exp && meta.exp < Date.now())) return null;
   let st = await stat(blobPath(id)).catch(() => null);
   if (!st && several && r?.stores.some((s) => s !== STORE) && (await pull(id))) st = await stat(blobPath(id)).catch(() => null);
-  return st ? { size: st.size, stream: createReadStream(blobPath(id)) } : null;
+  if (st) return { size: st.size, stream: createReadStream(blobPath(id)) };
+  // No copy could be made here (this server is short of room): passed on from the store that has it, and not kept.
+  return r && several && !(await roomFor(Number(r.size ?? 0))) ? await passOn(id) : null;
 }
 
 // ---------- between stores ----------
@@ -208,6 +211,34 @@ async function upNow(): Promise<Peer[]> {
   return all.filter((p) => up.has(p.store));
 }
 
+/**
+ * Room this server keeps free: copies of files must not fill the disk of a machine that has other work too. On such a
+ * server it is a tenth of the disk if that is more. Uploads go to the first server only (NODE_AWAY).
+ */
+async function roomFor(size: number): Promise<boolean> {
+  const d = await statfs(dir()).catch(() => null);
+  if (!d) return !config.away;
+  const floor = Math.max(Number(process.env.FILE_FREE_BYTES || 5 * 1024 ** 3), config.away ? (d.blocks * d.bsize) / 10 : 0);
+  return d.bavail * d.bsize - size >= floor;
+}
+/** Asks another store for a file. Null when it does not have it, or has something of another size than the row says. */
+async function ask(p: Peer, id: string, known: number | null): Promise<{ size: number; body: Readable } | null> {
+  const exp = Math.floor(Date.now() / 1000) + 60;
+  const res = await fetch(`${p.url}/node/blob/${id}?exp=${exp}&sig=${sign(await key(), id, exp).toString('base64url')}`, { redirect: 'error', signal: AbortSignal.timeout(10 * 60_000) });
+  const size = Number(res.headers.get('content-length')), most = known ?? config.maxAttachmentBytes;
+  if (!res.ok || !res.body || !res.headers.has('content-length') || !Number.isInteger(size) || size < 0 || size > most || (known !== null && size !== known)) { await res.body?.cancel(); return null; }
+  return { size, body: Readable.fromWeb(res.body as any) };
+}
+async function passOn(id: string): Promise<{ size: number; stream: Readable } | null> {
+  const row = await rowOf(id);
+  if (!row || row.deleted) return null;
+  for (const p of (await upNow()).filter((x) => row.stores.includes(x.store))) {
+    const got = await ask(p, id, row.size === null ? null : Number(row.size)).catch(() => null);
+    if (got) return { size: got.size, stream: got.body };
+  }
+  return null;
+}
+
 const pulling = new Map<string, Promise<boolean>>();
 /** Copies one file from a store that has it into this one. */
 function pull(id: string): Promise<boolean> {
@@ -223,18 +254,17 @@ async function pullNow(id: string): Promise<boolean> {
   if (!row || row.deleted) return false;
   // Never more than the file is, as the row says, or than any upload may be: a store that answers wrongly must not
   // fill this server's disk.
-  const known = row.size === null ? null : Number(row.size), most = known ?? config.maxAttachmentBytes;
-  const k = await key();
+  const known = row.size === null ? null : Number(row.size);
+  if (!(await roomFor(known ?? config.maxAttachmentBytes))) return false;
   for (const p of (await upNow()).filter((x) => row.stores.includes(x.store))) {
-    const exp = Math.floor(Date.now() / 1000) + 60;
     const tmp = `${blobPath(id)}.${nodeId.replace(/[^A-Za-z0-9_-]/g, '')}.pull`;
     try {
-      const res = await fetch(`${p.url}/node/blob/${id}?exp=${exp}&sig=${sign(k, id, exp).toString('base64url')}`, { redirect: 'error', signal: AbortSignal.timeout(10 * 60_000) });
-      const size = Number(res.headers.get('content-length'));
-      if (!res.ok || !res.body || !Number.isInteger(size) || size < 0 || size > most || (known !== null && size !== known)) { await res.body?.cancel(); continue; }
+      const got = await ask(p, id, known);
+      if (!got) continue;
+      const { size, body } = got;
       await mkdir(dir(), { recursive: true });
       let seen = 0;
-      await pipeline(Readable.fromWeb(res.body as any), async function* (source: AsyncIterable<Buffer>) {
+      await pipeline(body, async function* (source: AsyncIterable<Buffer>) {
         for await (const chunk of source) { if ((seen += chunk.length) > size) throw new Error('more than announced'); yield chunk; }
       }, createWriteStream(tmp));
       if ((await stat(tmp)).size !== size) throw new Error('size mismatch');
@@ -259,7 +289,7 @@ export async function sync(limit = 50): Promise<number> {
   if (!several) return 0;
   const now = Date.now();
   const live = (await upNow()).map((p) => p.store);
-  if (!live.length) return 0;
+  if (!live.length || !(await roomFor(0))) return 0;
   for (const [id, at] of failed) if (now - at > FAILED_MS || failed.size > 5000) failed.delete(id);
   // Only what a reachable store holds: files of a store that is away must not stand in the way of the others.
   const { rows } = await pool.query(

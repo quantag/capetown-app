@@ -7,9 +7,10 @@ import { Login } from './Login';
 import { Landing } from './Landing';
 import { ProfilePage } from './ProfilePage';
 import { openedProfile } from '../lib/profileLink';
+import { takeMessageAsk } from '../lib/leaveApp';
+import { wantChat } from '../lib/page';
 import { MovedPage } from './Moved';
 import { atHome, leaveOldSite, closedHere, marketLink, movedPage, onPlace, openApp, wrapped } from '../lib/place';
-import { SEO_TITLE } from '../lib/site';
 import { VERSION } from '../lib/update';
 import { messengerPage, noVisit, visitAccount, visitPage } from '../lib/visit';
 import { isBackground } from '../lib/accounts';
@@ -75,16 +76,20 @@ export function App() {
   }, [ready, role]);
 
   // Window title: the version for someone who is signed in (installed apps show it in their title bar; the
-  // unread count in front of it is kept), the home page's own title for a visitor.
+  // unread count in front of it is kept), else only the name, as index.html says while the program loads.
   useEffect(() => {
     if (!ready) return;
     if (movedPage()) document.title = 'GateCape has moved';
-    else if (!signedIn) document.title = SEO_TITLE;
+    else if (!signedIn) document.title = 'GateCape';
     else if (!/GateCape v/.test(document.title)) document.title = `GateCape v${VERSION}`;
   }, [ready, signedIn, home]);
 
   /** On the public page of a profile, somebody with no account pressed Sign in. */
   const [signIn, setSignIn] = useState(false);
+  // Message was pressed in another app's window and the person went on here (lib/leaveApp.ts): the sign-in for that
+  // profile opens at once. Somebody who is signed in gets the profile only; a link alone never starts a chat.
+  const [asked] = useState(takeMessageAsk);
+  useEffect(() => { const to = openedProfile(); if (ready && asked && !engine.session && to && to !== '?') { wantChat(to); setSignIn(true); } }, [ready]);
   const [locked, setLocked] = useState(isLocked());
   useEffect(() => onLock(() => setLocked(isLocked())), []);
   useEffect(() => {
@@ -109,6 +114,10 @@ export function App() {
   if (error) return <div className="center"><div className="card"><h2>Can't reach GateCape</h2><p className="muted">{error}</p><button onClick={() => location.reload()}>Retry</button></div></div>;
   if (!ready) return <div className="center"><div className="spinner" /></div>;
   const s = engine.session;
+  // Before anything of the account is drawn: a browser that translates the page sends its words to the browser's
+  // maker, and that must never be a chat. So with an account nothing is translated, except the places that hold only
+  // our own words and say so themselves (translate="yes": games, the list of apps, the tools in OPEN_WORDS of Tools.tsx).
+  if (s) document.body.setAttribute('translate', 'no'); else document.body.removeAttribute('translate');
   if (s && service && location.hash === '#service') return noRoom
     ? <div className="center"><div className="card"><h2>No free place for another account</h2><p className="muted">This browser already holds three accounts. Open this address in another browser profile, or sign out of one account first.</p><button onClick={() => { history.replaceState(null, '', location.pathname); setService(false); setNoRoom(false); }}>Back</button></div></div>
     : <div className="center"><div className="spinner" /></div>;

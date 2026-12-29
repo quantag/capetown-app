@@ -10,6 +10,7 @@ import { loadBook as loadSsh } from '../lib/ssh/store';
 import { vaultExists } from '../lib/vault/apps';
 import { onToolsArrived } from '../lib/tools/changed';
 import { I, Icon } from './icons';
+import { ToolBox, TYPED, type Unsaved } from './ToolBox';
 import './sheet.css';
 import './ssh.css';
 
@@ -27,7 +28,7 @@ const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.
 const partNames = (parts: string[]) => list(parts.filter((k) => k !== 'user').map((k) => (k === 'password' ? 'the user name and password' : PART_NAMES[k as keyof typeof PART_NAMES] ?? k)));
 const words = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export default function Vpn({ onClose }: { onClose: () => void }) {
+export default function Vpn({ onBack, onClose }: { /** Where it was opened from inside another tool: one step back there. */ onBack?: () => void; onClose: () => void }) {
   const [book, setBook] = useState<Book | null>(null);
   const [page, setPage] = useState<Page>({ is: 'list' });
   const [err, setErr] = useState<string | null>(null);
@@ -35,13 +36,13 @@ export default function Vpn({ onClose }: { onClose: () => void }) {
   const again = () => loadBook().then(setBook, (e) => setErr(words(e)));
   useEffect(() => { void again(); return onToolsArrived(() => { void again(); }); }, []);
   const back = (said?: string) => { setNote(said ?? null); setPage({ is: 'list' }); void again(); };
-  if (!book) return <Box name="VPN" onClose={onClose}>{err ? <p className="error small" role="alert">{err}</p> : <p className="small muted">…</p>}</Box>;
+  if (!book) return <Box name="VPN" onBack={onBack} onClose={onClose}>{err ? <p className="error small" role="alert">{err}</p> : <p className="small muted">…</p>}</Box>;
   const one = page.is === 'one' ? book.profiles.find((p) => p.id === page.id) : undefined;
-  if (page.is === 'add') return <Add book={book} onBack={back} />;
-  if (one) return <One profile={one} onBack={back} />;
+  if (page.is === 'add') return <Add book={book} onBack={back} onClose={onClose} />;
+  if (one) return <One profile={one} onBack={back} onClose={onClose} />;
   const may = engine.config.vpn === 'all' || (engine.config.vpn === 'admin' && engine.role === 'admin');
   return (
-    <Box name="VPN" onClose={onClose}>
+    <Box name="VPN" onBack={onBack} onClose={onClose}>
       {!may && <p className="error small" role="alert">{engine.config.vpn ? 'On this GateCape server only administrators may connect through a VPN. You can add your profiles already.' : 'GateCape\u2019s server cannot connect to VPN servers yet: it needs its update. You can add your profiles already.'}</p>}
       <div className="shnew"><button name="vpn-new" disabled={book.profiles.length >= PROFILES_MAX} onClick={() => { setNote(null); setPage({ is: 'add' }); }}><Icon d={I.plus} size={18} /> Add a profile</button></div>
       {err && <p className="error small" role="alert">{err}</p>}
@@ -61,27 +62,14 @@ export default function Vpn({ onClose }: { onClose: () => void }) {
   );
 }
 
-function Box({ name, onBack, onClose, children }: { name: string; onBack?: () => void; onClose: () => void; children: ReactNode }) {
-  return (
-    <div className="backdrop top sxover" onClick={onBack ?? onClose}>
-      <div className="modal sxbox vpbox" onClick={(e) => e.stopPropagation()}>
-        <header>
-          {onBack && <button className="round flat" name="vpn-back" aria-label="Back" onClick={onBack}><Icon d={I.back} /></button>}
-          <b className="grow">{name}</b>
-          {!onBack && <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>}
-        </header>
-        <div className="body">{children}</div>
-      </div>
-    </div>
-  );
-}
+const Box = (p: { name: string; onBack?: () => void; onClose: () => void; unsaved?: Unsaved | false | null; children: ReactNode }) => <ToolBox back="vpn-back" over="sxover" box="sxbox vpbox" {...p} />;
 const Ask = ({ onClose, children }: { onClose: () => void; children: ReactNode }) => (
   <div className="backdrop top sxask" onClick={(e) => { e.stopPropagation(); onClose(); }}><div className="modal confirm" onClick={(e) => e.stopPropagation()}>{children}</div></div>
 );
 const readFile = (f: File): Promise<string> => (f.size > 300_000 ? Promise.reject(new OvpnError('The file is too large for this.')) : f.text());
 
 // ---------- a new profile ----------
-function Add({ book, onBack }: { book: Book; onBack: (said?: string) => void }) {
+function Add({ book, onBack, onClose }: { onClose: () => void; book: Book; onBack: (said?: string) => void }) {
   const [file, setFile] = useState<{ text: string; name?: string } | null>(null);
   const [pasted, setPasted] = useState('');
   const [name, setName] = useState('');
@@ -115,7 +103,7 @@ function Add({ book, onBack }: { book: Book; onBack: (said?: string) => void }) 
     } catch (e) { setErr(words(e)); setBusy(false); }
   };
   return (
-    <Box name="Add a profile" onBack={() => onBack()} onClose={() => onBack()}>
+    <Box name="Add a profile" onBack={() => onBack()} onClose={onClose} unsaved={!!(file || pasted.trim()) && TYPED}>
       <input ref={pick} type="file" hidden name="vpn-file" accept=".ovpn,.conf,.txt,text/plain,application/x-openvpn-profile" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) readFile(f).then((t) => take(t, f.name), (x) => setErr(words(x))); }} />
       <input ref={more} type="file" hidden name="vpn-more" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f && file) readFile(f).then((t) => { setErr(null); setFile({ ...file, text: inline(file.text, want.current, t) }); }).catch((x) => setErr(words(x))); }} />
       {!file ? (
@@ -158,7 +146,7 @@ function Add({ book, onBack }: { book: Book; onBack: (said?: string) => void }) 
 }
 
 // ---------- one profile ----------
-function One({ profile, onBack }: { profile: Profile; onBack: (said?: string) => void }) {
+function One({ profile, onBack, onClose }: { onClose: () => void; profile: Profile; onBack: (said?: string) => void }) {
   const [p, setP] = useState(profile);
   const [name, setName] = useState(profile.name);
   const [login, setLog] = useState<{ user: string; password: string } | null>(null);
@@ -173,7 +161,7 @@ function One({ profile, onBack }: { profile: Profile; onBack: (said?: string) =>
   const has = p.parts.includes('password');
   const run = async (f: () => Promise<void>) => { if (busy) return; setBusy(true); try { await f(); } catch (e) { setState({ text: words(e), bad: true }); } finally { setBusy(false); } };
   return (
-    <Box name="Profile" onBack={() => onBack()} onClose={() => onBack()}>
+    <Box name="Profile" onBack={() => onBack()} onClose={onClose} unsaved={!!(name !== p.name || login?.user || login?.password) && TYPED}>
       <form className="sxform" autoComplete="off" onSubmit={(e) => { e.preventDefault(); void run(async () => { await renameProfile(p, name); setP({ ...p, name: name.trim() || p.name }); setState({ text: 'Saved.' }); }); }}>
         <label>Name<input name="vpn-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} /></label>
         {name.trim() !== p.name && <button name="vpn-rename" disabled={busy || !name.trim()}>Save the name</button>}

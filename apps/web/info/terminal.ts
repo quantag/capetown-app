@@ -37,6 +37,20 @@ const sh = (t: string) => `<pre tabindex="0"><code>${esc(t)}</code></pre>`;
 const table = (rows: [string, string][]) => `<table>${rows.map(([k, v]) => `<tr><th scope="row">${k}</th><td>${v}</td></tr>`).join('')}</table>`;
 const k = (...keys: string[]) => keys.map((x) => `<kbd>${x}</kbd>`).join(' ');
 
+/**
+ * Pictures of the running program (info/terminal/, made with tools/terminal-shots): twice the size they are shown in,
+ * and a press opens them alone, because a phone shows them small.
+ */
+export const TERMINAL_SHOTS = ['link', 'full', 'select', 'reply', 'file', 'search', 'line', 'line-files', 'send', 'chats'] as const;
+type Shot = (typeof TERMINAL_SHOTS)[number];
+const shot = (name: Shot, alt: string, says: string) => {
+  // The size of a WebP picture with a VP8 frame stands in its header.
+  const b = readFileSync(fileURLToPath(new URL(`./terminal/${name}.webp`, import.meta.url)));
+  if (b.toString('latin1', 12, 16) !== 'VP8 ') throw new Error(`terminal/${name}.webp is not a plain WebP picture`);
+  const w = b.readUInt16LE(26) & 0x3fff, h = b.readUInt16LE(28) & 0x3fff;
+  return `<figure class="term"><a href="/terminal/${name}.webp" style="max-width:${Math.round(w / 2)}px"><img src="/terminal/${name}.webp" width="${w}" height="${h}" alt="${alt}" loading="lazy"></a><figcaption>${says}</figcaption></figure>`;
+};
+
 const PARTS: [title: string, html: string][] = [
   ['Install', `<p>On Linux and macOS:</p>
 ${sh(terminalCommands.linux)}
@@ -50,9 +64,33 @@ ${table([
   ])}`],
   ['Link your account', `<p>You need GateCape on another device already, one with a camera. If you have no account yet, <a href="${site.APP_OPEN_URL}">open GateCape</a> on your phone first and sign in there.</p>
 <ol><li>Run <code>capetown</code>. It shows a QR code.</li><li>On your phone open <b>Settings, Devices, Scan QR code</b> and point the camera at it.</li><li>Approve the new device there. Choose whether your old messages should come along.</li><li>The terminal shows whose account it joined and asks if that is you. Answer <code>y</code>.</li></ol>
+${shot('link', 'The QR code in a terminal window, and below it the way to Settings, Devices, Scan QR code', 'What <code>capetown link</code> shows. The code is good for a short time; when it runs out, a new one appears by itself.')}
 <p>There is no password to type, and this also works on a server over SSH: the code is made of letters, so it appears in your own window. If it looks torn, make the window larger or the letters smaller.</p>
 <p>To tell your devices apart, give this one a name: <code>capetown link --name "Office server"</code>.</p>`],
-  ['The keys', `<p>Chats are on the left, the conversation is on the right. Everything works with the keyboard, and <kbd>?</kbd> in the list of chats shows this table.</p>
+  ['Two ways to use it', `<p>After linking, the same program works in two ways. Both use the same account and the same chats, so you can change between them at any time.</p>
+<table class="wide"><tr><th scope="col"></th><th scope="col">Full screen</th><th scope="col">Plain lines</th></tr>
+<tr><th scope="row">Start</th><td><code>capetown</code></td><td><code>capetown --line</code></td></tr>
+<tr><th scope="row">Looks like</th><td>A messenger: chats on the left, the conversation on the right</td><td>A conversation that runs down the terminal, line by line</td></tr>
+<tr><th scope="row">Good for</th><td>Everyday use: reading, replying, reactions, files, new chats and groups</td><td>One chat beside your work, a small window, a slow connection, a session you want to scroll back in</td></tr>
+<tr><th scope="row">After you quit</th><td>The terminal looks as before, nothing of the chats stays in it</td><td>What was printed stays in the terminal’s history</td></tr></table>
+<p>Scripts need neither of them: there are <a href="#terminal-send-from-scripts">commands</a> that do one thing and end.</p>`],
+  ['Full screen', `${sh('capetown')}
+${shot('full', 'A terminal window: a list of chats on the left, the group Weekend hike on the right, and a message being typed', 'The group Weekend hike is open. Office has one new message.')}
+<ul><li><b>The list</b> shows the newest chat first, with the time and the last message. <code>&amp;</code> stands before a group and <code>#</code> before a channel. The number is how many messages are new.</li>
+<li><b>The chat</b> shows who wrote and when. Beside your own messages, <code>✓</code> means sent, <code>✓✓</code> read, and <code>…</code> that it still waits for the connection.</li>
+<li><b>The last row</b> always says which keys work right now, or what just happened, for example where a file was saved.</li></ul>
+<p><b>Open a chat.</b> Go through the list with ${k('↑', '↓')} and press ${k('Enter')}, or press ${k('/')}, type a part of the name and press ${k('Enter')}. Then type, and send with ${k('Enter')}. What you began to type stays with its chat when you go to another one, until you quit.</p>
+<p><b>Reply, react, edit, delete.</b> With an empty message field, press ${k('↑')} until the message you mean is marked. The last row shows what you can do with it.</p>
+${shot('select', 'The message Me too, who brings the coffee, is marked, and the last row lists reply, save, edit, delete, react and copy', 'A message is chosen. One letter says what to do with it.')}
+${shot('reply', 'Above the message field stands Reply to Nia, and the answer is being typed', 'After <b>r</b> the message you answer stands above the field. <b>Esc</b> takes it away again.')}
+<p>${k('d')} asks whether to delete for everyone or only on your devices. ${k('+')} offers a row of emoji with numbers. ${k('y')} copies the text, if your terminal allows that.</p>
+<p><b>Send a file.</b> Press ${k('Ctrl+O')} and type its path, or drag the file into the window. What stands in the message field goes along as the caption.</p>
+${shot('file', 'The last row asks for the path of the file to send', 'Sending a file. The chat above also holds one, which <b>↑</b> and <b>s</b> save to your computer.')}
+<p><b>Search.</b> ${k('Ctrl+F')} searches the open chat and goes to the newest message that fits.</p>
+${shot('search', 'The message with the file route.pdf is marked, and the last row says that two messages were found', 'A search for “route”.')}
+<p><b>Write to somebody new.</b> Press ${k('Ctrl+N')} and type a <code>@username</code> or an email address. Several of them, with spaces between, make a group, and you are asked for its name. When somebody new writes to you, the chat asks whether you accept, decline or block, and until you accept they do not learn that you have read anything.</p>
+<p>In a window with fewer than 72 columns you see either the list or the chat, and ${k('Tab')} changes between them.</p>`],
+  ['The keys', `<p>All keys of the full screen. <kbd>?</kbd> in the list of chats shows them too.</p>
 ${table([
     [k('↑', '↓') + ' ' + k('Enter'), 'Choose a chat and open it'],
     [k('/'), 'In the list: find a chat'],
@@ -64,36 +102,43 @@ ${table([
     [k('Ctrl+O'), 'Send a file'],
     [k('Ctrl+N'), 'New chat or group'],
     [k('Ctrl+F'), 'Search this chat'],
+    [k('Ctrl+L'), 'Draw the screen again, if something else wrote into it'],
     [k('Esc'), 'Back'],
     [k('Ctrl+C'), 'Quit'],
   ])}
 <p>Saved files go to your downloads folder. A new message rings the terminal’s bell.</p>
 <p>In the Terminal of macOS, use ${k('Ctrl+J')} for a new line, and ${k('Shift+Fn+↑')} and ${k('Shift+Fn+↓')} to scroll the chat, because Terminal keeps the keys without Shift for itself.</p>`],
-  ['Plain lines', `<p>If you do not want a full screen, start GateCape as plain lines:</p>
-${sh(`capetown --line
-capetown --line @leo`)}
+  ['Plain lines', `${sh(`capetown --line          # shows your chats
+capetown --line @leo     # opens this one at once`)}
+${shot('line', 'Plain lines: the list of chats, the chat with Amara, a message sent and two new ones, one of them from another chat', 'The chat with Amara is chosen. The message from Tomas belongs to another chat, so its name stands in brackets.')}
 <p>New messages are printed one after another, and what you type goes to the chat named before the <code>&gt;</code> when you press Enter. That chat stays the same until you choose another, also when somebody else writes to you.</p>
 ${table([
     ['<code>/chats</code>', 'Your chats, with numbers'],
     ['<code>/to 2</code> or <code>/to leo</code>', 'Write to this chat'],
     ['<code>/read 50</code>', 'The last messages of this chat'],
-    ['<code>/file photo.jpg</code>', 'Send a file'],
+    ['<code>/file ~/photo.jpg</code>', 'Send a file'],
     ['<code>/save</code>', 'Save the newest file of this chat'],
     ['<code>/help</code>', 'All commands'],
     ['<code>/quit</code>', 'End'],
   ])}
+${shot('line-files', 'Plain lines: a file is sent to Leo, then the chat with Amara is opened and her file is saved', 'Sending a file to Leo, then saving the one from Amara.')}
+<p>A line that begins with <code>//</code> is sent with one <code>/</code>, so you can also write “/chats” to somebody. A name after <code>/to</code> may be a part of it; if several chats fit, nothing is chosen and they are listed.</p>
 <p>A chat counts as read when you press Enter in it, not when a message is printed. Several pasted lines are one message, and it goes out when you press Enter. What was printed stays in the history of your terminal, also messages that are deleted or disappear later. Replies, reactions, editing and new chats are in the full screen only.</p>`],
   ['Send from scripts', `<p>Once the computer is linked, a script can send messages and files to your chats:</p>
 ${sh(`capetown send @leo "The backup is done"
 capetown send "Family" --file photo.jpg "Look at this"
 df -h | capetown send saved -
 journalctl -u nginx -n 200 | capetown send @leo --file - --as nginx.log`)}
+${shot('send', 'Three send commands, the exit code 0, and the latest messages of the chat with Leo', 'A text, the output of another command, and a file. A command that worked says nothing; <code>read</code> shows what arrived.')}
 <p>The first word after <code>send</code> says where: a <code>@username</code> you have a chat with, the exact title of a group, <code>saved</code> for your Saved Messages, or the id of a chat from <code>capetown chats</code>. GateCape remembers which chat a name meant the first time, and refuses if it later means another one. In scripts the id is the safest choice, because it never changes. A script cannot start a new chat with somebody; do that in the messenger first.</p>
 <p>From cron, write the full path, because cron does not know your <code>PATH</code>:</p>
 ${sh(`15 3 * * *  /usr/local/bin/backup.sh || $HOME/.local/bin/capetown send saved "Backup failed on $(hostname)"`)}
+<p>Or tell yourself when something long has ended:</p>
+${sh(`make -j8; capetown send saved "Build ended with code $?"`)}
 <p>The command waits until the message has reached the server. If it cannot be reached, the message is taken back and the command says so with its exit code, so nothing goes out hours later by surprise. If the connection breaks just while sending, nobody can say whether the message arrived, and the command tells you that.</p>
 ${table([['<code>0</code>', 'Done'], ['<code>1</code>', 'Failed, the reason is printed'], ['<code>2</code>', 'The command was written wrongly'], ['<code>3</code>', 'This computer is not linked'], ['<code>75</code>', 'No connection, try again later']])}`],
-  ['Other commands', `${table([
+  ['Other commands', `${shot('chats', 'The commands chats and status with their answers', 'The first column of <code>chats</code> is the id for scripts, then come the new messages and the name.')}
+${table([
     ['<code>capetown chats</code>', 'Lists your chats with their ids'],
     ['<code>capetown read &lt;chat&gt; -n 50</code>', 'Prints the latest messages. Nothing is marked as read'],
     ['<code>capetown status</code>', 'The account and the number of unread messages'],
@@ -110,6 +155,14 @@ ${table([['<code>0</code>', 'Done'], ['<code>1</code>', 'Failed, the reason is p
 <li>While GateCape is open, commands of the same user work without the passphrase.</li>
 <li>Other users of the computer can see the words of a running command. Send anything private through the pipe.</li>
 <li>To shut a computer out, remove it on your phone under Settings, Devices. It deletes its chats the next time GateCape runs there.</li></ul>`],
+  ['When something is wrong', `${table([
+    ['The QR code looks torn or does not fit', 'Make the window larger or the letters smaller, then run <code>capetown link</code> again'],
+    ['“This computer is not linked to an account”', 'Run <code>capetown link</code>. If it was linked before, somebody removed this device under Settings, Devices, or you signed out'],
+    ['“GateCape is already running with this account”', 'It is open in another terminal of the same user, perhaps in <code>tmux</code> or <code>screen</code>. Close it there, or use the commands, which work beside it'],
+    ['“Offline” in the last row', 'What you write waits and goes out when the connection is back'],
+    ['“capetown: command not found”', 'The installer named the folder. Add it to your <code>PATH</code>, or start the program with its full path'],
+    ['No colours wanted', 'Start it with <code>NO_COLOR=1 capetown</code>'],
+  ])}`],
   ['What it does not do', `<ul><li>Calls, games, stories, stickers and view-once messages are named in the chat, and you open them in the app. Voice and video messages can be saved as files.</li>
 <li>You cannot create an account in the terminal, and a device without another one to approve it cannot join.</li>
 <li>While it is open, your contacts see you online.</li>
@@ -128,6 +181,5 @@ const id = (h: string) => `terminal-${h.toLowerCase().replace(/[^a-z0-9]+/g, '-'
 /** The parts of the manual, for the list of contents of the documentation page. */
 export const terminalParts = (): { id: string; title: string }[] => PARTS.map(([h]) => ({ id: id(h), title: h }));
 export const terminalSection = () => `<h2 id="terminal">GateCape in the terminal</h2>
-<p>Your chats and groups with the keyboard only, on Linux, macOS and FreeBSD, on your own computer or over SSH. And one command that lets your scripts write to you, end-to-end encrypted.</p>
-<figure class="term"><img src="/terminal.webp" width="1800" height="978" alt="A terminal window: a list of chats on the left, the group Weekend hike on the right, and a message being typed" loading="lazy"></figure>
+<p>Your chats and groups with the keyboard only, on Linux, macOS and FreeBSD, on your own computer or over SSH. Use it as a full screen or as plain lines, and let your scripts write to you, all end-to-end encrypted.</p>
 ${PARTS.map(([h, html]) => `<h3 id="${id(h)}">${h}</h3>\n${html}`).join('\n')}`;

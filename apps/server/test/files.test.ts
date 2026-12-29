@@ -165,6 +165,22 @@ await files.writeMeta(big2, { owner: other });
 await pool.query(`UPDATE attachments SET stores = '{there}' WHERE id=$1`, [big2]);
 check('nor more than an upload may be', (await files.openBlob(big2)) === null && !(await exists(big2)));
 (config as { maxAttachmentBytes: number }).maxAttachmentBytes = max;
+// A server with little free disk keeps no copies and passes the file on instead.
+process.env.FILE_FREE_BYTES = String(2 ** 60);
+const slim = randomUUID();
+await files.writeMeta(slim, { owner: other });
+await pool.query(`UPDATE attachments SET stores = '{there}' WHERE id=$1`, [slim]);
+const passed = await files.openBlob(slim);
+let through = 0;
+if (passed) for await (const b of passed.stream) through += (b as Buffer).length;
+check('a server short of room passes a file on and keeps no copy', passed?.size === 2000 && through === 2000 && !(await exists(slim)) && (await row(slim)).stores.join() === 'there' && (await files.sync()) === 0);
+delete process.env.FILE_FREE_BYTES;
+// A node on a server with other work takes no uploads (deploy/nodes.sh sends them to the first server).
+const away = randomUUID();
+await files.writeMeta(away, { owner: other });
+(config as { away: boolean }).away = true;
+check('a node elsewhere takes no upload', (await files.takeUpload(away, body(10), 10)) === 'failed' && !(await exists(away)));
+(config as { away: boolean }).away = false;
 // The far store stops saying that it is up: nothing is asked of it.
 await tablePut('file-stores', 'far-node', { node: 'far-node', store: 'there', at: Date.now() - 120_000 }, 60_000);
 asked = 0;

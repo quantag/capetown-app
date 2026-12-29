@@ -13,6 +13,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { allowed, pageOf, readRemote, remoteText, repoName, workUrl } from '../src/lib/git/remote';
 import { checkPack } from '../src/lib/git/packCheck';
 import { diff } from '../src/lib/git/diff';
+import { judged, mayAccept, placeOf } from '../src/lib/git/certs';
 import type { Work } from '../src/lib/git/worker';
 
 const git = (dir: string, ...a: string[]) => execFileSync('git', a, { cwd: dir, encoding: 'utf8', env: { ...process.env, GIT_CONFIG_GLOBAL: '/dev/null', GIT_AUTHOR_NAME: 'Ada', GIT_AUTHOR_EMAIL: 'ada\x40example.org', GIT_COMMITTER_NAME: 'Ada', GIT_COMMITTER_EMAIL: 'ada\x40example.org' } }).trim();
@@ -190,12 +191,14 @@ describe('differences', () => {
 /** What the door to a server asks for, with the server's answers played here. */
 const asked: { method: string; host: string; path: string; headers: [string, string][] }[] = [];
 let answers: { status: number; reason: string; headers: Record<string, string>; body: Uint8Array }[] = [];
+const store = vi.hoisted(() => new Map<string, unknown>());
+vi.mock('../src/lib/storage', () => ({ secureGet: async (k: string) => structuredClone(store.get(k)), secureSet: async (k: string, v: unknown) => { store.set(k, structuredClone(v)); } }));
 vi.mock('../src/lib/git/http', () => ({ ask: async (q: any) => { asked.push(q); return answers.shift(); } }));
 
 describe('a server that sends on', () => {
   const r = { kind: 'https' as const, host: 'git.example.org', path: 'owner/old.git' }, tail = '/info/refs?service=git-upload-pack', none = new Uint8Array();
   const answer = (status: number, location?: string, reason = '') => ({ status, reason, headers: location === undefined ? {} : { location } as Record<string, string>, body: none });
-  const door = async (list: typeof answers, moved = (_: string) => {}) => { const { httpsDoor } = await import('../src/lib/git/https'); asked.length = 0; answers = list; return httpsDoor(r, false, { user: 'amy', token: 'secret-token-1' }, new AbortController().signal, () => {}, moved); };
+  const door = async (list: typeof answers, moved = (_: string) => {}) => { const { httpsDoor } = await import('../src/lib/git/https'); asked.length = 0; answers = list; return httpsDoor(r, false, { user: 'amy', token: 'secret-token-1' }, new AbortController().signal, () => {}, moved, { known: async () => undefined, ask: async () => false, keep: async () => {} }); };
 
   it('is followed to another path of the same host, once, and the rest of this action goes there', async () => {
     let to = '';
@@ -223,5 +226,65 @@ describe('a server that sends on', () => {
   it('does not show the token in what the server says', async () => {
     const d = await door([answer(403, undefined, `no secret-token-1 ${btoa('amy:secret-token-1')}`)]);
     expect((await d.go('git-upload-pack', true, [], none)).reason).not.toMatch(/secret-token-1|YW15/);
+  });
+});
+
+describe('a certificate that browsers would not take', () => {
+  const A = 'a'.repeat(64), B = 'b'.repeat(64), r = { host: 'git.example.org', port: 8443 };
+  const shown = (print: string, faults: string[] = ['expired']) => ({ print, trusted: !faults.length, faults, der: new Uint8Array() });
+  /** Plays connections that show `certs` one after the other. `sent` counts those that were gone on with. */
+  const play = (certs: ReturnType<typeof shown>[], known?: string, yes = true) => {
+    const p = { sent: 0, tried: 0, asked: [] as string[][], kept: [] as string[], go: () => judged(r, { known: async () => p.kept.at(-1) ?? known, ask: async (q) => { p.asked.push(q.faults); return yes; }, keep: async (x) => { p.kept.push(x); } }, new AbortController().signal, async (cert) => { const c = certs[Math.min(p.tried++, certs.length - 1)], no = cert(c); if (no) throw new Error(no); p.sent++; return 'done'; }) };
+    return p;
+  };
+  it('is asked about once, kept, and then the only one', async () => {
+    const p = play([shown(A, ['expired', 'name'])]);
+    expect(await p.go()).toBe('done'); expect(await p.go()).toBe('done');
+    expect(p).toMatchObject({ asked: [['expired', 'name']], kept: [A], sent: 2, tried: 3 });
+  });
+  it('gets nothing after a no', async () => {
+    const p = play([shown(A)], undefined, false);
+    await expect(p.go()).rejects.toThrow(/has expired/); expect(p).toMatchObject({ sent: 0, kept: [], tried: 1 });
+  });
+  it('ends the connection when it is another one than was accepted, with no question', async () => {
+    const p = play([shown(B)], A);
+    await expect(p.go()).rejects.toThrow(/another certificate than the one you accepted/); expect(p).toMatchObject({ sent: 0, asked: [], kept: [] });
+  });
+  it('is not taken when the server shows a third one right after the yes', async () => {
+    const p = play([shown(A), shown(B)]);
+    await expect(p.go()).rejects.toThrow(/another certificate/); expect(p).toMatchObject({ sent: 0, kept: [A] }); expect(p.asked.length).toBe(1);
+  });
+  it('needs no question once it is in order, and that one counts from then on', async () => {
+    const p = play([shown(B, [])], A); await p.go(); expect(p).toMatchObject({ sent: 1, asked: [], kept: [B] });
+    const q = play([shown(B, [])]); await q.go(); expect(q).toMatchObject({ sent: 1, asked: [], kept: [] });
+  });
+  it('is never taken for a large public service', async () => {
+    for (const h of ['github.com', 'api.github.com', 'gitlab.com']) expect(mayAccept(h)).toBe(false);
+    expect(mayAccept('notgithub.com')).toBe(true); expect(placeOf({ host: 'h' })).toBe('h:443');
+    let asked = false;
+    await expect(judged({ host: 'github.com' }, { known: async () => A, ask: async () => (asked = true), keep: async () => {} }, new AbortController().signal, async (cert) => { const no = cert(shown(A)); if (no) throw new Error(no); })).rejects.toThrow(/Somebody may stand in between/);
+    expect(asked).toBe(false);
+  });
+  it('goes to the other devices, but never replaces one that is known there', async () => {
+    const { certOf, forgetCert, gitItems, keepCert, loadBook, takeGit } = await import('../src/lib/git/store');
+    const id = (n: number) => `00000000-0000-4000-8000-00000000000${n}`, now = Date.now(), item = (n: number, place: string, print: string) => ({ k: 'git.cert', id: id(n), v: now, d: { place, print } });
+    await keepCert('git.example.org:443', A);
+    expect((await gitItems()).filter((i) => i.k === 'git.cert')).toMatchObject([{ d: { place: 'git.example.org:443', print: A } }]);
+    await takeGit([item(1, 'git.example.org:443', B), item(2, 'other.example.org:443', B), item(3, 'x y:1', B), item(4, 'third.example.org:443', 'zz')]);
+    const b = await loadBook();
+    expect(certOf(b, 'git.example.org:443')).toBe(A); expect(certOf(b, 'other.example.org:443')).toBe(B); expect(b.certs.length).toBe(2);
+    await takeGit([{ k: 'git.cert', id: b.certs.find((c) => c.print === A)!.id, v: now + 5000, gone: true }]);
+    expect(certOf(await loadBook(), 'git.example.org:443')).toBeUndefined();
+    await forgetCert('other.example.org:443'); expect((await loadBook()).certs).toEqual([]);
+  });
+});
+
+describe('a user name and a password', () => {
+  it('may be what people really have', async () => {
+    const { secretOk, userOk } = await import('../src/lib/git/store');
+    for (const p of ['p\u00e4ss w\u00f6rd 1!', ' x ', '\u043f\u0430\u0440\u043e\u043b\u044c']) expect(secretOk(p), p).toBe(true);
+    for (const p of ['', '   ', 'a\nb', 'a\0', 'x'.repeat(1001)]) expect(secretOk(p), p).toBe(false);
+    for (const u of ['admin', 'HOUSE\\amy', 'amy smith', 'amy\x40example.org']) expect(userOk(u), u).toBe(true);
+    for (const u of ['', 'a:b', 'a\nb']) expect(userOk(u), u).toBe(false);
   });
 });

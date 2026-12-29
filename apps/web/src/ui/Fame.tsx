@@ -43,7 +43,7 @@ export default function FameTable({ game: first, opt: firstOpt, onClose }: { gam
   const joined = !!st.name, form = !st.removed && (!joined || edit) && st.name !== undefined;
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className={`modal gamemodal gamedialog fame g-${game}`} onClick={(e) => e.stopPropagation()} data-fame={game} data-fame-opt={opt}>
+      <div translate="no" className={`modal gamemodal gamedialog fame g-${game}`} onClick={(e) => e.stopPropagation()} data-fame={game} data-fame-opt={opt}>
         <GameHead dialog game={game} title="Hall of fame" fame={false} onClose={onClose} />
         <div className="body">
           <select name="fame-game" aria-label="Game" value={game} onChange={(e) => pick(e.target.value as FameGameId)}>

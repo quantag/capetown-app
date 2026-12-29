@@ -26,7 +26,7 @@ try {
     let all = true;
     const bad = (id, what) => { all = false; console.log(id, what); };
     for (const id of IDS) {
-      await p.click(`a.gplay[data-game=${id}]`);
+      await p.click(`a.gplay[data-game=${id}]`); await p.locator(`[data-try=${id}]`).first().click();
       await p.waitForSelector(`[data-rules=${id}]`);
       if (await p.$(GAME)) bad(id, 'the game is open behind its rules');
       await p.waitForTimeout(480);
@@ -45,14 +45,15 @@ try {
       if (await p.$('[data-rules]')) bad(id, 'the scroll stays');
       await p.click(`${GAME} button[aria-label="Close"]`);
       await p.waitForSelector(GAME, { state: 'detached' });
-      await p.click(`a.gplay[data-game=${id}]`);
+      await p.locator(`[data-try=${id}]`).first().click();
       await p.waitForSelector(GAME);
       if (await p.$('[data-rules]')) bad(id, 'tells the rules a second time');
       await p.click(`${GAME} button[aria-label="Close"]`);
       await p.waitForSelector(GAME, { state: 'detached' });
+      await p.goBack(); await p.waitForSelector(`a.gplay[data-game=${id}]`);
     }
     check(`${name}: every game tells its rules once, before it starts`, all);
-    await p.goto(`${URL}/games/maze/`);
+    await p.goto('about:blank'); await p.goto(`${URL}/games/maze/#play`);
     await p.waitForSelector(GAME);
     check(`${name}: not again after a reload`, !(await p.$('[data-rules]')));
     await ctx.close();
@@ -61,12 +62,12 @@ try {
   await ctx.addInitScript(() => { window.__rules = true; });
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(e.message));
-  await p.goto(`${URL}/games/blocks/`);
+  await p.goto('about:blank'); await p.goto(`${URL}/games/blocks/#play`);
   await p.waitForSelector('[data-rules=blocks]');
   await p.keyboard.press('Enter');
   await p.waitForSelector('.gamemodal.blocks');
   check('Enter puts the scroll away, and does not press anything in the game', (await p.getAttribute('.gamemodal.blocks', 'data-blocks')) === 'paused');
-  await p.goto(`${URL}/games/maze/`);
+  await p.goto('about:blank'); await p.goto(`${URL}/games/maze/#play`);
   await p.waitForSelector('[data-rules=maze]');
   await p.keyboard.press('Escape');
   await p.waitForSelector('.gamemodal.maze');

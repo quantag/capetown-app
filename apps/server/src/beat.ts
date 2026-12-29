@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { share } from './newcomer.js';
 import type { FastifyInstance } from 'fastify';
 import { createHash, randomBytes } from 'node:crypto';
 import { connect } from 'node:net';
@@ -143,7 +144,7 @@ export async function beats(app: FastifyInstance) {
         await c.query('COMMIT');
         return { ok: true };
       }
-      if (!had && (await c.query('SELECT count(*)::int AS n FROM probe_beats WHERE user_id=$1', [userId])).rows[0].n >= (admin ? BEATS_ADMIN : BEATS)) {
+      if (!had && (await c.query('SELECT count(*)::int AS n FROM probe_beats WHERE user_id=$1', [userId])).rows[0].n >= (admin ? BEATS_ADMIN : share(req.session!.fresh, BEATS))) {
         await c.query('ROLLBACK');
         return reply.code(409).send({ error: `GateCape takes reports of ${admin ? BEATS_ADMIN : BEATS} servers at most for one account.`, code: 'full' });
       }

@@ -134,7 +134,7 @@ export function Apps({ title, photo, sub, onSub, find }: { /** Shows only the ga
   };
   // One game in the list: a card in the game's own colour with its mark.
   const card = (id: GameId, name: string, hint: string, open: () => void) => (
-    <button key={id} className={`gamecard g-${id}`} name={`app-${id}`} onClick={open}>
+    <button key={id} translate="yes" className={`gamecard g-${id}`} name={`app-${id}`} onClick={open}>
       <span className="gmark" aria-hidden="true"><Icon d={I[id]} size={26} stroke={1.9} /></span>
       <CardArt game={id} />
       <span className="rowtitle">{name}</span>

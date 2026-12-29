@@ -132,6 +132,16 @@ export async function move(o: Open, items: Item[], i: Item, to: string | null): 
   if (i.folder && to && within(items, i.id).some((x) => x.id === to)) throw new Error('A folder cannot be moved into itself.');
   await put(o, i.id, { ...i.meta, n: freeName(items.filter((x) => x.id !== i.id), to, i.name), p: to }, { v: i.v });
 }
+/** A new folder and a new name in one step (FM). `instead` holds that name now: the caller takes it away afterwards. */
+export async function moveAs(o: Open, items: Item[], i: Item, to: string | null, typed: string, instead?: Item): Promise<string> {
+  mine();
+  const name = cleanName(typed);
+  if (!name) throw new Error('Give it a name.');
+  if (i.folder && to && within(items, i.id).some((x) => x.id === to)) throw new Error('A folder cannot be moved into itself.');
+  if (taken(items.filter((x) => x.id !== instead?.id), to, name, i.id)) throw new Error('There is something with this name here already.');
+  await put(o, i.id, { ...i.meta, n: name, p: to }, { v: i.v });
+  return name;
+}
 /** Deletes files and folders with everything in them. Gives what the Disk holds afterwards, in bytes. */
 export async function remove(items: Item[], which: Item[]): Promise<number> {
   mine();

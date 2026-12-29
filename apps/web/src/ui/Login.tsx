@@ -12,12 +12,16 @@ import { appLink, marketLink } from '../lib/place';
 import { wantsChat } from '../lib/page';
 import { openedProfile } from '../lib/profileLink';
 import { INFO_URL } from '../lib/site';
+import { named, present } from '../lib/addresses';
 import { passkeysSupported } from '../lib/passkeys';
 import { otherAccounts, switchTo } from '../lib/accounts';
 import { nativeGoogle, nativeGoogleSignIn } from '../lib/nativeApp';
 import { loadGis } from '../lib/gis';
 import { OUTSIDE_NAME, outsideOffered, outsideReturn, outsideStart, type Outside } from '../lib/outside';
 import { LinkByQr } from './LinkDevice';
+import { insideOtherApp } from '../lib/leaveApp';
+import { ownOffered } from '../lib/ownSign';
+import { LeaveApp, OwnForm, RecoverForm } from './OwnSignIn';
 import { newExchange, onBrowserAnswer, openInBrowser, viaBrowser, type Exchange } from '../lib/windowsSignIn';
 
 /** Our own "Continue with Google", for our programs, where Google's button cannot be used. */
@@ -95,8 +99,17 @@ function OpensApp() {
   const link = appLink();
   if (!link?.folder || hasWork()) return null; // WorkHint says it then
   const one = link.folder === 'games' ? 'game' : 'tool', word = link.id ? one : link.folder;
-  return <p className="muted small" data-opensapp>{link.id ? `The ${one} opens` : `The ${word} open`} after you sign in. {!!link.id && siteTool(link.id)?.account ? 'Before that, ' : 'Without an account, '}<a href={`${INFO_URL}${location.pathname.replace(/^\/apps/, '')}`}>{link.folder === 'games' ? 'play' : !link.id ? 'use them' : siteTool(link.id)?.account ? 'read about it' : 'use it'} at {new URL(INFO_URL).host}</a>.</p>;
+  return <p className="muted small" data-opensapp>{link.id ? `The ${one} opens` : `The ${word} open`} after you sign in. {!!link.id && siteTool(link.id)?.account ? 'Before that, ' : 'Without an account, '}<a href={INFO_URL + present(named(location.pathname) ?? { list: 'apps' })}>{link.folder === 'games' ? 'play' : !link.id ? 'use them' : siteTool(link.id)?.account ? 'read about it' : 'use it'} at {new URL(INFO_URL).host}</a>.</p>;
 }
+
+/** A person and a key, for the passkey button. */
+export const PasskeyMark = () => (
+  <svg className="outsidemark" width="20" height="20" viewBox="0 0 24 24" fill="#2f6fed" aria-hidden="true">
+    <circle cx="9.5" cy="6.5" r="4.5" />
+    <path d="M9.5 13C5 13 1 15.6 1 19v2h13v-4.6a5.6 5.6 0 0 1-1.2-3A13 13 0 0 0 9.5 13z" />
+    <path fillRule="evenodd" d="M18.5 9a4 4 0 0 0-1.7 7.6V22l1.9 1.8 2.1-2-1.2-1.3 1.2-1.3-1-1.1.5-1.5A4 4 0 0 0 18.500 9zm0 2.300a1.300 1.300 0 1 1 0 2.600 1.300 1.300 0 0 1 0-2.600z" />
+  </svg>
+);
 
 /** A small sign for the button of an outside service, drawn here: four squares, or a green disc with the letters iD. */
 export function OutsideMark({ kind }: { kind: Outside }) {
@@ -168,6 +181,11 @@ export function Login({ bare }: { bare?: boolean } = {}) {
   const [fromDevice, setFromDevice] = useState(location.hash !== '#service');
   const [useCode, setUseCode] = useState(false);
   const [qr, setQr] = useState(false);
+  const own = ownOffered(cfg);
+  const [away, setAway] = useState(insideOtherApp);
+  const [keyed, setKeyed] = useState(false);
+  // Message was pressed on this profile: the new account goes straight into the chat.
+  const page = openedProfile(), to = page && page !== '?' && wantsChat(page) ? page : undefined;
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
     setError(null);
@@ -229,6 +247,15 @@ export function Login({ bare }: { bare?: boolean } = {}) {
     </div>
   );
 
+  // Another app's window: neither passkeys nor Google work there, so the way out comes first.
+  if (away) return bare ? <div className="card login"><LeaveApp to={to} onStay={() => setAway(false)} /></div>
+    : <div className="center"><div className="card login"><img src="/icon-192.png" width={72} height={72} alt="" /><LeaveApp to={to} onStay={() => setAway(false)} /></div></div>;
+
+  if (keyed) {
+    const page = <div className="card login"><h2>Recovery key</h2><RecoverForm busy={busy} run={run} onBack={() => { setKeyed(false); setError(null); }} />{busy && <div className="spinner" />}{error && <p className="error">{error}</p>}</div>;
+    return bare ? page : <div className="center">{page}</div>;
+  }
+
   if (qr) {
     const page = <LinkByQr onBack={() => setQr(false)} />;
     return bare ? page : <div className="center">{page}</div>;
@@ -250,20 +277,27 @@ export function Login({ bare }: { bare?: boolean } = {}) {
       <div className="card login">
         {!bare && <>
           <img src="/icon-192.png" width={72} height={72} alt="" />
-          <h1>GateCape</h1>
-          <p className="muted">Private chat and calls. Messages, files and calls are end-to-end encrypted: only your devices hold the keys.</p>
-          <OpensApp />
+          <h1 {...(to ? { 'data-opensprofile': '' } : {})}>{to ? `Message @${to}` : 'GateCape'}</h1>
+          {!to && <p className="muted">Private chat and calls. Messages, files and calls are end-to-end encrypted: only your devices hold the keys.</p>}
+          {!(to && own) && <OpensApp />}
         </>}
         <RecordHint /><WorkHint />
         {bare && <h2>Open GateCape</h2>}
-        {bare && <p className="muted small">Free. {outsideOffered().length ? 'Continue with an account you already have.' : 'Continue with your Google account.'}</p>}
+        {bare && <p className="muted small">Free. {own ? 'Choose a name, or continue with an account you already have.' : outsideOffered().length ? 'Continue with an account you already have.' : 'Continue with your Google account.'}</p>}
+        {own && !browser && <><OwnForm busy={busy} run={run} to={to} /><p className="ownor"><span>Or continue with</span></p></>}
+        {!browser && cfg.passkeys && passkeysSupported() && <button className="secondary passkeybtn" disabled={busy} onClick={() => run(() => engine.loginPasskey())}><PasskeyMark />Continue with a passkey</button>}
         {browser && cfg.googleClientId ? <BrowserSignIn passkey={!!cfg.passkeys && passkeysSupported()} disabled={busy} failed={setError} here={() => setHere(true)} done={(token) => run(() => engine.loginToken(token))} />
           : viaApp ? <NativeGoogleButton clientId={cfg.googleIosClientId!} disabled={busy} failed={setError} done={(credential) => run(() => engine.loginGoogle(credential))} />
           : cfg.googleClientId ? <div ref={btn} className="gbtn" /> : <p className="muted small">Google sign-in is not configured on this server.</p>}
         {!browser && outsideOffered().map((k) => (
           <button key={k} className="secondary outsidebtn" name={k} disabled={busy} onClick={() => run(() => outsideStart(k, 'login'))}><OutsideMark kind={k} />Continue with {OUTSIDE_NAME[k]}</button>
         ))}
-        {!browser && cfg.passkeys && passkeysSupported() && <button className="secondary passkeybtn" disabled={busy} onClick={() => run(() => engine.loginPasskey())}>Use a passkey</button>}
+        {!browser && cfg.passkeys && passkeysSupported() && (cfg.rpBefore || own) && (
+          <div className="ownmore">
+            {cfg.rpBefore && <button className="link" name="olderpasskey" disabled={busy} onClick={() => run(() => engine.loginPasskey(true))}>Use an older passkey</button>}
+            {own && <button className="link" name="haskey" disabled={busy} onClick={() => { setError(null); setKeyed(true); }}>Lost your passkey?</button>}
+          </div>
+        )}
         {cfg.qrLink && <button className="link qrlogin" disabled={busy} onClick={() => { setError(null); setQr(true); }}>Already on another device? Link with a QR code</button>}
         {cfg.devLogin && (
           <form onSubmit={dev} className="devlogin">
@@ -278,7 +312,7 @@ export function Login({ bare }: { bare?: boolean } = {}) {
         {otherAccounts().length > 0 && (
           <div className="backto">
             <p className="muted small">Adding another account. Your other {otherAccounts().length === 1 ? 'account stays' : 'accounts stay'} signed in.</p>
-            {otherAccounts().map((a) => <button key={a.slot} className="link" onClick={() => switchTo(a.slot)}>Back to {a.name}</button>)}
+            {otherAccounts().map((a) => <button key={a.slot} className="link" onClick={() => switchTo(a.slot)}>Back to <span translate="no">{a.name}</span></button>)}
           </div>
         )}
       </div>

@@ -145,7 +145,7 @@ export default function Ebook({ guest = false, onClose }: { guest?: boolean; onC
           </div>
           {busy && <p className="small muted" role="status" data-ebook-busy>{busy}</p>}
           {err && <p className="error small" role="alert">{err}</p>}
-          {list && list.length > 0 && <div className="ebgrid">
+          {list && list.length > 0 && <div className="ebgrid" translate="no">
             {list.map((b) => (
               <div key={b.id} className={`ebbook${b.here ? '' : ' away'}`} data-book={b.title} data-format={b.format} data-here={b.here ? 'yes' : 'no'} data-read={b.place ? Math.round(b.place.p * 100) : undefined}>
                 <button className="ebcover" name="ebook-item" title={b.here ? `Read "${b.title}"` : 'The file of this book is on another device'} onClick={() => void pick(b)} style={{ '--tint': tint(b.title) } as CSSProperties}>

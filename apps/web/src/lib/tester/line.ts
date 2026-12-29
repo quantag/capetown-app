@@ -14,7 +14,8 @@ import type { Target, Wire } from './http';
  * (apps/server/src/tester.ts), as it does for Mail. The encryption (TLS) starts and ends here in the browser
  * (crates/tls-wasm) and the service's certificate is checked here, for the name that was asked: GateCape's server
  * sees neither the address behind the host name, nor a header, a token, a body or an answer. Nothing is ever sent
- * before the encryption stands, and there is no way to go on with a certificate that was not accepted.
+ * before the encryption stands. A certificate that browsers would not take ends the connection; only Git (LineKind.cert)
+ * may go on with one, and only with the very one that the person has looked at and accepted for that server.
  */
 let ready: Promise<unknown> | null = null;
 const loadTls = () => (ready ??= init({ module_or_path: wasmUrl }).catch((e: unknown) => { ready = null; throw e; }));
@@ -47,7 +48,11 @@ const FRAME = 32 * 1024, WAIT_MS = 30_000;
 const testRoot = (): Uint8Array | undefined => { try { const r = import.meta.env.DEV && localStorage.getItem('mail-test-root'); return r ? unb64(r) : undefined; } catch { return undefined; } };
 
 /** Another tool's use of the same kind of line (the Calendar): its address at GateCape's server, and its own words where the Tester's do not fit. */
-export interface LineKind { path: string; why?: Record<string, string>; /** How long the service may be silent, where the usual half minute is too short. */ wait?: number }
+export interface LineKind { path: string; why?: Record<string, string>; /** How long the service may be silent, where the usual half minute is too short. */ wait?: number;
+  /** Decides about the certificate, after the handshake and before a single byte is written. Null: go on. Else the words for why not. Without it only a certificate that browsers take will do. */
+  cert?: (c: Shown) => string | null }
+/** The certificate a service showed. `faults`: what is wrong with it (crates/tls-wasm); none if the authorities that browsers trust vouch for it. */
+export interface Shown { /** SHA-256 of the certificate, in hex. */ print: string; trusted: boolean; faults: string[]; der: Uint8Array }
 /** Opens an encrypted connection to a service. `stop` ends it at any moment. */
 export async function openLine(t: Target, stop?: AbortSignal, kind: LineKind = { path: '/tester' }): Promise<Wire> {
   const why = (r: string): string | undefined => kind.why?.[r] ?? WHY[r];
@@ -92,11 +97,15 @@ export async function openLine(t: Target, stop?: AbortSignal, kind: LineKind = {
     await wait(() => opened);
     if (error) throw error;
     if (!opened) throw new LineError('The service does not answer at this address and port.');
-    try { tls = new Tls(t.host, testRoot()); } catch (e: any) { throw new LineError(String(e?.message ?? e)); }
+    try { tls = kind.cert ? Tls.shown(t.host, testRoot()) : new Tls(t.host, testRoot()); } catch (e: any) { throw new LineError(String(e?.message ?? e)); }
     flush();
     await wait(() => !tls!.handshaking());
     if (error) throw error;
     if (tls.handshaking()) throw new LineError(`${t.host} closed the connection before the encryption stood. Is this an https service?`);
+    if (kind.cert) {
+      const print = tls.print(), no = print ? kind.cert({ print, trusted: tls.trusted(), faults: tls.faults().split(',').filter(Boolean), der: tls.cert() }) : `${t.host} showed no certificate.`;
+      if (no) throw new LineError(no, 'certificate');
+    }
   } catch (e) { stop?.removeEventListener('abort', onStop); try { ws.close(); } catch { /* gone */ } throw e; }
   return {
     async write(b) {

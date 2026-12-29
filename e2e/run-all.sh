@@ -46,6 +46,9 @@ export BIG_FILES_URL=${BIG_FILES_URL:-http://localhost:9555/api}
 # MET Norway's forecasts, played by weather.mjs on this port.
 export WEATHER_URL=${WEATHER_URL:-http://localhost:9556/forecast}
 
+# The service with the machines of PC, played by pc.mjs on this socket.
+export PC=${PC:-admin} PC_KEY=${PC_KEY:-e2e-key-of-the-pcs-00000000000000000000} PC_DOOR=${PC_DOOR:-/tmp/e2e/pc.sock}
+
 # CelesTrak's orbits of satellites, played by astro.mjs on this port.
 export SKY_URL=${SKY_URL:-http://localhost:9558/gp}
 

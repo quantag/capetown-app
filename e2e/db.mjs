@@ -14,6 +14,7 @@ import { createRequire } from 'node:module';
 import { generateKeyPairSync, X509Certificate } from 'node:crypto';
 import { connect, createServer } from 'node:net';
 import { TLSSocket, createServer as tlsServer } from 'node:tls';
+import { columns, editing } from './fixtures/db-edit.mjs';
 import { certificates } from './fixtures/mail-servers.mjs';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const req = createRequire(new globalThis.URL('../apps/server/package.json', import.meta.url));
@@ -270,48 +271,78 @@ try {
   await A.click('button[name=db-next]'); await A.waitForFunction(() => /Rows 401 to 450/.test(document.querySelector('[data-range]')?.textContent ?? ''));
   check('pages: the last one ends the list', (await cells(A)).length === 50 && await A.isDisabled('button[name=db-next]'));
   await A.click('button[name=db-prev]'); await A.click('button[name=db-prev]'); await A.waitForFunction(() => /Rows 1 to 200/.test(document.querySelector('[data-range]')?.textContent ?? ''));
+  check('the pager says which page of how many, counted by itself', await until(async () => /of 3/.test(await A.textContent('[data-pager=top] [data-pages]'))) && await A.inputValue('[data-pager=top] input[name=db-page]') === '1' && /^450 in all/.test(await A.textContent('[data-count]')) && await A.isVisible('[data-pager=end]'));
+  await A.click('[data-pager=end] button[name=db-last]');
+  check('last page, and its rows keep their numbers', await until(async () => /Rows 401 to 450/.test(await A.textContent('[data-range]'))) && await A.textContent('[data-table=items] tbody tr:first-child .dbn') === '401');
+  await A.selectOption('[data-pager=top] select[name=db-size]', '50');
+  check('50 rows on a page, the same rows in sight', await until(async () => /of 9/.test(await A.textContent('[data-pager=top] [data-pages]'))) && await A.inputValue('[data-pager=top] input[name=db-page]') === '9' && await A.evaluate(() => localStorage.getItem('capetown.db.rows')) === '50');
+  await A.fill('[data-pager=top] input[name=db-page]', '3'); await A.press('[data-pager=top] input[name=db-page]', 'Enter');
+  check('a page by its number', await until(async () => /Rows 101 to 150/.test(await A.textContent('[data-range]'))));
+  await A.fill('[data-pager=top] input[name=db-page]', '99'); await A.press('[data-pager=top] input[name=db-page]', 'Enter');
+  check('a number past the end is the last page', await until(async () => /Rows 401 to 450/.test(await A.textContent('[data-range]'))));
+  await A.selectOption('[data-pager=top] select[name=db-size]', '200'); await A.click('[data-pager=top] button[name=db-first]'); await until(async () => /Rows 1 to 200/.test(await A.textContent('[data-range]')));
   await A.click('button[name=db-order][data-column=price]'); await A.click('button[name=db-order][data-column=price]');
   check('a press on a column sorts, a second one turns it', await until(async () => (await cells(A))[0]?.[2] === '675.00'));
   await A.fill('input[name=db-where]', `price < 10 AND name LIKE 'Item%'`); await A.click('button[name=db-refresh]');
   check('a condition narrows the rows', await until(async () => (await cells(A)).length === 5), String((await cells(A)).length));
-  await A.click('button[name=db-count]');
-  check('Count gives the exact number for the condition', await until(async () => /^5 in all/.test(await A.textContent('[data-count]'))));
+  check('the number in all is that of the condition', await until(async () => /^5 in all/.test(await A.textContent('[data-count]'))));
   await A.fill('input[name=db-where]', 'no_such_column = 1'); await A.click('button[name=db-refresh]'); await A.waitForSelector('[data-fault]');
   check('a wrong condition shows the database\u2019s own words', /no_such_column/.test(await A.textContent('[data-fault]')) && await A.getAttribute('[data-fault]', 'data-fault') === '42703');
   await A.fill('input[name=db-where]', ''); await A.click('button[name=db-refresh]'); await A.click('button[name=db-order][data-column=price]'); await A.click('button[name=db-order][data-column=id]');
   await until(async () => (await cells(A))[0]?.[0] === '1' && (await cells(A)).length === 200);
 
   await reset(); // (eight new lines a minute per account: the sections of this test are faster than that)
-  // ---------- changing a cell, deleting a row ----------
-  await A.click('.dbwin [data-grid] tbody tr:nth-child(2) td:nth-child(3)'); await A.waitForSelector('textarea[name=db-cell]');
-  check('a cell opens whole', await A.inputValue('textarea[name=db-cell]') === 'Item 2');
-  await A.fill('textarea[name=db-cell]', `O'Brien "x"; DROP TABLE ${SCHEMA}.items; --`); await A.click('button[name=db-cellsave]');
-  check('a changed cell is written to that row alone, as a value', await until(async () => (await pg.query(`SELECT name FROM ${SCHEMA}.items WHERE id = 2`)).rows[0].name.startsWith(`O'Brien "x"; DROP`)) && (await pg.query(`SELECT count(*)::int AS n FROM ${SCHEMA}.items WHERE name LIKE 'O''Brien%'`)).rows[0].n === 1 && await until(async () => /UPDATE 1/.test(await A.textContent('[data-said]').catch(() => ''))));
-  await until(async () => (await cells(A))[1]?.[1]?.startsWith(`O'Brien`));
-  await A.click('.dbwin [data-grid] tbody tr:nth-child(2) td:nth-child(5)'); await A.click('button[name=db-cellnull]');
-  check('Set to NULL', await until(async () => (await pg.query(`SELECT note FROM ${SCHEMA}.items WHERE id = 2`)).rows[0].note === null));
-  await until(async () => (await cells(A))[1]?.[3] === 'NULL');
-  await A.click('.dbwin [data-grid] tbody tr:nth-child(2) td:nth-child(4)'); await A.fill('textarea[name=db-cell]', 'not a number'); await A.click('button[name=db-cellsave]'); await A.waitForSelector('.sxask [role=alert]');
-  check('a value the column does not take: the database\u2019s words, and nothing changed', /numeric/.test(await A.textContent('.sxask [role=alert]')) && (await pg.query(`SELECT price::text FROM ${SCHEMA}.items WHERE id = 2`)).rows[0].price === '3.00');
-  await A.click('button[name=db-rowdelete]'); await A.click('button[name=db-rowdeleteyes]');
-  check('Delete the row asks once more and deletes that row alone', await until(async () => (await pg.query(`SELECT count(*)::int AS n FROM ${SCHEMA}.items`)).rows[0].n === 449) && (await pg.query(`SELECT count(*)::int AS n FROM ${SCHEMA}.items WHERE id = 2`)).rows[0].n === 0);
+  // ---------- editing in the grid: nothing is sent before Save ----------
+  await editing({ A, pg, SCHEMA, check, until, cells, shot });
+  // ---------- SQL of one's own in the open table ----------
+  const T = '[data-table=items]', tsql = `${T} textarea[name=db-tsql]`;
+  await rel(A, 'items'); await A.waitForSelector(`${T} [data-grid] tbody tr`);
+  check('the open table has an SQL field with the statement of the rows shown', (await A.inputValue(tsql)) === `SELECT * FROM "${SCHEMA}"."items" ORDER BY "id" LIMIT 200 OFFSET 0`, await A.inputValue(tsql));
+  await A.click(`${T} button[name=db-next]`);
+  check('it follows the page', await until(async () => /OFFSET 200$/.test(await A.inputValue(tsql))));
+  await A.fill(tsql, `SELECT count(*) AS many FROM ${SCHEMA}.items`); await A.click(`${T} button[name=db-trun]`); await A.waitForSelector(`${T} [data-tout] [data-tag]`);
+  const many = String((await pg.query(`SELECT count(*)::int AS n FROM ${SCHEMA}.items`)).rows[0].n);
+  check('any SQL runs there and shows its result in the same place', (await A.textContent(`${T} [data-tout] [data-grid]`)).includes(many) && !(await A.$(`${T} button[name=db-next]`)));
+  await A.fill(tsql, 'SELEC 1'); await A.keyboard.press('Control+Enter');
+  check('its faults are shown', await A.waitForSelector(`${T} [data-tout] [data-fault="42601"]`).then(() => true, () => false));
+  await A.fill(tsql, `UPDATE ${SCHEMA}.items SET note = 'by hand' WHERE id = 202`);
+  await A.waitForTimeout(300); check('nothing runs before Run', (await pg.query(`SELECT note FROM ${SCHEMA}.items WHERE id = 202`)).rows[0].note !== 'by hand');
+  await A.click(`${T} button[name=db-trun]`);
+  check('a statement that changes a row does so', await until(async () => /UPDATE 1/.test(await A.textContent(`${T} [data-tout] [data-tag]`))) && (await pg.query(`SELECT note FROM ${SCHEMA}.items WHERE id = 202`)).rows[0].note === 'by hand');
+  await A.click(`${T} button[name=db-trows]`);
+  check('back to the rows, read anew, with their own statement', await until(async () => /by hand/.test(await A.textContent(`${T} [data-grid]`))) && /OFFSET 200$/.test(await A.inputValue(tsql)) && !(await A.$(`${T} [data-tout]`)));
+  await A.fill(tsql, 'SELECT pg_sleep(30)'); await A.click(`${T} button[name=db-trun]`); await A.click(`${T} button[name=db-tstop]`);
+  check('Stop works there too', await A.waitForSelector(`${T} [data-tout] [data-fault="57014"]`, { timeout: 10_000 }).then(() => true, () => false));
+  await A.click(`${T} button[name=db-trows]`); await A.waitForSelector(`${T} [data-range]`); await shot(A, 'db-sql');
   await rel(A, 'nokey'); await A.waitForSelector('[data-table=nokey] [data-grid] tbody tr'); await A.click('[data-table=nokey] [data-grid] tbody td:nth-child(2)'); await A.waitForSelector('textarea[name=db-cell]');
-  check('a table with no key can be read, not changed', !(await A.$('button[name=db-cellsave]')) && !(await A.$('button[name=db-rowdelete]')));
+  check('a table with no key can be read, not changed, and says why', !(await A.$('button[name=db-cellsave]')) && !(await A.$('button[name=db-save]')) && /no primary key/.test(await A.textContent('[data-readonly]')));
   await A.click('.sxask button:has-text("Close")');
   await rel(A, 'we"ird; DROP TABLE x'); await A.waitForSelector('.dbwin [data-grid] tbody tr');
   check('a table with quotes and a statement in its name is only a name', (await heads(A)).join('|') === 'a b|c"d' && (await cells(A))[0].join() === '1,one' && (await pg.query(`SELECT count(*)::int AS n FROM ${SCHEMA}.items`)).rows[0].n === 449);
   await rel(A, 'items'); await A.click('button[name=db-tabstructure]'); await until(async () => /items_name/.test(await A.textContent('[data-table=items] .dbout').catch(() => '')));
   const st = await A.textContent('[data-table=items] .dbout');
   check('the structure: columns with types and the key, indexes, rules', /numeric\(10,2\)/.test(st) && /nextval/.test(st) && /items_name/.test(st) && /PRIMARY KEY \(id\)/.test(st), st.slice(0, 300));
+  await columns({ A, pg, SCHEMA, check, until, heads, shot });
   await rel(A, 'cheap'); await A.click('button[name=db-tabstructure]'); await A.waitForSelector('[data-view]');
   check('a view shows its definition', /price < 10/.test(await A.textContent('[data-view]')));
 
   await reset(); // (eight new lines a minute per account: the sections of this test are faster than that)
   // ---------- statements ----------
-  await run(A, `SELECT id, name FROM ${SCHEMA}.items ORDER BY id LIMIT 3;\nUPDATE ${SCHEMA}.items SET note = 'seen' WHERE id = 5;\nSELECT generate_series(1, 1500) AS n;`);
+  await run(A, 'BEGIN'); await rel(A, 'items'); await A.waitForSelector('[data-table=items] [data-grid] tbody tr'); await A.waitForTimeout(500);
+  check('inside a transaction of the person\u2019s nothing is counted by itself: a count that fails would end it', !!(await A.$('[data-table=items] button[name=db-count]')) && await A.getAttribute('[data-transaction]', 'data-transaction') === 'T');
+  await A.click('button[name=db-query]'); await run(A, 'ROLLBACK');
+  await pg.query(`CREATE SEQUENCE ${SCHEMA}.ran`); // how often a statement ran
+  await run(A, `SELECT nextval('${SCHEMA}.ran'), n FROM generate_series(1, 1500) AS n`);
+  const R = '[data-result="0"]';
+  check('the result of one\u2019s own SQL has pages', (await cells(A, R)).length === 200 && /of 8/.test(await A.textContent(`${R} [data-pages]`)) && !(await A.$(`${R} [data-caps]`)));
+  await A.click(`${R} button[name=db-last]`); check('its last page', (await cells(A, R)).length === 100 && (await cells(A, R)).at(-1)[1] === '1500' && await A.textContent(`${R} tbody tr:last-child .dbn`) === '1500');
+  await A.click(`${R} button[name=db-prev]`); await A.click(`${R} button[name=db-first]`);
+  check('turning its pages runs nothing again', (await cells(A, R))[0][1] === '1' && Number((await pg.query(`SELECT last_value FROM ${SCHEMA}.ran`)).rows[0].last_value) === 1500);
+  await pg.query(`DROP SEQUENCE ${SCHEMA}.ran`);
+  await run(A, `SELECT id, name FROM ${SCHEMA}.items ORDER BY id LIMIT 3;\nUPDATE ${SCHEMA}.items SET note = 'seen' WHERE id = 5;\nSELECT generate_series(1, 50500) AS n;`);
   const tags = await A.$$eval('[data-result] [data-tag]', (l) => l.map((x) => x.textContent));
-  check('several statements: every result, with the database\u2019s word', tags.join('|') === 'SELECT 3|UPDATE 1|SELECT 1500', tags.join('|'));
-  check('more rows than are shown is said', /500 more rows came/.test(await A.textContent('[data-result="2"] [data-caps]')) && (await cells(A, '[data-result="2"]')).length === 1000);
+  check('several statements: every result, with the database\u2019s word', tags.join('|') === 'SELECT 3|UPDATE 1|SELECT 50500', tags.join('|'));
+  check('more rows than are shown is said', /500 more rows came/.test(await A.textContent('[data-result="2"] [data-caps]')) && (await cells(A, '[data-result="2"]')).length === 200);
   await shot(A, 'db-statement');
   const [dl] = await Promise.all([A.waitForEvent('download'), A.click('[data-result="0"] button[name=db-csv]')]);
   const csv = await (async () => { const st2 = await dl.createReadStream(); let t = ''; for await (const c of st2) t += c; return t; })();
@@ -442,7 +473,7 @@ try {
   await open(A, 'Tunnel'); await typePw(A, PW); await unlock(A); await state(A, 'open', 25_000);
   check('through the tunnel: the SSH server connects onwards, and the database answers', ssh.forwards.at(-1) === `127.0.0.1:${port(inside)}` && /SSH tunnel, no TLS inside/.test(await A.textContent('[data-info]')), await A.textContent('[data-info]'));
   await A.click(`[data-schema="${SCHEMA}"] button[name=db-schema]`); await rel(A, 'items'); await A.waitForSelector('.dbwin [data-grid] tbody tr');
-  check('rows come through the tunnel', (await cells(A))[0].join() === '1,Item 1,1.50,note 1');
+  check('rows come through the tunnel', (await cells(A))[0].slice(0, 4).join() === '1,Item 1,1.50,note 1');
   await A.click('button[name=db-query]'); await A.fill('textarea[name=db-sql]', 'SELECT pg_sleep(40)'); await A.click('button[name=db-run]'); await A.waitForSelector('button[name=db-stop]');
   await new Promise((r) => setTimeout(r, 500));
   const fw = ssh.forwards.length;
@@ -469,6 +500,24 @@ try {
   await leave(A);
 
   await reset(); // (eight new lines a minute per account: the sections of this test are faster than that)
+  // ---------- one question of the Vault for one press ----------
+  // The SSH server's key in the Vault too, as most people have it: one press, one question for both secrets.
+  const moved = A.evaluate(async () => {
+    const ap = await import('/src/lib/vault/apps.ts'), st = await import('/src/lib/ssh/store.ts'), k = (await st.loadBook()).keys[0];
+    const [id] = await ap.vaultKeep([{ kind: 'ssh', name: k.name, public: k.public, print: k.print, secret: k.text }], 'To keep the key');
+    await st.change((b) => { b.keys[0].vault = id; b.keys[0].text = ''; delete b.keys[0].sealed; }); return !!id;
+  });
+  await A.waitForSelector('.vaskbox'); await unlock(A); check('(the key of the SSH server went into the Vault)', await moved); await lock(A);
+  await A.evaluate(() => { window.__asked = 0; new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.matches('.vaskbox') || n.querySelector('.vaskbox'))) window.__asked++; }).observe(document.body, { childList: true, subtree: true }); });
+  await open(A, 'Tunnel'); await A.waitForSelector('.vaskbox');
+  check('the question names both', /Tunnel and to its SSH server/.test(await A.textContent('.vaskbox')), await A.textContent('.vaskbox'));
+  await unlock(A); await state(A, 'open', 25_000);
+  check('the SSH key and the password of the database: the Vault is asked once', await A.evaluate(() => window.__asked) === 1, String(await A.evaluate(() => window.__asked)));
+  check('and it is shut again', await A.evaluate(async () => !(await import('/src/lib/vault/vault.ts')).isOpen()));
+  await A.click('button[name=db-close]'); await A.waitForSelector('.dbwin', { state: 'detached' });
+  check('the X closes DB and its connection', !(await A.$('button[name=db-new]')) && await until(async () => (await pg.query(`SELECT count(*)::int AS n FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND application_name ILIKE '%gatecape%'`)).rows[0].n === 0));
+  await A.click('button[name=tool-db]'); await A.waitForSelector('button[name=db-new]');
+  await reset();
   // ---------- remove, and a phone ----------
   await A.click('[data-conn="Nowhere"] button[name=db-edit]'); await A.click('button[name=db-remove]'); await A.click('button[name=db-removeyes]'); await A.waitForSelector('button[name=db-new]');
   check('a database is removed from the list', !(await A.$('[data-conn="Nowhere"]')) && !(await book(A)).conns.some((c) => c.name === 'Nowhere'));

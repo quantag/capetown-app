@@ -22,19 +22,19 @@ try {
   const ctx0 = await b.newContext({ javaScriptEnabled: false });
   const raw = await ctx0.newPage();
   await raw.goto(`${URL}/games/`);
-  check('list page without scripts', /^Free browser games/.test(await raw.title()) && (await raw.locator('a.gplay').count()) === 34 && (await raw.getAttribute('link[rel=canonical]', 'href')).endsWith('/games/'));
+  check('list page without scripts', /^Free browser games/.test(await raw.title()) && (await raw.locator('a.gplay').count()) === 34 && (await raw.getAttribute('link[rel=canonical]', 'href')).endsWith('/apps/games/'));
   const titles = new Set();
   for (const id of [...ONE, ...TWO]) {
     await raw.goto(`${URL}/games/${id}/`);
     const t = await raw.title(), h1 = await raw.textContent('h1'), canon = await raw.getAttribute('link[rel=canonical]', 'href'), ld = JSON.parse(await raw.textContent('script[type="application/ld+json"]'));
     titles.add(t);
-    if (!t.startsWith(h1) || !canon.endsWith(`/games/${id}/`) || ld['@type'] !== 'VideoGame' || !(await raw.textContent('.gseo')).includes('How to play')) check(`page of ${id} without scripts`, false);
+    if (!t.startsWith(h1) || !canon.startsWith('https://gatecape.com/apps/games/') || ld['@type'] !== 'VideoGame' || !(await raw.textContent('.gseo')).includes('How to play')) check(`page of ${id} without scripts`, false);
   }
   check('thirty-four game pages with their own titles', titles.size === 34);
   await raw.goto(`${URL}/games/mines`);
   check('address without the last slash', (await raw.title()).startsWith('Mines'));
   const map = await (await ctx0.request.get(`${URL}/sitemap.xml`)).text();
-  check('sitemap lists the games', map.includes('/games/</loc>') && [...ONE, ...TWO].every((id) => map.includes(`/games/${id}/</loc>`)));
+  check('sitemap lists the games', map.includes('/apps/games/</loc>') && ['chess', 'snake', '3d-blocks', 'pirates'].every((x) => map.includes(`/apps/games/${x}/</loc>`)) && !/gatecape\.com\/games/.test(map));
   await raw.goto(URL);
   check('home page links to the games', (await raw.locator('.seo a[href="/games/"]').count()) === 1 && (await raw.locator('.seo a[href="/games/chess/"]').count()) === 1);
   await ctx0.close();
@@ -50,22 +50,26 @@ try {
     check(`${name}: the page replaced the written words`, !(await p.$('.gseo')) && (await p.locator('a.gplay').count()) === 34);
     check(`${name}: nothing sideways`, await p.evaluate(() => document.querySelector('.gsite').scrollWidth <= innerWidth));
     await p.screenshot({ path: `${SHOTS}/list-${name}.png` }).catch(() => {});
-    // Every game for one opens from the list under its own address, shows its window, and closes back to the list.
+    // Every game for one has a page of its own, which opens nothing by itself; Play opens the window over it, and closing leads back to the page.
     let opened = true;
     for (const id of ONE) {
       await p.click(`a.gplay[data-game=${id}]`);
+      await p.waitForSelector(`[data-app-page=${id}]`);
+      if (await p.$('.gamemodal')) { opened = false; console.log('opens by itself:', id); }
+      await p.locator('[data-try]').first().click();
       await p.waitForSelector(`.gamemodal.${id}`);
       const fits = await p.evaluate((id) => { const r = document.querySelector(`.gamemodal.${id}`).getBoundingClientRect(); return r.left >= 0 && r.top >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1; }, id);
       if (new globalThis.URL(p.url()).pathname !== `/games/${id}/` || !fits || !(await p.title()).includes('free in your browser')) { opened = false; console.log('does not open:', id); }
       await p.waitForTimeout(150);
       await p.click(`.gamemodal.${id} button[aria-label="Close"]`);
       await p.waitForSelector(`.gamemodal.${id}`, { state: 'detached' });
-      if (new globalThis.URL(p.url()).pathname !== '/games/') { opened = false; console.log('does not close to the list:', id); }
+      if (p.url() !== `${URL}/games/${id}/` || !(await p.$('.appage'))) { opened = false; console.log('does not close to its page:', id, p.url()); }
+      await p.goBack(); await p.waitForSelector(`a.gplay[data-game=${id}]`);
     }
     check(`${name}: sixteen games for one open and close`, opened);
 
     // Doubles is played and kept: a move changes the board, and the game is there again after a reload of its address.
-    await p.goto(`${URL}/games/doubles/`);
+    await p.goto('about:blank'); await p.goto(`${URL}/games/doubles/#play`);
     await p.waitForSelector('.gamemodal.doubles');
     const board = () => p.evaluate(() => [...document.querySelectorAll('.gamemodal.doubles .dbltile[data-p]')].map((t) => `${t.dataset.p}:${t.dataset.v}`).sort().join(' '));
     const before = await board();
@@ -84,7 +88,7 @@ try {
     check(`${name}: Escape closes the note first`, !!(await p.$('.gamemodal.doubles')));
 
     // Chess for two at one device: the shortest mate, taking a move back, a new game, and the game kept over a reload.
-    await p.goto(`${URL}/games/chess/`);
+    await p.goto('about:blank'); await p.goto(`${URL}/games/chess/#play`);
     await p.waitForSelector('[data-gameboard=chess]');
     if ((await p.getAttribute('[data-gameboard=chess]', 'data-moves')) !== '0') { await p.click('button[name=lb-new]'); await p.waitForSelector('[data-gameboard=chess][data-moves="0"]'); }
     const sq = (n) => { const f = 'abcdefgh'.indexOf(n[0]), r = 8 - Number(n[1]); return r * 8 + f; };
@@ -142,11 +146,11 @@ try {
     await p.screenshot({ path: `${SHOTS}/chess-taken-${name}.png` }).catch(() => {});
     await p.click('button[name=lb-new]');
     // Checkers and Reversi: a first move each.
-    await p.goto(`${URL}/games/checkers/`); await p.waitForSelector('[data-gameboard=checkers]');
+    await p.goto('about:blank'); await p.goto(`${URL}/games/checkers/#play`); await p.waitForSelector('[data-gameboard=checkers]');
     if ((await p.getAttribute('[data-gameboard=checkers]', 'data-moves')) !== '0') await p.click('button[name=lb-new]');
     await p.click('.board .sq.can'); await p.click('.board .sq.target');
     check(`${name}: checkers, a move`, (await p.getAttribute('[data-gameboard=checkers]', 'data-moves')) === '1' && (await p.getAttribute('[data-gameboard=checkers]', 'data-turn')) === 'b');
-    await p.goto(`${URL}/games/reversi/`); await p.waitForSelector('[data-gameboard=reversi]');
+    await p.goto('about:blank'); await p.goto(`${URL}/games/reversi/#play`); await p.waitForSelector('[data-gameboard=reversi]');
     if ((await p.getAttribute('[data-gameboard=reversi]', 'data-moves')) !== '0') await p.click('button[name=lb-new]');
     check(`${name}: reversi, dark starts`, /Dark to move/.test(await p.textContent('[data-gamestatus]')) && (await p.getAttribute('.revcount', 'data-count')) === '2-2');
     await p.click('.board .sq.target');
@@ -154,7 +158,7 @@ try {
     await p.screenshot({ path: `${SHOTS}/reversi-${name}.png` }).catch(() => {});
     // Back and forward in the browser follow the games.
     await p.goto(`${URL}/games/`); await p.waitForSelector('a.gplay[data-game]');
-    await p.click('a.gplay[data-game=mines]'); await p.waitForSelector('.gamemodal.mines');
+    await p.click('a.gplay[data-game=mines]'); await p.locator('[data-try=mines]').first().click(); await p.waitForSelector('.gamemodal.mines');
     await p.goBack(); await p.waitForSelector('.gamemodal.mines', { state: 'detached' });
     await p.goForward(); await p.waitForSelector('.gamemodal.mines');
     check(`${name}: back and forward`, new globalThis.URL(p.url()).pathname === '/games/mines/');

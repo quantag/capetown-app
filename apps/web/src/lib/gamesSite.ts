@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Words of the public games pages: /games/ (the list) and /games/<id>/ (one game), open to everyone with no
+ * Words of the public games pages: the list and the page of each game (addresses: lib/addresses.ts), open to everyone with no
  * account. Two places use them, like lib/site.ts: the pages themselves (ui/GamesSite.tsx) and the build
  * (vite.config.ts), which writes a real HTML file per address with these words in it, so that search engines and
  * link previews read them without running anything. Plain data only: this file is loaded by Node too.
@@ -11,7 +11,8 @@
  * lib/games/rules.ts, and to the loaders in ui/GamesSite.tsx).
  * The build then makes its page and puts it into sitemap.xml.
  */
-import { INFO_URL } from './site';
+import { INFO_URL, ON_INFO } from './site';
+import { GAMES_AT, appAt, fameAt, folderAt } from './addresses';
 
 export type SiteGameId = 'chess' | 'checkers' | 'reversi' | 'doubles' | 'mines' | 'bricks' | 'sudoku' | 'maze' | 'blocks' | 'claim' | 'skyguard' | 'fives' | 'solitaire' | 'python' | 'rooftops' | 'cellars' | 'crates' | 'salvo' | 'buggies' | 'rotors' | 'pit' | 'ahoy' | 'coconuts' | 'bomber' | 'hanoi' | 'volley' | 'homeguard' | 'kingdoms' | 'empires' | 'preferans' | 'trains' | 'builder' | 'pizza' | 'penguins';
 export interface SiteGame {
@@ -27,10 +28,12 @@ export interface SiteGame {
   two?: boolean;
 }
 
-export const GAMES_PATH = '/games/';
-export const gamePath = (id: string) => `${GAMES_PATH}${id}/`;
+/** On the information site by the name people see (lib/addresses.ts). Beside a messenger /apps/ is the account's, and they are at /games/. */
+export const GAMES_PATH = ON_INFO ? GAMES_AT : '/games/';
+export const gamePath = (id: string) => (ON_INFO ? appAt('game', id) : `/games/${id}/`);
+export const gameFolderPath = (group: string) => (ON_INFO ? folderAt('game', group) : `/games/#${group}`);
 /** The address for search engines and links from elsewhere: always the information site's. */
-export const gameUrl = (id?: string) => `${INFO_URL}/games/${id ? `${id}/` : ''}`;
+export const gameUrl = (id?: string) => `${INFO_URL}${id ? appAt('game', id) : GAMES_AT}`;
 export const gameShot = (id: string) => `/shots/${id}.png`;
 
 export const SITE_GAMES: SiteGame[] = [
@@ -63,7 +66,7 @@ export const SITE_GAMES: SiteGame[] = [
   { id: 'bomber', name: 'Bomber', kind: 'a maze with bombs in pixel style', lead: 'Four little miners, a maze of steel blocks and crates, and bombs. Lay one, run around the corner, and be the last one standing. Against three miners of the computer, who get better from round to round.', how: 'Walk with the arrow keys or W A S D and lay a bomb with Space; on a phone the left thumb walks and the right thumb lays the bomb. After two seconds its fire goes along the corridors, up to the next steel block. It breaks crates, sets off other bombs and knocks out everybody it reaches, you too. Crates hide finds: one more bomb, longer fire, quicker feet, a shield. After a while the roof comes down from the edges, so go to the middle. You have three lives.' },
   { id: 'volley', name: 'Volleyball', kind: 'beach volleyball, one against one', lead: 'Beach volleyball in pixel art, one against one: two round pirates, a net and a ball on the sand. Against the computer at three levels, or with a friend in GateCape.', how: 'A and D or the arrow keys run, W, the up arrow or Space jumps. On a phone the left thumb runs and the right thumb jumps. The ball flies off from where it meets your head: stand a little behind it to send it over the net. Three touches a side at most; when the ball falls into the sand the other side gets the point and serves. Eleven points win, with two more than the other side.' },
   { id: 'kingdoms', name: 'Kingdoms', kind: 'a strategy game of castles and armies in turns', lead: 'Three kingdoms, twelve castles and one land in fine pixel style. Take castles, train soldiers, lead your hero over roads and bridges, and be the last kingdom standing. Against two kingdoms of the computer, on a new map every time.', how: 'Tap an army and then the place it should go; the coins on the map show the way for today. Every castle brings gold and trains spearmen, archers, knights or riders. Before an attack the game tells you your chances: walls help the defenders, a hero helps the whole army. Villages bring gold, and old ruins hide something for a hero. End Turn lets the others move. A game takes about 20 to 40 days and is kept after every march, so you can go on whenever you like.' },
-  { id: 'empires', name: 'Empires', kind: 'a strategy game in real time, in 3D', lead: 'Gather, build and conquer in real time on a 3D land of woods, lakes and rocks that is new every time. Raise a town from four villagers, train swordsmen, archers and knights, and take the Town Hall of the computer before it takes yours.', how: 'With a mouse, click to choose somebody, pull a frame round several, and right-click to send them: to a tree, a gold rock, a bush, a building or a foe. With a finger, tap to choose and tap again to send. Choose villagers to build: Houses make room for more people, Farms feed the town, the Barracks trains soldiers, and Towers guard. The wheel or two fingers bring the land nearer, the small map takes you anywhere. What you have not seen is dark. There are three levels; a game takes about 15 to 30 minutes and is kept when you leave.' },
+  { id: 'empires', name: 'Empires', kind: 'a strategy game in real time, in 3D', lead: 'Gather, build and conquer in real time on a 3D land of woods, lakes and rocks that is new every time. Raise a town from four villagers, train swordsmen, archers and knights, and take the Town Hall of the computer before it takes yours.', how: 'With a mouse, click to choose somebody and right-click to send them: to a tree, a gold rock, a bush, a building or a foe. Pull the land to move the map; hold Shift and pull a frame to choose several people. With a finger, tap to choose, tap again to send and pull to move the map. Choose villagers to build: Houses make room for more people, Farms feed the town, the Barracks trains soldiers, and Towers guard. The wheel or two fingers bring the land nearer, the small map takes you anywhere. What you have not seen is dark. There are three levels; a game takes about 15 to 30 minutes and is kept when you leave.' },
   { id: 'preferans', name: 'Preferans', kind: 'the card game for three, with the Sochi score', lead: 'The classic card game of bids, whists and all-passes, with the Sochi way of keeping the score. You sit down with Misha and Alisa, two players of the computer who think hard and never look at your cards.', how: '32 cards, ten for each player and two in the talon. Bid for the talon: a number of tricks from 6 to 10 and trumps, or a misère, which is no trick at all. The highest bid takes the two cards, puts two away and names the contract; the others whist or pass. Follow suit, and play a trump when you cannot. Contracts made go into the pool, tricks short onto the hill, and whists pay for each trick of the defenders. If all pass, take as few tricks as you can. The score is kept on a sheet like the one players draw, the match lasts until all three pools are full, and Advice tells you what the computer would do in your place. For points only.' },
   { id: 'trains', name: 'Trains', kind: 'a railway game', lead: 'A railway game for one player: lay the track between two towns before the first engines leave, then throw the switches so that the trains pass each other. New towns open, the trains come closer together, and what counts is how long you last.', how: 'Pick a piece of rail under the land and tap the square it should go on. Every train is going to the town of its own colour and sign. A switch laid on a rail starts a second way, so that two trains can pass; tap it again at once to turn it. While the trains run, a tap on a switch throws it, and on Easy and Medium a tap on a train stops it for a while. Only straight rails cross the river. On a computer pick a piece with 1 to 9, move the frame with the arrow keys or W A S D and act with Enter. A crash costs a heart: three on Easy, two on Medium, one on Hard. Plan shows a way that works.' },
   { id: 'builder', name: 'Builder', kind: 'a building and survival game on an island of cubes in 3D', lead: 'A building and survival game in 3D for one player: an island made of cubes with a meadow, a red desert, snow, a flat mountain and deep caves. Dig, collect, make tools, plant a garden, build a house, and come through the nights, when the monsters are about.', how: 'On a computer W A S D walk, the mouse looks round, the left button digs and hits, the right one builds, opens doors and chests and eats, Space jumps and E opens the bag. On a phone the left thumb walks and the right one looks round; hold a cube to dig it, tap to put one down, or use the round buttons. In the Adventure trunks become planks, planks a workbench, and beside it come picks, swords, doors, chests and a bed; a kiln melts copper and cooks. You get hungry, sheep give wool and hens give eggs. At night and in dark caves six kinds of monsters come: light and closed doors keep them away. In Free building you have every cube without end and can fly. Both worlds are kept on your device.' },
@@ -92,8 +95,8 @@ export const gameSeoDescription = (g: SiteGame) => `Play ${g.name} free in your 
 /** The games that have a hall of fame. Pizza Driver has none: it is for children, and there is nothing to win. */
 export const FAME_SITE_GAMES = SITE_GAMES.filter((g) => g.id !== 'pizza');
 export const FAME_PATH = `${GAMES_PATH}fame/`;
-export const famePath = (id?: string) => (id ? `${FAME_PATH}${id}/` : FAME_PATH);
-export const fameUrl = (id?: string) => `${INFO_URL}/games/fame/${id ? `${id}/` : ''}`;
+export const famePath = (id?: string) => (ON_INFO ? fameAt(id) : id ? `${FAME_PATH}${id}/` : FAME_PATH);
+export const fameUrl = (id?: string) => `${INFO_URL}${fameAt(id)}`;
 export const FAME_HEAD = 'Halls of fame';
 export const FAME_LEAD = 'Who is the champion of each game: the ten best results among the players of the GateCape messenger who chose to be listed. Anyone can look.';
 export const FAME_HOW = 'To get into a table, play in the GateCape messenger with a free account: a game that ends among the first ten is offered a row. Every player picks the name shown here. Each player\'s own app reports its results; they are not checked.';

@@ -61,15 +61,22 @@ node e2e/call.mjs   # E2EE video call between two browsers (needs LiveKit)
   apps/server), `apps/server/test/mail.test.ts`, and `e2e/mail.mjs`, which plays the mail servers itself
   (`e2e/fixtures/mail-servers.mjs`) with an authority of its own; only a development build reads that authority
   (`mail-test-root`), and only with `SSH_RELAY_PRIVATE=1` does the line reach this machine and other ports.
+- PC (Apps, Development, admins only for now): a Linux machine per account on the server. `deploy/pc/` is the service
+  with the machines (a Docker of its own, gVisor, the door `door.mjs`), `deploy/pc.sh` sets it up, and what guards what
+  stands in `deploy/README.md`, "PC". `apps/server/src/pc.ts` asks who may and passes the terminal on, through one socket
+  file (`PC_DOOR`); `lib/pc/line.ts` and `ui/Pc.tsx` are the app; `ui/TermScreen.tsx` is the terminal's screen, shared with
+  the SSH client. Tests: `apps/server/test/pc.test.ts`, `e2e/pc.mjs` (plays the service; `PC_REAL=1` for a real one).
 - Git (Apps, Development): repositories of GitHub and other git servers as folders on the Disk. `lib/git/worker.ts` is
   isomorphic-git in a worker with its files in memory; it has no network and no token. What it asks for goes through
   `engine.ts`, which lets out only git's own three addresses of the open repository (`remote.ts`, `allowed`), over
   https (`https.ts`, `http.ts`, the server's line `/git-line` in `tester.ts`, `GIT_RELAY`, table `git_lines`,
-  `cli git-who`) or SSH (`ssh.ts`, `git` in `crates/ssh-wasm`, which can run nothing but git's two services). Tokens:
+  `cli git-who`; a certificate browsers would not take is shown and pinned for that one server, `certs.ts`, never for
+  the large public services) or SSH (`ssh.ts`, `git` in `crates/ssh-wasm`, which can run nothing but git's two services). Tokens:
   the Vault, and memory for ten minutes (`tokens.ts`). `repo.ts` keeps a repository on the Disk: the files as any
   others, and a folder `.git` with packs and one file `state`, written last, in one step with taking away the one
   before (`POST /disk/pack`, many small files at once). Caps on what a stranger's repository may hold: `packCheck.ts`,
   `CAPS` in `worker.ts`, `DIFF` in `diff.ts`. Tests: `apps/web/test/git.test.ts` (against the git of this computer),
+  `e2e/git-cert.mjs` (certificates, passwords, the X),
   `e2e/disk-pack.mjs` (what `/disk/pack` refuses), `e2e/git.mjs` (plays the servers, `e2e/fixtures/git-servers.mjs`).
 - DB (Apps, Tools): a client for PostgreSQL databases. `apps/server/src/pg.ts` is a byte line (`/pg`) like Mail's,
   with PostgreSQL's own opening: it sends the request for encryption itself, the far end must answer with the one
@@ -133,7 +140,7 @@ node e2e/call.mjs   # E2EE video call between two browsers (needs LiveKit)
   alerts), the words in `e2e/alerts.mjs`.
 
 - The translator (Apps, Tools): `apps/web/src/lib/translate` runs Bergamot in a worker on the device. `packs.ts`
-- Cars (Apps, Tools): `apps/web/src/lib/cars`. The library is `src/assets/cars.bin`, made by `tools/cars/fetch.py` and `build.py` from Wikidata and Wikipedia. A photo is named on the device by `worker.ts` (ONNX Runtime) with `eye.onnx` and `names.bin`, made by `tools/cars/vectors.py`. They are in no repository: `pack.ts` holds where they are published and their sums, and `vite.cars.ts` fetches them at build (kept in `node_modules/.cache/capetown-cars`) and puts them next to the site under `/cars/`. After a new library run `vectors.py` again, publish the two files in a new folder and write the folder and the new sums into `pack.ts`.
+- Cars (Apps, AI): `apps/web/src/lib/cars`. The library is `src/assets/cars.bin`, made by `tools/cars/fetch.py` and `build.py` from Wikidata and Wikipedia. A photo is named on the device by `worker.ts` (ONNX Runtime) with `eye.onnx` and `names.bin`, made by `tools/cars/vectors.py`. They are in no repository: `pack.ts` holds where they are published and their sums, and `vite.cars.ts` fetches them at build (kept in `node_modules/.cache/capetown-cars`) and puts them next to the site under `/cars/`. After a new library run `vectors.py` again, publish the two files in a new folder and write the folder and the new sums into `pack.ts`.
   lists the language packs with their sums; `vite.translate.ts` fetches them (about 250 MB) when the site is built,
   keeps them in `apps/web/node_modules/.cache`, and puts them into the built site. The texts never leave the device.
 

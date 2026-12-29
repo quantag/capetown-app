@@ -12,6 +12,7 @@ import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'rea
 import { COPY_HISTORY_DEFAULT, CopyHistoryChoice } from './CopyHistory';
 import { AddedDevices, ScanDevice } from './LinkDevice';
 import { SignInNotices } from './SignIns';
+import { RecoveryKeyLine } from './OwnSignIn';
 import { outsideBack, outsideReturn } from '../lib/outside';
 import { type CallMode, type EventReminder, type TaskReminder, engine, type Conversation, type Message, type PendingDevice, type SchedReminder, unreadOf } from '../lib/engine';
 import { useEngine } from './App';
@@ -150,7 +151,7 @@ export function Main() {
   // Halls of fame of the games: only with a server that has them.
   const fameOk = !!engine.config?.fame, fameWho = engine.me?.id ?? '';
   useEffect(() => { if (fameWho) fameStart(fameOk, fameWho); }, [fameOk, fameWho]);
-  const [settingsStart, setSettingsStart] = useState<'profile' | 'help' | 'devices' | 'signins' | 'business' | undefined>(() => (outsideBack('add') ? 'signins' : undefined));
+  const [settingsStart, setSettingsStart] = useState<'profile' | 'help' | 'devices' | 'signins' | 'passkeys' | 'business' | undefined>(() => (outsideBack('add') ? 'signins' : undefined));
   // A business's page, opened by its address or from one of its chats; and the one to manage in Settings.
   const [bizCard, setBizCard] = useState<BizShown | null>(null);
   const [bizManage, setBizManage] = useState<string | undefined>();
@@ -731,7 +732,8 @@ export function Main() {
               </div>
             )}
         {!call && <AddedDevices onDevices={() => { setSettingsStart('devices'); setTab('settings'); }} />}
-        {!call && <SignInNotices onOpen={() => { setSettingsStart('signins'); setTab('settings'); }} />}
+        {!call && <RecoveryKeyLine />}
+        {!call && <SignInNotices onOpen={(page) => { setSettingsStart(page); setTab('settings'); }} />}
         {/* Not on a computer at the new address: whoever comes from the old one has GateCape installed already and would wonder which to remove. It stays in the menu. */}
         {tab === 'chats' && wantInstall() && !movedHere() && !(appSite() && !handheld()) && !installHidden && !call && (
           <div className="installbar" role="note">
@@ -785,7 +787,7 @@ export function Main() {
                       </span>
                     </div>
                     <div className="row">
-                      <span className="preview">{c.request ? 'Message request' : c.activeCall ? 'Call in progress' : c.lastText ?? ''}</span>
+                      <span className="preview">{c.request ? (engine.contacts.get(c.requestFrom ?? '')?.fresh ? 'Message request, new account' : 'Message request') : c.activeCall ? 'Call in progress' : c.lastText ?? ''}</span>
                       {engine.liveIn(c.id) && <span className="livemark" title="You are sharing your live location here" data-livemark><Icon d={I.pin} size={15} /></span>}
                       {c.unread > 0 ? <span className="badge">{c.unread}</span> : c.news && <span className="badge news" title="Something new" />}
                     </div>

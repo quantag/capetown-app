@@ -197,6 +197,20 @@ try {
     check('a second terminal uses the same tunnel', await has(P, 'Welcome behind the VPN') && seen.clients.size === 2 && !(await P.$('.vaskbox')));
     await P.click('.sxwin button[aria-label="Close"]'); await P.click('button[name=ssh-leave]'); await P.waitForTimeout(500);
     check('closing ends the connections', seen.clients.size === 0);
+    // The password of the server in the Vault, as the keys of the VPN are: one press asks once for both.
+    if (await P.$('button[name=tool-ssh]') && !(await P.$('button[name=ssh-new]'))) await P.click('button[name=tool-ssh]');
+    const put = P.evaluate(async () => {
+      const ap = await import('/src/lib/vault/apps.ts'), st = await import('/src/lib/ssh/store.ts'), s = (await st.loadBook()).servers.find((x) => x.name === 'Inside');
+      const [id] = await ap.vaultKeep([{ kind: 'password', name: 'SSH Inside', user: s.user, site: st.vaultSite(s), secret: 'right' }], 'To keep the password');
+      await st.change((b) => { b.servers.find((x) => x.name === 'Inside').vault = id; }); (await import('/src/lib/vpn/line.ts')).endTunnel(s.via); return !!id;
+    });
+    await P.waitForSelector('.vaskbox'); await unlock(); check('(the password of the server went into the Vault)', await put);
+    await P.evaluate(async () => { (await import('/src/lib/vault/vault.ts')).lock(); window.__asked = 0; new MutationObserver((l) => { for (const m of l) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.matches('.vaskbox') || n.querySelector('.vaskbox'))) window.__asked++; }).observe(document.body, { childList: true, subtree: true }); });
+    await P.click('[data-server="Inside"] button[name=ssh-connect]'); await P.waitForSelector('.vaskbox'); await unlock();
+    await P.waitForSelector(`${T}[data-ssh=open]`, { timeout: 30_000 });
+    check('the keys of the VPN and the password of the server: the Vault is asked once', await P.evaluate(() => window.__asked) === 1, String(await P.evaluate(() => window.__asked)));
+    await P.click('.sxwin button[aria-label="Close"]'); await P.click('button[name=ssh-leave]'); await P.waitForTimeout(500);
+    await P.evaluate(async () => { const st = await import('/src/lib/ssh/store.ts'); await st.change((b) => { delete b.servers.find((x) => x.name === 'Inside').vault; }); });
 
     // The same address without the VPN is another server: its key is asked about again, never taken over.
     const ssh = () => P.evaluate(async () => (await import('/src/lib/ssh/store.ts')).loadBook());
@@ -231,7 +245,7 @@ try {
       const M = '.modal.monitor', lvl = (name, want) => P.waitForFunction(([n, l]) => [...document.querySelectorAll('.modal.monitor button[name=mon-row]')].some((r) => r.textContent.includes(n) && r.dataset.level === l && !r.dataset.busy), [name, want], { timeout: 40_000 }).then(() => true, () => false);
       const inside = (await P.evaluate(async () => (await import('/src/lib/ssh/store.ts')).loadBook())).servers.find((x) => x.name === 'Inside');
       // Whatever tunnel still stands from the steps before is given its minute to end, so that the first part starts with none.
-      await P.click('.vpbox button[aria-label="Close"]'); await P.waitForSelector('button[name=ssh-new]'); await P.click('.sxover button[aria-label="Close"]'); await P.waitForSelector('.sxover', { state: 'detached' });
+      await P.click('button[name=vpn-back]'); await P.waitForSelector('button[name=ssh-new]'); await P.click('.sxover button[aria-label="Close"]'); await P.waitForSelector('.sxover', { state: 'detached' });
       await P.waitForTimeout(62_000);
       await fetch(`${API}/dev/reset-limits`, { method: 'POST' });
       await P.click('button[name=tool-monitor]'); await P.waitForSelector(`${M}[data-monitor=empty]`);
@@ -281,7 +295,7 @@ try {
     await P.click('[data-profile="Office"] button[name=vpn-open]'); await P.waitForSelector('[data-used]:has-text("Used by")').catch(() => {}); check('a profile says who uses it', /Inside/.test(await P.textContent('[data-used]')));
     await P.click('button[name=vpn-remove]'); await P.click('button[name=vpn-removeyes]'); await unlock(); await P.waitForSelector('[data-profile="Office"]', { state: 'detached' });
     check('its keys leave the Vault with it', /was removed\.$/.test((await P.textContent('.vpbox [role=status]')).trim()) && !/still there/.test(await P.textContent('.vpbox')));
-    await P.click('.vpbox button[aria-label="Close"]'); await P.waitForSelector('button[name=ssh-new]');
+    await P.click('button[name=vpn-back]'); await P.waitForSelector('button[name=ssh-new]');
     await P.click('[data-server="Inside"] button[name=ssh-connect]');
     check('the server then says that its profile is gone, and connects to nothing', /profile/.test(await said(P)) && seen.clients.size === 0);
     far.close();

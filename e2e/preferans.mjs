@@ -17,7 +17,7 @@ const mk = async (opts) => {
   const p = await (await b.newContext(opts)).newPage();
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/ERR_CONNECTION|Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  await p.goto(`${URL}/games/preferans/`); await p.waitForSelector('.preferans [name=prf-size-10]');
+  await p.goto('about:blank'); await p.goto(`${URL}/games/preferans/#play`); await p.waitForSelector('.preferans [name=prf-size-10]');
   return p;
 };
 const attr = (p, a) => p.getAttribute('.preferans', `data-${a}`);

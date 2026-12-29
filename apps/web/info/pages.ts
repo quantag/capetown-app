@@ -94,11 +94,11 @@ const SHAREIT = '<span class="mark"><svg viewBox="0 0 54 54" fill="currentColor"
 const shot = (src: string) => `<img src="${src}" width="812" height="812" alt="" loading="lazy">`;
 const card = (x: { name: string; text: string; href: string; pic: string; go: string }, wide = false) => `<li${wide ? ' class="wide"' : ''}><a href="${x.href}">${x.pic}<b>${esc(x.name)}</b><span>${esc(x.text)}</span><em>${x.go}</em></a></li>`;
 const tools = () => [...ts.SITE_TOOLS].sort((a, b) => Number(!!b.account) - Number(!!a.account)).map((t, i, all) => card({
-  name: t.name, text: t.lead, href: t.href ?? ts.toolPath(t.id), pic: t.href ? SHAREIT : shot(ts.toolShot(t.id)), go: t.href ? 'Open Share\u2011IT' : t.account ? 'See what it does' : 'Try it',
+  name: t.name, text: t.lead, href: t.href ?? ts.toolPath(t.id), pic: t.href ? SHAREIT : shot(ts.toolShot(t.id)), go: t.href ? 'Open Share\u2011IT' : 'See more',
 }, i < [0, 4, 2][all.length % 3])).join('');
-/** The person chose to keep only a couple of games here; all the others are at /games/. */
+/** The person chose to keep only a couple of games here; all the others are in the list of games. */
 const BEST_GAMES = ['ahoy', 'builder'];
-const games = () => BEST_GAMES.map((id) => site.GAMES.find((g) => g.img === `/shots/${id}.png`)!).map((g) => card({ name: g.title, text: g.text, href: site.gamePlayUrl(g.img), pic: shot(g.img), go: 'Play now' }, true)).join('');
+const games = () => BEST_GAMES.map((id) => site.GAMES.find((g) => g.img === `/shots/${id}.png`)!).map((g) => card({ name: g.title, text: g.text, href: gs.gamePath(g.img.replace(/^.*\/|\.png$/g, '')), pic: shot(g.img), go: 'See more' }, true)).join('');
 
 /** What the messenger's page promises right at the top. Every line must be true today and lead to where it can be checked. */
 const VOWS: { icon: string; title: string; text: string; link: string; href: string }[] = [
@@ -108,10 +108,6 @@ const VOWS: { icon: string; title: string; text: string; link: string; href: str
   { icon: P('<circle cx="12" cy="12" r="1.500"/><ellipse cx="12" cy="12" rx="10" ry="4.200" transform="rotate(45 12 12)"/><ellipse cx="12" cy="12" rx="10" ry="4.200" transform="rotate(-45 12 12)"/>'), title: 'PQC enabled', text: 'Post-quantum encryption is built in. It is optional and off by default. A chat uses it once everyone in it has turned it on.', link: 'How it works', href: '/post-quantum-messenger/' },
   { icon: P('<path d="M14.500 6.500a4.500 4.500 0 0 0-5.700 5.700l-5.300 5.300a2.100 2.100 0 0 0 3 3l5.300-5.300a4.500 4.500 0 0 0 5.700-5.700l-2.700 2.700-2.500-.500-.5-2.500z"/>'), title: 'Tools inside', text: 'A calendar with your calls, mail for your own mailboxes, the weather, a vault for passwords, an SSH client, a translator, a spreadsheet and big files by a link. All free, with no ads.', link: 'See the tools', href: '/messenger/#tools' },
 ];
-/** The word "alternative" stands once on this page, under the headline (the person's wish), so these have titles of their own. */
-const WHY_TITLES = ['From Telegram', 'From WhatsApp', 'From Snapchat'];
-/** Where the three texts of site.WHY go on. */
-const WHY_MORE = ['/telegram-alternative/', '/whatsapp-alternative/', ''];
 
 const big = site.FEATURES.slice(0, 3), rest = site.FEATURES.slice(3);
 /** Just links (the person's wish): a new door is one more line here. It does not say "no sign-up": people see that themselves. */
@@ -152,7 +148,7 @@ const messenger = (): Page => ({
     <h1>${esc(site.PROMISE)}</h1>
     <p class="lead">${esc(site.LEAD)}</p>
     <p class="acts"><a class="btn" href="${site.APP_OPEN_URL}">Open GateCape</a><a class="btn line" href="${PLATFORMS_PATH}">Install the app</a></p>
-    <p class="made">${site.OPEN ? 'An <a href="/open-source-messenger/">open-source</a> alternative' : 'An alternative'} to <a href="/telegram-alternative/">Telegram</a> and <a href="/whatsapp-alternative/">WhatsApp</a>. Free, with no ads. ${esc(site.MOTTO)}.</p>
+    <p class="made">${site.OPEN ? '<a href="/open-source-messenger/">Open source</a>, free' : 'Free'}, with no ads. ${esc(site.MOTTO)}.</p>
   </div>
   <figure class="peak">
     <div class="art"><img src="/mountain.webp" width="1040" height="801" alt="The GateCape mountain: snow, rock and ice around an open gate with a sunset behind it" fetchpriority="high"></div>
@@ -182,12 +178,12 @@ const messenger = (): Page => ({
   <ul class="tools">${tools()}</ul>
   <h2 class="gamesh">And games, when work is done</h2>
   <ul class="tools">${games()}</ul>
-  <p class="acts"><a class="btn" href="${ts.TOOLS_PATH}">All tools</a><a class="btn line" href="${site.GAMES_PLAY_URL}">All games</a></p>
+  <p class="acts"><a class="btn" href="${ts.TOOLS_PATH}">All tools</a><a class="btn line" href="${gs.GAMES_PATH}">All games</a></p>
 </div></section>
 
 <section class="snow"><div class="w">
-  <h2>Coming from another messenger?</h2>
-  <div class="why">${site.WHY.map((x, i) => `<div><h3>${WHY_TITLES[i]}</h3><p>${esc(x.text)}</p>${WHY_MORE[i] ? `<a href="${WHY_MORE[i]}">Read more</a>` : ''}</div>`).join('')}</div>
+  <h2>${esc(site.WHY_TITLE)}</h2>
+  <div class="why">${site.WHY.map((x) => `<div><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p></div>`).join('')}</div>
   <div class="open">
     ${site.OPEN ? `<div><h2>${esc(site.OPEN_TITLE)}</h2><p>${esc(site.OPEN_TEXT)}</p><p class="acts"><a class="btn dark" href="${site.SOURCE_URL}">Read the code</a><a href="${site.DISCUSSIONS_URL}">Found a bug? Tell us</a></p></div>` : ''}
     <div><h2>${esc(site.MADE_TITLE)}</h2><p>${esc(site.MADE_TEXT)}</p><p class="acts"><a href="/whats-new/">See what is new</a></p></div>

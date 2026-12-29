@@ -71,6 +71,21 @@ try {
   await A.evaluate(async () => { const c = window.__city; c.stick(1, 0.6); await new Promise((r) => setTimeout(r, 1500)); c.stick(0, 0); });
   const at = await A.evaluate(() => { const w = window.__city.where(); return [w.x, w.z]; });
   check('B sees A where A stands', await until(B, ([x, z]) => { const p = (window.__cityPeople ?? [])[0]; return !!p && Math.hypot(p.x - x, p.z - z) < 0.3; }, at));
+  // The map shows everybody, each where they are.
+  const onMap = (p) => p.$$eval('[data-map] [data-person]', (l) => l.map((x) => ({ who: x.dataset.person, x: Number(x.getAttribute('cx')), z: Number(x.getAttribute('cy')) })));
+  await B.click('button[name=citymap]'); const drawn = await onMap(B);
+  check('the map shows A by name where A stands, and says it in words', drawn.length === 1 && drawn[0].who === `@${nick}` && Math.hypot(drawn[0].x - at[0], drawn[0].z - at[1]) < 0.3 && /\b(at|on|near) /.test(await B.textContent(`[data-who="@${nick}"]`)), JSON.stringify(drawn));
+  await B.click('button[name=citymapclose]'); await A.click('button[name=citymap]');
+  check('and to A it shows B with no name', (await onMap(A)).map((x) => x.who).join() === '-' && /1 with no name/.test(await A.textContent('[data-map]')));
+  // B goes through the portal: gone from the village and its map, but A reads where B is; there they meet again.
+  const cross = (p, where) => p.evaluate(() => window.__city.walk(window.__city.portalAt().x, window.__city.portalAt().z)).then(() => until(p, (w) => document.querySelector('.city')?.dataset.where === w, where, 90000));
+  check('walking into the ring leads through it', await cross(B, 'planet'));
+  check('A reads that somebody is on the other planet, and the map shows nobody', await until(A, () => window.__cityPeople?.[0]?.planet === true && !document.querySelector('[data-map] [data-person]') && /1 with no name/.test(document.querySelector('[data-map]')?.textContent ?? '')));
+  await A.click('button[name=citymapclose]'); check('A comes there too', await cross(A, 'planet'));
+  check('and sees B there', await until(A, () => window.__cityPeople?.[0]?.planet === true && window.__city.seenHere() === 1) && await until(B, () => window.__city.seenHere() === 1));
+  for (const p of [A, B]) await p.click('button[name=cityback]');
+  check('both come back', await until(A, () => document.querySelector('.city')?.dataset.where === 'village') && await until(B, () => document.querySelector('.city')?.dataset.where === 'village') && await until(A, () => window.__cityPeople?.[0]?.planet === undefined));
+  await A.click('button[name=citymap]');
   await B.evaluate(() => window.__city.frame?.()); await B.screenshot({ path: `${SHOTS}people-b.png` }).catch(() => {});
   // Hide from others: they do not see B any more, and B still sees A.
   const first = await passOf(B);
@@ -79,6 +94,7 @@ try {
   await B.click('button[name=cityunseen]');
   check('B is hidden from others', await until(B, () => document.querySelector('button[name=cityseen]')?.dataset.seen === 'unseen'));
   check('A sees nobody now', await others(A, 0));
+  check('who hid is on nobody\'s map', await until(A, () => !!document.querySelector('[data-map]') && !document.querySelector('[data-map] [data-person]'))); await A.click('button[name=citymapclose]');
   check('B still sees A', await others(B, 1));
   check('the choice is kept and synced like other settings', await B.evaluate(() => localStorage.getItem('capetown.city.unseen') === '1'));
   await B.waitForTimeout(2500);

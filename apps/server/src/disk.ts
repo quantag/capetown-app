@@ -6,6 +6,7 @@ import { mkdir, statfs } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { z } from 'zod';
 import { takeUploadQuota } from './api.js';
+import { NEW_BYTES, NEW_FULL, ownRoom } from './newcomer.js';
 import { requireDevice } from './auth.js';
 import { config } from './config.js';
 import { pool, tx } from './db.js';
@@ -35,6 +36,9 @@ const KID = z.string().min(16).max(64).regex(/^[A-Za-z0-9_-]+$/);
 /** Why this account cannot take `size` more bytes, in words for the person; null when it can. */
 export async function diskRoom(userId: string, size: number): Promise<string | null> {
   const used = await diskBytes(userId);
+  const own = await ownRoom(userId, 'disk', size, config.disk.perUser, config.disk.total);
+  if (own && used.mine + size > own.perUser) return own.perUser < config.disk.perUser ? NEW_FULL : 'Your Disk is full. Delete some files to make room.';
+  if (own?.full) return 'The server has no room for more files right now.';
   if (used.mine + size > config.disk.perUser) return 'Your Disk is full. Delete some files to make room.';
   if (used.all + size > config.disk.total) return 'The server has no room for more files right now.';
   // What the volume itself says. A volume that cannot be asked takes nothing.
@@ -77,7 +81,7 @@ export function diskRoutes(app: FastifyInstance) {
     const head = (await pool.query('SELECT kid, wrap FROM disk_heads WHERE user_id=$1', [me])).rows[0] ?? null;
     const { rows } = await pool.query('SELECT id, file, size, meta, v, at FROM disk_items WHERE user_id=$1 ORDER BY at, id', [me]);
     return {
-      head, used: (await diskBytes(me)).mine, limit: config.disk.perUser, fileMax: config.maxAttachmentBytes, itemsMax: config.disk.items,
+      head, used: (await diskBytes(me)).mine, limit: req.session!.fresh ? Math.min(NEW_BYTES, config.disk.perUser) : config.disk.perUser, fileMax: config.maxAttachmentBytes, itemsMax: config.disk.items,
       items: rows.map((r) => ({ id: r.id, ...(r.file ? { file: r.file } : {}), size: Number(r.size), meta: r.meta, v: r.v, at: new Date(r.at).getTime() })),
     };
   });

@@ -32,7 +32,7 @@ try {
   // A visitor: a result among the first ten.
   const G = await page(phone);
   const sent = []; G.on('request', (r) => { if (r.url().startsWith(API)) sent.push(`${r.method()} ${r.url().slice(API.length)} ${r.postData() ?? ''}`); });
-  await G.goto(`${URL}/games/rooftops/`); await G.waitForSelector('.gamemodal.rooftops [data-fame-line=guest]');
+  await G.goto('about:blank'); await G.goto(`${URL}/games/rooftops/#play`); await G.waitForSelector('.gamemodal.rooftops [data-fame-line=guest]');
   check('the line for visitors leads to the messenger', (await G.getAttribute('[data-fame-line=guest]', 'href')) === 'https://gatecape.app/');
   await end(G, 'rooftops', '', 321);
   await G.waitForSelector('.fameinvite[data-fame-invite=guest]');
@@ -90,7 +90,7 @@ try {
   // A fresh public answer: hiding and showing throws the kept one away.
   await A.evaluate(async (api) => { for (const on of [false, true]) await fetch(`${api}/fame/web`, { method: 'POST', headers: { authorization: `Bearer ${globalThis.capetown.session.token}`, 'content-type': 'application/json' }, body: JSON.stringify({ on }) }); }, API);
   const H = await page(phone);
-  await H.goto(`${URL}/games/rooftops/`); await H.waitForSelector('.gamemodal.rooftops [data-fame-line=guest]');
+  await H.goto('about:blank'); await H.goto(`${URL}/games/rooftops/#play`); await H.waitForSelector('.gamemodal.rooftops [data-fame-line=guest]');
   await end(H, 'rooftops', '', 400); await H.waitForTimeout(1200);
   check('below the first ten: no note', !(await H.$('.fameinvite')));
   await end(H, 'rooftops', '', 9000); await H.waitForSelector('.fameinvite[data-fame-place="1"]');
@@ -100,7 +100,7 @@ try {
 
   // A puzzle that ends without words over its field: a solved Mines says the record, and "New game" takes the note away.
   await db.query(`DELETE FROM fame_runs WHERE game='mines'`);
-  await H.goto(`${URL}/games/mines/`); await H.waitForSelector('.mines .mfc');
+  await H.goto('about:blank'); await H.goto(`${URL}/games/mines/#play`); await H.waitForSelector('.mines .mfc');
   await H.click('button[name=mf-small]'); await H.click('.mfc[data-i="0"]');
   let mines = null;
   for (let i = 0; i < 50 && !mines; i++) { mines = await H.evaluate(async () => (await (await import('/src/lib/storage.ts')).secureGet('mines'))?.games?.small?.m ?? null); if (!mines) await H.waitForTimeout(40); }

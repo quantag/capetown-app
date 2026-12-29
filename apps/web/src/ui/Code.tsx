@@ -374,7 +374,7 @@ export default function Code({ guest = false, servers, onClose }: { guest?: bool
               <div key={s.id} className="shrow" data-code={s.name}>
                 <button className="rowbtn" name="code-item" onClick={() => pick(s.id)}>
                   <span className="shmark cdmark" aria-hidden="true"><Icon d={C.code} size={22} /></span>
-                  <span className="grow"><span className="rowtitle">{s.name}</span><span className="small muted">{s.remote && servers ? <span className="cdwhere">{whereOf(s.remote, servers)}<br /></span> : null}{size(s.size)}, changed {dateTime(s.at)}{open.current.has(s.id) ? ', open' : ''}</span></span>
+                  <span className="grow"><span className="rowtitle" translate="no">{s.name}</span><span className="small muted">{s.remote && servers ? <span className="cdwhere">{whereOf(s.remote, servers)}<br /></span> : null}{size(s.size)}, changed {dateTime(s.at)}{open.current.has(s.id) ? ', open' : ''}</span></span>
                 </button>
                 <button className="round flat" aria-label={`Delete ${s.name}`} title="Delete" onClick={() => setGone(s)}><Icon d={I.trash} size={20} /></button>
               </div>
@@ -409,7 +409,7 @@ export default function Code({ guest = false, servers, onClose }: { guest?: bool
         <header>
           <button className="round flat" name="code-back" aria-label="All files" title="All files" onClick={leave(() => { setShelf(true); void flush().then(load); })}><Icon d={I.back} /></button>
           {name === null
-            ? <button className="shname" name="code-name" title="Rename" onClick={() => setName(o.file.name)}><b>{o.file.name}</b></button>
+            ? <button className="shname" translate="no" name="code-name" title="Rename" onClick={() => setName(o.file.name)}><b>{o.file.name}</b></button>
             : <form className="grow" onSubmit={(e) => { e.preventDefault(); (e.currentTarget.firstChild as HTMLElement).blur(); }}><input name="code-newname" aria-label="Name of the file" autoFocus maxLength={NAME_MAX} autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false} value={name} onChange={(e) => setName(e.target.value)} onFocus={(e) => { const dot = e.target.value.lastIndexOf('.'); e.target.setSelectionRange(0, dot > 0 ? dot : e.target.value.length); }} onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setName(null); rest(); } }} onBlur={() => rename(name)} /></form>}
           <button className="shsave" name="code-save" title={remote ? `Save on ${remote.server === 'disk' ? 'the Disk' : remote.title}` : handle ? `Save into ${handle.name}` : 'Save'} disabled={!!saying} onClick={() => void save()}>Save</button>
           <button className="round flat" name="code-about" aria-label="Help" title="Help" onClick={() => setAbout(true)}><Icon d={I.info} /></button>
@@ -436,7 +436,7 @@ export default function Code({ guest = false, servers, onClose }: { guest?: bool
           <i />
           {tool('more', 'More', I.more, openMenu('more'))}
         </div>
-        <div className="cdhost" ref={host} />
+        <div className="cdhost" translate="no" ref={host} />
         <div className="cdkeys" role="toolbar" aria-label="Signs">
           <button aria-label="Indent" onMouseDown={keep} onClick={act(indentMore)}>⇥</button>
           <button aria-label="Indent less" onMouseDown={keep} onClick={act(indentLess)}>⇤</button>

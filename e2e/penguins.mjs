@@ -32,7 +32,7 @@ const mk = async (opts) => {
   const p = await (await b.newContext(opts)).newPage();
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/ERR_CONNECTION_REFUSED|Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  await p.goto(`${URL}/games/penguins/`); await p.waitForSelector('.penguins canvas');
+  await p.goto('about:blank'); await p.goto(`${URL}/games/penguins/#play`); await p.waitForSelector('.penguins canvas');
   return p;
 };
 const attr = (p, a) => p.getAttribute('.penguins', `data-${a}`);

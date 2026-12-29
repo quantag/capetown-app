@@ -881,12 +881,25 @@ input:focus:not(:focus-visible) { outline: none; }
 .passkeys { display: flex; flex-direction: column; gap: 12px; }
 .passkey { display: flex; align-items: center; gap: 12px; padding: 10px 14px; }
 .passkey .pkicon { color: var(--muted); display: inline-flex; }
-.outsidebtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.outsidebtn, .passkeybtn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 .outsidemark { flex: none; }
 .signins .passkey .grow { min-width: 0; overflow-wrap: anywhere; }
 .passkeys .recovery { border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 6px; }
 .codelist { font: 600 18px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: .08em; background: var(--bg); border-radius: 10px; padding: 10px; margin: 0; user-select: all; }
 .passkeybtn { margin-top: 4px; }
+/* A new account with a name (ui/OwnSignIn.tsx), and the way out of another app's window. */
+.ownnew { display: flex; flex-direction: column; gap: 10px; width: 100%; }
+.ownnew p { margin: 0; }
+.ownnew input { width: 100%; font-size: 16px; text-align: center; }
+.ownor { display: flex; align-items: center; gap: 10px; width: 100%; margin: 4px 0; color: var(--muted); font-size: 13px; }
+.ownor::before, .ownor::after { content: ''; flex: 1; border-top: 1px solid var(--border); }
+.ownmore { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; font-size: 14px; }
+.leaveapp { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+.leaveapp h2, .leaveapp p { margin: 0; }
+.leaveapp a.button { display: block; width: 100%; padding: 9px 16px; border-radius: 10px; background: var(--accent-2); color: #fff; text-decoration: none; text-align: center; box-sizing: border-box; }
+.newacct { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--warn-bg); color: var(--warn-text); font-size: 12px; font-weight: 600; }
+[data-recoverykey] { white-space: pre-wrap; text-align: center; }
+.chathead .newacct { margin-left: 6px; font-size: 11px; vertical-align: 1px; }
 
 /* offline */
 .netline { display: flex; align-items: center; gap: 8px; padding: 6px 14px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--border); }
@@ -2735,3 +2748,48 @@ img.linkqr { background: #fff; image-rendering: pixelated; }
 .bizhours { display: flex; flex-direction: column; gap: 2px; }
 .bizhours > span:not(.muted) { display: flex; gap: 4px 12px; justify-content: space-between; max-width: 340px; flex-wrap: wrap; }
 .bizhours > span:not(.muted) > span { white-space: nowrap; }
+
+/* The page of one game or tool on the public site (ui/AppPage.tsx; words in lib/appPages). */
+.appage { display: contents; }
+.gsite .aphero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 420px); gap: 28px 56px; align-items: center; }
+.appage h1 { display: flex; align-items: center; gap: 16px; font-size: clamp(34px, 5vw, 56px); line-height: 1.08; letter-spacing: -.025em; margin: 14px 0 6px; overflow-wrap: anywhere; }
+.appage h1 .gmark { flex: none; width: 58px; height: 58px; border-radius: 16px; --game-ink: #fff; }
+.apcrumbs { display: flex; flex-wrap: wrap; gap: 2px 0; font-size: 14.5px; }
+.apcrumbs a { color: var(--accent-2); text-decoration: none; padding: 6px 0; } .apcrumbs a:hover { text-decoration: underline; }
+.apcrumbs a + a::before { content: '/'; color: var(--muted); margin: 0 9px; display: inline-block; }
+.appage p.apkind { font-size: 19px; font-weight: 650; margin: 0 0 14px; }
+.appage .apacts { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 26px; }
+.appage .apacts .gbtn { padding: 13px 26px; font-size: 17px; }
+.gsite .appage a.gbtn.second { background: none; color: var(--text); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--text) 40%, transparent); }
+.appage .apnote { color: var(--muted); font-size: 14.5px; line-height: 1.5; margin-top: 14px; max-width: 46em; }
+.appic { display: block; } .appic img { display: block; width: 100%; height: auto; border-radius: 22px; border: 1px solid var(--border); box-shadow: 0 24px 60px rgba(0, 0, 0, .35); }
+.gsite .apsec { padding: 34px 0; scroll-margin-top: 60px; }
+.gsite .apsec h2 { font-size: clamp(24px, 2.8vw, 34px); margin: 0 0 20px; }
+.appage h3 { font-size: 18px; line-height: 1.3; margin: 0 0 8px; }
+.appage :is(.apabout, .apsteps, .appoints, .aphow, .aprules, .apspec, .apguide) { font-size: 16.5px; line-height: 1.62; }
+.appage :is(.apabout p, .aphow, .aprules dd, .apspec td, .apguide li, .apguide p) { color: color-mix(in srgb, var(--text) 82%, var(--muted)); }
+.apabout { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 28px 48px; }
+.apabout p, .aphow { margin: 0; }
+/* The pictures side by side at one height, as wide as each is; the row moves under a finger. */
+.apshots { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: thin; padding: 4px max(24px, calc((100% - 1072px) / 2)) 14px; scroll-padding-inline: max(24px, calc((100% - 1072px) / 2)); }
+.apshots a { flex: none; scroll-snap-align: start; border-radius: 16px; cursor: zoom-in; } .apshots img { display: block; height: 440px; width: auto; border-radius: 16px; border: 1px solid var(--border); background: color-mix(in srgb, var(--text) 5%, transparent); }
+.appoints { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 14px 48px; }
+.appoints li { position: relative; padding-left: 30px; } .appoints li::before { content: ''; position: absolute; left: 4px; top: .42em; width: 13px; height: 7px; border: solid var(--accent-2); border-width: 0 0 2.5px 2.5px; transform: rotate(-45deg); }
+.gsite .aptwo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); gap: 28px 56px; align-items: start; } .aptwo > div:only-child { max-width: 780px; }
+.apsteps { margin: 0 0 18px; padding: 0; list-style: none; counter-reset: ap; }
+.apsteps li { counter-increment: ap; position: relative; padding: 5px 0 11px 48px; } .apsteps li::before { content: counter(ap); position: absolute; left: 0; top: 2px; width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 15px; background: color-mix(in srgb, var(--accent-2) 20%, transparent); color: var(--accent-2); }
+.apguides { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 4px 48px; align-items: start; } .apguide { margin-top: 24px; } .gothers { margin: 22px 0 0; } .gothers a { color: var(--accent-2); } .apguide ol { margin: 0; padding-left: 22px; } .apguide a { color: var(--accent-2); }
+.aprules { padding: 22px 24px; border-radius: 18px; border: 1px solid var(--border); background: var(--panel); } .aprules dl { margin: 0; } .aprules dt { font-weight: 650; margin-top: 12px; } .aprules dd { margin: 2px 0 0; }
+.apspec { width: 100%; border-collapse: collapse; } .apspec :is(th, td) { text-align: left; vertical-align: top; padding: 12px 0; border-top: 1px solid var(--border); } .apspec th { width: 240px; padding-right: 24px; font-weight: 650; } .apspec tr:last-child > * { border-bottom: 1px solid var(--border); }
+.apnear { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px; margin-bottom: 18px; } .apnear a { color: inherit; text-decoration: none; display: block; } .apnear img { display: block; width: 100%; height: auto; border-radius: 14px; border: 1px solid var(--border); margin-bottom: 10px; } .apnear b { display: block; } .apnear span { color: var(--muted); font-size: 14.5px; line-height: 1.4; display: block; } .apnear a:hover b { text-decoration: underline; }
+#more > .lwrap > p a { color: var(--accent-2); }
+.apzoom { display: grid; place-items: center; padding: 20px; cursor: zoom-out; background: rgba(0, 6, 10, .9); } .apzoom img { max-width: 100%; max-height: calc(100dvh - 40px); border-radius: 12px; } .apzoom button { position: absolute; right: 16px; top: calc(16px + env(safe-area-inset-top)); width: 44px; height: 44px; font-size: 26px; background: rgba(0, 0, 0, .55); color: #fff; }
+@media (max-width: 860px) {
+  .gsite .aphero, .gsite .aptwo { grid-template-columns: minmax(0, 1fr); } .appic { max-width: 480px; }
+  .apshots { padding-inline: 16px; scroll-padding-inline: 16px; gap: 10px; } .apshots { align-items: center; } .apshots img { height: auto; max-height: 340px; width: auto; max-width: calc(100vw - 48px); }
+  .gsite .apsec { padding: 24px 0; } .apnear { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+}
+@media (max-width: 560px) {
+  .appage .apacts .gbtn { flex: 1 1 100%; box-sizing: border-box; } .appage h1 .gmark { width: 48px; height: 48px; }
+  .apspec :is(tr, th, td) { display: block; width: auto; padding: 0; } .apspec tr { padding: 11px 0; border-top: 1px solid var(--border); } .apspec :is(th, td), .apspec tr:last-child > * { border: 0; }
+}

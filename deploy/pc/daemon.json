@@ -1,0 +1,15 @@
+{
+  "data-root": "/pcs/docker",
+  "storage-driver": "btrfs",
+  "features": { "containerd-snapshotter": false },
+  "bridge": "pcs",
+  "iptables": false,
+  "ip-masq": false,
+  "ipv6": false,
+  "ip6tables": false,
+  "userland-proxy": false,
+  "log-driver": "none",
+  "log-level": "warn",
+  "default-runtime": "pc",
+  "runtimes": { "pc": { "path": "/usr/local/bin/runsc", "runtimeArgs": ["--platform=systrap", "--network=sandbox", "--net-raw=false", "--overlay2=none", "--directfs=false", "--host-uds=none", "--host-fifo=none", "--oci-seccomp"] } }
+}

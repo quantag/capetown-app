@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { share } from './newcomer.js';
 import type { FastifyInstance } from 'fastify';
 import { createHash } from 'node:crypto';
 import { connect } from 'node:net';
@@ -220,7 +221,7 @@ export async function watches(app: FastifyInstance) {
       // One at a time per account, so that two requests together cannot pass the count.
       await c.query('SELECT pg_advisory_xact_lock(740119, hashtext($1))', [userId]);
       const had = (await c.query('SELECT kind, url, host, port, want FROM probe_watches WHERE user_id=$1 AND id=$2', [userId, id])).rows[0];
-      if (!had && (await c.query('SELECT count(*)::int AS n FROM probe_watches WHERE user_id=$1', [userId])).rows[0].n >= (admin ? WATCHES_ADMIN : WATCHES)) {
+      if (!had && (await c.query('SELECT count(*)::int AS n FROM probe_watches WHERE user_id=$1', [userId])).rows[0].n >= (admin ? WATCHES_ADMIN : share(req.session!.fresh, WATCHES))) {
         await c.query('ROLLBACK');
         return reply.code(409).send({ error: `GateCape watches ${admin ? WATCHES_ADMIN : WATCHES} sites and servers at most for one account.`, code: 'full' });
       }

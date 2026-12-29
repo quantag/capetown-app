@@ -229,7 +229,7 @@ try {
   // The public games pages (no account) have no hall and ask the server nothing.
   const G = await (await b.newContext()).newPage(); G.on('pageerror', (e) => errors.push(e.message));
   const asked = []; G.on('request', (r) => { if (r.url().startsWith(API)) asked.push(r.url()); });
-  await G.goto(`${URL}/games/doubles/`); await G.waitForSelector('.gamemodal button[name=game-sound]');
+  await G.goto('about:blank'); await G.goto(`${URL}/games/doubles/#play`); await G.waitForSelector('.gamemodal button[name=game-sound]');
   check('the public games page has no cup and asks the server only how often the games were played', !(await G.$('button[name=game-fame]')) && asked.every((u) => u === `${API}/plays` || u === `${API}/visit`));
   check('it says in the game that there is no account and results stay in the browser, with a way to sign in', /No account: results stay in this browser/.test(await G.textContent('.gamemodal [data-fame-line=guest]')) && (await G.getAttribute('.gamemodal a[data-fame-line=guest]', 'href')) === 'https://gatecape.app/');
   await G.setViewportSize({ width: 390, height: 844 }); await G.waitForTimeout(300);

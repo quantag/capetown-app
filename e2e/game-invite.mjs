@@ -31,7 +31,7 @@ try {
   const link = await A.textContent('.invitelink span');
   check('the window warns that the link skips the request once', /without a message request, once/.test(await A.textContent('[data-gameinvitelink=chess]')));
   check('the link names the game and nothing personal, the code stands after #', /\?i=[0-9a-f-]{36}&g=chess#k=[A-Za-z0-9_-]{24}$/.test(link) && !link.includes('@') && !link.includes(`ga${s}`));
-  check('the text to send speaks of the game', decodeURIComponent(await A.getAttribute('.inviteopts a:has-text("WhatsApp")', 'href')).includes('invites you to a game of Chess'));
+  check('the text to send speaks of the game', decodeURIComponent(await A.getAttribute('.inviteopts a:has-text("Email")', 'href')).includes('invites you to a game of Chess'));
   await shot(A, 'link');
   await A.click('.modal button[aria-label="Close"]').catch(() => A.keyboard.press('Escape'));
 

@@ -9,7 +9,8 @@ import { pool, tx } from './db.js';
 import { notify } from './hub.js';
 import { notOfficial } from './official.js';
 import { OUTSIDE_KINDS, OUTSIDE_PROOF, outsideIdentity, outsideOn } from './oidc.js';
-import { requireFresh } from './passkeys.js';
+import { liftBy } from './newcomer.js';
+import { madeHere, mayGo, requireFresh } from './passkeys.js';
 
 /**
  * Ways to sign in. Rules:
@@ -19,7 +20,8 @@ import { requireFresh } from './passkeys.js';
  * - Signing in with a way nobody has makes a new account. Having several accounts is allowed; they are not joined.
  * - A way is added or removed only from an approved device, with a recent passkey confirmation when the account
  *   has passkeys. So a stolen Google account alone can neither attach itself for good nor remove the owner's ways.
- * - The last way cannot be removed. Every approved device of the account is told about a change, and each of them
+ * - The last way cannot be removed. An account made here with a passkey (ownsign.ts) may lose its last outside way while
+ *   it has a passkey: the passkeys alone open it. Every approved device of the account is told about a change, and each of them
  *   also notices it by itself the next time it is opened (the app compares the list with the one it knew).
  * - No way is removed while another way of the account is younger than a week, unless the account has a passkey
  *   that is older than a week itself.
@@ -28,6 +30,8 @@ import { requireFresh } from './passkeys.js';
  * - What passkeys demand stays as it was: with a passkey on the account, any of these ways alone gives a ticket only.
  */
 export type SignInKind = 'google' | 'microsoft' | 'orcid' | 'dev';
+/** The way of an account that was made here with a passkey (ownsign.ts). It is not one of the list below and is never removed. */
+const OUTSIDE = `kind <> 'passkey'`;
 const MAX_WAYS = 5;
 const SETTLE_DAYS = 7;
 
@@ -113,30 +117,39 @@ async function addWay(userId: string, kind: SignInKind, subject: string, email: 
     if ((await c.query(`SELECT 1 FROM suspended_signins WHERE until > now() AND sub_hash = ${SUSPENDED_HASH_SQL('$1::text')}`, [legacy])).rowCount) {
       throw new Refused(403, 'This sign-in cannot be added now.', 'way_suspended');
     }
-    if ((await c.query('SELECT count(*)::int AS n FROM sign_ins WHERE user_id=$1', [userId])).rows[0].n >= MAX_WAYS) {
+    if ((await c.query('SELECT count(*)::int AS n FROM sign_ins WHERE user_id=$1 AND ' + OUTSIDE, [userId])).rows[0].n >= MAX_WAYS) {
       throw new Refused(409, `An account can have up to ${MAX_WAYS} ways to sign in. Remove one first.`, 'too_many');
     }
     await c.query('INSERT INTO sign_ins (kind, subject, user_id, email) VALUES ($1,$2,$3,$4)', [kind, subject, userId, email]);
+    await liftBy(c as any, userId, kind, subject);
     return true;
   });
 }
 
-async function tellDevices(userId: string, what: 'added' | 'removed', except: string | null): Promise<void> {
+export async function tellDevices(userId: string, what: 'added' | 'removed', except: string | null): Promise<void> {
   const { rows } = await pool.query<{ id: string }>('SELECT id FROM devices WHERE user_id=$1 AND cert IS NOT NULL AND revoked_at IS NULL', [userId]);
   for (const r of rows) if (r.id !== except) notify(r.id, { t: 'signins-changed', what });
 }
 
 const list = async (userId: string) => (await pool.query(
   `SELECT s.id, s.kind, s.email, s.added_at AS "addedAt", s.last_used AS "lastUsed", ${LEGACY_SUB_SQL('s')} = u.google_sub AS first
-     FROM sign_ins s JOIN users u ON u.id = s.user_id WHERE s.user_id=$1 ORDER BY s.added_at, s.id`, [userId])).rows;
+     FROM sign_ins s JOIN users u ON u.id = s.user_id WHERE s.user_id=$1 AND s.${OUTSIDE} ORDER BY s.added_at, s.id`, [userId])).rows;
+/**
+ * The answer of all these routes. An account made here has its passkeys in it too: they open it by themselves, so its
+ * devices announce a new or removed one like any other way.
+ */
+const all = async (userId: string) => ({
+  signIns: await list(userId), max: MAX_WAYS,
+  ...((await madeHere(userId)) ? { passkeys: (await pool.query('SELECT id, name, created_at AS "addedAt", by_key_at IS NOT NULL AS "byKey" FROM passkeys WHERE user_id=$1 ORDER BY created_at, id', [userId])).rows, recoveryKey: (await pool.query('SELECT 1 FROM recovery_keys WHERE user_id=$1', [userId])).rowCount! > 0 } : {}),
+});
 
 export function signInRoutes(app: FastifyInstance) {
   // The account's own ways. The id the outside service gave is not sent out; the email is the owner's own.
-  app.get('/me/sign-ins', { preHandler: [requireUser, notOfficial] }, async (req) => ({ signIns: await list(req.session!.userId), max: MAX_WAYS }));
+  app.get('/me/sign-ins', { preHandler: [requireUser, notOfficial] }, async (req) => all(req.session!.userId));
 
   const added = async (userId: string, deviceId: string | null, kind: SignInKind, subject: string, email: string) => {
     if (await addWay(userId, kind, subject, email)) await tellDevices(userId, 'added', deviceId);
-    return { signIns: await list(userId), max: MAX_WAYS };
+    return all(userId);
   };
   const guard = { preHandler: [requireDevice, notOfficial, requireFresh] };
 
@@ -190,13 +203,18 @@ export function signInRoutes(app: FastifyInstance) {
     const done = await tx(async (c) => {
       const u = await c.query('SELECT google_sub FROM users WHERE id=$1 FOR UPDATE', [userId]);
       const ways = await c.query(
-        `SELECT id, ${LEGACY_SUB_SQL('s')} AS legacy, added_at > now() - make_interval(days => $2) AS young FROM sign_ins s WHERE user_id=$1 ORDER BY added_at, id`, [userId, SETTLE_DAYS]);
-      const mine = ways.rows.find((w) => w.id === id);
+        `SELECT id, kind, ${LEGACY_SUB_SQL('s')} AS legacy, added_at > now() - make_interval(days => $2) AS young FROM sign_ins s WHERE user_id=$1 ORDER BY added_at, id`, [userId, SETTLE_DAYS]);
+      const outside = ways.rows.filter((w) => w.kind !== 'passkey'), mine = outside.find((w) => w.id === id);
       if (!mine) return 'missing' as const;
-      if (ways.rows.length < 2) return 'last' as const;
+      // One made here opens with its passkeys too: what may go there is decided together with them (passkeys.ts).
+      if (outside.length < 2 && outside.length === ways.rows.length) return 'last' as const;
+      if (outside.length < ways.rows.length) {
+        const no = await mayGo(c, userId, { way: id });
+        if (no) return no;
+      }
       // A passkey lifts the wait only when it is itself older than that: one added a minute ago proves nothing.
       const settled = (await c.query(`SELECT 1 FROM passkeys WHERE user_id=$1 AND created_at <= now() - make_interval(days => $2) LIMIT 1`, [userId, SETTLE_DAYS])).rowCount! > 0;
-      if (ways.rows.some((w) => w.id !== id && w.young) && !settled) return 'soon' as const;
+      if (outside.length === ways.rows.length && outside.some((w) => w.id !== id && w.young) && !settled) return 'soon' as const;
       await c.query('DELETE FROM sign_ins WHERE id=$1 AND user_id=$2', [id, userId]);
       // users.google_sub always names a way the account still has (schema.sql).
       if (u.rows[0].google_sub === mine.legacy) await c.query('UPDATE users SET google_sub=$2 WHERE id=$1', [userId, ways.rows.find((w) => w.id !== id)!.legacy]);
@@ -214,7 +232,7 @@ export function signInRoutes(app: FastifyInstance) {
       return reply.code(409).send({ error: `Another way to sign in was added to this account less than ${SETTLE_DAYS} days ago. Until then only that new one can be removed. An account whose passkey is older than that does not wait.`, code: 'too_soon' });
     }
     await tellDevices(userId, 'removed', req.session!.deviceId);
-    return { signIns: await list(userId), max: MAX_WAYS };
+    return all(userId);
   });
 }
 

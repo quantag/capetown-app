@@ -2,13 +2,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Words of the public tools pages, /tools/ (the list) and /tools/<id>/ (one tool), and of the page above
- * them, /apps/, open to everyone with no account. Used by the pages (ui/GamesSite.tsx) and by the build
+ * Words of the public tools pages, the list and the page of each tool (addresses: lib/addresses.ts), and of the page
+ * above them, /apps/, open to everyone with no account. Used by the pages (ui/GamesSite.tsx) and by the build
  * (vite.config.ts), as lib/gamesSite.ts is. Plain data only: this file is loaded by Node too.
  *
  * A tool shows up on these pages only when it has an entry here. A new one: an entry with the id it has in ui/toolList.tsx, and a picture public/shots/<id>.png.
  */
-import { INFO_URL } from './site';
+import { INFO_URL, ON_INFO } from './site';
+import { TOOLS_AT, appAt, folderAt } from './addresses';
 
 export interface SiteTool {
   id: string;
@@ -34,10 +35,11 @@ export interface SiteTool {
 }
 
 export const APPS_PATH = '/apps/';
-export const TOOLS_PATH = '/tools/';
-export const toolPath = (id: string) => `${TOOLS_PATH}${id}/`;
+export const TOOLS_PATH = ON_INFO ? TOOLS_AT : '/tools/';
+export const toolPath = (id: string) => (ON_INFO ? appAt('tool', id) : `/tools/${id}/`);
+export const toolFolderPath = (group: string) => (ON_INFO ? folderAt('tool', group) : `/tools/#${group}`);
 export const appsUrl = () => `${INFO_URL}/apps/`;
-export const toolUrl = (id?: string) => `${INFO_URL}/tools/${id ? `${id}/` : ''}`;
+export const toolUrl = (id?: string) => `${INFO_URL}${id ? appAt('tool', id) : TOOLS_AT}`;
 export const toolShot = (id: string) => `/shots/${id}.png`;
 
 export const SITE_TOOLS: SiteTool[] = [
@@ -104,7 +106,7 @@ export const SITE_TOOLS: SiteTool[] = [
       ],
     },
   },
-  { id: 'weather', name: 'Weather', asks: true, kind: 'the forecast for your towns', lead: 'The weather now, hour by hour and for the days ahead, for up to twelve towns. No ads, and nobody asks who you are.', how: 'Type the name of a town and pick it: 110,000 towns are looked through on your device, so what you type goes nowhere. Press a day to see its hours. For the forecast our server is asked about the town only, without an account, and gets it from MET Norway, the Norwegian weather service, which sees our server and not you. The list of your towns stays in this browser.' },
+  { id: 'weather', name: 'Weather', asks: true, kind: 'the forecast for your towns', lead: 'The weather now, hour by hour and for the days ahead, for up to twelve towns. No ads, and nobody asks who you are.', how: 'Type the name of a town and pick it: 110,000 towns are looked through on your device, so what you type goes nowhere. Press a day to see its hours. For the forecast our server is asked about the town only, and gets it from MET Norway, the Norwegian weather service, which sees our server and not you. The list of your towns stays in this browser.' },
   { id: 'astro', name: 'Astro', asks: true, kind: 'the sky over your town, for looking at it', lead: 'A map of the sky over your town, now or at any hour: the Sun, the Moon with its phase, the planets, the stars with their constellations, and the satellites that pass. With the times when everything rises and sets, and when the space station can be seen.', how: 'Pick your town: it is looked for on your device and told to nobody. The map shows the whole sky as you see it looking up, with the horizon as its rim; slide through the night, come closer, and tap a star, a planet or a satellite to learn what it is. The list tells when the Sun, the Moon and each planet rise and set, when it gets dark, the next phases of the Moon and the eclipses to come. Everything is worked out on your device. Only the orbits of the satellites are fetched: our server is asked for them without your account and without your town, and has them from CelesTrak, which sees our server and not you. Your town stays in this browser.' },
   { id: 'cars', name: 'Cars', kind: 'a library of car models that names a car by its photo', lead: 'A library of 10,600 car models of 670 makes, from the first motor cars to this year\u2019s, with years, body, class and sizes. And it tells which car is in a photo, on your device.', how: 'Type a make or a model, or pick a make and look through its cars. A car shows when it was made, its body and class, what it runs on, its sizes and weight, and which model came before and after. The library is looked through on your device, so what you look for goes nowhere.',
     account: {
@@ -289,7 +291,24 @@ export const SITE_TOOLS: SiteTool[] = [
       ],
       shots: [{ src: '/shots/disk-list.png', alt: 'Folders and files on the Disk' }, { src: '/shots/disk-move.png', alt: 'Moving a file into a folder' }, { src: '/shots/disk-code.png', alt: 'The recovery code of a new Disk' }],
     } },
-  { id: 'market', name: 'Market', asks: true, kind: 'buy, sell and give away, by a link anybody can open', lead: 'A marketplace for people: sell what you no longer need, give things away, or say what you are looking for. Every listing has a link that anybody can open, with no account.', how: 'Browse the list, search it or pick a category, and open a listing to see its photos, its price and where it is. To sell, add up to six photos, a name, a price and your town, and publish: the listing gets an address of its own, such as gatecape.app/market/k7m2p9xq4d, that you can send to anybody or post anywhere. Whoever is interested writes to you in a GateCape chat that only the two of you can read; your email and phone number are never shown. Publishing and writing to a seller need a free account. The list is read from our server without one, so it cannot tell who looks. GateCape takes no money and is no part of the deal.' },
+  {
+    id: 'fm', name: 'FM', kind: 'a file manager with two panels',
+    tries: 'These folders and files are an example.',
+    lead: 'A file manager with two panels side by side, for the files on your Disk. Copy, move, rename, look at and edit files with the function keys, or with buttons on a phone.',
+    how: 'Open FM and let your Vault unlock your Disk. Each panel shows a folder of its own: go into one with Enter, go up with Backspace, and change panels with Tab. F5 copies what is marked to the other panel, F6 moves it, F3 shows a file and F4 edits a text. Type the first letters of a name, and the cursor goes there. Every key has a button too. On a phone one panel is shown at a time: a tap opens a folder, a long press marks.',
+    account: {
+      points: [
+        'Two folders of your Disk next to each other, on a phone one behind the other.',
+        'Copy and move files and whole folders from one panel to the other. If a file of that name is there, FM asks.',
+        'Works with the keyboard alone: F1 to F10, arrows, Tab, and typing a name to find it.',
+        'Mark several files with Space, the right mouse button or a long press, and do a step with all of them.',
+        'Look at texts, pictures and the bytes of any file, and write in text files right there.',
+        'Upload from the device, by dropping files too, and download back to it.',
+        'Everything stays encrypted, as on the Disk: names and files are opened on your device only.',
+      ],
+      shots: [{ src: '/shots/fm-copy.png', alt: 'Copying marked photos to the folder in the other panel' }],
+    } },
+  { id: 'market', name: 'Market', asks: true, kind: 'buy, sell and give away, by a link anybody can open', lead: 'A marketplace for people: sell what you no longer need, give things away, or say what you are looking for. Every listing has a link that anybody can open.', how: 'Browse the list, search it or pick a category, and open a listing to see its photos, its price and where it is. To sell, add up to six photos, a name, a price and your town, and publish: the listing gets an address of its own, such as gatecape.app/market/k7m2p9xq4d, that you can send to anybody or post anywhere. Whoever is interested writes to you in a GateCape chat that only the two of you can read; your email and phone number are never shown. Publishing and writing to a seller need a free account. The list is read from our server without one, so it cannot tell who looks. GateCape takes no money and is no part of the deal.' },
   { id: 'vault', name: 'Vault', kind: 'an encrypted place for passwords and keys', lead: 'A place for your passwords, SSH keys, notes and small text files. On a phone they open with its fingerprint, face or PIN check; on a computer whose check can\u2019t do that, with a master password that only you know.', how: 'Choose a master password and write down the recovery code. After the first time on a device, Face ID or a fingerprint alone opens the Vault there. On a computer whose check gives no key, the master password alone opens it, and it is all that guards the Vault on that computer, so choose a long one.',
     account: {
       points: [
@@ -340,7 +359,7 @@ export const SITE_TOOLS: SiteTool[] = [
     how: 'Add your GitHub account under Accounts: a link opens the page where GitHub makes a token, for only the repositories you choose, and the token goes into your Vault. Pick a repository or paste its address, and it becomes a folder on your Disk. A file opens in the Code editor; what you save there shows under Changes, line by line. Write what you did, press Commit, then Push. Pull brings what others did, and where both changed the same lines it shows both versions. Git runs on your device, inside an encrypted connection to the server: GateCape passes the bytes on and can read no token, no name of a repository and no code. There are limits on how much one account can move, and for 14 days GateCape keeps a sealed mark of which account connected to which git server, to answer complaints about abuse.',
     account: {
       points: [
-        'GitHub, and other git servers over https or SSH. Public repositories can be cloned without an account there.',
+        'GitHub, and other git servers over https or SSH. Public repositories can be cloned with no sign-in there. Your own server may sign its certificate itself or have one that ran out: it is shown to you once, and only that one is accepted from then on.',
         'Changes line by line; choose the files for a commit, or discard a change.',
         'Branches: switch, make new ones, push them. The history with what each commit changed.',
         'Pull joins your work with that of others by itself where it can. Where it cannot, you choose, or cancel the pull.',
@@ -357,14 +376,16 @@ export const SITE_TOOLS: SiteTool[] = [
   {
     id: 'db', name: 'DB', kind: 'a client for your PostgreSQL databases',
     tries: 'This database is an example.',
-    lead: 'Look into your own PostgreSQL databases from the browser, on a computer or a phone: schemas and tables, the rows of a table, and a window for statements with their results. The password stays in your Vault.',
-    how: 'Add a database by its address, or paste a line like postgres://user@host:5432/name. Press it to connect; the first time you are asked for the password, and it goes into your Vault. Pick a table to see its rows and its structure, or write a statement and press Run. A database that listens only on its own server is reached through an SSH tunnel: choose one of the servers of your SSH client under "Connect through". PostgreSQL is spoken on your device, inside an encrypted connection to your database: GateCape passes the bytes on and can read no password, no statement and no row. The database sees the connection coming from the address of GateCape. There are limits on how many connections one account can open, and for 14 days GateCape keeps a sealed mark of which account connected where, to answer complaints about abuse.',
+    lead: 'Look into your own PostgreSQL databases from the browser, on a computer or a phone: schemas and tables, the rows of a table, and a field for SQL of your own with its results. The password stays in your Vault.',
+    how: 'Add a database by its address, or paste a line like postgres://user@host:5432/name. Press it to connect; the first time you are asked for the password, and it goes into your Vault. Pick a table to see its rows and its structure, press a cell twice to change it and Save when you are done, or write a statement and press Run. A database that listens only on its own server is reached through an SSH tunnel: choose one of the servers of your SSH client under "Connect through". PostgreSQL is spoken on your device, inside an encrypted connection to your database: GateCape passes the bytes on and can read no password, no statement and no row. The database sees the connection coming from the address of GateCape. There are limits on how many connections one account can open, and for 14 days GateCape keeps a sealed mark of which account connected where, to answer complaints about abuse.',
     account: {
       points: [
         'Schemas, tables and views in a list at the side; rows in pages, sorted by a press on a column, narrowed with a condition of your own.',
-        'A window for statements: run one or several, see every result, and stop one that takes too long.',
+        'SQL of your own, in an open table or in a window for it: run one or several statements, see every result, and stop one that takes too long.',
         'The structure of a table: columns with their types, indexes and rules.',
-        'Change a cell or delete a row of a table that has a key; save a result as a CSV file.',
+        'Edit a table that has a key right in its grid: change cells, add and delete rows. Nothing reaches the database before you press Save, and then all of it is saved together or nothing.',
+        'Add columns and change them: name, type, length, NOT NULL, default and comment. The exact SQL is shown before it runs.',
+        'Save a result as a CSV file.',
         'Directly with TLS, or through an SSH tunnel over a server of your SSH client.',
         'The certificate of a database is shown to you the first time and kept; if it ever changes, the connection stops and nothing is sent.',
         'Passwords stay in your Vault, and each is sent only to the database it was kept for. Your list of databases and your kept statements are on all your devices.',

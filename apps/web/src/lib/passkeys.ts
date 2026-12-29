@@ -11,18 +11,18 @@ import { SITE_URL } from './site';
 const lib = () => import('@simplewebauthn/browser');
 
 export interface PasskeyInfo { id: string; name: string; createdAt: string; lastUsed: string | null }
-export interface PasskeyList { passkeys: PasskeyInfo[]; recoveryCodesLeft: number }
+export interface PasskeyList { passkeys: PasskeyInfo[]; recoveryCodesLeft: number; /** Made here with a passkey (lib/ownSign.ts). */ own?: boolean; /** No outside way: the last passkey stays. */ only?: boolean; recoveryKeyAt?: string | null }
 
 export const passkeysSupported = () => typeof window !== 'undefined' && !!window.PublicKeyCredential;
 
 /** The browser's own messages are technical; these are the two cases people actually hit. */
-function friendly(e: any): Error {
+export function friendly(e: any): Error {
   if (e instanceof ApiError) return e;
-  if (e?.name === 'NotAllowedError') return new Error('Cancelled, or the passkey prompt timed out.');
+  if (e?.name === 'NotAllowedError') return new Error('Not confirmed: it was cancelled, took too long, or this device has no passkey for GateCape.');
   if (e?.name === 'InvalidStateError') return new Error('This device already has a passkey for your account.');
-  // The passkeys belong to capetown-app.site. At the new address the browser has to ask that site first (its
-  // /.well-known/webauthn), which not every browser can do.
-  if (e?.name === 'SecurityError') return new Error(`This browser cannot use your passkey at this address yet. Use a recovery code, or open ${new URL(SITE_URL).host}/app#stay in a new tab.`);
+  // Passkeys from before 2026-12-29 belong to capetown-app.site, newer ones to gatecape.app. At another of our addresses
+  // the browser has to ask that site first (its /.well-known/webauthn), which not every browser can do.
+  if (e?.name === 'SecurityError') return new Error(`This browser cannot use this passkey at this address. Try gatecape.app; for an older passkey, open ${new URL(SITE_URL).host}/app#stay in a new tab, or use a recovery code.`);
   return e instanceof Error ? e : new Error(String(e));
 }
 
@@ -68,11 +68,14 @@ export const removePasskey = (id: string) => withConfirm(() => api('DELETE', `/p
 export const renamePasskey = (id: string, name: string) => api('POST', `/passkeys/${encodeURIComponent(id)}/name`, { name });
 export const newRecoveryCodes = () => withConfirm(() => api<{ recoveryCodes: string[] }>('POST', '/passkeys/recovery-codes')).then((r) => r.recoveryCodes);
 
-/** Sign-in assertion: with a ticket it is the second step after Google, without one the passkey signs in alone. */
-export async function passkeyAssertion(ticket?: string): Promise<{ token: string; user: any }> {
+/**
+ * Sign-in assertion: with a ticket it is the second step after Google, without one the passkey signs in alone. `before`:
+ * look among the passkeys of our first address; a browser searches one address at a time and does not say what it lacks.
+ */
+export async function passkeyAssertion(ticket?: string, before = false): Promise<{ token: string; user: any }> {
   try {
     const { startAuthentication } = await lib();
-    const optionsJSON = await api('POST', '/auth/passkey/options', { ticket });
+    const optionsJSON = await api('POST', '/auth/passkey/options', { ticket, ...(before ? { before } : {}) });
     return await api('POST', '/auth/passkey/verify', { response: await startAuthentication({ optionsJSON }), ticket });
   } catch (e) {
     throw friendly(e);

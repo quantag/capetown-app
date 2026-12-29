@@ -23,7 +23,9 @@ export function render(line: Line, w: number, fillStyle?: Style): string {
       if (n + k > w) break;
       t += g; n += k;
     }
-    if (t) { const s = b.s ?? fillStyle; out += s ? `\x1b[${LOOK[s]}m${t}\x1b[0m` : t; }
+    // In a chosen line the piece's own look goes over that of the line, so that the line is marked from edge to edge.
+    const look = [fillStyle, b.s].filter((s) => s !== undefined).map((s) => LOOK[s]).join(';');
+    if (t) out += look ? `\x1b[${look}m${t}\x1b[0m` : t;
     if (n >= w) break;
   }
   const rest = ' '.repeat(Math.max(0, w - n));

@@ -17,9 +17,9 @@ const PING = { move: '#7dffa0', hit: '#ff6a5a', gather: '#ffe27a', build: '#ffe2
 
 /**
  * Empires, the strategy game in real time for one player against a town of the computer (rules and the computer in
- * lib/games/empires.ts, the picture in ui/empires3d). With a mouse: the left button chooses, a pulled frame gathers
- * people, the right button sends them. With a finger: a tap chooses, a tap elsewhere sends, a pull moves the map and
- * two fingers bring it nearer. The game is kept now and then, and when the window is closed.
+ * lib/games/empires.ts, the picture in ui/empires3d). With a mouse: the left button chooses, a pull moves the map, a
+ * pull with Shift held draws a frame round several people, the right button sends them. With a finger: a tap chooses,
+ * a tap elsewhere sends, a pull moves the map and two fingers bring it nearer. The Frame button makes every pull a frame. The game is kept now and then, and when the window is closed.
  */
 function EmpiresGame({ onClose }: { onClose: () => void }) {
   const [, redraw] = useState(0);
@@ -125,11 +125,11 @@ function EmpiresGame({ onClose }: { onClose: () => void }) {
       raf = requestAnimationFrame(loop);
     }).catch(() => setStage('none'));
     const at = (e: { clientX: number; clientY: number }) => { const b = ov.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
-    const fingers = new Map<number, { x: number; y: number }>(); let from: { x: number; y: number; id: number; btn: number } | null = null, moved = false, gap = 0, lastTap = { t: 0, x: 0, y: 0 };
+    const fingers = new Map<number, { x: number; y: number }>(); let from: { x: number; y: number; id: number; btn: number; box: boolean } | null = null, moved = false, gap = 0, lastTap = { t: 0, x: 0, y: 0 };
     const down = (e: PointerEvent) => {
       cv.focus(); const p = at(e); fingers.set(e.pointerId, p); try { ov.setPointerCapture(e.pointerId); } catch { /* gone */ }
       if (fingers.size === 2) { const [a, b] = [...fingers.values()]; gap = Math.hypot(a.x - b.x, a.y - b.y); moved = true; hud.current.box = undefined; return; }
-      from = { ...p, id: e.pointerId, btn: e.button }; moved = false;
+      from = { ...p, id: e.pointerId, btn: e.button, box: boxMode.current || (e.pointerType === 'mouse' && e.shiftKey) }; moved = false;
     };
     const mv = (e: PointerEvent) => {
       const p = at(e), g = game.current, pl = placing.current;
@@ -139,14 +139,14 @@ function EmpiresGame({ onClose }: { onClose: () => void }) {
       if (!from || from.id !== e.pointerId) return;
       if (!moved && Math.hypot(p.x - from.x, p.y - from.y) < (e.pointerType === 'mouse' ? 5 : 10)) return;
       moved = true;
-      const frame = e.pointerType === 'mouse' ? from.btn === 0 : boxMode.current;
-      if (frame && !placing.current) hud.current.box = [from.x, from.y, p.x, p.y]; else if (e.pointerType !== 'mouse' || from.btn === 1) v?.pan(was.x - p.x, was.y - p.y);
+      if (from.btn === 2) return;
+      if (from.box && from.btn === 0 && !placing.current) hud.current.box = [from.x, from.y, p.x, p.y]; else { ov.classList.add('pulled'); v?.pan(was.x - p.x, was.y - p.y); }
     };
     const up = (e: PointerEvent) => {
-      const p = at(e), had = fingers.delete(e.pointerId), g = game.current; if (!had || !from || from.id !== e.pointerId) { if (!fingers.size) from = null; return; }
+      const p = at(e), had = fingers.delete(e.pointerId), g = game.current; ov.classList.remove('pulled'); if (!had || !from || from.id !== e.pointerId) { if (!fingers.size) from = null; return; }
       const f = from; from = null; const box = hud.current.box; hud.current.box = undefined;
       if (e.type === 'pointercancel' || !g || !v || paused.current || menu.current) return;
-      if (box) { const ids = v.inBox(g, box); if (ids.length) { act.current.choose(e.shiftKey ? [...new Set([...hud.current.sel, ...ids])] : ids); sfx('pick'); } return; }
+      if (box) { const ids = v.inBox(g, box); if (ids.length) { act.current.choose(ids); sfx('pick'); } return; }
       if (moved) return;
       if (e.pointerType === 'mouse' && f.btn === 2) { const h = v.pick(p.x, p.y, 22, g); if (placing.current) { placing.current = null; return; } if (hud.current.sel.length) act.current.send(h.x, h.y, h.unit); else act.current.rally(h.x, h.y); return; }
       if (e.pointerType === 'mouse' && f.btn !== 0) return;
@@ -175,11 +175,11 @@ function EmpiresGame({ onClose }: { onClose: () => void }) {
   const res = g?.res[0], pop = g ? popOf(g, 0) : 0, cap = g ? capOf(g, 0) : 0, idleN = g ? idlers(g).length : 0, vill = us.filter((u) => u.k === 'villager'), over2 = !!g?.end;
   const state = stage === '' ? '' : stage === 'none' ? 'none' : !g || menu.current ? 'new' : g.end ? 'over' : paused.current ? 'paused' : 'play';
   const kinds = [...new Set(us.map((u) => u.k))], title = p ? BUILDS[p.k].name : b ? BUILDS[b.k].name : us.length === 1 ? UNITS[us[0].k].name : us.length ? `${us.length} people` : 'Your town';
-  const info = p ? `${costText(BUILDS[p.k].cost)}: ${BUILDS[p.k].note}` : b ? (b.built ? `${Math.ceil(b.hp)} of ${BUILDS[b.k].hp}. ${b.queue.length ? `Training: ${b.queue.map((q) => UNITS[q].name).join(', ')}` : BUILDS[b.k].note}` : `Being built: ${Math.round(b.prog * 100)}%`) : us.length === 1 ? `${Math.ceil(us[0].hp)} of ${UNITS[us[0].k].hp}, ${us[0].load ? `carries ${us[0].load} ${us[0].carry}` : UNITS[us[0].k].note}` : us.length ? kinds.map((q) => `${us.filter((u) => u.k === q).length} ${us.filter((u) => u.k === q).length === 1 ? UNITS[q].name.toLowerCase() : UNITS[q].many}`).join(', ') : idleN ? `${idleN} of your villagers ${idleN === 1 ? 'has' : 'have'} nothing to do.` : touch ? 'Tap somebody, then tap where to go or what to do.' : 'Click somebody, then right-click where to go or what to do.';
+  const info = p ? `${costText(BUILDS[p.k].cost)}: ${BUILDS[p.k].note}` : b ? (b.built ? `${Math.ceil(b.hp)} of ${BUILDS[b.k].hp}. ${b.queue.length ? `Training: ${b.queue.map((q) => UNITS[q].name).join(', ')}` : BUILDS[b.k].note}` : `Being built: ${Math.round(b.prog * 100)}%`) : us.length === 1 ? `${Math.ceil(us[0].hp)} of ${UNITS[us[0].k].hp}, ${us[0].load ? `carries ${us[0].load} ${us[0].carry}` : UNITS[us[0].k].note}` : us.length ? kinds.map((q) => `${us.filter((u) => u.k === q).length} ${us.filter((u) => u.k === q).length === 1 ? UNITS[q].name.toLowerCase() : UNITS[q].many}`).join(', ') : idleN ? `${idleN} of your villagers ${idleN === 1 ? 'has' : 'have'} nothing to do.` : touch ? 'Tap somebody, then tap where to go or what to do.' : 'Click somebody, then right-click where to go or what to do. Pull the land to move the map.';
   return (
     <div className="backdrop top" onClick={onClose}>
       <div className="modal gamemodal empires" onClick={(e) => e.stopPropagation()} data-empires={state} data-level={g?.level ?? ''} data-food={res?.food ?? ''} data-wood={res?.wood ?? ''} data-gold={res?.gold ?? ''} data-pop={g ? pop : ''} data-sel={us.length} data-selb={b?.k ?? ''} data-placing={p?.k ?? ''}>
-        <GameHead game="empires" fameOpt={g?.level ?? k.level} title="Empires" about={<>You begin with a Town Hall and four villagers; in the far corner the computer does the same. Villagers gather food from bushes and farms, wood from trees and gold from the rocks, and they build. Houses make room for more people, the Barracks trains swordsmen, archers and knights, towers guard the town. Whoever loses the Town Hall has lost. With a mouse: click to choose, pull a frame round several, right-click to send them; the wheel brings the land nearer, the arrow keys move it. With a finger: tap to choose, tap again to send, pull to move the map, two fingers to come nearer. What you have not seen is dark. The game is kept when you leave.</>} onClose={onClose} />
+        <GameHead game="empires" fameOpt={g?.level ?? k.level} title="Empires" about={<>You begin with a Town Hall and four villagers; in the far corner the computer does the same. Villagers gather food from bushes and farms, wood from trees and gold from the rocks, and they build. Houses make room for more people, the Barracks trains swordsmen, archers and knights, towers guard the town. Whoever loses the Town Hall has lost. With a mouse: click to choose, right-click to send. Pull the land to move the map (the arrow keys and the small map do it too), and turn the wheel to come nearer. Hold Shift and pull a frame round several people to choose them all, or press Frame first. With a finger: tap to choose, tap again to send, pull to move the map, two fingers to come nearer, and Frame to choose several. What you have not seen is dark. The game is kept when you leave.</>} onClose={onClose} />
         <div className="body">
           <div className="embar" aria-label="What your town has">
             <span className="emres food" title="Food"><i />Food <b>{res?.food ?? 0}</b></span><span className="emres wood" title="Wood"><i />Wood <b>{res?.wood ?? 0}</b></span><span className="emres gold" title="Gold"><i />Gold <b>{res?.gold ?? 0}</b></span>
@@ -218,7 +218,7 @@ function EmpiresGame({ onClose }: { onClose: () => void }) {
               <button name="em-idle" className="secondary" disabled={!g || over2 || !idleN} onClick={idle} title="The next villager with nothing to do">Idle{idleN ? ` ${idleN}` : ''}</button>
               <button name="em-army" className="secondary" disabled={!g || over2} onClick={army} title="All your soldiers">Army</button>
               <button name="em-home" className="secondary" disabled={!g || over2} onClick={home} title="Your Town Hall">Town</button>
-              {touch && <button name="em-box" className={boxing ? '' : 'secondary'} aria-pressed={boxing} disabled={!g || over2} onClick={() => { boxMode.current = !boxing; setBoxing(!boxing); say(!boxing ? 'Pull a frame round your people.' : 'A pull moves the map again.'); }} title="A pull draws a frame round several people">Frame</button>}
+              <button name="em-box" className={boxing ? '' : 'secondary'} aria-pressed={boxing} disabled={!g || over2} onClick={() => { boxMode.current = !boxing; setBoxing(!boxing); say(!boxing ? 'Pull a frame round your people.' : 'A pull moves the map again.'); }} title={touch ? 'A pull draws a frame round several people' : 'A pull draws a frame round several people (or hold Shift)'}>Frame</button>
               <button name="em-pause" className="secondary" disabled={!g || over2} onClick={() => pause()}><Lbl d={G.play}>{paused.current ? 'Go on' : 'Pause'}</Lbl></button>
               <button name="em-new" className="secondary" disabled={!g} onClick={() => { if (g?.end) return; menu.current = true; keep(); again(); }}><Lbl d={G.again}>New</Lbl></button>
             </div>

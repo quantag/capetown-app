@@ -33,6 +33,6 @@ export function rememberEmoji(e: string) {
   localStorage.setItem(RECENT_KEY, JSON.stringify(list));
 }
 
-/** A message that is only 1 to 3 emoji is shown larger, like in other messengers. */
+/** A message that is only 1 to 3 emoji is shown larger. */
 const ONLY_EMOJI = /^(?:\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic}|\p{Emoji_Modifier})*\s*){1,3}$/u;
 export const isOnlyEmoji = (t: string) => t.length <= 40 && ONLY_EMOJI.test(t.trim());

@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { share } from './newcomer.js';
 import type { FastifyInstance } from 'fastify';
 import { createHmac } from 'node:crypto';
 import { Resolver } from 'node:dns/promises';
@@ -10,7 +11,9 @@ import { callerAddress } from './caller.js';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { listen } from './hub.js';
+import { Budget, takeLine, type LineLimits } from './lines.js';
 import { activeRole } from './mod.js';
+import { dropValues } from './shared.js';
 
 /**
  * The line of the SSH client (Apps, Tools). A browser cannot open a connection to an SSH server, so this passes the
@@ -156,28 +159,13 @@ export const lineMark = (ip: string, port: number): Buffer =>
 
 const open = new Map<string, number>(), waiting = new Map<string, number>();
 const bump = (m: Map<string, number>, k: string, d: number) => { const n = (m.get(k) ?? 0) + d; if (n > 0) m.set(k, n); else m.delete(k); };
-const DAY = 24 * 3_600_000;
-const carried = new Map<string, number>();
-const started = new Map<string, { at: number; to: string }[]>();
-/** Whether one more connection fits the limits. Counted with `count` once everything has said yes. */
-function fits(who: string, to: string, max: Limits, now: number): boolean {
-  const list = (started.get(who) ?? []).filter((x) => now - x.at < DAY);
-  const places = new Set(list.map((x) => x.to)).add(to);
-  return (open.get(who) ?? 0) < max.open && list.length < max.day && places.size <= max.places && list.filter((x) => now - x.at < 60_000).length < max.minute;
-}
-/** For the browser tests only, as resetRateLimits. */
-export const resetSshLimits = (): void => { started.clear(); carried.clear(); };
-function count(who: string, to: string, now: number): void {
-  started.set(who, [...(started.get(who) ?? []).filter((x) => now - x.at < DAY), { at: now, to }]);
-}
+/** For the browser tests only, as resetRateLimits: the different places of the day are forgotten; the counts go with resetCounters. */
+export const resetSshLimits = (): Promise<void> => dropValues('ssh-places:');
 
 export const HOST = /^(?=.{1,253}$)[a-z0-9_]([a-z0-9_-]{0,62})(\.[a-z0-9_]([a-z0-9_-]{0,62}))*\.?$/i;
 
 export async function ssh(app: FastifyInstance) {
   if (config.sshRelay === 'off') return;
-  setInterval(() => { const now = Date.now(); for (const [k, l] of started) if (!l.some((x) => now - x.at < DAY)) started.delete(k); }, 3_600_000).unref();
-
-  setInterval(() => carried.clear(), DAY).unref();
   const own = new OwnAddresses(ownNames(), config.sshOwnAddresses);
   // Every hour, and every minute as long as something is not known.
   const lookOwn = async (): Promise<void> => {
@@ -191,7 +179,8 @@ export async function ssh(app: FastifyInstance) {
     const ip = callerAddress(req.ip);
     let far: Socket | null = null, unlisten: (() => void) | null = null, held: string[] = [], busy = false, ended = false, counted = true, ready = false, greeted = false;
     /** Adds to what the account has moved today; false when that is too much. Admins have no such limit. */
-    let mayCarry = (_n: number): boolean => true;
+    let budget: Budget | null = null;
+    const mayCarry = (n: number): boolean => budget?.spend(n) ?? true;
     let check: NodeJS.Timeout | undefined, quiet: NodeJS.Timeout | undefined;
     const timer = setTimeout(() => end('timeout'), AUTH_MS);
 
@@ -202,6 +191,7 @@ export async function ssh(app: FastifyInstance) {
       clearTimeout(timer); clearInterval(check); clearTimeout(quiet);
       if (counted) { counted = false; bump(waiting, ip, -1); }
       for (const k of held) bump(open, k, -1);
+      budget?.close();
       try { unlisten?.(); } catch { /* nothing to undo */ }
       far?.destroy();
       try { socket.close(4000, why); } catch { try { socket.terminate(); } catch { /* gone */ } }
@@ -226,21 +216,25 @@ export async function ssh(app: FastifyInstance) {
         const { rows } = await pool.query('SELECT cert IS NOT NULL AS ok FROM devices WHERE id=$1', [s.deviceId]);
         if (!rows[0]?.ok) return null;
         const max = (await activeRole(s.userId)) === 'admin' ? ADMIN : config.sshRelay === 'all' ? ANYBODY : null;
-        return max && { userId: s.userId, deviceId: s.deviceId, max };
+        return max && { userId: s.userId, deviceId: s.deviceId, fresh: s.fresh, max };
       };
       const s = await allowed();
       if (!s) return end('unauthorized');
       if (typeof host !== 'string' || !(isIP(host) || HOST.test(host)) || !Number.isInteger(port) || (port as number) < 1 || (port as number) > 65535) return end('address');
       if (ended) return;
-      const now = Date.now(), to = `${host.toLowerCase().replace(/\.$/, '')}:${port as number}`;
+      const to = `${host.toLowerCase().replace(/\.$/, '')}:${port as number}`;
       const who: [string, Limits][] = s.max === ADMIN ? [[s.userId, ADMIN]] : [[s.userId, s.max], [`ip:${ip}`, ONE_ADDRESS]];
-      if (!who.every(([k, max]) => fits(k, to, max, now))) {
-        req.log.warn({ user: s.userId }, 'ssh line refused: too many');
-        return end('busy');
-      }
-      held = who.map(([k]) => k);
-      if (s.max !== ADMIN) mayCarry = (n) => { const all = (carried.get(s.userId) ?? 0) + n; carried.set(s.userId, all); return all <= BYTES_PER_DAY; };
-      for (const k of held) { count(k, to, now); bump(open, k, 1); }
+      const many = () => { req.log.warn({ user: s.userId }, 'ssh line refused: too many'); return end('busy'); };
+      /** Holds a place among the open lines of each, on this node; false when one has none left. */
+      const hold = (all: [string, number][]): boolean => {
+        if (all.some(([k, max]) => (open.get(k) ?? 0) >= max)) return false;
+        for (const [k] of all) { held.push(k); bump(open, k, 1); }
+        return true;
+      };
+      if (!hold(who.map(([k, max]) => [k, max.open]))) return many();
+      if (await takeLine('ssh', who, to)) return many();
+      if (ended) return;
+      if (s.max !== ADMIN) budget = new Budget(`ssh-b:${s.userId}`, share(s.fresh, BYTES_PER_DAY));
       if (counted) { counted = false; bump(waiting, ip, -1); }
       clearTimeout(timer);
       unlisten = listen(s.deviceId, (e) => { if (e.t === 'revoked' || e.t === 'suspended') end('unauthorized'); });
@@ -257,22 +251,21 @@ export async function ssh(app: FastifyInstance) {
       const dest = found.find((a) => isIP(a) === 4) ?? found[0];
       if (!admin) {
         if (own.known && found.some((a) => own.known!.has(a))) {
-          const mine = `own:${s.userId}`, t = Date.now();
-          if (!fits(mine, 'own', OWN_PORT, t) || !fits('own', 'own', OWN_PORT_ALL, t)) {
+          const mine = `own:${s.userId}`;
+          if (!hold([[mine, OWN_PORT.open], ['own', OWN_PORT_ALL.open]]) || (await takeLine('ssh', [[mine, OWN_PORT], ['own', OWN_PORT_ALL]], 'own'))) {
             req.log.warn({ user: s.userId }, 'ssh line refused: too many to this server itself');
             return end('own-busy');
           }
-          for (const k of [mine, 'own']) { count(k, 'own', t); held.push(k); bump(open, k, 1); }
+          if (ended) return;
           // Its SSH server sees one address for everybody here and may shut it out after wrong passwords of anybody.
           shut = 'own-shut';
         }
         const target = `to:${dest}`;
-        if (!fits(target, dest, ONE_TARGET, Date.now()) || (open.get('all') ?? 0) >= ALL_OPEN) {
+        if (!hold([[target, ONE_TARGET.open], ['all', ALL_OPEN]]) || (await takeLine('ssh', [[target, ONE_TARGET]], dest))) {
           req.log.warn({ user: s.userId }, 'ssh line refused: too many to one target or in all');
           return end('busy');
         }
-        count(target, dest, Date.now());
-        for (const k of [target, 'all']) { held.push(k); bump(open, k, 1); }
+        if (ended) return;
       }
       await pool.query('INSERT INTO ssh_lines (user_id, target) VALUES ($1,$2)', [s.userId, lineMark(dest, port as number)]);
       if (ended) return;

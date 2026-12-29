@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { share } from './newcomer.js';
 import type { FastifyInstance } from 'fastify';
 import { connect, isIP, type Socket } from 'node:net';
 import { sessionFromToken } from './auth.js';
@@ -8,7 +9,9 @@ import { callerAddress } from './caller.js';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { listen } from './hub.js';
+import { Budget, takeLine, type LineLimits } from './lines.js';
 import { activeRole } from './mod.js';
+import { dropValues, getJson, giveBack, locked, setJson, take } from './shared.js';
 import { HOST, OwnAddresses, addresses, barred, lineMark, ownNames } from './ssh.js';
 
 /**
@@ -78,39 +81,33 @@ export const mailPort = (port: unknown): port is number => typeof port === 'numb
 
 const open = new Map<string, number>(), waiting = new Map<string, number>();
 const bump = (m: Map<string, number>, k: string, d: number) => { const n = (m.get(k) ?? 0) + d; if (n > 0) m.set(k, n); else m.delete(k); };
-const carried = new Map<string, number>();
-const started = new Map<string, { at: number; to: string }[]>();
-function fits(who: string, to: string, max: Limits, now: number): boolean {
-  const list = (started.get(who) ?? []).filter((x) => now - x.at < DAY);
-  const places = new Set(list.map((x) => x.to)).add(to);
-  return (open.get(who) ?? 0) < max.open && list.length < max.day && places.size <= max.places && list.filter((x) => now - x.at < 60_000).length < max.minute;
-}
-function count(who: string, to: string, now: number): void {
-  started.set(who, [...(started.get(who) ?? []).filter((x) => now - x.at < DAY), { at: now, to }]);
-}
-const quick = new Map<string, number[]>(), slowNext = new Map<string, number>();
-/** How long the account's next line to a mailbox has to wait, in ms; -1 when that is too long. Takes its turn. */
-export function slowed(who: string, now: number): number {
-  const list = (quick.get(who) ?? []).filter((at) => now - at < QUICK_MS);
-  if (list.length) quick.set(who, list); else quick.delete(who);
-  if (list.length < QUICK_MANY) { slowNext.delete(who); return 0; }
-  const at = Math.max(now, slowNext.get(who) ?? 0);
-  if (at - now > SLOW_WAIT_MS) return -1;
-  slowNext.set(who, at + SLOW_MS);
-  return at - now;
+/**
+ * How long the account's next line to a mailbox has to wait, in ms; -1 when that is too long. Takes its turn, one
+ * after the other over all nodes. While the shared store does not answer this fails, and the line with it.
+ */
+export async function slowed(who: string, now: number): Promise<number> {
+  const list = ((await getJson<number[]>(`mail-quick:${who}`)) ?? []).filter((at) => now - at < QUICK_MS);
+  if (list.length < QUICK_MANY) return 0;
+  return locked(`mail-slow:${who}`, async () => {
+    const at = Math.max(now, (await getJson<number>(`mail-next:${who}`)) ?? 0);
+    if (at - now > SLOW_WAIT_MS) return -1;
+    await setJson(`mail-next:${who}`, at + SLOW_MS, QUICK_MS);
+    return at - now;
+  });
 }
 /** A line to a mailbox has ended: `life` ms after the mail server was reached, with `got` bytes from it. */
-export function ended(who: string, life: number, got: number, now: number): void {
-  if (life < QUICK_LIFE_MS && got < QUICK_BYTES) quick.set(who, [...(quick.get(who) ?? []).filter((at) => now - at < QUICK_MS), now]);
+export async function ended(who: string, life: number, got: number, now: number): Promise<void> {
+  if (life >= QUICK_LIFE_MS || got >= QUICK_BYTES) return;
+  await locked(`mail-quick:${who}`, async () => {
+    const list = ((await getJson<number[]>(`mail-quick:${who}`)) ?? []).filter((at) => now - at < QUICK_MS);
+    await setJson(`mail-quick:${who}`, [...list, now].slice(-QUICK_MANY), QUICK_MS);
+  });
 }
-/** For the browser tests only, as resetRateLimits. */
-export const resetMailLimits = (): void => { started.clear(); carried.clear(); quick.clear(); slowNext.clear(); };
+/** For the browser tests only, as resetRateLimits; the counts go with resetCounters. */
+export const resetMailLimits = async (): Promise<void> => { for (const k of ['mail-places:', 'mail-quick:', 'mail-next:']) await dropValues(k); };
 
 export async function mail(app: FastifyInstance) {
   if (config.mailRelay === 'off') return;
-  setInterval(() => { const now = Date.now(); for (const [k, l] of started) if (!l.some((x) => now - x.at < DAY)) started.delete(k); }, 3_600_000).unref();
-  setInterval(() => carried.clear(), DAY).unref();
-  setInterval(() => { const now = Date.now(); for (const [k, l] of quick) if (!l.some((at) => now - at < QUICK_MS)) { quick.delete(k); slowNext.delete(k); } }, QUICK_MS).unref();
   const own = new OwnAddresses(ownNames(), config.sshOwnAddresses);
   const lookOwn = async (): Promise<void> => {
     await own.look().catch(() => {});
@@ -122,7 +119,8 @@ export async function mail(app: FastifyInstance) {
     const ip = callerAddress(req.ip);
     let far: Socket | null = null, unlisten: (() => void) | null = null, held: string[] = [], busy = false, over = false, counted = true, ready = false, tls = false, plainOk = false;
     /** Adds to what the account has moved today; false when that is too much. */
-    let mayCarry = (_n: number, _out: boolean): boolean => true;
+    let budget: Budget | null = null, letters: Budget | null = null;
+    const mayCarry = (n: number, out: boolean): boolean => (budget?.spend(n) ?? true) && (!out || (letters?.spend(n) ?? true));
     let check: NodeJS.Timeout | undefined, quiet: NodeJS.Timeout | undefined, life: NodeJS.Timeout | undefined;
     /** For the count of quick lines: whose line to a mailbox this is, since when the mail server is there, what it sent. */
     let reader: string | null = null, since = 0, got = 0, sentHere = 0, sendingLine = false;
@@ -133,9 +131,10 @@ export async function mail(app: FastifyInstance) {
       if (over) return;
       over = true;
       clearTimeout(timer); clearInterval(check); clearTimeout(quiet); clearTimeout(life);
-      if (reader && since) ended(reader, Date.now() - since, got, Date.now());
+      if (reader && since) ended(reader, Date.now() - since, got, Date.now()).catch(() => {});
       if (counted) { counted = false; bump(waiting, ip, -1); }
       for (const k of held) bump(open, k, -1);
+      budget?.close(); letters?.close();
       try { unlisten?.(); } catch { /* nothing to undo */ }
       far?.destroy();
       try { socket.close(4000, why); } catch { try { socket.terminate(); } catch { /* gone */ } }
@@ -160,7 +159,7 @@ export async function mail(app: FastifyInstance) {
         const { rows } = await pool.query('SELECT cert IS NOT NULL AS ok FROM devices WHERE id=$1', [s.deviceId]);
         if (!rows[0]?.ok) return 'unauthorized';
         const max = (await activeRole(s.userId)) === 'admin' ? ADMIN : config.mailRelay === 'all' ? ANYBODY : null;
-        return max ? { userId: s.userId, deviceId: s.deviceId, max } : 'admins';
+        return max ? { userId: s.userId, deviceId: s.deviceId, fresh: s.fresh, max } : 'admins';
       };
       const s = await allowed();
       if (typeof s === 'string') return end(s);
@@ -174,24 +173,18 @@ export async function mail(app: FastifyInstance) {
       const now = Date.now(), to = `${host.toLowerCase().replace(/\.$/, '')}:${port}`;
       const who: [string, Limits][] = [[s.userId, s.max], ...(s.max === ADMIN ? [] : [[`ip:${ip}`, ONE_ADDRESS] as [string, Limits]])];
       const sent = `sent:${s.userId}`;
-      if (!who.every(([k, max]) => fits(k, to, max, now)) || (open.get('all') ?? 0) >= ALL_OPEN
-        || (sending && (started.get(sent) ?? []).filter((x) => now - x.at < DAY).length >= SENDING_PER_DAY)) {
-        req.log.warn({ user: s.userId }, 'mail line refused: too many');
-        return end('busy');
-      }
-      const wait = sending ? 0 : slowed(s.userId, now);
+      const many = () => { req.log.warn({ user: s.userId }, 'mail line refused: too many'); return end('busy'); };
+      if (who.some(([k, max]) => (open.get(k) ?? 0) >= max.open) || (open.get('all') ?? 0) >= ALL_OPEN) return many();
+      held = [...who.map(([k]) => k), 'all'];
+      for (const k of held) bump(open, k, 1);
+      if (sending && !(await take(`mail-${sent}`, share(s.fresh, SENDING_PER_DAY), DAY))) return many();
+      if (await takeLine('mail', who, to)) { if (sending) await giveBack(`mail-${sent}`); return many(); }
+      const wait = sending ? 0 : await slowed(s.userId, now);
+      if (over) return;
       if (wait < 0) { req.log.warn({ user: s.userId }, 'mail line refused: many quick lines'); return end('busy'); }
       sendingLine = sending;
-      held = [...who.map(([k]) => k), 'all'];
-      mayCarry = (n, out) => {
-        const all = (carried.get(s.userId) ?? 0) + n; carried.set(s.userId, all);
-        if (!out || !sending) return all <= BYTES_PER_DAY;
-        const away = (carried.get(sent) ?? 0) + n; carried.set(sent, away);
-        return all <= BYTES_PER_DAY && away <= SENT_PER_DAY;
-      };
-      for (const [k] of who) count(k, to, now);
-      if (sending) count(sent, to, now);
-      for (const k of held) bump(open, k, 1);
+      budget = new Budget(`mail-b:${s.userId}`, share(s.fresh, BYTES_PER_DAY));
+      if (sending) letters = new Budget(`mail-b:${sent}`, share(s.fresh, SENT_PER_DAY));
       if (counted) { counted = false; bump(waiting, ip, -1); }
       clearTimeout(timer);
       unlisten = listen(s.deviceId, (e) => { if (e.t === 'revoked' || e.t === 'suspended') end('unauthorized'); });

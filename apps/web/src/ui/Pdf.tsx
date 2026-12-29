@@ -136,7 +136,7 @@ function Shelf({ disk, guest, given, onTook, ask, onOpen, onClose }: { disk: Dis
             <div key={w.id} className="pfrow" data-pdfrow={w.name}>
               <button className="rowbtn" name="pdf-item" disabled={!!busy} onClick={() => void kept(w)}>
                 <span className="pficon" aria-hidden="true"><Icon d={P.pdf} size={22} /></span>
-                <span className="grow"><span className="rowtitle">{w.name}</span><span className="small muted">{w.pages === 1 ? '1 page' : `${w.pages} pages`} · {megabytes(w.bytes)} · {dateTime(w.at)}</span></span>
+                <span className="grow"><span className="rowtitle" translate="no">{w.name}</span><span className="small muted">{w.pages === 1 ? '1 page' : `${w.pages} pages`} · {megabytes(w.bytes)} · {dateTime(w.at)}</span></span>
               </button>
               <button className="round flat" aria-label={`Delete ${w.name}`} title="Delete" onClick={() => setGone(w)}><Icon d={I.trash} size={20} /></button>
             </div>
@@ -525,7 +525,7 @@ function Editor({ disk, start, guest, Send, ask, onBack, onClose }: { disk: Disk
             {tool('undo', 'Undo', P.undo, () => step(-1), h.at === 0)}
             {tool('redo', 'Redo', P.redo, () => step(1), h.at >= h.list.length - 1)}
           </div>}
-        <div ref={setRoot} className={`pfscroll${draw ? ' drawing' : ''}`} data-scale={s ? Math.round(s * 1000) / 1000 : undefined} onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('.pfmark')) setSel(null); }}>
+        <div ref={setRoot} translate="no" className={`pfscroll${draw ? ' drawing' : ''}`} data-scale={s ? Math.round(s * 1000) / 1000 : undefined} onPointerDown={(e) => { if (!(e.target as HTMLElement).closest('.pfmark')) setSel(null); }}>
           <div className="pfpages">
             {fit > 0 && snap.pages.map((p) => docs[p.src] && <Sheet key={p.id} page={p} doc={docs[p.src].doc} s={s} root={root} marks={byPage.get(p.id)} live={live && live.page === p.id ? live : null} sel={sel} api={api} drawing={draw ? { ...draw, lines: lines.current.get(p.id) ?? NONE } : null} />)}
           </div>

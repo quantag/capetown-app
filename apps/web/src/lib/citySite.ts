@@ -28,6 +28,8 @@ export const CITY_HOW = 'Walk with W A S D or the arrow keys and drag to look ar
 /** The same for somebody who has just arrived, by the device in their hands. */
 export const CITY_HOW_KEYS = 'Walk with W A S D or the arrow keys, drag to look around. Click a door to walk there.';
 export const CITY_HOW_HAND = 'Push the stick to walk, drag to look around. Tap a door to walk there.';
+/** Said to somebody who has come through the portal. */
+export const PLANET_NOTE = 'Another planet, with two suns. Something here is watching you, but nothing will hurt you. The portal behind you leads back.';
 export const CITY_KEYWORDS = ['3D village of apps', 'browser games in a 3D village', 'WebGL village', 'free browser games', 'free online tools'];
 
 export interface CityListApp { id: string; name: string; kind: 'game' | 'tool'; path: string; /** A site of its own. */ out?: boolean }

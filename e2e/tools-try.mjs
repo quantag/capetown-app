@@ -40,7 +40,7 @@ const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.is
 const scripts = walk(dir).filter((f) => f.endsWith('.js'));
 check('the messenger\u2019s own program is in no file of the public pages', !scripts.some((f) => /window\.capetown\s*=|capetown_mls/.test(readFileSync(f, 'utf8'))) && !walk(dir).some((f) => /capetown_mls.*\.wasm$/.test(f)));
 
-const TOOLS = ['vr', 'tuner', 'dj', 'calendar', 'contacts', 'tasks', 'food', 'math', 'ebook', 'mail', 'cars', 'translate', 'money', 'disk', 'vault', 'vpn', 'ssh', 'db', 'git', 'tester', 'monitor', 'pdf', 'multiai'];
+const TOOLS = ['vr', 'tuner', 'dj', 'calendar', 'contacts', 'tasks', 'food', 'math', 'ebook', 'mail', 'cars', 'translate', 'money', 'disk', 'fm', 'vault', 'vpn', 'ssh', 'db', 'git', 'tester', 'monitor', 'pdf', 'multiai'];
 check('every tool has its picture for the list', TOOLS.every((t) => existsSync(join(dir, 'shots', `${t}.png`))), TOOLS.filter((t) => !existsSync(join(dir, 'shots', `${t}.png`))).join(' '));
 const b = await chromium.launch();
 const errors = [];
@@ -61,7 +61,7 @@ try {
     p.on('request', (r) => { const u = r.url(); reqs.push(u); if (!u.startsWith(SITE) && !u.startsWith('data:') && !u.startsWith('blob:') && !u.endsWith('/visit')) asked.push(u); });
     p.on('console', (m) => { if (/Content Security Policy|Refused to/.test(m.text())) said.push(m.text().slice(0, 200)); });
     const at = () => new URL(p.url()).pathname;
-    const open = async (t, sel) => { await p.goto(`${SITE}/tools/${t}/`); await p.waitForSelector(sel); await p.waitForSelector(`[data-trybar=${t}]`); };
+    const open = async (t, sel) => { await p.goto('about:blank'); await p.goto(`${SITE}/tools/${t}/#try`); await p.waitForSelector(sel); await p.waitForSelector(`[data-trybar=${t}]`); };
     const shot = async (n) => { if (SHOTS) await p.screenshot({ path: `${SHOTS}/${n}-${name}.png` }).catch(() => {}); };
     // The question for the sign-in: there, with the way into the same tool of the messenger, and it can be turned down.
     const needs = async (t, what) => {
@@ -72,8 +72,7 @@ try {
     const quiet = async (t) => check(`${name}: opening ${t} asked for nothing`, !(await p.$('[data-need-account]')));
 
     await p.goto(`${SITE}/tools/`); await p.waitForSelector('a[data-tool=vault]');
-    // DB is the one that still only tells about itself: its thread is making its example.
-    check(`${name}: every tool on the list opens, none only tells about itself`, (await p.locator('a[data-tool] .gplaybtn').allTextContents()).every((x) => x === 'Open' || x === 'Visit'));
+    check(`${name}: every tool on the list has a page`, (await p.locator('a[data-tool] .gplaybtn').allTextContents()).every((x) => x === 'See more' || x === 'Visit'));
 
     // Tasks: kept in the browser as drafts.
     await open('tasks', 'input[name=tk-add]'); await quiet('tasks');
@@ -83,7 +82,7 @@ try {
     await p.click('text=Buy flour'); await p.click('button[name=tk-give]'); await needs('tasks', 'giving a task to a chat');
 
     // Convert: pictures and text are the browser's own work and need nothing; a video needs FFmpeg, which these pages may not run.
-    await p.goto(`${SITE}/tools/convert/`); await p.waitForSelector('button[name=cv-pick]'); await quiet('convert');
+    await p.goto('about:blank'); await p.goto(`${SITE}/tools/convert/#try`); await p.waitForSelector('button[name=cv-pick]'); await quiet('convert');
     await p.setInputFiles('input[name=cv-files]', '/tmp/e2e/kb.png'); await p.click('button[name=cv-go]'); await p.waitForSelector('.cvrow[data-state=done]');
     const [cvFile] = await Promise.all([p.waitForEvent("download"), p.click("button[name=cv-save]")]);
     check(`${name}: a picture is converted right on the page`, cvFile.suggestedFilename() === "kb.jpg" && readFileSync(await cvFile.path())[0] === 0xff); await shot('convert');
@@ -219,6 +218,10 @@ try {
     await open('disk', 'button[name=disk-item]'); await quiet('disk'); await shot('disk');
     check(`${name}: the Disk shows example folders`, /Bakery/.test(await p.textContent('.modal.disk, [data-disk]')));
     await p.click('button[name=disk-newfolder]'); await p.fill('input[name=disk-name]', 'Mine').catch(() => {}); await p.click('button[name=disk-namego]').catch(() => {}); await needs('disk', 'making a folder');
+    await open('fm', '[data-panel="0"] [data-name=Bakery]'); await quiet('fm'); await shot('fm');
+    await p.keyboard.press('F5'); await p.click('button[name=fm-go]'); await needs('fm', 'copying in FM');
+    await p.click('button[name=fm-f7]'); await p.fill('input[name=fm-line]', 'Mine'); await p.click('button[name=fm-go]'); await needs('fm', 'making a folder in FM');
+    check(`${name}: and FM complains of nothing else`, !(await p.$('[data-fm-note]')) && (await p.locator('[data-panel="0"] .fmrow').count()) === 5);
     await open('vault', '[data-vault-try]'); await quiet('vault'); await shot('vault');
     await p.click('[data-entry="Old forum"] button[name=vault-item]'); await p.click('button[name=vault-show]');
     check(`${name}: an example entry opens`, (await p.textContent('[data-secret]')) === 'summer2019');
@@ -243,7 +246,13 @@ try {
     check(`${name}: a table of the example shows its rows, sorted by a press`, /Rusks/.test(await p.textContent('[data-table=products] tbody tr:first-child')) && /10 in all/.test(await p.textContent('[data-count]')));
     await p.fill('input[name=db-where]', "price < 30 AND in_stock = true"); await p.click('button[name=db-refresh]');
     check(`${name}: and narrows them with a condition`, /4 in all/.test(await p.textContent('[data-count]')), await p.textContent('[data-count]'));
-    await p.click('[data-table=products] tbody tr:first-child td:nth-child(3)'); await needs('db', 'changing a cell');
+    for (let i = 0; i < 2; i++) await p.click('[data-table=products] tbody tr:first-child td:nth-child(3)');
+    await p.fill('input[name=db-in]', 'My own bun'); await p.keyboard.press('Enter');
+    check(`${name}: the example can be edited in its grid`, /1 row changed/.test(await p.textContent('[data-draft]')) && !!(await p.$('td.chg')));
+    await shot('db-edit'); await p.click('button[name=db-save]'); await needs('db', 'saving a change'); await p.click('button[name=db-drop]');
+    await p.fill('textarea[name=db-tsql]', 'SELECT name FROM shop.customers LIMIT 3'); await p.click('button[name=db-trun]');
+    check(`${name}: SQL written in the open table is answered there`, /SELECT 3/.test(await p.textContent('[data-tout] [data-tag]')));
+    await p.click('button[name=db-trows]'); await p.waitForSelector('[data-tout]', { state: 'detached' });
     await p.click('button[name=db-tabstructure]');
     check(`${name}: the structure of a table`, /numeric\(10,2\)/.test(await p.textContent('[data-table=products]')));
     await p.click('button[name=db-own]'); await needs('db', 'adding a database of one\u2019s own');
@@ -271,7 +280,7 @@ try {
     check(`${name}: nothing of the PDF or the signature is written into this browser`, await p.evaluate(async () => { for (const { name: n } of await indexedDB.databases()) { const db = await new Promise((ok) => { const r = indexedDB.open(n); r.onsuccess = () => ok(r.result); }); for (const st of db.objectStoreNames) { const keys = await new Promise((ok) => { const r = db.transaction(st).objectStore(st).getAllKeys(); r.onsuccess = () => ok(r.result); }); if (keys.some((k) => /^pdf/.test(String(k)))) return false; } db.close(); } return !Object.keys(localStorage).some((k) => /pdf/i.test(k)); }));
     await p.click('button[name=pdf-save]'); await needs('pdf', 'saving a PDF');
     await p.click('.pdfwin button[aria-label=Close]'); await p.waitForSelector('[data-pdf]', { state: 'detached' });
-    check(`${name}: closing a tool leads to the list`, at() === '/tools/');
+    check(`${name}: closing a tool leads to its page`, at() === '/apps/tools/pdfs/' && await p.isVisible('[data-app-page=pdf]'));
 
     check(`${name}: nothing outside this site was asked for`, asked.length === 0, asked.slice(0, 5).join(' '));
     check(`${name}: the site's Content-Security-Policy refused nothing`, said.length === 0, said.slice(0, 3).join(' | '));

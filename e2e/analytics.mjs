@@ -60,10 +60,10 @@ try {
   check('a visit begins: source, campaign, country, language, device', visit && visit.source === 'Reddit' && visit.campaign === 'january' && visit.country === 'UA' && visit.lang === 'uk' && visit.device === 'Windows' && visit.landing === '/' && visit.first, JSON.stringify(visit));
   check('no time of day is kept, anywhere', (await rows("SELECT 1 FROM information_schema.columns WHERE table_name IN ('visits','visit_steps','visit_sums') AND data_type LIKE 'timestamp%'")).length === 0);
   await A.click('a[href="/apps/"]'); await A.waitForSelector('[data-folder=games]');
-  await A.goto(`${SITE}/games/mines/`); await A.waitForSelector('.mines .mfc');
+  await A.goto('about:blank'); await A.goto(`${SITE}/games/mines/#play`); await A.waitForSelector('.mines .mfc');
   await A.locator('.mines .mfc').nth(40).click();
   check('playing is a step', await until(async () => (await stepsOf(visit.id)).includes('play g:mines'), 15000), (await stepsOf(visit.id)).join(' | '));
-  await A.goto(`${SITE}/tools/tester/`); await A.waitForSelector('.trybar');
+  await A.goto('about:blank'); await A.goto(`${SITE}/tools/tester/#try`); await A.waitForSelector('.trybar');
   await A.goto(`${DEV}/app`); await A.waitForSelector('input[type=email]');
   await until(async () => (await stepsOf(visit.id)).includes('login'));
   const email = `visita${s}@x.com`;
@@ -93,7 +93,7 @@ try {
   // ---------- who is not counted ----------
   const quiet = await browser('gpc');
   await quiet.addInitScript(() => Object.defineProperty(Navigator.prototype, 'globalPrivacyControl', { get: () => true }));
-  await quiet.goto(SITE); await quiet.waitForTimeout(500); await quiet.goto(`${SITE}/games/mines/`); await quiet.waitForSelector('.mines .mfc'); await quiet.waitForTimeout(500);
+  await quiet.goto(SITE); await quiet.waitForTimeout(500); await quiet.goto('about:blank'); await quiet.goto(`${SITE}/games/mines/#play`); await quiet.waitForSelector('.mines .mfc'); await quiet.waitForTimeout(500);
   check('a browser that asks not to be tracked sends nothing', quiet.told.length === 0);
   await post('{"k":"page","n":"/"}', { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1)' });
   check('a robot is not counted', (await rows('SELECT 1 FROM visits')).length === 1);
@@ -101,7 +101,7 @@ try {
   await post('{"k":"page","n":"/"}', { 'user-agent': ua('dnt'), dnt: '1' }); await post('{"k":"page","n":"/"}', { 'user-agent': ua('gpc2'), 'sec-gpc': '1' });
   check('the server heeds the same wish by the header', (await rows('SELECT 1 FROM visits')).length === 1);
   const pages = [...readFileSync(join(dir, 'sitemap.xml'), 'utf8').matchAll(/<loc>https:\/\/[^/]+([^<]*)/g)].map((m) => m[1]);
-  const names = execFileSync('npx', ['tsx', '-e', `import('./src/visits.ts').then((m) => { console.log(JSON.stringify(${JSON.stringify(pages)}.filter((p) => m.nameOf('page', p) === 'other'))); process.exit(0); })`], { cwd: SERVER, env: process.env, encoding: 'utf8' });
+  const names = execFileSync('npx', ['tsx', '-e', `Promise.all([import('./src/visits.ts'), import('../web/src/lib/addresses.ts')]).then(([m, a]) => { console.log(JSON.stringify(${JSON.stringify(pages)}.map((p) => { const n = a.named(p); return n ? a.counted(n) : p; }).filter((p) => m.nameOf('page', p) === 'other'))); process.exit(0); })`], { cwd: SERVER, env: process.env, encoding: 'utf8' });
   check('every page of the site is in the list of the server (a new game or tool gets its id in visits.ts)', pages.length > 60 && names.trim().endsWith('[]'), names);
   const log = readFileSync('/tmp/e2e/logs/api.log', { encoding: 'utf8', flag: 'a+' });
   // Another test (new-address) asks by OPTIONS whether the information site may send steps; that is no step.

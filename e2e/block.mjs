@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// Block, as people know it from other messengers: the blocked person sees "last seen a long time ago", loses the
+// Block: the blocked person sees "last seen a long time ago", loses the
 // blocker's photo, their messages do not arrive and stay unread, nothing tells them; Unblock gives it all back.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');

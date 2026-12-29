@@ -15,7 +15,7 @@ const open = async (soft) => {
   const p = await (await b.newContext({ viewport: { width: 700, height: 560 } })).newPage();
   p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   await p.addInitScript((s) => { window.__ahoySoft = s; window.__ahoyLevel = 2; }, soft);
-  await p.goto(`${URL}/games/ahoy/`); await p.waitForFunction(() => window.__ahoy?.current); return p;
+  await p.goto('about:blank'); await p.goto(`${URL}/games/ahoy/#play`); await p.waitForFunction(() => window.__ahoy?.current); return p;
 };
 try {
   const flat = await open(false); await flat.waitForTimeout(800);

@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { NEW_SQL } from './newcomer.js';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
@@ -36,7 +37,7 @@ const UUID = z.string().uuid();
 const LISTING = z.string().regex(/^[a-z2-9]{10}$/);
 const USERNAME = /^[A-Za-z][A-Za-z0-9_]{2,31}$/;
 const PASSKEY_MINUTES = 5;
-const REPORTS_PER_DAY = 10;
+const REPORTS_PER_DAY = 10, NEW_REPORTS_PER_DAY = 2;
 export const NAME_SQL = (t: string) => `CASE WHEN ${t}.name = ${t}.email OR ${t}.name LIKE '%@%' THEN 'GateCape user' ELSE ${t}.name END`;
 
 export type Role = 'user' | 'moderator' | 'admin';
@@ -127,7 +128,7 @@ export async function modRoutes(app: FastifyInstance) {
         [me, body.business],
       )).rows[0];
       if (sent.same > 0) return { ok: true };
-      if (sent.n >= REPORTS_PER_DAY) return reply.code(429).send({ error: 'You have sent many reports today. Please try again tomorrow.' });
+      if (sent.n >= (req.session!.fresh ? NEW_REPORTS_PER_DAY : REPORTS_PER_DAY)) return reply.code(429).send({ error: 'You have sent many reports today. Please try again tomorrow.' });
       await pool.query('INSERT INTO reports (target, reporter, reason, note, business) VALUES ($1,$2,$3,$4,$5)', [owner, me, body.reason, body.note || null, body.business]);
       return { ok: true };
     }
@@ -149,7 +150,7 @@ export async function modRoutes(app: FastifyInstance) {
         [me, body.listing],
       )).rows[0];
       if (sent.same > 0) return { ok: true };
-      if (sent.n >= REPORTS_PER_DAY) return reply.code(429).send({ error: 'You have sent many reports today. Please try again tomorrow.' });
+      if (sent.n >= (req.session!.fresh ? NEW_REPORTS_PER_DAY : REPORTS_PER_DAY)) return reply.code(429).send({ error: 'You have sent many reports today. Please try again tomorrow.' });
       await pool.query('INSERT INTO reports (target, reporter, reason, note, listing, business) VALUES ($1,$2,$3,$4,$5,$6)', [owner, me, body.reason, body.note || null, body.listing, l.business ?? null]);
       return { ok: true };
     }
@@ -161,7 +162,7 @@ export async function modRoutes(app: FastifyInstance) {
         [me, body.media],
       )).rows[0];
       if (sent.same > 0) return { ok: true };
-      if (sent.n >= REPORTS_PER_DAY) return reply.code(429).send({ error: 'You have sent many reports today. Please try again tomorrow.' });
+      if (sent.n >= (req.session!.fresh ? NEW_REPORTS_PER_DAY : REPORTS_PER_DAY)) return reply.code(429).send({ error: 'You have sent many reports today. Please try again tomorrow.' });
       await pool.query('INSERT INTO reports (target, reporter, reason, note, media) VALUES ($1,$2,$3,$4,$5)', [owner, me, body.reason, body.note || null, body.media]);
       return { ok: true };
     }
@@ -174,7 +175,7 @@ export async function modRoutes(app: FastifyInstance) {
         [me, body.channel],
       )).rows[0];
       if (sent.same > 0) return { ok: true };
-      if (sent.n >= REPORTS_PER_DAY) return reply.code(429).send({ error: 'You have sent many reports today. Please try again tomorrow.' });
+      if (sent.n >= (req.session!.fresh ? NEW_REPORTS_PER_DAY : REPORTS_PER_DAY)) return reply.code(429).send({ error: 'You have sent many reports today. Please try again tomorrow.' });
       await pool.query('INSERT INTO reports (target, reporter, reason, note, evidence, channel) VALUES ($1,$2,$3,$4,$5,$6)', [
         owner, me, body.reason, body.note || null, body.evidence?.length ? JSON.stringify(body.evidence) : null, body.channel,
       ]);
@@ -194,7 +195,7 @@ export async function modRoutes(app: FastifyInstance) {
       [me, body.target],
     )).rows[0];
     if (mine.same > 0) return { ok: true }; // one per person per day; said the same way, so nothing is learned
-    if (mine.n >= REPORTS_PER_DAY) return reply.code(429).send({ error: 'You have sent many reports today. Please try again tomorrow.' });
+    if (mine.n >= (req.session!.fresh ? NEW_REPORTS_PER_DAY : REPORTS_PER_DAY)) return reply.code(429).send({ error: 'You have sent many reports today. Please try again tomorrow.' });
     await pool.query('INSERT INTO reports (target, reporter, reason, note, evidence) VALUES ($1,$2,$3,$4,$5)', [
       body.target, me, body.reason, body.note || null, body.evidence?.length ? JSON.stringify(body.evidence) : null,
     ]);
@@ -227,7 +228,7 @@ export async function modRoutes(app: FastifyInstance) {
     const me = req.session!.userId;
     // Not the ones about me, not the ones I sent, and reports about staff go to the admin only.
     const { rows } = await pool.query(
-      `SELECT r.id, r.target, r.reason, r.note, r.evidence, r.created_at, r.channel, r.media, r.listing, r.business, bz.username AS b_username, bz.name AS b_name, bz.category AS b_category, bz.page AS b_page, bz.removed AS b_removed, ml.title AS l_title, ml.body AS l_body, ml.price AS l_price, ml.currency AS l_currency, ml.place AS l_place, ml.kind AS l_kind, ml.photos AS l_photos, ml.state AS l_state, CASE WHEN ml.business IS NOT NULL THEN ml.user_id END AS l_typed, (SELECT ${NAME_SQL('tu')} FROM users tu WHERE tu.id=ml.user_id AND ml.business IS NOT NULL) AS l_typed_name, pm.caption AS media_caption, pm.file AS media_file, pm.thumb AS media_thumb, pm.dur AS media_dur, cv.pub_title, cv.pub_about, cv.pub_icon, cv.public AS channel_public, u.username, ${NAME_SQL('u')} AS name, u.public, u.unlisted, u.public_avatar, u.created_at AS joined, u.offers, u.needs, u.open_to_work, u.page, u.cover_at,
+      `SELECT r.id, r.target, r.reason, r.note, r.evidence, r.created_at, EXISTS (SELECT 1 FROM users u WHERE u.id=r.reporter AND ${NEW_SQL('u')}) AS by_new, r.channel, r.media, r.listing, r.business, bz.username AS b_username, bz.name AS b_name, bz.category AS b_category, bz.page AS b_page, bz.removed AS b_removed, ml.title AS l_title, ml.body AS l_body, ml.price AS l_price, ml.currency AS l_currency, ml.place AS l_place, ml.kind AS l_kind, ml.photos AS l_photos, ml.state AS l_state, CASE WHEN ml.business IS NOT NULL THEN ml.user_id END AS l_typed, (SELECT ${NAME_SQL('tu')} FROM users tu WHERE tu.id=ml.user_id AND ml.business IS NOT NULL) AS l_typed_name, pm.caption AS media_caption, pm.file AS media_file, pm.thumb AS media_thumb, pm.dur AS media_dur, cv.pub_title, cv.pub_about, cv.pub_icon, cv.public AS channel_public, u.username, ${NAME_SQL('u')} AS name, u.public, u.unlisted, u.public_avatar, u.created_at AS joined, u.offers, u.needs, u.open_to_work, u.page, u.cover_at,
               u.suspended_until > now() AS suspended
          FROM reports r JOIN users u ON u.id=r.target LEFT JOIN conversations cv ON cv.id=r.channel LEFT JOIN public_media pm ON pm.id=r.media AND pm.user_id=r.target AND pm.removed IS NULL
          LEFT JOIN market_listings ml ON ml.id=r.listing AND (ml.user_id=r.target OR (ml.business IS NOT NULL AND ml.business=r.business)) AND ml.removed IS NULL
@@ -253,6 +254,8 @@ export async function modRoutes(app: FastifyInstance) {
         reports: [],
       }));
       t.reports.push({ id: r.id, reason: r.reason, note: r.note ?? '', evidence: r.evidence ?? [], at: r.created_at,
+        // Sent by an account made here a few days ago (newcomer.ts): many of those can be one person. Never who.
+        ...(r.by_new ? { byNew: true } : {}),
         // About one public photo or video; without `file` its owner has deleted it, or it was taken down already.
         ...(r.media ? { media: { id: r.media, ...(r.media_file ? { file: r.media_file, thumb: r.media_thumb, caption: r.media_caption ?? '', dur: r.media_dur ?? undefined } : {}) } } : {}),
         // About one listing in the Market; without `title` its owner has deleted it, or it was taken down already.

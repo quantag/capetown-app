@@ -93,8 +93,12 @@ check('got the session of an approved device', !!deviceToken && typeof fresh ===
 const before = alerts();
 
 const keyList = [...keys];
+// Written out once: some are many megabytes, and every route gets them all.
+const filled = values.map((v) => JSON.stringify(Object.fromEntries(keyList.map((k) => [k, v]))));
+// Four routes at a time: one after the other the whole list takes five minutes.
 for (const token of [null, fresh, deviceToken]) {
-  for (const r of list) {
+  const left = [...list];
+  await Promise.all(Array.from({ length: 4 }, async () => { for (let r; !down && (r = left.shift());) {
     const base = fill(r.path, UUID);
     // 1. malformed bodies and raw JSON of the wrong kind
     if (r.method !== 'GET') for (const raw of bodies) await send(r.method, base, token, undefined, raw);
@@ -102,9 +106,8 @@ for (const token of [null, fresh, deviceToken]) {
     if (r.path.includes(':')) for (const v of params) await send(r.method, fill(r.path, v), token, r.method === 'GET' ? undefined : {});
     for (const q of queries) await send(r.method, base + q, token, r.method === 'GET' ? undefined : {});
     // 3. every field name the server knows, all set to the same hostile value
-    if (r.method !== 'GET') for (const v of values) await send(r.method, base, token, Object.fromEntries(keyList.map((k) => [k, v])));
-    if (down) break;
-  }
+    if (r.method !== 'GET') for (const raw of filled) await send(r.method, base, token, undefined, raw);
+  } }));
   if (down) break;
 }
 // 4. odd requests
@@ -116,6 +119,7 @@ await Promise.all(Array.from({ length: 200 }, () => send('GET', '/me', deviceTok
 await Promise.all(Array.from({ length: 30 }, () => send('POST', '/conversations', deviceToken, undefined, '['.repeat(100_000))));
 
 await new Promise((r) => setTimeout(r, 1500));
+console.log(`largest bodies: ${filled.map((f) => f.length).sort((a, b) => b - a).slice(0, 5).join(' ')}`);
 console.log(`requests sent: ${sent} (answered \"too many requests\": ${limited}, connection closed by the server on an oversized body: ${cut})`);
 check('most requests reached the routes, not the request limit', limited < sent / 10);
 check('the API still answers', await health());

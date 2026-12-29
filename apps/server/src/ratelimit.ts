@@ -18,7 +18,7 @@ interface Rule { name: string; match: (method: string, path: string) => boolean;
 const MIN = 60_000;
 const rules: Rule[] = [
   // Second sign-in step and confirmations: few tries, so recovery codes and tickets cannot be guessed at speed.
-  { name: 'second-step', match: (m, p) => m === 'POST' && (p === '/auth/service-code' || p === '/auth/link-code' || p === '/auth/recovery' || p === '/auth/passkey/verify' || p === '/auth/confirm'), max: 20, windowMs: 10 * MIN, byIp: true },
+  { name: 'second-step', match: (m, p) => m === 'POST' && (p === '/auth/service-code' || p === '/auth/link-code' || p === '/auth/recovery' || p === '/auth/passkey/verify' || p === '/auth/confirm' || p === '/auth/new/verify' || p.startsWith('/auth/recovery-key/')), max: 20, windowMs: 10 * MIN, byIp: true },
   // The outside check asks a few times an hour; guessing its token gets nowhere at this pace.
   { name: 'sealed', match: (_m, p) => p === '/monitor/sealed', max: 20, windowMs: 10 * MIN, byIp: true },
   // A device that shows a QR code asks every few seconds whether it was scanned; the secret it asks with is 256 bits.

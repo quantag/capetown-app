@@ -95,12 +95,12 @@ export function sourceOf(s: Pick<Said, 'r' | 's' | 'a'>): string {
  * cannot bring it here. A NEW GAME OR TOOL gets its id here (e2e/analytics.mjs compares this with the site's own list).
  */
 const GAMES = 'chess checkers reversi doubles mines bricks sudoku maze blocks claim skyguard fives solitaire python rooftops cellars penguins crates salvo buggies rotors pit ahoy coconuts homeguard hanoi bomber volley kingdoms empires preferans trains builder pizza'.split(' ');
-const TOOLS = 'astro calendar cars code contacts convert db disk dj docs ebook food git mail market math money monitor multiai pdf photo shareit sheet ssh synth tasks tester translate tuner vault vpn vr weather'.split(' ');
+const TOOLS = 'astro calendar cars code contacts convert db disk dj docs ebook fm food git mail market math money monitor multiai pc pdf photo shareit sheet ssh synth tasks tester translate tuner vault vpn vr weather'.split(' ');
 export const APPS = new Set([...GAMES.map((g) => `g:${g}`), ...TOOLS.map((t) => `t:${t}`)]);
 const PAGES = new Set([
   '@app', '@invite', '@profile', '@listing',
   '/', '/messenger/', '/apps/', '/games/', '/games/fame/', '/tools/', '/city/', '/market/', '/help/', '/privacy/', '/support/', '/whats-new/',
-  '/telegram-alternative/', '/whatsapp-alternative/', '/open-source-messenger/', '/self-hosted-messenger/', '/post-quantum-messenger/',
+  '/open-source-messenger/', '/self-hosted-messenger/', '/post-quantum-messenger/',
   ...GAMES.flatMap((g) => [`/games/${g}/`, `/games/fame/${g}/`, `/apps/games/${g}/`]), ...TOOLS.flatMap((t) => [`/tools/${t}/`, `/apps/tools/${t}/`]),
 ]);
 export const OTHER = 'other';

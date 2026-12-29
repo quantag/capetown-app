@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { share } from './newcomer.js';
 import type { FastifyInstance } from 'fastify';
 import { connect, isIP, type Socket } from 'node:net';
 import { sessionFromToken } from './auth.js';
@@ -8,7 +9,9 @@ import { callerAddress } from './caller.js';
 import { config } from './config.js';
 import { pool } from './db.js';
 import { listen } from './hub.js';
+import { Budget, takeLine, type LineLimits } from './lines.js';
 import { activeRole } from './mod.js';
+import { count, dropValues } from './shared.js';
 import { addresses, barred, HOST, lineMark, OwnAddresses, ownNames } from './ssh.js';
 
 /**
@@ -38,9 +41,10 @@ import { addresses, barred, HOST, lineMark, OwnAddresses, ownNames } from './ssh
  * and each account may move only so many bytes a day. They are set by environment and start low, because the use is
  * terminals behind a VPN and this server carries other things too.
  *
- * The counters live in this process, as those of the SSH and Mail lines do: with several nodes each counts for itself.
+ * The counts hold over all nodes (lines.ts); only the lines open right now are counted by each node for itself.
  */
 const FIRST_FRAME_MAX = 1024, RESET_MAX = 1100, PACKET_MAX = 1700;
+const DAY = 24 * 3_600_000;
 const AUTH_MS = 10_000, CONNECT_MS = 12_000, ANSWER_MS = 10_000, CHECK_MS = 60_000;
 /** An OpenVPN client sends a sign of life at least every minute. A line where nothing moves for this long is dead. */
 const QUIET_MS = 3 * 60_000;
@@ -91,24 +95,11 @@ export class Packets {
 
 const open = new Map<string, number>(), waiting = new Map<string, number>();
 const bump = (m: Map<string, number>, k: string, d: number) => { const n = (m.get(k) ?? 0) + d; if (n > 0) m.set(k, n); else m.delete(k); };
-const DAY = 24 * 3_600_000;
-const carried = new Map<string, number>();
-const started = new Map<string, { at: number; to: string }[]>();
-function fits(who: string, to: string, max: Limits, now: number): boolean {
-  const list = (started.get(who) ?? []).filter((x) => now - x.at < DAY);
-  const places = new Set(list.map((x) => x.to)).add(to);
-  return (open.get(who) ?? 0) < max.open && list.length < max.day && places.size <= max.places && list.filter((x) => now - x.at < 60_000).length < max.minute;
-}
-function count(who: string, to: string, now: number, times = 1): void {
-  started.set(who, [...(started.get(who) ?? []).filter((x) => now - x.at < DAY), ...Array.from({ length: times }, () => ({ at: now, to }))]);
-}
-/** For the browser tests only. */
-export const resetVpnLimits = (): void => { started.clear(); carried.clear(); };
+/** For the browser tests only: the different places of the day are forgotten; the counts go with resetCounters. */
+export const resetVpnLimits = (): Promise<void> => dropValues('vpn-places:');
 
 export async function vpn(app: FastifyInstance) {
   if (config.vpnRelay === 'off') return;
-  setInterval(() => { const now = Date.now(); for (const [k, l] of started) if (!l.some((x) => now - x.at < DAY)) started.delete(k); }, 3_600_000).unref();
-  setInterval(() => carried.clear(), DAY).unref();
   const own = new OwnAddresses(ownNames(), config.sshOwnAddresses);
   const lookOwn = async (): Promise<void> => {
     await own.look().catch(() => {});
@@ -121,7 +112,8 @@ export async function vpn(app: FastifyInstance) {
     let far: Socket | null = null, unlisten: (() => void) | null = null, held: string[] = [], busy = false, ended = false, counted = true;
     /** 'reset': the far end is connected and the caller's first packet is awaited; 'answer': it went out; 'open': the far end answered as an OpenVPN server. */
     let state: 'begin' | 'reset' | 'answer' | 'open' = 'begin';
-    let mayCarry = (_n: number): boolean => true;
+    let budget: Budget | null = null;
+    const mayCarry = (n: number): boolean => budget?.spend(n) ?? true;
     let noAnswer: (() => void) | null = null;
     let check: NodeJS.Timeout | undefined, quiet: NodeJS.Timeout | undefined, late: NodeJS.Timeout | undefined, whole: NodeJS.Timeout | undefined;
     const timer = setTimeout(() => end('timeout'), AUTH_MS);
@@ -133,6 +125,7 @@ export async function vpn(app: FastifyInstance) {
       clearTimeout(timer); clearInterval(check); clearTimeout(quiet); clearTimeout(late); clearTimeout(whole);
       if (counted) { counted = false; bump(waiting, ip, -1); }
       for (const k of held) bump(open, k, -1);
+      budget?.close();
       // The far end was reached and never answered as an OpenVPN server: that was a try at a port.
       if (state === 'reset' || state === 'answer') noAnswer?.();
       try { unlisten?.(); } catch { /* nothing to undo */ }
@@ -158,7 +151,7 @@ export async function vpn(app: FastifyInstance) {
         const { rows } = await pool.query('SELECT cert IS NOT NULL AS ok FROM devices WHERE id=$1', [s.deviceId]);
         if (!rows[0]?.ok) return null;
         const admin = (await activeRole(s.userId)) === 'admin';
-        return admin || config.vpnRelay === 'all' ? { userId: s.userId, deviceId: s.deviceId, admin, max: admin ? ADMIN : anybody() } : 'admins' as const;
+        return admin || config.vpnRelay === 'all' ? { userId: s.userId, deviceId: s.deviceId, fresh: s.fresh, admin, max: admin ? ADMIN : anybody() } : 'admins' as const;
       };
       const s = await allowed();
       if (!s) return end('unauthorized');
@@ -166,17 +159,23 @@ export async function vpn(app: FastifyInstance) {
       if (typeof host !== 'string' || !(isIP(host) || HOST.test(host)) || !Number.isInteger(port) || (port as number) < 1 || (port as number) > 65535) return end('address');
       if (NEVER.has(port as number)) return end('port');
       if (ended) return;
-      const now = Date.now(), to = `${host.toLowerCase().replace(/\.$/, '')}:${port as number}`;
+      const to = `${host.toLowerCase().replace(/\.$/, '')}:${port as number}`;
       const who: [string, Limits][] = s.admin ? [[s.userId, ADMIN]] : [[s.userId, s.max], [`ip:${ip}`, ONE_ADDRESS]];
-      if (!who.every(([k, max]) => fits(k, to, max, now))) {
-        req.log.warn({ user: s.userId }, 'vpn line refused: too many');
-        return end('busy');
+      const many = () => { req.log.warn({ user: s.userId }, 'vpn line refused: too many'); return end('busy'); };
+      /** Holds a place among the open lines of each, on this node; false when one has none left. */
+      const hold = (all: [string, number][]): boolean => {
+        if (all.some(([k, max]) => (open.get(k) ?? 0) >= max)) return false;
+        for (const [k] of all) { held.push(k); bump(open, k, 1); }
+        return true;
+      };
+      if (!hold(who.map(([k, max]) => [k, max.open]))) return many();
+      if (!s.admin) {
+        budget = new Budget(`vpn-b:${s.userId}`, share(s.fresh, config.vpnBytesPerDay));
+        if (!(await budget.open())) return end('much');
       }
-      held = who.map(([k]) => k);
-      if (!s.admin) mayCarry = (n) => { const all = (carried.get(s.userId) ?? 0) + n; carried.set(s.userId, all); return all <= config.vpnBytesPerDay; };
-      if (!mayCarry(0)) { held = []; return end('much'); }
-      for (const k of held) { count(k, to, now); bump(open, k, 1); }
-      noAnswer = () => { for (const [k] of who) count(k, to, Date.now(), NO_ANSWER_COUNTS - 1); };
+      if (await takeLine('vpn', who, to)) return many();
+      if (ended) return;
+      noAnswer = () => { for (const [k] of who) for (const [c, ms] of [['m', 60_000], ['d', DAY]] as const) count(`vpn-${c}:${k}`, ms, NO_ANSWER_COUNTS - 1).catch(() => {}); };
       if (counted) { counted = false; bump(waiting, ip, -1); }
       clearTimeout(timer);
       unlisten = listen(s.deviceId, (e) => { if (e.t === 'revoked' || e.t === 'suspended') end('unauthorized'); });
@@ -190,12 +189,11 @@ export async function vpn(app: FastifyInstance) {
       const dest = found.find((a) => isIP(a) === 4) ?? found[0];
       if (!s.admin) {
         const target = `to:${dest}:${port as number}`;
-        if (!fits(target, dest, ONE_TARGET, Date.now()) || (open.get('all') ?? 0) >= ALL_OPEN) {
+        if (!hold([[target, ONE_TARGET.open], ['all', ALL_OPEN]]) || (await takeLine('vpn', [[target, ONE_TARGET]], dest))) {
           req.log.warn({ user: s.userId }, 'vpn line refused: too many to one target or in all');
           return end('busy');
         }
-        count(target, dest, Date.now());
-        for (const k of [target, 'all']) { held.push(k); bump(open, k, 1); }
+        if (ended) return;
       }
       await pool.query('INSERT INTO vpn_lines (user_id, target) VALUES ($1,$2)', [s.userId, lineMark(dest, port as number)]);
       if (ended) return;

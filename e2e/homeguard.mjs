@@ -18,7 +18,7 @@ const mk = async (opts) => {
   const p = await (await b.newContext(opts)).newPage();
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await p.goto(`${URL}/games/homeguard/`); await p.waitForSelector('.homeguard canvas');
+  await p.goto('about:blank'); await p.goto(`${URL}/games/homeguard/#play`); await p.waitForSelector('.homeguard canvas');
   return p;
 };
 const attr = (p, a) => p.getAttribute('.homeguard', `data-${a}`);

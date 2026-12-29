@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { settledAccount } from './newcomer.js';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { pool, tx } from './db.js';
@@ -151,7 +152,7 @@ export function fameRoutes(app: FastifyInstance) {
 
   // Join, or change the name. `web` (an app that told the person that the tables are on the public web page) also
   // puts the rows there; without it that choice stays as it was, and it is off for a new name.
-  app.post('/fame/me', { preHandler: requireDevice }, async (req, reply) => {
+  app.post('/fame/me', { preHandler: [requireDevice, settledAccount] }, async (req, reply) => {
     const { name, web } = z.object({ name: NAME, web: z.boolean().optional() }).parse(req.body);
     const s = req.session!;
     if (!s.official && reservedUsername(name)) return reply.code(400).send({ error: 'This name is reserved. Please choose another.' });
@@ -172,7 +173,7 @@ export function fameRoutes(app: FastifyInstance) {
   });
 
   // Show my rows on the public web page, or take them off it.
-  app.post('/fame/web', { preHandler: requireDevice }, async (req, reply) => {
+  app.post('/fame/web', { preHandler: [requireDevice, settledAccount] }, async (req, reply) => {
     const { on } = z.object({ on: z.boolean() }).parse(req.body);
     const r = await pool.query('UPDATE users SET fame_public=$2 WHERE id=$1 AND fame_name IS NOT NULL AND NOT fame_removed', [req.session!.userId, on]);
     if (!r.rowCount) return reply.code(409).send({ error: 'not in the hall of fame', code: 'not_joined' });

@@ -177,7 +177,7 @@ export async function direct(host: string, port: number, judge: Judge): Promise<
  * Through a server of the SSH client. `host` and `port` are the database's as that server sees them. `inside` judges
  * the database's certificate if it offers TLS inside the tunnel.
  */
-export async function tunnel(sshId: string, host: string, port: number, inside: Judge, say: (text: string) => void = () => {}): Promise<Way> {
+export async function tunnel(sshId: string, host: string, port: number, inside: Judge, say: (text: string) => void = () => {}, read: typeof vaultRead = vaultRead): Promise<Way> {
   const book = await loadSsh(), server = book.servers.find((s) => s.id === sshId);
   if (!server) throw new DbError('The SSH server of this connection is not in the SSH client any more. Choose another one in the connection\u2019s settings.');
   if (server.via) throw new DbError('This SSH server is reached through a VPN profile. Tunnels through such servers are not built yet.');
@@ -191,7 +191,7 @@ export async function tunnel(sshId: string, host: string, port: number, inside: 
     keepPassword: async () => {},
     fromSafe: async () => { why = 'The password or key of the SSH server is kept on this device only, behind its own check. Move it to the Vault in the SSH client, and DB can use it.'; return 'closed'; },
     forget: () => {},
-    fromVault: (id, what) => vaultRead(id, what, (e) => (e.kind === 'password' && keptBefore(e, server) ? sshSite(server) : undefined)).then((e) => e && { secret: e.secret, pass: e.pass, user: e.user, site: e.site, note: e.note }, (e) => { if (e instanceof VaultClosed) { why = 'The Vault was not opened, so DB did not sign in to the SSH server.'; return 'closed' as const; } throw e; }),
+    fromVault: (id, what) => read(id, what, (e) => (e.kind === 'password' && keptBefore(e, server) ? sshSite(server) : undefined)).then((e) => e && { secret: e.secret, pass: e.pass, user: e.user, site: e.site, note: e.note }, (e) => { if (e instanceof VaultClosed) { why = 'The Vault was not opened, so DB did not sign in to the SSH server.'; return 'closed' as const; } throw e; }),
     data: async () => {},
     size: () => ({ cols: 80, rows: 24 }),
     open: () => {},

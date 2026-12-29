@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { Suspense, lazy, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Suspense, lazy, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { I, Icon } from './icons';
 import { onSfx, onSound, setSound, sfx, soundOn } from '../lib/gameSound';
@@ -165,6 +165,14 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, count
       else if (document.fullscreenElement) void document.exitFullscreen?.().catch(() => {});
     } catch { /* no full screen in this browser: the window still fills the page */ }
   };
+  // A game of one's own may be translated by the browser. With other people in it (their names, their words) it
+  // follows the page, which with an account is never translated (App.tsx).
+  useLayoutEffect(() => {
+    const m = head.current?.closest('.gamemodal');
+    if (!m || m.classList.contains('gamedialog') || !counted || duel) return;
+    m.setAttribute('translate', 'yes');
+    return () => m.removeAttribute('translate');
+  }, [counted, duel]);
   // How often this game was played, by everybody together.
   const [plays, setPlays] = useState(() => playsOf(game));
   useEffect(() => {
@@ -212,7 +220,7 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, count
         return (
           <button className="gfame" name="game-fame-open" data-fame-line={fm.name ? 'in' : 'out'} onClick={() => { setNote(null); setHall(true); }}>
             <span className="gfamebtn"><Icon d={G.cup} size={14} stroke={2.4} />Hall of fame<Icon d={<path d="M9 5l7 7-7 7" />} size={12} stroke={2.6} /></span>
-            {fm.name ? <span>you play as <b>{fm.name}</b></span> : <span>a top {FAME_OFFER_TOP} result puts you in</span>}
+            {fm.name ? <span>you play as <b translate="no">{fm.name}</b></span> : <span>a top {FAME_OFFER_TOP} result puts you in</span>}
           </button>
         );
       })()}
@@ -222,13 +230,13 @@ export function GameHead({ game, title, about, fame = true, fameOpt, duel, count
             <b>How to play</b>
             <p>{about}</p>
             {canFull && <p className="small" data-plays-note>Each game that is started adds one to "Played", the number under the title. The server gets the name of the game for that, and not who played it.</p>}
-            {fame && fameOn && fm.name && <p className="small" data-fame-note>Your results are sent too: you joined the halls of fame, so the result of each game you finish goes to the server, and it gets a row in the table under the name {fm.name} when it stands among the best.</p>}
+            {fame && fameOn && fm.name && <p className="small" data-fame-note>Your results are sent too: you joined the halls of fame, so the result of each game you finish goes to the server, and it gets a row in the table under the name <span translate="no">{fm.name}</span> when it stands among the best.</p>}
             <button name="game-about-ok" onClick={() => setOpen(false)}>Got it</button>
           </div>
         </div>
       )}
       {note && !hall && createPortal(
-        <div className={`fameinvite g-${game}`} role="status" data-fame-invite={note.kind} data-fame-place={note.place}>
+        <div className={`fameinvite g-${game}`} translate="no" role="status" data-fame-invite={note.kind} data-fame-place={note.place}>
           <span className="gbi" aria-hidden="true"><Icon d={G.cup} size={22} stroke={2.2} /></span>
           {note.kind === 'guest' ? (
             <>

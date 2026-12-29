@@ -14,7 +14,7 @@ const errors = [];
 let ok = true;
 const check = (name, v) => { console.log(`${name}:`, v); if (!v) ok = false; };
 const mk = async (opts) => { const p = await (await b.newContext(opts)).newPage(); p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); }); return p; };
-const open = async (p) => { await p.goto(`${URL}/games/salvo/`); await p.waitForSelector('.salvo canvas'); await p.waitForFunction(() => window.__salvo?.current); };
+const open = async (p) => { await p.goto('about:blank'); await p.goto(`${URL}/games/salvo/#play`); await p.waitForSelector('.salvo canvas'); await p.waitForFunction(() => window.__salvo?.current); };
 const shot = (p, name) => p.screenshot({ path: `${SHOTS}/${name}.png` }).catch(() => {});
 const attr = (p, name) => p.getAttribute('.salvo', `data-${name}`);
 const num = (p, what) => p.evaluate((w) => Number(document.querySelector(`.salvo [data-${w}]`).textContent), what);

@@ -11,20 +11,23 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { TLSSocket, createSecureContext, createServer as createTls } from 'node:tls';
 
-/** An authority and certificates: `good` for 127.0.0.1, `other` for another name, `alone` signed by nobody known. */
+/** An authority and certificates: `good` for 127.0.0.1, `other` for another name, `alone` signed by nobody known, `expired` good
+ * but over, `own` signed by itself, for another name and over. */
 export function certificates() {
   const d = mkdtempSync(join(tmpdir(), 'mailcert-')), ssl = (...a) => execFileSync('openssl', a, { cwd: d, stdio: ['ignore', 'pipe', 'ignore'] });
   const key = (n) => ssl('ecparam', '-name', 'prime256v1', '-genkey', '-noout', '-out', `${n}.key`);
   key('ca'); ssl('req', '-x509', '-new', '-key', 'ca.key', '-days', '2', '-subj', '/CN=Test authority', '-addext', 'basicConstraints=critical,CA:TRUE', '-addext', 'keyUsage=critical,keyCertSign', '-out', 'ca.pem');
-  const leaf = (n, san, by = 'ca') => {
+  const leaf = (n, san, by = 'ca', days = '2') => {
     key(n); ssl('req', '-new', '-key', `${n}.key`, '-subj', '/CN=mail test', '-out', `${n}.csr`);
     writeFileSync(join(d, `${n}.ext`), `subjectAltName=${san}\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n`);
-    ssl('x509', '-req', '-in', `${n}.csr`, '-CA', `${by}.pem`, '-CAkey', `${by}.key`, '-CAcreateserial', '-days', '2', '-extfile', `${n}.ext`, '-out', `${n}.pem`);
+    ssl('x509', '-req', '-in', `${n}.csr`, '-CA', `${by}.pem`, '-CAkey', `${by}.key`, '-CAcreateserial', '-days', days, '-extfile', `${n}.ext`, '-out', `${n}.pem`);
     return { key: readFileSync(join(d, `${n}.key`)), cert: readFileSync(join(d, `${n}.pem`)) };
   };
   key('ca2'); ssl('req', '-x509', '-new', '-key', 'ca2.key', '-days', '2', '-subj', '/CN=Nobody', '-addext', 'basicConstraints=critical,CA:TRUE', '-out', 'ca2.pem');
+  key('own'); ssl('req', '-new', '-key', 'own.key', '-subj', '/CN=OLDBOX', '-out', 'own.csr'); writeFileSync(join(d, 'own.ext'), 'subjectAltName=DNS:oldbox\nbasicConstraints=CA:FALSE\n');
+  ssl('x509', '-req', '-in', 'own.csr', '-signkey', 'own.key', '-days', '0', '-extfile', 'own.ext', '-out', 'own.pem');
   ssl('x509', '-in', 'ca.pem', '-outform', 'DER', '-out', 'ca.der');
-  return { root: readFileSync(join(d, 'ca.der')).toString('base64'), good: leaf('good', 'IP:127.0.0.1'), other: leaf('other', 'DNS:mail.example.org'), alone: leaf('alone', 'IP:127.0.0.1', 'ca2') };
+  return { root: readFileSync(join(d, 'ca.der')).toString('base64'), good: leaf('good', 'IP:127.0.0.1'), other: leaf('other', 'DNS:mail.example.org'), alone: leaf('alone', 'IP:127.0.0.1', 'ca2'), expired: leaf('expired', 'IP:127.0.0.1', 'ca', '0'), own: { key: readFileSync(join(d, 'own.key')), cert: readFileSync(join(d, 'own.pem')) } };
 }
 
 /** Listens with TLS from the first byte (`start` false), or plain with `upgrade` for STARTTLS. `talk(io)` gets lines. */

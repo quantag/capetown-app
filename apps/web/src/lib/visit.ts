@@ -1,6 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { counted, named } from './addresses';
 import { API_URL } from './apiUrl';
 
 /**
@@ -69,7 +70,7 @@ const opened = typeof location === 'undefined' ? '@app' : (() => {
   if (new URLSearchParams(location.search).has('i')) return '@invite';
   if (/^\/profiles\/./.test(p)) return '@profile';
   if (/^\/market\/./.test(p)) return '@listing';
-  if (/^\/(apps|market|city)(\/|$)/.test(p)) return /^\/apps\/(games|tools)\/[a-z]+\/?$/.test(p) ? p : `/${p.split('/')[1]}/`;
+  if (/^\/(apps|market|city)(\/|$)/.test(p)) { const n = /^\/apps\/(games|tools)\/./.test(p) ? named(p) : null; return n?.app ? `/apps${counted(n)}` : `/${p.split('/')[1]}/`; }
   return '@app';
 })();
 export const messengerPage = (): string => opened;

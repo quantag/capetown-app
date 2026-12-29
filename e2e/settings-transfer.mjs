@@ -10,7 +10,7 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const URL = process.env.APP_URL ?? 'http://localhost:5173', SHOTS = process.env.SETTINGS_SHOTS;
 const b = await chromium.launch(), s = Date.now(), errors = [];
 let ok = true;
-const check = (name, v) => { console.log(`${name}:`, !!v); if (!v) ok = false; };
+const check = (name, v, more = '') => { console.log(`${name}:`, !!v, v ? '' : more); if (!v) ok = false; };
 const page = async (opts) => { const p = await (await b.newContext(opts)).newPage(); p.setDefaultTimeout(15000); p.on('pageerror', (e) => errors.push(e.message)); return p; };
 const signIn = async (p, email) => { await p.goto(URL); await p.fill('input[type=email]', email); await p.click('.devlogin button:has-text("Sign in")'); };
 const guard = async (p) => { const cdp = await p.context().newCDPSession(p); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true } }); };
@@ -180,10 +180,12 @@ try {
   check('towns chosen before the update reach the other device, and nobody loses theirs', await until(async () => (await names(A)) === 'Bonn,Graz,Odesa' && (await names(B)) === 'Bonn,Graz,Odesa', 30000));
   check('and both hold the same version', (await weather(A)).v === (await weather(B)).v);
   // One device alone has such towns, the other none at all.
+  // What the two still tell each other about the towns above must have arrived, or it comes after the change made here.
+  await A.waitForTimeout(2500);
   await B.evaluate(async () => { const { secureDelete } = await import('/src/lib/storage.ts'); await secureDelete('weather'); });
   await before(A, [{ name: 'Turin', country: 'IT', zone: 'Europe/Rome', lat: 45.07, lon: 7.69 }]);
   await B.evaluate(async () => { window.capetown.toolsAsked = 0; await window.capetown.askTools(); });
-  check('towns from before the update come to a device that has none', await until(async () => (await names(B)) === 'Turin', 30000));
+  check('towns from before the update come to a device that has none', await until(async () => (await names(B)) === 'Turin', 30000), `${await names(A)} / ${await names(B)}`);
   // Nonsense from another device is not taken.
   const bad = await A.evaluate(async () => {
     const st = await import('/src/lib/ssh/store.ts'), n = (await st.loadBook()).servers.length, u = () => crypto.randomUUID(), now = Date.now();

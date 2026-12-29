@@ -1,7 +1,7 @@
 # GateCape
 
 Browser-only end-to-end encrypted messenger: 1:1 and group chat, 1:1 and group
-voice/video calls, Google sign-in. The messenger: https://gatecape.app. About it, help, open games and tools:
+voice/video calls, sign-in with a passkey, Google, Microsoft or ORCID. The messenger: https://gatecape.app. About it, help, open games and tools:
 https://gatecape.com.
 
 Short version of the architecture:
@@ -122,7 +122,8 @@ See `docs/DEVELOPMENT.md` for running locally and `deploy/README.md` for product
 Tested in Chromium with the browser tests in `e2e/` (run by `e2e/run-all.sh`, which the site deploy uses as its
 gate): chats, groups and channels, calls, devices, passkeys, moderation and the rest of what the app does.
 
-- Sign-in is Google Identity Services (the API verifies the ID token). The account is the server's own: a Google
+- Sign-in: a name and a passkey (`apps/server/src/ownsign.ts`: no password, a recovery key of which the server has only the
+  hash; what such an account may do in its first days is in `newcomer.ts`), or Google Identity Services (the API verifies the ID token). The account is the server's own: a Google
   account is one way into it, an account can have several (Settings, Sign-in Methods), one way leads to one account
   and ways are never matched by email (`apps/server/src/signins.ts`). Microsoft (personal, work and school
   accounts) and ORCID are further services, each off until the server has its client id and secret
@@ -130,7 +131,7 @@ gate): chats, groups and channels, calls, devices, passkeys, moderation and the 
   Microsoft's client secret runs out after two years at most, and with it the sign-in stops for everybody whose only
   way is Microsoft: `server-setup.sh check` names the date and warns 60 days ahead. Passkeys are built as a second step: an
   account that has one needs it at sign-in and again, recently, for sensitive changes; recovery codes replace a
-  lost passkey. Passkeys are optional for ordinary accounts and required for staff roles.
+  lost passkey. Passkeys are optional for ordinary accounts made with an outside service and required for staff roles.
 - A new device is approved from any device that is already approved, with the code the new one shows. The
   approving device vouches with its own key and its own certificate goes along, so everyone can follow the chain
   back to the account's identity key, which never leaves the first device.

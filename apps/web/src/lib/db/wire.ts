@@ -52,7 +52,7 @@ export interface Result {
   cut: number;
 }
 export interface Answer { results: Result[]; notices: string[]; /** The statement was stopped here because the answer grew over the cap. */ over?: true; /** 'I' idle, 'T' inside a transaction, 'E' inside a failed one. */ state: string; error?: PgError; ms: number }
-export interface Caps { rows: number; cell: number; bytes: number }
+export interface Caps { rows: number; cell: number; bytes: number; /** The most signs kept of all rows together; rows after that are counted and not kept. */ held?: number }
 export const CAPS: Caps = { rows: 1000, cell: 20_000, bytes: 64 * 1024 * 1024 };
 
 const enc = new TextEncoder(), dec = new TextDecoder('utf-8', { fatal: false });
@@ -204,6 +204,10 @@ export class Session {
     this.busy = run.catch(() => {});
     return run;
   }
+  /** The state once everything that was asked before is answered. While a statement runs, `state` is still that of the one before it. */
+  async idle(): Promise<string> {
+    for (;;) { const last = this.busy; await last; if (last === this.busy) { if (this.over) throw this.over; return this.state; } }
+  }
 
   /**
    * Runs what was typed, as it is: one statement or several. Every result comes back, and an error of the database
@@ -240,7 +244,7 @@ export class Session {
 
   private async collect(caps: Caps, stop?: () => void, apart = false): Promise<Answer> {
     const started = Date.now(), a: Answer = { results: [], notices: [], state: 'I', ms: 0 };
-    let now: Result | null = null, bytes = 0;
+    let now: Result | null = null, bytes = 0, held = 0;
     for (;;) {
       const m = await this.next();
       bytes += m.body.length + 5;
@@ -254,7 +258,7 @@ export class Session {
         }
         case 'D': {
           if (!now) now = { columns: [], rows: [], tag: '', dropped: 0, cut: 0 };
-          if (now.rows.length >= caps.rows || a.over) { now.dropped++; break; }
+          if (now.rows.length >= caps.rows || a.over || held > (caps.held ?? Infinity)) { now.dropped++; break; }
           const v = new DataView(m.body.buffer, m.body.byteOffset, m.body.byteLength), n = v.getInt16(0), row: (string | null)[] = [];
           for (let i = 0, at = 2; i < n; i++) {
             const len = v.getInt32(at); at += 4;
@@ -263,7 +267,7 @@ export class Session {
             const keep = Math.min(len, caps.cell * 4);
             let t = dec.decode(m.body.subarray(at, at + keep));
             if (t.length > caps.cell || keep < len) { t = t.slice(0, caps.cell); now.cut++; }
-            row.push(t); at += len;
+            row.push(t); held += t.length; at += len;
           }
           now.rows.push(row);
           break;

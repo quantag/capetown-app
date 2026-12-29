@@ -27,10 +27,10 @@ export async function addProfile(parsed: Parsed, name: string, extra: Secrets = 
 }
 
 /** The private parts of a profile, read from the Vault right before a connection. The Vault asks the person. */
-export async function secretsOf(p: Profile): Promise<Secrets> {
+export async function secretsOf(p: Profile, read: typeof vaultRead = vaultRead): Promise<Secrets> {
   if (!p.vault) return {};
   let e;
-  try { e = await vaultRead(p.vault, `To connect to the VPN "${p.name}"`); } catch (x) { throw said(x, 'the VPN was not connected'); }
+  try { e = await read(p.vault, `To connect to the VPN "${p.name}"`); } catch (x) { throw said(x, 'the VPN was not connected'); }
   if (!e) throw new Error(`The keys of the VPN profile "${p.name}" are not in the Vault any more. Remove the profile and add it again from its file.`);
   const s = openEntry(p, e);
   if (!s) throw new Error(`The Vault\u2019s entry of the VPN profile "${p.name}" was kept for other servers than the profile names now, so it is not used. Remove the profile and add it again from its file.`);
@@ -70,11 +70,13 @@ export async function removeProfile(p: Profile): Promise<{ kept: boolean }> {
   return { kept };
 }
 
+/** The Vault's entry of a profile, for vaultTogether (lib/vault/apps.ts). */
+export const vpnNeed = async (id: string): Promise<{ id?: string }> => ({ id: (await loadBook()).profiles.find((x) => x.id === id)?.vault });
 /** The tunnel of a profile by its id, for the SSH client: the one that stands, or a new one. */
-export async function tunnelOf(id: string, say: (what: string) => void): Promise<Tunnel> {
+export async function tunnelOf(id: string, say: (what: string) => void, read?: typeof vaultRead): Promise<Tunnel> {
   const p = (await loadBook()).profiles.find((x) => x.id === id);
   if (!p) throw new Error('The VPN profile of this server is not on this device. It may have been removed; choose another one in the server\u2019s settings.');
-  return tunnelFor(p.id, p.text, () => secretsOf(p), say);
+  return tunnelFor(p.id, p.text, () => secretsOf(p, read), say);
 }
 /** Connects and says what the VPN server gave; the tunnel ends by itself a minute later if nothing uses it. */
 export async function tryProfile(p: Profile, say: (what: string) => void): Promise<string> {

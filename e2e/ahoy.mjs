@@ -19,7 +19,7 @@ const mk = async (opts) => {
   const p = await (await b.newContext(opts)).newPage();
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await p.goto(`${URL}/games/ahoy/`); await p.waitForFunction(() => window.__ahoy?.current);
+  await p.goto('about:blank'); await p.goto(`${URL}/games/ahoy/#play`); await p.waitForFunction(() => window.__ahoy?.current);
   return p;
 };
 const state = (p) => p.getAttribute('.ahoy', 'data-ahoy');

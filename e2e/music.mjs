@@ -25,7 +25,7 @@ try {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error' && !/plays|Failed to load resource/.test(m.text())) errors.push(m.text()); });
-  const open = async (id) => { await p.goto(`${URL}/games/${id}/`); await p.waitForSelector('.gamemodal button[name=game-sound]'); };
+  const open = async (id) => { await p.goto('about:blank'); await p.goto(`${URL}/games/${id}/#play`); await p.waitForSelector('.gamemodal button[name=game-sound]'); };
   const level = () => p.evaluate(() => globalThis.__capetownMusic?.level() ?? 0);
   const plays = (ms = 20000) => p.waitForFunction(() => globalThis.__capetownMusic?.level() > 0.1, null, { timeout: ms }).then(() => true, () => false);
   const quiet = () => p.waitForFunction(() => globalThis.__capetownMusic?.playing === false && window.__loops.at(-1)?.ctx.state !== 'running', null, { timeout: 5000 }).then(() => true, () => false);

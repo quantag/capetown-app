@@ -54,7 +54,7 @@ interface Device { id: string; name: string; approved: boolean; approvedBy?: str
 export type SettingsTab = 'calls' | 'contacts';
 
 /** The Settings tab: profile header, grouped rows, and sub-pages. */
-export function Settings({ onTab, start, onOpenChat, business }: { onTab?: (t: SettingsTab) => void; start?: 'profile' | 'help' | 'devices' | 'signins' | 'business'; onOpenChat?: (convId: string) => void; /** With start 'business': the one to open. */ business?: string }) {
+export function Settings({ onTab, start, onOpenChat, business }: { onTab?: (t: SettingsTab) => void; start?: 'profile' | 'help' | 'devices' | 'signins' | 'passkeys' | 'business'; onOpenChat?: (convId: string) => void; /** With start 'business': the one to open. */ business?: string }) {
   const [page, setPage] = useState<'home' | 'profile' | 'devices' | 'notifications' | 'privacy' | 'blocked' | 'whatsnew' | 'stories' | 'delete' | 'storage' | 'passkeys' | 'signins' | 'applock' | 'moderation' | 'backend' | 'screentime' | 'appuse' | 'help' | 'business'>(start ?? 'home');
   const [movedSteps, setMovedSteps] = useState(false);
   const [store, setStore] = useState<{ count: number; bytes: number } | null>(null);
@@ -138,8 +138,8 @@ export function Settings({ onTab, start, onOpenChat, business }: { onTab?: (t: S
       </div>
       <Gallery userId={me.id} />
       <div className="group pad">
-        <div className="field"><span className="muted small">Name (from Google) {me.public && engine.config.profilePage ? null : <Vis kind={me.public ? 'public' : 'known'} />}</span><b>{me.name}</b></div>
-        <div className="field"><span className="muted small">Email <Vis kind="me" /></span><span>{me.email}</span></div>
+        <div className="field"><span className="muted small">{me.own ? 'Name' : 'Name (from your sign-in)'} {me.public && engine.config.profilePage ? null : <Vis kind={me.public ? 'public' : 'known'} />}</span><b>{me.name}</b>{me.own && <button className="link" name="changename" onClick={() => { const n = prompt('Your name', me.name)?.trim(); if (n && n !== me.name) { setError(null); engine.setName(n).catch((e) => setError(e.message)); } }}>Change</button>}</div>
+        {me.email && <div className="field"><span className="muted small">Email <Vis kind="me" /></span><span>{me.email}</span></div>}
       </div>
       <h5 className="grouptitle">Username {me.username && <Vis kind="public" />}</h5>
       <form className="group pad row" onSubmit={async (e) => {

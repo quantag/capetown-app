@@ -1,0 +1,116 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+/* FM keeps its own colours in every skin and in Night Mode: light letters on deep blue. */
+.modal.fm { --b: #0b1a78; --b2: #091461; --line: #5fd4e6; --file: #7fe3f2; --hi: #ffe45c; --teal: #0a7682; --key: #1ba9b8; --ink: #05222a; max-width: 1240px; width: 100%; height: min(860px, 94vh); max-height: none; overflow: hidden; background: #050b33; }
+.modal.fm > header { background: var(--panel); }
+.modal.fm > .body { flex: 1; min-height: 0; padding: 0; gap: 0; overflow: hidden; }
+.fmwin { position: relative; flex: 1 1 0 !important; min-height: 0; display: flex; flex-direction: column; color: var(--file); font: 14px/22px ui-monospace, 'Cascadia Mono', 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; }
+.fmwin button { font: inherit; color: inherit; background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0 10px; margin: 0; min-height: 0; min-width: 0; cursor: pointer; }
+.fmwin button:disabled { opacity: .5; cursor: default; }
+.fmwin button:focus-visible { outline: 2px solid var(--hi); outline-offset: -2px; }
+.fmwin p { margin: 0; }
+
+.fmmenu { flex: none; display: flex; align-items: stretch; background: var(--key); color: var(--ink); overflow-x: auto; scrollbar-width: none; }
+.fmmenu button { padding: 3px 12px; white-space: nowrap; font-weight: 600; }
+.fmmenu button[aria-pressed=true] { background: var(--ink); color: #dffaff; }
+.fmmenu i { font-style: normal; }
+.fmclock { margin-left: auto; padding: 3px 12px; }
+.fmtabs { display: none; }
+
+.fmpanels { position: relative; flex: 1; min-height: 0; display: flex; gap: 2px; padding: 12px 4px 4px; background: #050b33; }
+.fmpanel { position: relative; flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; background: var(--b); border: 4px double var(--line); padding: 10px 0 12px; }
+.fmpanel.over { background: #123a8c; }
+.fmtitle { position: absolute; top: -13px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--b) !important; color: var(--line) !important; }
+.fmpanel.on .fmtitle { background: var(--teal) !important; color: #fff !important; }
+.fmhead { flex: none; display: flex; color: var(--hi); text-align: center; }
+.fmhead span { flex: 1; min-width: 0; } .fmhead .fmsize:last-child, .fmhead .fmtime { padding-right: 6px; }
+.fmlist { flex: 1; min-height: 0; position: relative; outline: none; scrollbar-width: thin; scrollbar-color: var(--teal) transparent; }
+.fmlist.full { overflow: hidden auto; overscroll-behavior: contain; }
+.fmlist.brief { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--lines), var(--row)); grid-auto-columns: 50%; align-content: start; overflow: auto hidden; scrollbar-width: none; background: linear-gradient(var(--line), var(--line)) center / 1px 100% no-repeat; }
+.fmrow { height: var(--row); line-height: var(--row); display: flex; padding: 0 6px; min-width: 0; cursor: default; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; white-space: nowrap; content-visibility: auto; contain-intrinsic-height: var(--row); }
+.fmname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fmname i { font-style: normal; margin-right: 4px; }
+.fmsize { flex: 0 0 84px !important; text-align: right; }
+.fmtime { flex: 0 0 142px !important; text-align: right; }
+.fmrow.dir { color: #fff; font-weight: 600; }
+.fmrow.pic { color: #8dff9a; } .fmrow.media { color: #ffb0f0; } .fmrow.pack { color: #ff9d86; } .fmrow.prog { color: #b6ff4d; }
+.fmrow.marked { color: var(--hi); }
+.fmpanel.on .fmrow[data-cur] { background: var(--teal); color: #fff; }
+.fmpanel.on .fmrow.marked[data-cur] { color: var(--hi); }
+.fmnone { padding: 6px; opacity: .8; }
+.fmfoot { flex: none; display: flex; gap: 10px; padding: 2px 6px 0; border-top: 1px solid var(--line); height: 26px; white-space: nowrap; }
+.fmfoot .fmtime { flex: none !important; }
+.fmsum { position: absolute; bottom: -12px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 24px); padding: 0 8px; background: var(--b); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fmsum:empty { display: none; }
+.fmsum.marked { color: var(--hi); }
+
+.fmline { flex: none; display: flex; gap: 12px; align-items: center; padding: 8px 10px 4px; color: #c9d3dc; background: #050b33; min-height: 34px; white-space: nowrap; }
+.fmline .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.fmline button { background: var(--key); color: var(--ink); }
+.fmkeys { flex: none; display: grid; grid-template-columns: repeat(10, 1fr); gap: 0 6px; padding: 0 6px 6px; background: #050b33; }
+.fmkeys button { display: flex; padding: 0; text-align: left; color: var(--ink); }
+.fmkeys i { font-style: normal; color: #e8eef2; padding-right: 3px; }
+.fmkeys span { flex: 1; min-width: 0; padding: 0 5px; background: var(--key); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+
+.fmover { position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; padding: 14px; background: rgba(2, 6, 32, .45); }
+.fmover.fmlock { background: none; z-index: 1; }
+.fmbox { background: #c4c8cc; color: #10151a; outline: 1px solid #10151a; outline-offset: -8px; border: 0; box-shadow: 8px 8px 0 rgba(0, 0, 0, .55); padding: 22px 24px; width: min(480px, 100%); max-height: 100%; overflow: auto; display: flex; flex-direction: column; gap: 12px; }
+.fmbox form { display: flex; flex-direction: column; gap: 12px; }
+.fmbox b { overflow-wrap: anywhere; }
+.fmbox p, .fmbox label { overflow-wrap: anywhere; white-space: normal; }
+.fmbox.red { background: #a01722; color: #fff; outline-color: #fff; }
+.fmbox label { display: flex; flex-direction: column; gap: 6px; }
+.fmbox label.fmcheck { flex-direction: row; align-items: center; }
+.fmbox label.fmcheck input { width: 20px; height: 20px; flex: none; margin: 0; }
+.fmbox input:not([type=checkbox]) { font: inherit; font-size: 16px; width: 100%; background: var(--teal); color: #fff; border: 0; border-radius: 0; padding: 5px 8px; }
+.fmgo { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.fmgo button, .fmpick button { background: rgba(0, 0, 0, .14); padding: 5px 16px; }
+.fmgo button:focus, .fmpick button:focus { background: var(--teal); color: #fff; }
+.fmpick { display: flex; flex-direction: column; gap: 4px; }
+.fmpick button { text-align: left; }
+.fmhelp .fmbox { width: min(720px, 100%); }
+.fmhelp dl { margin: 0; columns: 2 280px; column-gap: 24px; }
+.fmhelp dl div { display: flex; gap: 10px; break-inside: avoid; }
+.fmhelp dt { flex: 0 0 132px; font-weight: 700; } .fmhelp dd { margin: 0; }
+.fmfind { position: absolute; bottom: 14px; left: 24px; z-index: 2; width: min(270px, calc(100% - 48px)); padding: 12px 16px 16px; gap: 4px; }
+.fmfind span { text-align: center; line-height: 16px; }
+
+.fmfile { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; background: var(--b); color: #d8f7fc; }
+.fmbar { flex: none; display: flex; align-items: center; gap: 4px; background: var(--key); color: var(--ink); padding: 4px 6px 4px 12px; font-weight: 600; }
+.fmbar .grow { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fmbar button { background: rgba(255, 255, 255, .25); padding: 2px 12px; }
+.fmbody { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px; outline: none; }
+.fmbody pre { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.fmbody pre.fmhex { white-space: pre; overflow-wrap: normal; }
+.fmbody img { display: block; max-width: 100%; max-height: 100%; margin: auto; }
+.fmfile textarea { flex: 1; min-height: 0; width: 100%; resize: none; border: 0; border-radius: 0; outline: none; background: var(--b); color: #d8f7fc; caret-color: var(--hi); font: inherit; padding: 10px 12px; tab-size: 4; }
+.fmerr { background: #a01722; color: #fff; padding: 6px 12px; }
+
+@media (hover: hover) {
+  .fmmenu button:not(:disabled):hover, .fmbar button:not(:disabled):hover { background: var(--ink); color: #fff; }
+  .fmkeys button:not(:disabled):hover span { background: var(--line); }
+  .fmgo button:not(:disabled):hover, .fmpick button:hover { background: var(--teal); color: #fff; }
+}
+@media (max-width: 900px) { .fmkeys { gap: 0 4px; } .fmkeys span { padding: 0 2px; font-size: 12.5px; } }
+@media (max-width: 760px) { .fmtime { display: none; } }
+/* A finger needs room, and a phone the whole screen. */
+@media (pointer: coarse) {
+  .fmmenu button, .fmclock { padding: 9px 12px; } .fmclock { display: none; } .fmwide { display: none; }
+  .fmkeys { gap: 6px; } .fmkeys button { height: 40px; } .fmkeys i { display: none; } .fmkeys span { line-height: 40px; text-align: center; }
+  .fmgo button, .fmpick button { padding: 10px 18px; } .fmbar button { padding: 9px 12px; } .fmfile textarea { font-size: 16px; }
+}
+@media (max-width: 640px), (pointer: coarse) and (max-height: 540px) {
+  .backdrop.top.fmback { padding: 0; top: var(--app-top, 0px); bottom: auto; height: var(--app-height, 100%); }
+  .modal.fm { max-width: none; height: 100%; border: 0; border-radius: 0; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .kb-open .modal.fm { padding-bottom: 0; }
+  /* On the public page the bar with the sign-in stands below. */
+  .gsite.trying .backdrop.top.fmback { height: calc(var(--app-height, 100%) - 58px - env(safe-area-inset-bottom)); }
+}
+@media (max-width: 640px) {
+  .fmtabs { flex: none; display: flex; background: #050b33; }
+  .fmtabs button { flex: 1; padding: 9px 10px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--line); text-align: left; }
+  .fmtabs button[aria-selected=true] { background: var(--teal); color: #fff; }
+  .fmpanels[data-on="0"] .fmpanel[data-panel="1"], .fmpanels[data-on="1"] .fmpanel[data-panel="0"] { display: none; }
+  .fmkeys { grid-template-columns: repeat(5, 1fr); } .fmkeys span { font-size: 13px; padding: 0 2px; }
+}
+@media (pointer: coarse) and (max-height: 540px) { .modal.fm > header { padding-top: 2px; padding-bottom: 2px; } .fmkeys button { height: 32px; } .fmkeys span { line-height: 32px; } .fmmenu button { padding: 4px 12px; } }

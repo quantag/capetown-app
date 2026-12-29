@@ -23,9 +23,6 @@ export function Invite({ onClose, game }: { onClose: () => void; game?: InviteGa
   const both = `${text} ${link}`;
   const enc = encodeURIComponent;
   const options: { name: string; color: string; href: string }[] = [
-    { name: 'Telegram', color: '#2aabee', href: `https://t.me/share/url?url=${enc(link)}&text=${enc(text)}` },
-    { name: 'WhatsApp', color: '#25d366', href: `https://wa.me/?text=${enc(both)}` },
-    { name: 'Viber', color: '#7360f2', href: `viber://forward?text=${enc(both)}` },
     { name: 'Email', color: '#e5484d', href: `mailto:?subject=${enc(game ? (LIVE_INVITES[game]?.ask ?? `A game of ${INVITE_GAMES[game]}?`) : 'Join me on GateCape')}&body=${enc(both)}` },
   ];
   const canShare = typeof navigator.share === 'function';
@@ -50,7 +47,7 @@ export function Invite({ onClose, game }: { onClose: () => void; game?: InviteGa
         {canShare && (
           <button onClick={() => navigator.share({ title: 'GateCape', text, url: link }).catch(() => {})}>
             <span className="dot" style={{ background: '#8e8e93' }}><Icon d={I.share} size={20} /></span>
-            More…
+            Share…
           </button>
         )}
       </div></>}

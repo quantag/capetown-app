@@ -18,7 +18,7 @@ const mk = async (opts) => {
   const p = await (await b.newContext(opts)).newPage();
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await p.goto(`${URL}/games/coconuts/`); await p.waitForSelector('.coconuts canvas');
+  await p.goto('about:blank'); await p.goto(`${URL}/games/coconuts/#play`); await p.waitForSelector('.coconuts canvas');
   return p;
 };
 const attr = (p, a) => p.getAttribute('.coconuts', `data-${a}`);
@@ -104,7 +104,7 @@ try {
   await p.click('.coconuts button[name=cn-mode-3]');
   check('the other game waited', (await num(p, 'score')) === 41 && (await attr(p, 'left')) === '3');
   await p.click('.coconuts button[aria-label="Close"]'); await p.waitForTimeout(250);
-  await p.goto(`${URL}/games/coconuts/`); await p.waitForFunction(() => document.querySelector('.coconuts [data-score]')?.textContent === '41');
+  await p.goto('about:blank'); await p.goto(`${URL}/games/coconuts/#play`); await p.waitForFunction(() => document.querySelector('.coconuts [data-score]')?.textContent === '41');
   const back = await p.evaluate(() => { const g = window.__coconuts.current; return { lost: g.lost, nuts: g.nuts.length, p: g.nuts[0]?.p }; });
   check('the game and the best score are kept on the device', back.lost === 3 && back.nuts === 1 && Math.abs(back.p - p1) < 0.05 && (await num(p, 'best')) === 41 && (await attr(p, 'coconuts')) === 'paused');
   // The end.

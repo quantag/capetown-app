@@ -61,6 +61,13 @@ function passkeyOrigins(v: string): string[] {
   return list;
 }
 
+/** Only the host of a page that may use the passkeys; anything else would make passkeys that open nowhere. */
+function newRpId(v: string | undefined): string {
+  const first = process.env.WEBAUTHN_RP_ID || new URL(env('CORS_ORIGINS', 'http://localhost:5173').split(',')[0].trim()).hostname;
+  const name = (v ?? '').trim();
+  return name && passkeyOrigins(process.env.PASSKEY_ORIGINS ?? env('CORS_ORIGINS', 'http://localhost:5173')).some((o) => new URL(o).hostname === name) ? name : first;
+}
+
 export const config = {
   port: Number(env('PORT', '8080')),
   /**
@@ -99,6 +106,8 @@ export const config = {
     /** The pages that may use the passkeys. Default: the allowed web origins. */
     origins: passkeyOrigins(process.env.PASSKEY_ORIGINS ?? env('CORS_ORIGINS', 'http://localhost:5173')),
     rpId: process.env.WEBAUTHN_RP_ID || new URL(env('CORS_ORIGINS', 'http://localhost:5173').split(',')[0].trim()).hostname,
+    /** The domain for the passkeys of accounts that have none yet. Not one of the pages above (a server at another address): rpId. */
+    newRpId: newRpId(process.env.WEBAUTHN_NEW_RP_ID),
   },
   /** The Application (client) ID of the app registered at Microsoft. Public; empty: no Microsoft sign-in for mailboxes. */
   microsoftClientId: env('MICROSOFT_CLIENT_ID', ''),
@@ -113,6 +122,17 @@ export const config = {
    * id, the team id and the app's bundle id. `server-setup.sh apns` writes them. Without them the app gets no push.
    */
   apns: { key: Buffer.from(process.env.APNS_KEY || '', 'base64').toString('utf8'), keyId: process.env.APNS_KEY_ID || '', teamId: process.env.APNS_TEAM_ID || '', topic: process.env.APNS_TOPIC || 'app.getcapetown', host: process.env.APNS_HOST || undefined },
+  /** New accounts with a name and a passkey, without an outside service (ownsign.ts). 0: no new ones; those that exist go on. */
+  ownSignIn: env('OWN_SIGN_IN', '1') === '1',
+  /**
+   * How many of them may be made: per address an hour and a day, per larger IPv6 network a day, all together an hour.
+   * For how many days one counts as new (newcomer.ts); how many lines of each kind and how many bytes of files for
+   * chats all accounts made here may have together, whatever their age.
+   */
+  own: {
+    perHour: Number(env('OWN_PER_HOUR', '10')), perDay: Number(env('OWN_PER_DAY', '30')), netPerDay: Number(env('OWN_NET_PER_DAY', '60')), allPerHour: Number(env('OWN_ALL_PER_HOUR', '300')),
+    newDays: Math.max(0, Math.floor(Number(env('OWN_NEW_DAYS', '3')) || 0)), linesPerDay: Number(env('OWN_LINES_PER_DAY', '2000')), filesPerUser: Number(env('OWN_FILES_BYTES_PER_USER', String(500 * 1024 ** 2))), filesTotal: Number(env('OWN_FILES_BYTES_TOTAL', String(5 * 1024 ** 3))),
+  },
   /** Allows POST /auth/dev with just an email. Never enable in production. */
   devLogin: env('DEV_LOGIN', '0') === '1',
   /**
@@ -216,6 +236,17 @@ export const config = {
   vpnLines: Math.max(1, Number(env('VPN_LINES', '2')) || 2),
   vpnHours: Math.max(1, Number(env('VPN_HOURS', '12')) || 12),
   vpnBytesPerDay: Math.max(1024 ** 2, Number(env('VPN_BYTES_PER_DAY', String(1024 ** 3))) || 1024 ** 3),
+  /**
+   * NODE_AWAY=1 (deploy/node-remote.sh): this node runs on a server that belongs to other work too. No line and no
+   * check that people ask for leaves from its address, and it takes no uploads; Apache sends those to the first
+   * server (deploy/nodes.sh), and here their addresses do not exist, should it ever not. /config is the same everywhere.
+   */
+  away: process.env.NODE_AWAY === '1',
+  /**
+   * PC in Apps, Development (pc.ts): off, or admin. The key names the machines and is written by deploy/pc.sh; without a
+   * proper one there is no PC. The door is the socket file of the service that runs them.
+   */
+  pc: { who: (process.env.PC_KEY ?? '').length >= 32 ? oneOf('PC', ['off', 'admin']) : 'off' as const, key: process.env.PC_KEY ?? '', door: process.env.PC_DOOR || '/pc/pc.sock' },
   /** The checks of the Monitor tool in Apps, Tools (probe.ts), who may use it: admin (admins only), all, or off. */
   checks: oneOf('CHECKS', ['admin', 'all', 'off']),
   /**

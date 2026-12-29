@@ -17,7 +17,7 @@ try {
   // Counts what is really handed to the audio output: a sound that is only written down in the list is not enough.
   await ctx.addInitScript(() => {
     // The music has a test of its own (music.mjs), and would be counted here.
-    localStorage.setItem('capetown.gamemusic', 'off');
+    try { localStorage.setItem('capetown.gamemusic', 'off'); } catch { /* the blank page between two games has no storage */ }
     window.__notes = 0;
     for (const k of ['createOscillator', 'createBufferSource']) {
       const f = AudioContext.prototype[k];
@@ -29,7 +29,7 @@ try {
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
   const heard = () => p.evaluate(() => [...globalThis.__capetownSfx]);
   const since = async (n) => (await heard()).slice(n);
-  const open = async (id) => { await p.goto(`${URL}/games/${id}/`); await p.waitForSelector(`.gamemodal button[name=game-sound]`); };
+  const open = async (id) => { await p.goto('about:blank'); await p.goto(`${URL}/games/${id}/#play`); await p.waitForSelector(`.gamemodal button[name=game-sound]`); };
 
   // Every game window has the button, and the sounds are on at first.
   let all = true;

@@ -1,0 +1,5 @@
+Welcome to your PC: Ubuntu 24.04, and you are root.
+  apt update && apt install <package>   installs programs; they stay
+  Web addresses (ports 80 and 443) can be reached from here; nothing from outside reaches in.
+  It stops a while after you close its last terminal. Files and programs stay.
+

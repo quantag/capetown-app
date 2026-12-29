@@ -17,7 +17,7 @@ const mk = async (opts) => {
   const p = await (await b.newContext(opts)).newPage();
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await p.goto(`${URL}/games/hanoi/`); await p.waitForSelector('.hanoi canvas');
+  await p.goto('about:blank'); await p.goto(`${URL}/games/hanoi/#play`); await p.waitForSelector('.hanoi canvas');
   return p;
 };
 const attr = (p, a) => p.getAttribute('.hanoi', `data-${a}`);

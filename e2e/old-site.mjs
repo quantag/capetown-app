@@ -36,12 +36,12 @@ try {
   await lands('/', `${INFO}/`);
   await lands('/app', `${NEW}/`);
   await lands(`/?i=${id}&g=chess#k=${code}`, `${NEW}/?i=${id}&g=chess#k=${code}`);
-  await lands('/games/chess/', `${INFO}/games/chess/`);
+  await lands('/games/chess/', `${INFO}/apps/games/chess/`);
   await lands('/apps/games/chess/', `${NEW}/apps/games/chess/`);
   await lands(`${PAST}/`, `${NEW}/`);
   await lands(`${PAST}/profiles/nobody1`, `${NEW}/profiles/nobody1`);
   await lands(`${PAST}/?i=${id}#k=${code}`, `${NEW}/?i=${id}#k=${code}`);
-  await lands(`${PAST}/games/fame/chess/`, `${INFO}/games/fame/chess/`);
+  await lands(`${PAST}/games/fame/chess/`, `${INFO}/apps/games/fame/chess/`);
 
   const p = await visitor();
   await p.goto(`${OLD}/app#stay`); await p.fill('input[type=email]', `old${Date.now()}@x.dev`);
@@ -56,7 +56,7 @@ try {
   };
   await next('/app', `${NEW}/`); // over getcapetown.app, where this browser has no account
   await next('/', `${INFO}/`);
-  await next('/games/chess/', `${INFO}/games/chess/`);
+  await next('/games/chess/', `${INFO}/apps/games/chess/`);
   const q = await p.context().newPage(); q.setDefaultTimeout(30000);
   await q.goto(`${OLD}/app#stay`); await q.waitForSelector('.sidebar');
   check('nothing was deleted: #stay opens the account that is still there', q.url().startsWith(`${OLD}/app`), q.url());

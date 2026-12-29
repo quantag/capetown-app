@@ -1,7 +1,8 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { VaultClosed, endLease, vaultExists, vaultKeep, vaultRead } from '../vault/apps';
+import { loadBook as loadSsh, vaultNeed } from '../ssh/store';
+import { VaultClosed, endLease, vaultExists, vaultKeep, vaultTogether, type OneOpening } from '../vault/apps';
 import { direct, tunnel, type Shown, type Way } from './line';
 import { change, entryFor, keptFor, loadBook, placeId, title, type Conn } from './store';
 import { DbError, Session } from './wire';
@@ -30,6 +31,14 @@ const TRIES = 3;
 export const CHANGED = 'The database shows another certificate than the one that was kept for it. Nothing was sent. If you have renewed the certificate yourself, open the connection\u2019s settings and press "Forget the certificate"; then it is shown to you again.';
 
 export async function connect(conn: Conn, database: string | undefined, ui: Ui): Promise<Live> {
+  // Through a tunnel two entries of the Vault are wanted, the SSH server's and the database's: one question for both.
+  // The SSH server's comes first, after its key was found to be the checked one; the database's is held until the
+  // database's certificate was judged, and sent only then.
+  const ssh = conn.ssh ? await loadSsh() : undefined, server = ssh?.servers.find((s) => s.id === conn.ssh);
+  const both = vaultTogether(server ? [vaultNeed(server, ssh!.keys), { id: conn.vault }] : [], `To sign in to ${title(conn)} and to its SSH server`);
+  try { return await reach(conn, database, ui, both.read); } finally { both.end(); }
+}
+async function reach(conn: Conn, database: string | undefined, ui: Ui, read: OneOpening['read']): Promise<Live> {
   const place = placeId(conn), where = title(conn);
   let error: string | undefined, vault = conn.vault, note: string | undefined;
   for (let n = 0; ; n++) {
@@ -39,7 +48,7 @@ export async function connect(conn: Conn, database: string | undefined, ui: Ui):
     ui.say(conn.ssh ? 'Connecting to the SSH server…' : 'Connecting…');
     const way = conn.ssh
       // Inside the tunnel the SSH server has been checked already: a first certificate is kept without a question.
-      ? await tunnel(conn.ssh, conn.host, conn.port, async (c) => { if (known && known !== c.print) return CHANGED; if (!known) seen = c.print; return null; }, ui.say)
+      ? await tunnel(conn.ssh, conn.host, conn.port, async (c) => { if (known && known !== c.print) return CHANGED; if (!known) seen = c.print; return null; }, ui.say, read)
       : await direct(conn.host, conn.port, async (c) => {
         if (c.trusted) {
           // A certificate that the authorities vouch for passes as in any browser. If this place had shown another one before, the person is told, and the new one is the one kept.
@@ -61,7 +70,7 @@ export async function connect(conn: Conn, database: string | undefined, ui: Ui):
         password: async () => {
           if (vault && !error) {
             let e;
-            try { e = await vaultRead(vault, `To sign in to ${where}`); } catch (x) { if (x instanceof VaultClosed) return null; throw x; }
+            try { e = await read(vault, `To sign in to ${where}`); } catch (x) { if (x instanceof VaultClosed) return null; throw x; }
             if (!e) error = 'The password is not in the Vault any more.';
             else if (e.kind !== 'password' || !keptFor(e, conn)) error = 'The password in the Vault was kept for another database or user, so it is not sent here.';
             else { fromVault = true; return e.secret; }

@@ -39,7 +39,7 @@ export function PasskeyFirst() {
         {codes ? (
           <>
             <h1>Passkey added</h1>
-            <p className="muted">From now on this account opens with the passkey: on the sign-in screen choose Use a passkey. Add a second one, on a security key, in Settings.</p>
+            <p className="muted">From now on this account opens with the passkey: on the sign-in screen choose Continue with a passkey. Add a second one, on a security key, in Settings.</p>
             {codes.length > 0 && <>
               <p className="muted small">These codes confirm sensitive actions when the passkey is not at hand. They are shown once. Print them and keep them offline.</p>
               <pre className="codelist">{codes.join('\n')}</pre>
@@ -90,7 +90,7 @@ export function PasskeyOffer() {
         {done ? (
           <>
             <h1>Passkey added</h1>
-            <p className="muted">Next time this device opens the account with Use a passkey.</p>
+            <p className="muted">Next time this device opens the account with Continue with a passkey.</p>
             <button onClick={() => engine.dismissPasskeyOffer()}>Continue</button>
           </>
         ) : (

@@ -3,6 +3,7 @@
 
 import type { FastifyInstance } from 'fastify';
 import type pg from 'pg';
+import { settledAccount } from './newcomer.js';
 import { z } from 'zod';
 import { requireDevice } from './auth.js';
 import { kickUntilGone } from './calls.js';
@@ -212,7 +213,7 @@ export function businessRoutes(app: FastifyInstance) {
     return rows.map((b) => ({ ...shown(b), role: b.role, state: b.state, people: b.people, ...(b.team && b.state === 'member' ? { team: b.team } : {}), ...(b.state === 'invited' && b.invited_by ? { invitedBy: b.invited_by } : {}), ...(b.removed ? { removed: true } : {}) }));
   });
 
-  app.post('/businesses', { preHandler: [requireDevice, notOfficial] }, async (req, reply) => {
+  app.post('/businesses', { preHandler: [requireDevice, notOfficial, settledAccount] }, async (req, reply) => {
     const body = z.object({ username: z.string().trim().max(40), name: line(60, 2), category: z.enum(CATEGORIES).or(z.literal('')).default('') }).parse(req.body);
     const username = body.username.replace(/^@/, '');
     if (!USERNAME.test(username)) return fail(reply, 400, 'Username: 3 to 32 characters, letters, digits and _, starting with a letter.');

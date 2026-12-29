@@ -9,7 +9,8 @@ import { config } from './config.js';
 import { pool } from './db.js';
 import { listen } from './hub.js';
 import { activeRole } from './mod.js';
-import { dropValues, getJson, giveBack, setJson, take } from './shared.js';
+import { takeLine } from './lines.js';
+import { dropValues, take } from './shared.js';
 import { HOST, OwnAddresses, addresses, barred, lineMark, ownNames } from './ssh.js';
 import { tlsHello } from './tester.js';
 
@@ -74,27 +75,9 @@ export const dbHost = (host: unknown): host is string => typeof host === 'string
 
 const open = new Map<string, number>(), waiting = new Map<string, number>();
 const bump = (m: Map<string, number>, k: string, d: number) => { const n = (m.get(k) ?? 0) + d; if (n > 0) m.set(k, n); else m.delete(k); };
-const today = () => Math.floor(Date.now() / DAY);
 
-/**
- * Takes a place in every count a new line needs. Null: taken. Else the word for what is used up; what was taken
- * before it is given back.
- */
-export async function takeDbLine(who: [string, Limits][], to: string): Promise<'busy' | 'day' | 'places' | null> {
-  const took: string[] = [];
-  const back = async (why: 'busy' | 'day' | 'places') => { await Promise.all(took.map((k) => giveBack(k).catch(() => {}))); return why; };
-  for (const [k, max] of who) {
-    // The different databases first: a refusal there must not use up the day's lines.
-    const key = `db-places:${k}:${today()}`, seen = (await getJson<string[]>(key)) ?? [];
-    if (!seen.includes(to)) { if (seen.length >= max.places) return back('places'); await setJson(key, [...seen, to], DAY); }
-    if (!(await take(`db-m:${k}`, max.minute, MIN))) return back('busy');
-    took.push(`db-m:${k}`);
-    if (!(await take(`db-d:${k}`, max.day, DAY))) return back('day');
-    took.push(`db-d:${k}`);
-  }
-  if (!(await take('db-all', ALL_PER_DAY, DAY))) return back('busy');
-  return null;
-}
+/** Takes a place in every count a new line needs (lines.ts). Null: taken, else the word for what is used up. */
+export const takeDbLine = (who: [string, Limits][], to: string) => takeLine('db', who, to, ALL_PER_DAY);
 export const DB_LIMITS = { ANYBODY, ADMIN, ONE_ADDRESS };
 
 /** For the browser tests only (POST /dev/reset-limits): the different databases of the day are forgotten; the counts go with resetCounters. */

@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import '../styles.css';
+import { surviveTranslation } from '../lib/translated';
 import { API_URL } from '../lib/apiUrl';
 import { APP_SHARE, readShareAddress } from '../lib/shareLink';
 import { SharedItem, type SharedAnswer } from '../ui/SharedItem';
@@ -40,4 +41,5 @@ function Page() {
     </div></div>
   );
 }
+surviveTranslation();
 createRoot(document.getElementById('root')!).render(<Page />);

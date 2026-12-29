@@ -18,6 +18,7 @@ import { FILE_MAX, forCode, fromCode, parseVcards, textOf, toVcard, toVcards } f
 import { Avatar } from './Avatar';
 import { convAvatar, convTitle } from './convNames';
 import { I, Icon } from './icons';
+import { ToolBox, TYPED, type Unsaved } from './ToolBox';
 import { go, onGo, openProfile, takeCardId } from './profileBus';
 import './contactbook.css';
 
@@ -92,11 +93,11 @@ export default function ContactBook({ onClose }: { onClose: () => void }) {
   const back = (said?: string) => { setNote(said ?? null); setErr(null); setPage({ is: 'list' }); void again(); };
   if (!cards) return <Box name="Contacts" onClose={onClose}>{err ? <p className="error small" role="alert">{err}</p> : <p className="small muted">…</p>}</Box>;
 
-  if (page.is === 'edit') return <Edit card={page.card} fresh={page.fresh} from={page.from} cards={cards} groups={groups} onBack={() => (page.fresh ? back() : setPage({ is: 'one', key: page.card.me ? 'me' : page.card.id }))} onSaved={(c, said) => { void again().then(() => { setNote(said ?? null); setPage({ is: 'one', key: c.me ? 'me' : c.id }); }); }} />;
-  if (page.is === 'import') return <Import cards={cards} onBack={back} />;
-  if (page.is === 'export') return <Export rows={rows} groups={groups} group={group} onBack={back} />;
-  if (page.is === 'scan') return <Scan onBack={back} onCard={(c) => setPage({ is: 'edit', card: c, fresh: true, from: 'From the code. Look it over, then save it.' })} />;
-  if (page.is === 'doubles') return <Doubles cards={cards} onBack={back} />;
+  if (page.is === 'edit') return <Edit card={page.card} fresh={page.fresh} from={page.from} cards={cards} groups={groups} onClose={onClose} onBack={() => (page.fresh ? back() : setPage({ is: 'one', key: page.card.me ? 'me' : page.card.id }))} onSaved={(c, said) => { void again().then(() => { setNote(said ?? null); setPage({ is: 'one', key: c.me ? 'me' : c.id }); }); }} />;
+  if (page.is === 'import') return <Import cards={cards} onClose={onClose} onBack={back} />;
+  if (page.is === 'export') return <Export rows={rows} onClose={onClose} groups={groups} group={group} onBack={back} />;
+  if (page.is === 'scan') return <Scan onClose={onClose} onBack={back} onCard={(c) => setPage({ is: 'edit', card: c, fresh: true, from: 'From the code. Look it over, then save it.' })} />;
+  if (page.is === 'doubles') return <Doubles cards={cards} onClose={onClose} onBack={back} />;
   if (page.is === 'one') {
     const r: Row | undefined = page.key === 'me' ? (mine ? { key: 'me', card: mine, name: nameOf(mine) || 'My card', photo: mine.photo, kept: true } : undefined) : rows.find((x) => x.key === page.key) ?? rows.find((x) => x.person && (`u-${x.person.id}` === page.key || x.person.id === page.key));
     if (r) return <One row={r} note={note} onBack={back} onClose={onClose} onEdit={() => { setNote(null); setPage({ is: 'edit', card: r.card, fresh: !r.kept }); }} onChanged={again} />;
@@ -164,21 +165,7 @@ export default function ContactBook({ onClose }: { onClose: () => void }) {
 const order = (r: Row): string => (ownName(r.card) ? sortKey(r.card) : r.name.toLocaleLowerCase());
 const sub = (r: Row): string => [r.card.org, r.card.title].filter(Boolean).join(', ') || r.card.phones[0]?.value || r.card.emails[0]?.value || (r.person?.username ? `@${r.person.username}` : '');
 
-function Box({ name, onBack, onClose, right, children }: { name: string; onBack?: () => void; onClose: () => void; right?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="backdrop top ctover" onClick={onBack ?? onClose}>
-      <div className="modal ctbox" onClick={(e) => e.stopPropagation()}>
-        <header>
-          {onBack && <button className="round flat" name="ct-back" aria-label="Back" onClick={onBack}><Icon d={I.back} /></button>}
-          <b className="grow">{name}</b>
-          {right}
-          {!onBack && <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>}
-        </header>
-        <div className="body">{children}</div>
-      </div>
-    </div>
-  );
-}
+const Box = (p: { name: string; onBack?: () => void; onClose: () => void; unsaved?: Unsaved | false | null; right?: ReactNode; children: ReactNode }) => <ToolBox back="ct-back" over="ctover" box="ctbox" {...p} />;
 const Ask = ({ onClose, children }: { onClose: () => void; children: ReactNode }) => (
   <div className="backdrop top ctask" onClick={(e) => { e.stopPropagation(); onClose(); }}><div className="modal confirm" onClick={(e) => e.stopPropagation()}>{children}</div></div>
 );
@@ -308,7 +295,7 @@ function TypePick({ value, known, name, onChange }: { value: string; known: stri
     {own && <input name={`${name}-own`} aria-label="Own label" placeholder="Label" maxLength={40} value={value} autoFocus={!value} onChange={(e) => onChange(e.target.value)} />}
   </>;
 }
-function Edit({ card, fresh, from, cards, groups, onBack, onSaved }: { card: Card; fresh: boolean; from?: string; cards: Card[]; groups: string[]; onBack: () => void; onSaved: (c: Card, said?: string) => void }) {
+function Edit({ card, fresh, from, cards, groups, onBack, onSaved, onClose }: { onClose: () => void; card: Card; fresh: boolean; from?: string; cards: Card[]; groups: string[]; onBack: () => void; onSaved: (c: Card, said?: string) => void }) {
   const [c, setC] = useState<Card>(card), [more, setMore] = useState(!!(card.prefix || card.middle || card.suffix || card.nick)), [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false), [newGroup, setNewGroup] = useState('');
   const set = (part: Partial<Card>) => setC((x) => ({ ...x, ...part }));
   const text = (label: string, f: 'prefix' | 'first' | 'middle' | 'last' | 'suffix' | 'nick' | 'org' | 'dept' | 'title', max = 200) => <label>{label}<input name={`ct-${f}`} maxLength={max} value={c[f]} autoCapitalize="words" onChange={(e) => set({ [f]: e.target.value })} /></label>;
@@ -335,7 +322,7 @@ function Edit({ card, fresh, from, cards, groups, onBack, onSaved }: { card: Car
   };
   const photo = (f: File | undefined) => { if (f) squarePhoto(f).then((p) => set({ photo: p }), (e) => setErr(words(e))); };
   return (
-    <Box name={c.me ? 'My card' : fresh ? 'New contact' : 'Edit'} onBack={onBack} onClose={onBack}>
+    <Box name={c.me ? 'My card' : fresh ? 'New contact' : 'Edit'} onBack={onBack} onClose={onClose} unsaved={(!!from || JSON.stringify(c) !== JSON.stringify(card)) && TYPED}>
       <form className="ctform" autoComplete="off" onSubmit={(e) => { e.preventDefault(); void save(); }}>
         {from && <p className="small" data-from>{from}</p>}
         <div className="ctphoto">
@@ -402,7 +389,7 @@ async function readFiles(files: File[]): Promise<Found> {
   }
   return out;
 }
-function Import({ cards, onBack }: { cards: Card[]; onBack: (said?: string) => void }) {
+function Import({ cards, onBack, onClose }: { onClose: () => void; cards: Card[]; onBack: (said?: string) => void }) {
   const [found, setFound] = useState<Found | null>(null), [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState<string | null>(null), [group, setGroup] = useState('');
   const pick = useRef<HTMLInputElement>(null);
   const plan = useMemo(() => (found ? weigh(found, cards) : null), [found, cards]);
@@ -416,7 +403,7 @@ function Import({ cards, onBack }: { cards: Card[]; onBack: (said?: string) => v
     } catch (e) { setErr(words(e)); setBusy(null); }
   };
   return (
-    <Box name="Import from a file" onBack={() => !busy && onBack()} onClose={() => !busy && onBack()}>
+    <Box name="Import from a file" onBack={() => !busy && onBack()} onClose={onClose} unsaved={busy ? { title: 'Close while it imports?', text: 'The import goes on as long as GateCape stays open.', yes: 'Close' } : null}>
       <input ref={pick} type="file" hidden multiple name="ct-file" accept=".vcf,.vcard,.csv,.txt,text/vcard,text/x-vcard,text/csv,text/directory" onChange={(e) => { const fs = [...(e.target.files ?? [])]; e.target.value = ''; if (fs.length) { setErr(null); setBusy('Reading…'); readFiles(fs).then(setFound, (x) => setErr(words(x))).finally(() => setBusy(null)); } }} />
       {!found ? <>
         <p>Choose the file of your address book. It is read on this device and goes to no server.</p>
@@ -449,7 +436,7 @@ const FORMATS: Record<Format, { label: string; hint: string; ext: string }> = {
   google: { label: 'Google CSV', hint: 'A table for Google Contacts, and for a spreadsheet. No pictures.', ext: 'csv' },
   outlook: { label: 'Outlook CSV', hint: 'A table for Outlook. It has fixed columns: what does not fit them goes into the notes. No pictures.', ext: 'csv' },
 };
-function Export({ rows, groups, group, onBack }: { rows: Row[]; groups: string[]; group: string; onBack: (said?: string) => void }) {
+function Export({ rows, groups, group, onBack, onClose }: { onClose: () => void; rows: Row[]; groups: string[]; group: string; onBack: (said?: string) => void }) {
   const [which, setWhich] = useState(groups.includes(group) || group === '*' ? group : ''), [format, setFormat] = useState<Format>('vcf'), [pics, setPics] = useState(true), [err, setErr] = useState<string | null>(null);
   const list = rows.filter((r) => (which === '*' ? r.card.fav : !which || r.card.groups.includes(which)));
   const save = async () => {
@@ -461,7 +448,7 @@ function Export({ rows, groups, group, onBack }: { rows: Row[]; groups: string[]
     } catch (e) { setErr(words(e)); }
   };
   return (
-    <Box name="Export to a file" onBack={() => onBack()} onClose={() => onBack()}>
+    <Box name="Export to a file" onBack={() => onBack()} onClose={onClose}>
       <div className="ctform">
         <label>Which<select name="ct-export-which" value={which} onChange={(e) => setWhich(e.target.value)}><option value="">All contacts ({rows.length})</option>{rows.some((r) => r.card.fav) && <option value="*">Favourites</option>}{groups.map((g) => <option key={g} value={g}>{g}</option>)}</select></label>
         <div><span className="small muted">Format</span><div className="seg ctseg">{(Object.keys(FORMATS) as Format[]).map((f) => <button key={f} type="button" name={`ct-format-${f}`} className={format === f ? 'on' : ''} aria-pressed={format === f} onClick={() => setFormat(f)}>{FORMATS[f].label}</button>)}</div></div>
@@ -476,7 +463,7 @@ function Export({ rows, groups, group, onBack }: { rows: Row[]; groups: string[]
 }
 
 // ---------- a code ----------
-function Scan({ onBack, onCard }: { onBack: () => void; onCard: (c: Card) => void }) {
+function Scan({ onBack, onCard, onClose }: { onClose: () => void; onBack: () => void; onCard: (c: Card) => void }) {
   const video = useRef<HTMLVideoElement>(null);
   const [err, setErr] = useState<string | null>(null), [other, setOther] = useState(false), [cam, setCam] = useState(true);
   const got = (text: string): boolean => { const c = fromCode(text); if (c) onCard(c); else setOther(true); return !!c; };
@@ -515,7 +502,7 @@ function Scan({ onBack, onCard }: { onBack: () => void; onCard: (c: Card) => voi
     } catch { setErr('This picture could not be read.'); }
   };
   return (
-    <Box name="Scan a code" onBack={onBack} onClose={onBack}>
+    <Box name="Scan a code" onBack={onBack} onClose={onClose}>
       {cam ? <video ref={video} className="qrcamera" muted playsInline /> : <p className="small" data-nocamera>The camera cannot be used here. Choose a picture of the code instead.</p>}
       <p className="small muted">{other ? 'This code holds no contact.' : 'Point the camera at the code of a contact: from GateCape, from a phone\u2019s "Share contact", or from a business card.'}</p>
       {err && <p className="error small" role="alert">{err}</p>}
@@ -526,7 +513,7 @@ function Scan({ onBack, onCard }: { onBack: () => void; onCard: (c: Card) => voi
 }
 
 // ---------- the same person twice ----------
-function Doubles({ cards, onBack }: { cards: Card[]; onBack: (said?: string) => void }) {
+function Doubles({ cards, onBack, onClose }: { onClose: () => void; cards: Card[]; onBack: (said?: string) => void }) {
   const sets = useMemo(() => doubles(cards), [cards]);
   const [done, setDone] = useState<string[]>([]), [busy, setBusy] = useState(false), [err, setErr] = useState<string | null>(null);
   const open = sets.filter((s) => !done.includes(s[0].id));
@@ -539,7 +526,7 @@ function Doubles({ cards, onBack }: { cards: Card[]; onBack: (said?: string) => 
   const run = async (list: Card[][]) => { setBusy(true); setErr(null); try { for (const s of list) { await joinSet(s); setDone((d) => [...d, s[0].id]); } } catch (e) { setErr(words(e)); } finally { setBusy(false); } };
   const what = (s: Card[]) => { const phones = new Map<string, number>(); for (const c of s) for (const p of new Set(c.phones.map((x) => phoneKey(x.value)))) phones.set(p, (phones.get(p) ?? 0) + 1); const p = [...phones].find(([k, n]) => k && n > 1); const m = s[0].emails.find((e) => s.slice(1).some((c) => c.emails.some((x) => x.value.toLowerCase() === e.value.toLowerCase()))); return m ? `same mail address ${m.value}` : p ? 'same phone number' : 'same name'; };
   return (
-    <Box name="Find doubles" onBack={() => onBack(done.length ? `${done.length} ${done.length === 1 ? 'double was' : 'doubles were'} joined.` : undefined)} onClose={() => onBack()}>
+    <Box name="Find doubles" onBack={() => onBack(done.length ? `${done.length} ${done.length === 1 ? 'double was' : 'doubles were'} joined.` : undefined)} onClose={onClose}>
       {!open.length ? <p data-nodoubles>{done.length ? 'All joined.' : 'No doubles: no two cards share a phone number, a mail address or a whole name.'}</p> : <>
         <p className="small">Cards that look like one person. Joining keeps everything from both: phones, addresses and notes are added together, and one card stays.</p>
         {open.length > 1 && <button name="ct-join-all" disabled={busy} onClick={() => void run(open)}>Join all {open.length}</button>}

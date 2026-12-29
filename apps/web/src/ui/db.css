@@ -18,14 +18,17 @@
 .dbk { flex: none; width: 18px; height: 18px; border-radius: 5px; display: grid; place-items: center; font: 700 11px/1 ui-monospace, Menlo, Consolas, monospace; color: #fff; background: #336791; font-style: normal; } .dbk.kv, .dbk.km { background: #7a5ea8; } .dbk.kS { background: #8a949e; } .dbk.kf { background: #b0733a; }
 .dbpane { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; } .dbfill { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; } .dbfill[hidden] { display: none; }
 .dbedit { flex: none; display: flex; flex-direction: column; } .dbedit textarea { height: 150px; min-height: 70px; max-height: 45vh; resize: vertical; border: 0; border-bottom: 1px solid var(--dbline); border-radius: 0; padding: 10px 12px; background: var(--panel); color: var(--text); font: 14px/1.45 ui-monospace, Menlo, Consolas, monospace; font-size: max(14px, 1em); tab-size: 2; }
-@media (pointer: coarse) { .dbedit textarea, .dbwhere, .dbcell { font-size: 16px !important; } }
+@media (pointer: coarse) { .dbedit textarea, .dbsql textarea, .dbwhere, .dbcell { font-size: 16px !important; } }
 .dbbar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 10px; } .dbbar button { display: inline-flex; align-items: center; gap: 6px; flex: none; } .dbbar select { max-width: 220px; }
+.dbsql { flex: none; display: flex; align-items: flex-start; gap: 8px; padding: 8px 10px 0; } .dbsql textarea { flex: 1 1 0; min-width: 0; height: 58px; min-height: 42px; max-height: 45vh; resize: vertical; padding: 8px 10px; font: 13.5px/1.45 ui-monospace, Menlo, Consolas, monospace; tab-size: 2; } .dbsql button { display: inline-flex; align-items: center; gap: 6px; flex: none; }
 .dbkeep { display: flex; gap: 6px; flex: 1 1 260px; min-width: 0; } .dbkeep input { flex: 1; min-width: 0; padding: 7px 10px; }
 .dbwhere { flex: 1 1 200px; min-width: 0; padding: 8px 10px; font: 13.5px/1.3 ui-monospace, Menlo, Consolas, monospace; }
 .dbout { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 4px 10px 12px; display: flex; flex-direction: column; gap: 10px; border-top: 1px solid var(--dbline); } .dbout > p { margin: 6px 0 0; }
 .dbres { display: flex; flex-direction: column; gap: 6px; min-height: 0; flex: none; } .dbres .dbgridbox { max-height: 62vh; flex: none; }
 .dbtag { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 4px 10px; } .dbres > .dbtag { padding: 4px 0 0; }
 button.dbsmall { padding: 5px 10px; font-size: 13px; } .dbwarn { color: #d99a1c; }
+.dbpager { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13.5px; } .dbpager label { display: inline-flex; align-items: center; gap: 6px; margin: 0; color: inherit; font-size: inherit; } .dbpager input { padding: 5px 6px; text-align: center; font: inherit; font-variant-numeric: tabular-nums; min-width: 0; } .dbpager select { padding: 5px 8px; font-size: 13px; max-width: none; } .dbpager button { white-space: pre; }
+.dbfill > .dbpager-end { padding: 0 10px 8px; }
 .dbgridbox { flex: 1 1 0; min-height: 0; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--dbline); border-radius: 8px; margin: 0 10px 10px; } .dbout .dbgridbox { margin: 0; flex: none; }
 .dbgrid { border-collapse: separate; border-spacing: 0; font-size: 13.5px; user-select: text; -webkit-user-select: text; }
 .dbgrid th, .dbgrid td { padding: 5px 9px; border-right: 1px solid var(--dbline); border-bottom: 1px solid var(--dbline); text-align: left; white-space: pre; max-width: 380px; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
@@ -47,5 +50,17 @@ button.dbsmall { padding: 5px 10px; font-size: 13px; } .dbwarn { color: #d99a1c;
   .dbtreebtn { display: inline-flex; }
   .dbmain { position: relative; } .dbside { display: none; position: absolute; inset: 0; z-index: 8; flex: none; background: var(--panel); border-right: 0; } .dbside.on { display: flex; }
   .dbnode { padding: 11px 10px; font-size: 16px; } .dbleaf { padding-left: 30px; }
+  .dbpager-top { display: none; } .dbpager { justify-content: center; } .dbpager button { min-width: 38px; min-height: 36px; justify-content: center; } .dbpager button span { display: none; } .dbpager input { font-size: 16px; }
+  .dbeditbar { gap: 6px; } .dbeditbar button.dbsmall { padding: 7px 9px; }
   .dbgrid th, .dbgrid td { max-width: 240px; } .dbedit textarea { height: 120px; }
 }
+.dbeditbar { padding: 0 10px 8px; gap: 6px 8px; } .dbeditbar .grow { flex: 1 1 120px; min-width: 0; text-align: right; }
+.dbgridbox:focus { outline: none; } .dbgridbox:focus-visible { border-color: var(--db); }
+.dbgrid td { scroll-margin: 32px 4px 4px 48px; } .dbgrid td.sel { box-shadow: inset 0 0 0 2px var(--db); }
+.dbgrid tbody td.chg, .dbgrid tbody tr:hover td.chg:not(.dbn) { background: color-mix(in srgb, #e5a50a 30%, transparent); } .dbgrid tr.fresh td:not(.dbn) { background: color-mix(in srgb, #2f9e58 16%, transparent); }
+.dbgrid tr.gone td:not(.dbn) { text-decoration: line-through; opacity: .6; background: color-mix(in srgb, var(--danger) 16%, transparent); } .dbgrid tr.bad td.dbn { background: var(--danger); color: #fff; } .dbgrid td.fix:not(.sel) { color: var(--muted); }
+.dbgrid td.edt { padding: 0; min-width: 120px; overflow: visible; } .dbgrid td.edt input, .dbgrid td.edt select { width: 100%; box-sizing: border-box; height: 100%; min-height: 28px; padding: 4px 8px; border: 2px solid var(--db); border-radius: 0; font: inherit; background: var(--panel); color: var(--text); max-width: none; }
+@media (pointer: coarse) { .dbgrid td.edt input, .dbgrid td.edt select { font-size: 16px; min-width: 150px; } }
+.dbsaid { margin: 0 10px; color: #d99a1c; }
+.dbcolform { display: flex; flex-direction: column; gap: 10px; text-align: left; } .dbcolform label:not(.check) { display: flex; flex-direction: column; gap: 4px; margin: 0; } .dbcolform .check { display: flex; align-items: center; gap: 8px; margin: 0; } .dbcolform .check input { width: auto; flex: none; } .dbcolform input { width: 100%; box-sizing: border-box; } .dbcolform .dbnotes { max-height: 30vh; overflow: auto; }
+.dbtwo { display: grid; grid-template-columns: 3fr 2fr; gap: 10px; }

@@ -10,7 +10,7 @@
  * and a place on the map (NODES) for an app that has none yet.
  */
 import * as site from '../src/lib/site';
-import { SITE_GAMES } from '../src/lib/gamesSite';
+import { GAMES_PATH, SITE_GAMES } from '../src/lib/gamesSite';
 import { siteTool, toolPath } from '../src/lib/toolsSite';
 import { cityLists } from '../src/lib/citySite';
 import { HELP_PATH } from './platforms';
@@ -25,7 +25,7 @@ const NODES: Record<string, Node> = {
   mail: { x: 70, y: 150, c: '#b4532a', d: '<rect x="3" y="5" width="18" height="14" rx="2.500"/><path d="m3.500 7.500 8.500 6 8.500-6"/>' },
   tasks: { x: 215, y: 60, c: '#6a4bbf', d: '<circle cx="12" cy="12" r="8.500"/><path d="m8.300 12.300 2.600 2.600 4.900-5.300"/>' },
   calendar: { x: 380, y: 105, c: '#1d7d8c', d: '<rect x="3.500" y="5" width="17" height="15.500" rx="2.500"/><path d="M3.500 10h17M8 3v4M16 3v4M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01"/>' },
-  games: { x: 700, y: 95, c: '#a8551a', name: 'Games', href: '/games/', d: '<rect x="2.500" y="7" width="19" height="11" rx="5.500"/><path d="M8 10.500v4M6 12.500h4M15.500 11.500h.01M17.500 13.500h.01"/>' },
+  games: { x: 700, y: 95, c: '#a8551a', name: 'Games', href: GAMES_PATH, d: '<rect x="2.500" y="7" width="19" height="11" rx="5.500"/><path d="M8 10.500v4M6 12.500h4M15.500 11.500h.01M17.500 13.500h.01"/>' },
   photo: { x: 70, y: 300, c: '#8b3fb0', d: '<rect x="3" y="5" width="18" height="14" rx="2.500"/><circle cx="8.500" cy="10" r="1.700"/><path d="m4 17 5-4.500 3.500 3 3-2.500 5 4"/>' },
   pdf: { x: 210, y: 375, c: '#b3261e', d: '<path d="M6.500 3.500h7.500l4 4v12.500a.500.500 0 0 1-.500.500h-11a.500.500 0 0 1-.500-.500v-16a.500.500 0 0 1 .500-.500z"/><path d="M14 3.500v4h4M8.500 16.500c2-1 3.500-4 3.500-6 0-1.200-1.500-1.200-1.500 0 0 2.500 2.500 5 5 5.500"/>' },
   business: { x: 690, y: 235, c: '#4a5d23', name: 'Business', d: '<rect x="3.500" y="7.500" width="17" height="12" rx="2"/><path d="M9 7.500V5.500a1.500 1.500 0 0 1 1.500-1.500h3a1.500 1.500 0 0 1 1.500 1.500v2M3.500 12.500h17M12 11.500v2"/>' },
@@ -77,7 +77,7 @@ const FEW_GAMES = ['chess', 'ahoy', 'buggies', 'builder', 'sudoku', 'solitaire',
 const folders = () => cityLists().map((f) => {
   if (f.id !== 'games') return `<div><h3>${esc(f.name)}</h3><p>${f.apps.map((a) => `<a href="${a.path}">${esc(a.name)}</a>`).join(' ')}</p></div>`;
   const few = FEW_GAMES.map((id) => f.apps.find((a) => a.id === id)).filter((a) => !!a);
-  return `<div><h3>${esc(f.name)}</h3><p>${few.map((a) => `<a href="${a.path}">${esc(a.name)}</a>`).join(' ')} <a href="/games/">All ${SITE_GAMES.length} games</a></p></div>`;
+  return `<div><h3>${esc(f.name)}</h3><p>${few.map((a) => `<a href="${a.path}">${esc(a.name)}</a>`).join(' ')} <a href="${GAMES_PATH}">All ${SITE_GAMES.length} games</a></p></div>`;
 }).join('');
 
 export const wholePart = () => `

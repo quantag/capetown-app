@@ -55,14 +55,15 @@ ${list([
   ])}
 <p>Once you are signed in, a visit takes in no more of the apps you open; they are added up for everybody together, per day. Which apps you yourself open is noted <a href="#which-apps-you-open">apart from visits</a>. Your name, your account, your network address and the time of day are not written down with a visit, and nothing of your chats or of what you do inside a tool. Nothing is stored in your browser for it. To tell that two pages belong to one visit, the server works out a code from the network address and the browser’s name with a key that is made anew every day; code and key are thrown away at the end of the day at the latest and never written into the database, so nobody is recognised on another day. On a day when few people come, a visit in which somebody made an account, signed in or was signed in already could still be guessed to belong to that account.</p>
 <p>Administrators read this, and it is deleted after 90 days. If your browser asks not to be tracked (Global Privacy Control or Do Not Track), your visits are not noted.</p>`],
-  ['Your account', `<p>You sign in with Google, Microsoft or ORCID. From that service the server gets the permanent id it gives your account there and a name to show. From Google it also gets your email and the address of your Google photo; from Microsoft a label, such as your address there, which only you see in your list of ways to sign in. We never see or keep a password. The service you choose learns that you sign in to GateCape.</p>
+  ['Your account', `<p>You make an account with a name and a passkey, or sign in with Google, Microsoft or ORCID. A passkey is a key that your device keeps and opens with Face ID, your fingerprint or its PIN; the server gets only its public half, never your face or fingerprint. An account made this way has no email with us.</p><p>From Google, Microsoft or ORCID the server gets the permanent id it gives your account there and a name to show. From Google it also gets your email and the address of your Google photo; from Microsoft a label, such as your address there, which only you see in your list of ways to sign in. We never see or keep a password. Such a service learns that you sign in to GateCape.</p>
 <p>For your account the server keeps:</p>
 ${list([
     'Your name and email. The email is never shown to other people, but somebody who types your exact email can find you.',
     'The photo of your Google account, if you signed in with Google. The browser of whoever sees it loads it from Google’s picture servers.',
     'Each way you sign in, when it was added and when it was last used.',
+    'For an account made with a passkey: that it was made so. During its first days it can do less, and whoever it writes to sees that it is new until they answer. Against floods of made-up accounts the server counts, for a day and per network address, how many were made and how much new ones send; no address is saved with the account.',
     'Your devices: their public keys, a name for each and when it was last online.',
-    'Your sessions, the public keys of your passkeys, and recovery codes as hashes that cannot be read back.',
+    'Your sessions, the public keys of your passkeys, and recovery codes or your recovery key as hashes that cannot be read back.',
     'Your privacy choices, and which chats should not wake your devices.',
     'Your @username and public profile, if you made one.',
     'Where notifications for each device go: an address that the browser’s or the phone’s maker gave the app.',
@@ -92,6 +93,7 @@ ${list([
     '<b>Weather:</b> the app asks for a town’s forecast without saying whose account it is. Forecasts come from MET Norway, which sees the town and our server, not you.',
     '<b>Astro:</b> the orbits of satellites come from CelesTrak through our server, the same answer for everybody. Your town stays on the device.',
     '<b>Money:</b> your browser talks to Monobank directly, with the token you put into your Vault. Our server sees neither the token nor your accounts.',
+    '<b>PC:</b> a Linux computer on our server, where a server offers it (for now to its administrators). It is <b>not</b> end-to-end encrypted: it runs on our server, so whoever runs the server could read what you type and keep there. Its files stay until you erase it, delete your account, or do not use it for 30 days. We keep for 14 days when it was started and by which account, to answer complaints, and per day how much processor time and traffic it used.',
     '<b>MultiAI:</b> what you ask there leaves GateCape. Your question, the talk so far, the files you add and what you wrote about yourself go to the companies of the AIs in that chat: Anthropic, OpenAI, Google, DeepSeek, or a service you named yourself. They go with your own key from your Vault, and each company handles them by its own terms. Your browser asks the four named companies directly, so they also see its network address. To a service you named yourself our server passes the encrypted connection on, and keeps for 14 days which account opened it, when, and a keyed hash of the address. Our server can read neither the talk nor the key.',
     '<b>Calendar reminders for a closed app:</b> the moment and the device to wake. No chat, no topic, no people.',
     '<b>Food:</b> nothing it can read. The diary and your body details stay on your devices and travel between them sealed.',
@@ -99,7 +101,7 @@ ${list([
   ['Games and meeting places', list([
     'How often each game is played is counted as one total for everybody, with no account attached.',
     '<b>Look for a player:</b> while you wait, people who open that game see your name, and your photo if your profile shows it to everyone. Nothing of it is written down, and the seat is gone when you stop.',
-    '<b>The village:</b> in the messenger, people walking there at the same time see your figure. If your profile is public and listed in Browse, they also see your @username, the 3D person you made, and your photo if your page shows it. The server keeps that 3D person only for such a profile; otherwise others see a figure with no name. <b>Hide from others</b> takes you out of their sight. While you walk in the village, the place where you walk is passed on, and gone from our server after some seconds. An administrator sees it, also when you are hidden from others or walk on gatecape.com, where nobody is signed in; then without your name.',
+    '<b>The village:</b> in the messenger, people walking there at the same time see your figure, and on the map of the village where you are. If your profile is public and listed in Browse, they also see your @username, the 3D person you made, and your photo if your page shows it. The server keeps that 3D person only for such a profile; otherwise others see a figure with no name. <b>Hide from others</b> takes you out of their sight. While you walk in the village, the place where you walk is passed on, and gone from our server after some seconds. An administrator sees it, also when you are hidden from others or walk on gatecape.com, where nobody is signed in; then without your name.',
     '<b>Live games and VR chat</b> pass through our call server in packets that only the people in that chat can open.',
   ])],
   ['Which apps you open', `<p>In the messenger, administrators can see, <b>by your name</b>, which of our apps you open, when and for how long, but never what is in them. They use it to see what is used and what has to get better. For this our server keeps with your account:</p>
@@ -121,6 +123,7 @@ ${list([
     'Undelivered encrypted messages: 30 days.',
     'Encrypted photos, videos and files sent in chats: 30 days at most, stories about a day. Files in your Saved Messages and on your Disk: until you delete them.',
     'Large files at Share-IT: 7 days at most.',
+    'Starts of a PC: 14 days. The PC itself: until you erase it, or 30 days after you last used it.',
     'Connection lines of SSH, Mail, DB, Git, Tester, VPN, calendars, MultiAI and Monitor checks: 14 days.',
     'Listings in the Market: in the list for 60 days after you published or renewed them; kept until you delete them.',
     'Visits: 90 days.',

@@ -3,7 +3,7 @@
 
 import { cleanupState } from './jobs.js';
 import { nodeTag } from './node.js';
-import { sharedState } from './shared.js';
+import { getJson, sharedState } from './shared.js';
 import { pool } from './db.js';
 import { sessionFromToken } from './auth.js';
 import Fastify, { type FastifyRequest } from 'fastify';
@@ -20,6 +20,7 @@ import { vpn } from './vpn.js';
 import { mail } from './mail.js';
 import { tester } from './tester.js';
 import { pg } from './pg.js';
+import { pc } from './pc.js';
 import { probes } from './probe.js';
 import { watches } from './watch.js';
 import { beats, heardFrom } from './beat.js';
@@ -99,21 +100,15 @@ export async function buildApp() {
     const sha = (v: string) => createHash('sha256').update(v).digest();
     const got = /^Bearer (.+)$/.exec(String(req.headers.authorization ?? ''))?.[1] ?? '';
     if (config.monitorToken.length < 32 || !timingSafeEqual(sha(got), sha(config.monitorToken))) return reply.code(404).send({ error: 'not found' });
-    try {
-      return reply.header('cache-control', 'no-store').type('application/json').send(await readFile(config.monitorSealed, 'utf8'));
-    } catch {
-      return reply.code(503).send({ error: 'not ready' });
-    }
+    // The monitor's file, or on a node of another server what the monitor put into the shared store (monitor.ts, tellNodes).
+    const sealed = await readFile(config.monitorSealed, 'utf8').catch(() => getJson<object>('monitor:sealed').then((v) => v && JSON.stringify(v), () => null));
+    if (!sealed) return reply.code(503).send({ error: 'not ready' });
+    return reply.header('cache-control', 'no-store').type('application/json').send(sealed);
   });
   await app.register(api);
   await app.register(ws);
-  await app.register(ssh);
-  await app.register(vpn);
-  await app.register(mail);
-  await app.register(tester);
-  await app.register(pg);
-  await app.register(probes);
-  await app.register(watches);
-  await app.register(beats);
+  // Nothing that people may point at an address of their choice leaves from a node on somebody's other server.
+  // A new route of this kind goes in here, and its address into HOME_ONLY in deploy/nodes.sh.
+  if (!config.away) for (const line of [ssh, vpn, mail, tester, pg, pc, probes, watches, beats]) await app.register(line);
   return app;
 }

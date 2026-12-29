@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { LineError, openLine, type LineKind } from '../tester/line';
+import { LineError, openLine, type LineKind, type Shown } from '../tester/line';
 import type { Wire } from '../tester/http';
 
 /**
@@ -56,11 +56,12 @@ class Reader {
   async rest(max: number, got?: (n: number) => void): Promise<Uint8Array> { while (await this.more()) { if (this.have > max) throw new LineError(KIND.why!.large); got?.(this.have); } return this.take(this.have); }
 }
 
-export async function ask(a: Asked, stop?: AbortSignal, got?: (bytes: number) => void, open: Open = openLine): Promise<Got> {
+/** `cert` decides about a certificate that browsers would not take (certs.ts). Without it such a one ends the request. */
+export async function ask(a: Asked, stop?: AbortSignal, got?: (bytes: number) => void, cert?: (c: Shown) => string | null, open: Open = openLine): Promise<Got> {
   const authority = `${a.host}${a.port === 443 ? '' : `:${a.port}`}`, body = a.body ?? new Uint8Array(0);
   const lines: [string, string][] = [['Host', authority], ...a.headers, ['Accept-Encoding', 'identity'], ...(a.method === 'POST' ? [['Content-Length', String(body.length)] as [string, string]] : []), ['Connection', 'close']];
   if (!/^\/[\x21-\x7e]*$/.test(a.path) || lines.some(([k, v]) => /[^\x20-\x7e]/.test(k + v))) throw new LineError('This request cannot be sent.');
-  const wire = await open({ host: a.host, port: a.port, authority, path: a.path }, stop, KIND);
+  const wire = await open({ host: a.host, port: a.port, authority, path: a.path }, stop, cert ? { ...KIND, cert } : KIND);
   try {
     await wire.write(new TextEncoder().encode(`${a.method} ${a.path} HTTP/1.1\r\n${lines.map(([k, v]) => `${k}: ${v}`).join('\r\n')}\r\n\r\n`));
     if (body.length) await wire.write(body);

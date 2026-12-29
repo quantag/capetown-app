@@ -20,7 +20,7 @@ const mk = async (opts) => {
   const p = await (await b.newContext(opts)).newPage();
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-  await p.goto(`${URL}/games/pit/`); await p.waitForSelector('.pit canvas');
+  await p.goto('about:blank'); await p.goto(`${URL}/games/pit/#play`); await p.waitForSelector('.pit canvas');
   return p;
 };
 const state = (p) => p.getAttribute('.pit', 'data-pit');
@@ -186,14 +186,14 @@ try {
   await shot(p, 'pit-desktop');
   await p.click('.pit button[aria-label="Close"]'); await p.waitForTimeout(300);
   const k1 = await kept(p);
-  await p.goto(`${URL}/games/pit/`); await p.waitForSelector('.pit canvas'); await p.waitForFunction(() => document.querySelector('.pit [data-score]')?.textContent === '730');
+  await p.goto('about:blank'); await p.goto(`${URL}/games/pit/#play`); await p.waitForSelector('.pit canvas'); await p.waitForFunction(() => document.querySelector('.pit [data-score]')?.textContent === '730');
   const back = await game(p);
   check('the game and the best score are kept on the device', k1.best === 730 && k1.game.score === 730 && back.score === 730 && back.layers === 4 && back.cubes === 25 * 2 - 9 && back.cur.z === 3 && (await state(p)) === 'paused' && (await num(p, 'best')) === 730 && (await num(p, 'level')) === 2 && (await p.getAttribute('.pit .pitnext', 'data-next')) === 'twist');
 
   // The picture, in the dark and the light look: the ground is the skin's, cubes and the see-through piece show on it.
   for (const light of [false, true]) {
     await p.evaluate((l) => { l ? localStorage.setItem('capetown.theme', 'light') : localStorage.removeItem('capetown.theme'); }, light);
-    await p.goto(`${URL}/games/pit/`); await p.waitForSelector('.pit canvas');
+    await p.goto('about:blank'); await p.goto(`${URL}/games/pit/#play`); await p.waitForSelector('.pit canvas');
     await put(p, { empty: true, floor: [[]], cur: { name: 'square', x: 2, y: 2, z: 3 } });
     // A floor cannot stay full in a real game; for the picture it may.
     await p.waitForTimeout(250);
@@ -206,7 +206,7 @@ try {
   await p.evaluate(() => { localStorage.removeItem('capetown.theme'); });
 
   // The end of a game.
-  await p.goto(`${URL}/games/pit/`); await p.waitForSelector('.pit canvas');
+  await p.goto('about:blank'); await p.goto(`${URL}/games/pit/#play`); await p.waitForSelector('.pit canvas');
   await p.keyboard.press('Space');
   await put(p, { empty: true, all: 1, cur: { name: 'square' }, next: 'square', score: 900 });
   await p.evaluate(async () => { const m = await import('/src/lib/games/pit.ts'); const g = window.__pit.current; for (let z = 1; z < m.DEEP; z++) g.cells[m.at(0, 0, z)] = 0; });

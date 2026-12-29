@@ -96,7 +96,7 @@ export class View {
     let page: Page;
     try { page = this.prepared(s); } catch (e: any) { this.hooks.failed(`This part of the book cannot be shown. ${e?.message ?? ''}`); page = { html: '<p>This part of the book cannot be shown.</p>', css: '', images: new Map() }; }
     const lang = /^[a-zA-Z-]{2,12}$/.test(this.book.lang) ? ` lang="${this.book.lang}"` : '';
-    const html = `<!doctype html><html${lang}><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><meta name="referrer" content="no-referrer"><style>${BASE}</style><style>${page.css.replace(/<\/style/gi, '')}</style><style id="rd-look"></style></head><body>${page.html}<div data-rd-end></div></body></html>`;
+    const html = `<!doctype html><html${lang} translate="no"><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="${POLICY}"><meta name="referrer" content="no-referrer"><style>${BASE}</style><style>${page.css.replace(/<\/style/gi, '')}</style><style id="rd-look"></style></head><body>${page.html}<div data-rd-end></div></body></html>`;
     await new Promise<void>((done) => { const on = () => { this.frame.removeEventListener('load', on); done(); }; this.frame.addEventListener('load', on); this.frame.srcdoc = html; });
     if (mine !== this.token) return;
     const doc = this.frame.contentDocument;

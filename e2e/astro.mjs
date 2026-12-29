@@ -69,7 +69,9 @@ try {
   // ---------- the map ----------
   check('the time is the town\u2019s, and it is now', TIME.test(await A.textContent('[data-as-time]')) && (await A.getAttribute('.asclock', 'data-live')) === 'true', await A.textContent('[data-as-time]'));
   const things = await A.evaluate(() => window.__astro.hits.map((h) => h.key));
-  check('stars with names are on the map', things.filter((k) => k.startsWith('star:')).length > 20, String(things.length));
+  // It is the real hour: by day the map shows no stars, at dusk a few (the night is looked at below).
+  const nowLight = await light(A), stars = things.filter((k) => k.startsWith('star:')).length;
+  check('stars with names are on the map when it is dark, and none by day', nowLight === 'night' ? stars > 20 : nowLight !== 'day' || stars === 0, `${nowLight} ${stars} ${things.length}`);
   check('satellites are on the map', things.some((k) => k.startsWith('sat:')));
   check('the map is drawn', (await colours(A)) > 12, String(await colours(A)));
   await shot(A, 'sky-now');

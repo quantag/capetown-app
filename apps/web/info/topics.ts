@@ -2,53 +2,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
 /**
- * Pages of gatecape.com for people who search for one thing: a replacement for Telegram or WhatsApp, open source,
- * post-quantum encryption. One page for each question, and only where there is something true to say.
+ * Pages of gatecape.com for people who search for one thing: open source, a server of
+ * their own, post-quantum encryption. One page for each question, and only where there is something true to say.
  *
- * Rules: mostly facts about GateCape, and what it does not have is said too. A sentence about another service must be
- * correct today and carry a link to that service's own words; check it again when the page changes. Text only, no logos.
+ * Rules: facts about GateCape, and what it does not have is said too. No text names another messenger (the owner's
+ * rule, 2026-12-29).
  */
 import * as site from '../src/lib/site';
 
 export interface Topic { path: string; nav: string; title: string; description: string; keywords: string[]; h1: string; lead: string; parts: [title: string, html: string][] }
 
 const list = (items: string[]) => `<ul>${items.map((i) => `<li>${i}</li>`).join('')}</ul>`;
-const invite = `<p>A messenger is only as good as the people in it, so start with one friend or your family. Open the menu in GateCape and send your personal invite link in any app you use today. Whoever opens it signs in and sees your profile. You can keep your old messenger for everybody else.</p>`;
 
 export const TOPICS: Topic[] = [
-  {
-    path: '/telegram-alternative/', nav: 'Coming from Telegram',
-    title: 'Telegram alternative with end-to-end encrypted groups | GateCape',
-    description: 'Looking for an alternative to Telegram? GateCape has chats, groups and channels with end-to-end encryption always on, and an open source app and server.',
-    keywords: ['Telegram alternative', 'alternative to Telegram', 'open source Telegram alternative', 'encrypted Telegram alternative', 'apps like Telegram'],
-    h1: 'An alternative to Telegram, with every chat end-to-end encrypted',
-    lead: 'Groups, channels, reactions and all your devices in sync. In GateCape the encryption is never something you have to switch on.',
-    parts: [
-      ['Encryption in every chat, groups included', `<p>Every chat in GateCape is end-to-end encrypted: one to one, in groups and in channels. There is no other kind of chat. Only the devices of the people in it can read it, and our server cannot.</p>
-<p>Telegram works differently. By <a href="https://telegram.org/faq">its own FAQ</a>, private and group chats in its cloud use encryption between the app and the server, and end-to-end encryption for messages is a feature of secret chats, which stay on the device where they were started.</p>`],
-      ['All your devices, still encrypted', `<p>Use GateCape on your phone, tablet and computer at once. You approve a new device from one you already use, and your history can come along, encrypted from device to device.</p>`],
-      ['What you will find', list(['Groups, and channels where only you and your admins post, private or open to everyone', 'Replies, reactions, pinned messages, editing, search and Saved Messages', 'Voice and video calls, one to one or in a group, with screen sharing', 'Voice messages and round video messages', 'Scheduled messages, chats that clear themselves, photos to view once', '<a href="/games/">Built-in games</a>'])],
-      ['Open source, app and server', `<p>The code of the app, the server and the encryption is public under the ${site.LICENSE} license. <a href="${site.SOURCE_URL}">Read it</a> or <a href="/self-hosted-messenger/">run your own server</a>.</p>`],
-      ['What is different, to be fair', list(['There are no bots.', 'You sign in with a Google account.', 'Your old Telegram chats cannot be imported.', 'If you lose all your devices, your messages are gone, because nobody else has a copy that can be read.'])],
-      ['How to switch', invite],
-    ],
-  },
-  {
-    path: '/whatsapp-alternative/', nav: 'Coming from WhatsApp',
-    title: 'WhatsApp alternative, open source and encrypted | GateCape',
-    description: 'An alternative to WhatsApp: end-to-end encrypted chats, groups, voice and video calls. Open source, no ads, in the browser on any device.',
-    keywords: ['WhatsApp alternative', 'alternative to WhatsApp', 'open source WhatsApp alternative', 'apps like WhatsApp', 'private WhatsApp alternative'],
-    h1: 'An alternative to WhatsApp, open source and encrypted',
-    lead: 'Family chats, groups, voice and video calls, end-to-end encrypted. The code of the app and of the server is open for anyone to check.',
-    parts: [
-      ['Your address book stays yours', `<p>GateCape does not read your address book. People find you by your @username, by your invite link, or by your exact email if they already know it. Your email is never shown to other people.</p>`],
-      ['The things you use every day', list(['One to one chats and groups', 'Voice and video calls, also with the whole group, and you can add people while you talk', 'Voice messages, photos, albums and files', 'Stories that last a day', 'Photos and texts to view once, and chats that clear themselves'])],
-      ['Private, and open about how', `<p>Every message, file and call is end-to-end encrypted with an open standard, <a href="/help/#specifications">MLS (RFC 9420)</a>. The app and the server are <a href="${site.SOURCE_URL}">open source</a>, so anyone can look at how it is done. There are no ads.</p>`],
-      ['On your computer without your phone', `<p>GateCape runs in the browser on any phone or computer. Each device has its own keys, so your computer keeps working when your phone is switched off. If you like an icon on your screen, <a href="/help/#install">install it like an app</a>.</p>`],
-      ['What is different, to be fair', list(['Your contacts are not filled in for you, because the app does not see them. You invite people.', 'On an iPhone, notifications work once GateCape is installed on the Home Screen.', 'Your old WhatsApp chats cannot be imported.', 'You need a Google account.'])],
-      ['How to switch', invite],
-    ],
-  },
   {
     path: '/open-source-messenger/', nav: 'Open source messenger',
     title: 'Open source messenger with no back door | GateCape',

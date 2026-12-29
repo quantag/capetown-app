@@ -32,7 +32,7 @@ export function GameTalk({ room, where = 'in the game' }: { room: GameRoom; wher
   const names = (ids: string[]) => [...new Set(ids.map((id) => room.nameOf(id)))].join(', ');
   const send = () => { if (room.say(text)) setText(''); };
   return (
-    <div className="gtalk" data-talk={open ? 'open' : 'folded'} data-people={people.length} data-voice={st ? (room.muted ? 'muted' : 'on') : room.voiceBusy ? 'joining' : 'off'} data-onvoice={onVoice.length} data-lines={room.lines.length}>
+    <div className="gtalk" translate="no" data-talk={open ? 'open' : 'folded'} data-people={people.length} data-voice={st ? (room.muted ? 'muted' : 'on') : room.voiceBusy ? 'joining' : 'off'} data-onvoice={onVoice.length} data-lines={room.lines.length}>
       <div className="gtbar">
         <button type="button" name="talk-toggle" className="gtbtn" aria-expanded={open} onClick={() => setOpen(!open)}>
           <Icon d={I.chats} size={18} stroke={2} /><span>Chat</span>{!open && room.unread > 0 && <b className="gtbadge" data-unread>{room.unread}</b>}

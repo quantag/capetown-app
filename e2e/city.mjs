@@ -46,7 +46,7 @@ try {
   check('the home page has the button Enter, which leads to the city', (await plain.textContent('.enter a')) === 'Enter' && (await plain.getAttribute('.enter a', 'href')) === '/city/');
   const r = await plain.goto(`${SITE}/city/`);
   const links = await plain.$$eval('.gcitydoors a', (l) => l.map((x) => x.getAttribute('href')));
-  check('the city is a page of its own, with every door as a plain link', r.status() === 200 && /^GateCape Village/.test(await plain.title()) && (await plain.getAttribute('link[rel=canonical]', 'href')) === 'https://gatecape.com/city/' && links.includes('/games/chess/') && links.includes('/tools/sheet/') && links.length > 40, `${await plain.title()} ${links.length}`);
+  check('the city is a page of its own, with every door as a plain link', r.status() === 200 && /^GateCape Village/.test(await plain.title()) && (await plain.getAttribute('link[rel=canonical]', 'href')) === 'https://gatecape.com/city/' && links.includes('/apps/games/chess/') && links.includes('/apps/tools/spreadsheet/') && links.length > 40, `${await plain.title()} ${links.length}`);
   check('the list for search engines names the city', readFileSync(join(dir, 'sitemap.xml'), 'utf8').includes('https://gatecape.com/city/'));
   check('it does not sell itself with "no sign-up"', !/sign.?up|no account|registration/i.test(await plain.textContent('body')));
 
@@ -75,13 +75,13 @@ try {
     check(`${name}: Places lists the gate and every game and tool`, places[0] === 'messenger' && ['chess', 'mines', 'ahoy', 'sheet', 'weather', 'shareit'].every((id) => places.includes(id)) && places.length > 40, String(places.length));
     await shot(p, `${name}-places`);
     await p.click('[data-walk=mines]'); await p.waitForSelector('.city[data-near=mines]');
-    check(`${name}: one walks to the door of Mines and gets its button`, (await p.textContent('.cyopen b')) === 'Mines' && (await p.getAttribute('.cyopen', 'href')) === '/games/mines/');
+    check(`${name}: one walks to the door of Mines and gets its button`, (await p.textContent('.cyopen b')) === 'Mines' && (await p.getAttribute('.cyopen', 'href')) === '/apps/games/mines/');
     await p.waitForTimeout(1500); await shot(p, `${name}-door`);
 
     // The door opens the game over the city, and closing it leads back to the city.
     if (name === 'desktop') await p.keyboard.press('Enter'); else await p.click('.cyopen');
     await p.waitForSelector('.backdrop.top');
-    check(`${name}: the door opens Mines at its own address, over the city, which waits`, at(p) === '/games/mines/' && (await p.$eval('.city', (c) => c.inert)) && (await p.title()).startsWith('Mines'));
+    check(`${name}: the door opens Mines at its own address, over the city, which waits`, at(p) === '/apps/games/mines/' && (await p.$eval('.city', (c) => c.inert)) && (await p.title()).startsWith('Mines'));
     await p.waitForTimeout(600); await shot(p, `${name}-game`);
     await p.goBack(); await p.waitForFunction(() => !document.querySelector('.backdrop.top'));
     check(`${name}: back leads to the city, still at that door`, at(p) === '/city/' && (await p.getAttribute('.city', 'data-near')) === 'mines' && !(await p.$eval('.city', (c) => c.inert)));
@@ -95,10 +95,25 @@ try {
     }
     check(`${name}: walking away, the button is gone`, !(await p.$('.cyopen')));
 
+    // The map: where one is, what is in each house, and a way there.
+    await p.click('button[name=citymap]'); await p.waitForSelector('[data-map] [data-me]');
+    check(`${name}: the map shows every house and oneself, and nobody else here`, (await p.locator('[data-map] [data-house]').count()) > 6 && (await p.locator('[data-map] [data-person]').count()) === 0 && !/Who is here/.test(await p.textContent('[data-map]')));
+    await p.click('[data-map] [data-house=games]'); await shot(p, `${name}-map`);
+    await p.click('[data-map] [data-walk=chess]'); await p.waitForSelector('.city[data-near=chess]');
+    check(`${name}: a house on the map shows its doors, and one leads there`, !(await p.$('[data-map]')));
+
+    // The portal, and the other planet behind it, which is fetched only now.
+    check(`${name}: nothing of the other planet is downloaded in the village`, !asked.some((u) => /planet/i.test(u)));
+    await p.click('button[name=cityplaces]'); await p.click('[data-walk=portal]'); await p.waitForSelector('.city[data-near=portal]'); await shot(p, `${name}-portal`);
+    await p.click('.cyopen'); await p.waitForSelector('.city[data-where=planet]', { timeout: 60000 }); await p.waitForTimeout(2500); await shot(p, `${name}-planet`);
+    check(`${name}: the portal leads to the other planet, which says how to get back`, asked.some((u) => /planet/i.test(u)) && at(p) === '/city/' && /portal behind you leads back/.test(await p.textContent('.cyhelp')) && !(await p.$('button[name=citymap]')) && await p.isVisible('button[name=citysound]'));
+    await p.click('button[name=cityback]'); await p.waitForSelector('.city[data-where=village]');
+    check(`${name}: and a button leads back to the village from anywhere`, await p.isVisible('button[name=citymap]'));
+
     // A tool, and the gate.
     await p.click('button[name=cityplaces]'); await p.click('[data-walk=sheet]'); await p.waitForSelector('.city[data-near=sheet]');
     await p.click('.cyopen'); await p.waitForSelector('button[name=sheet-new]');
-    check(`${name}: a tool opens the same way`, at(p) === '/tools/sheet/');
+    check(`${name}: a tool opens the same way`, at(p) === '/apps/tools/spreadsheet/');
     await p.goBack(); await p.waitForSelector('.city[data-near=sheet]:not([inert])');
     await p.click('button[name=cityplaces]'); await p.click('[data-walk=shareit]'); await p.waitForSelector('.city[data-near=shareit]');
     check(`${name}: a site of its own is a link that opens beside the city`, (await p.getAttribute('.cyopen', 'target')) === '_blank' && /^https:\/\/share-it\.site/.test(await p.getAttribute('.cyopen', 'href')) && (await p.textContent('.cyopen')).startsWith('Visit'));
@@ -155,9 +170,9 @@ try {
   const none = await (await b.newContext()).newPage();
   await none.addInitScript(() => { HTMLCanvasElement.prototype.getContext = ((was) => function (kind, ...more) { return /webgl/.test(kind) ? null : was.call(this, kind, ...more); })(HTMLCanvasElement.prototype.getContext); });
   await none.goto(`${SITE}/city/`); await none.waitForSelector('.city[data-city=failed]');
-  check('where 3D cannot be drawn, every door is a plain link', (await none.locator('.cyplain a').count()) > 40 && (await none.getAttribute('.cyplain a >> nth=0', 'href')) === '/games/chess/');
+  check('where 3D cannot be drawn, every door is a plain link', (await none.locator('.cyplain a').count()) > 40 && (await none.getAttribute('.cyplain a >> nth=0', 'href')) === '/apps/games/chess/');
   await none.click('.cyplain a >> nth=0'); await none.waitForSelector('.gamemodal, .backdrop');
-  check('and such a link opens the game', at(none) === '/games/chess/');
+  check('and such a link opens the game', at(none) === '/apps/games/chess/');
   check('no errors in the pages', errors.length === 0, errors.slice(0, 4).join(' | '));
 } catch (e) {
   check('the test ran to its end', false, `${e.message}\n${errors.join('\n')}`);

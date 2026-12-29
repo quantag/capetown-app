@@ -40,7 +40,7 @@ export default function VaultTry({ onClose }: { onClose: () => void }) {
   const copy = (text: string, name: string) => navigator.clipboard.writeText(text).then(() => setNote(`${name} copied. It is an example.`), () => setNote('This browser did not let the page copy.'));
   return (
     <div className="backdrop top" onClick={onClose}>
-      <div className="modal vault" data-vault-try onClick={(e) => e.stopPropagation()}>
+      <div className="modal vault" translate="no" data-vault-try onClick={(e) => e.stopPropagation()}>
         <header>
           {at && <button className="round flat" aria-label="Back" name="vault-back" onClick={() => setAt(null)}><Icon d={I.back} /></button>}
           <b>{one ? one.name : at === 'maker' ? 'Make a password' : 'Example Vault'}</b>

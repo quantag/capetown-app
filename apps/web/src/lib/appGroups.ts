@@ -49,10 +49,10 @@ export const TOOL_GROUPS: AppGroup[] = [
 export const TOOLS_REST: AppGroup = { id: 'tools', name: 'Tools' };
 
 export const TOOL_GROUP: Record<string, string> = {
-  docs: 'productivity', sheet: 'productivity', pdfs: 'productivity', pdf: 'productivity', calendar: 'productivity', tasks: 'productivity', contacts: 'productivity', mail: 'productivity', disk: 'productivity',
-  multiai: 'ai',
-  code: 'development', git: 'development', ssh: 'development', db: 'development', tester: 'development', monitor: 'development', vpn: 'development',
-  weather: 'life', money: 'life', astro: 'life', cars: 'life', food: 'life', ebook: 'life',
+  docs: 'productivity', sheet: 'productivity', pdfs: 'productivity', pdf: 'productivity', calendar: 'productivity', tasks: 'productivity', contacts: 'productivity', mail: 'productivity', disk: 'productivity', fm: 'productivity',
+  multiai: 'ai', cars: 'ai',
+  pc: 'development', code: 'development', git: 'development', ssh: 'development', db: 'development', tester: 'development', monitor: 'development', vpn: 'development',
+  weather: 'life', money: 'life', astro: 'life', food: 'life', ebook: 'life',
   photoedit: 'media', photo: 'media', convert: 'media',
   synth: 'music', tuner: 'music', dj: 'music',
   business: 'business', market: 'business', termin: 'business',

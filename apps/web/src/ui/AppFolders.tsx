@@ -31,7 +31,7 @@ export function AppFolders({ folder, sub, onSub, onFolder, onCity, link, title, 
     if (card) card.click(); else if (!box.current?.querySelector(`[data-tool="${link}"]`)) onSub(null);
   }, [link]);
   const city = (
-    <button className="cityway" name="city-enter" onClick={onCity}>
+    <button className="cityway" translate="yes" name="city-enter" onClick={onCity}>
       <span className="citywaygate" aria-hidden="true"><Icon d={<path d="M4 21V10a8 8 0 0 1 16 0v11M4 21h16M9 21v-8h6v8" />} size={26} stroke={1.9} /></span>
       <span><span className="rowtitle">GateCape Village</span><span className="small muted">Walk to every app in 3D, and meet who is there</span></span>
       <span className="citywaygo">Enter</span>
@@ -48,7 +48,7 @@ export function AppFolders({ folder, sub, onSub, onFolder, onCity, link, title, 
   );
   if (folder) return <div ref={box}>{folder === 'games' ? <Apps title={title} photo={photo} sub={sub} onSub={onSub} /> : <Tools group={folder} />}</div>;
   const card = (id: AppFolder, name: string, hint: string, signs: ReactNode[]) => (
-    <button key={id} className="appfolder" name={`folder-${id}`} onClick={() => onFolder(id)}>
+    <button key={id} className="appfolder" translate="yes" name={`folder-${id}`} onClick={() => onFolder(id)}>
       <span className="folderfront" aria-hidden="true">{signs}</span>
       <span className="rowtitle">{name}</span>
       <span className="small muted">{hint}</span>

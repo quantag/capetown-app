@@ -147,7 +147,7 @@ export function buildVillage(scene: Scene, city: City, icons: Map<string, Canvas
 
   // ---------- the houses ----------
   const stock = kerb, smokes: { s: Sprite; at: Smoke; t: number }[] = [], moving: Moving[] = [];
-  const doors = allDoors(city).filter((d) => d !== city.gate);
+  const doors = allDoors(city).filter((d) => d !== city.gate && d !== city.portal);
   city.buildings.forEach((b, i) => {
     const h = buildHouse(stock, b, i, light); moving.push(...h.moving);
     for (const at of h.smoke) for (let k = 0; k < 4; k++) { const s = new Sprite(new SpriteMaterial({ map: glow, color: '#f1eee6', transparent: true, depthWrite: false })); scene.add(s); smokes.push({ s, at, t: k / 4 + i * 0.13 }); }

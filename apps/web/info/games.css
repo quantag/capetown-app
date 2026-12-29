@@ -3,10 +3,11 @@
 /* The games and tools pages in the colours of the information site (night, warm light). Only the page around the games: the games keep theirs. */
 @font-face { font-family: "Mona Sans"; src: url(/mona-sans.woff2) format("woff2"); font-weight: 200 900; font-stretch: 75% 125%; font-display: swap; }
 html .landing.gsite { background: #010a0f; }
-.gsite > header, .gsite > section, .gsite > footer { --bg: #03141c; --panel: #071c25; --border: #ffffff1f; --text: #eef8f9; --muted: #a9cbd1; --accent-2: #5fe3e0; --l-glow: #ff9d4a33; --l-glow2: transparent; font-family: "Mona Sans", system-ui, sans-serif; color: var(--text); }
-.gsite > section :is(h1, h2) { font-stretch: 115%; font-weight: 750; letter-spacing: -.02em; }
+.gsite > header, :is(.gsite, .gsite > .appage) > section, .gsite > footer { --bg: #03141c; --panel: #071c25; --border: #ffffff1f; --text: #eef8f9; --muted: #a9cbd1; --accent-2: #5fe3e0; --l-glow: #ff9d4a33; --l-glow2: transparent; font-family: "Mona Sans", system-ui, sans-serif; color: var(--text); }
+:is(.gsite, .gsite > .appage) > section :is(h1, h2) { font-stretch: 115%; font-weight: 750; letter-spacing: -.02em; }
 .gsite > .lhead { background: #020d13; }
-.gsite > .lhero { background: radial-gradient(40% 120% at 88% 0, #ff9d4a2e 0, #ff9d4a0f 50%, transparent 78%), radial-gradient(90% 140% at 50% 0, #0a3442 0, #03141c 60%, #010a0f); }
+:is(.gsite, .gsite > .appage) > .lhero { background: radial-gradient(40% 120% at 88% 0, #ff9d4a2e 0, #ff9d4a0f 50%, transparent 78%), radial-gradient(90% 140% at 50% 0, #0a3442 0, #03141c 60%, #010a0f); }
 .gsite > .lalt { background: linear-gradient(#06222d, #03141c); }
 .gsite > .lfoot { background: #00060a; }
-.gsite > section a.gbtn { background: #ffd08a; color: #2b1a00; font-weight: 680; border-radius: 14px; }
+:is(.gsite, .gsite > .appage) > section a.gbtn { background: #ffd08a; color: #2b1a00; font-weight: 680; border-radius: 14px; }
+:is(.gsite, .gsite > .appage) > section a.gbtn.second { background: none; color: var(--text); }
