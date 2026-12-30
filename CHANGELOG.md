@@ -3,6 +3,15 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.310.0 (2026-12-30)
+- Mail on a phone has a new list: every letter with a sign for its sender, a dot while it is unread, its subject and its first words.
+- Mail on a phone: Select chooses several letters to mark as read, move or delete at once. A menu at the top looks for new letters and leads to the folders.
+- Mail on a phone: at the bottom are a button for only unread letters, the search and the button for a new letter. The buttons behind a swiped letter are round.
+- Mail: the list asks the mail server for the beginning of each letter to show its first words. This marks nothing as read.
+
+## 1.309.0 (2026-12-30)
+- Mail on a phone: two fingers make a letter larger and smaller, as a page in a browser. A letter wider than the screen can be made small enough to see it whole.
+
 ## 1.308.0 (2026-12-29)
 - Mail: the pictures of a letter that lie at other sites can be loaded with Load pictures, for the letter you are reading. Without it nothing is loaded, as before.
 - Such pictures come through GateCape's server: the sender may learn that you opened the letter, and that it was through GateCape, but not your address. Counters of one pixel are never loaded.

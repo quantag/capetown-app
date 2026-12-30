@@ -3,7 +3,8 @@
 
 import { Imap, Refused, type Folder, type Raw } from './imap';
 import { LineError, type Secret } from './line';
-import { build, read, type Draft, type Letter, type Person } from './mime';
+import { concat } from '../bytes';
+import { build, firstWords, read, type Draft, type Letter, type Person } from './mime';
 import { Pop3, type Item } from './pop3';
 import { send, trySending } from './smtp';
 import { change, loadBook, type Account } from './store';
@@ -12,7 +13,7 @@ import { change, loadBook, type Account } from './store';
  * One mailbox while the Mail window is open: the same questions for IMAP and POP3, so that the window need not know
  * which it is. The password is here in memory, and nowhere else, until `close`.
  */
-export interface Head { id: string; from: Person | null; to: Person[]; subject: string; date: number; size: number; seen: boolean; flagged: boolean; answered: boolean; /** It probably carries files. */ files: boolean }
+export interface Head { id: string; from: Person | null; to: Person[]; subject: string; date: number; size: number; seen: boolean; flagged: boolean; answered: boolean; /** It probably carries files. */ files: boolean; /** Its first words, where the list could get them. */ preview?: string }
 export interface Page { heads: Head[]; total: number }
 export type { Folder };
 export const INBOX: Folder = { id: 'INBOX', name: 'Inbox', role: 'inbox' };
@@ -20,11 +21,12 @@ const KEEP_ALIVE_MS = 2 * 60_000;
 /** Letters whose whole text is held while the window is open, so that going back to one does not fetch it again. */
 const HELD = 30;
 
-async function head(id: string, raw: Uint8Array, size: number, flags: string[], arrived: number): Promise<Head> {
+async function head(id: string, raw: Uint8Array, size: number, flags: string[], arrived: number, start?: Uint8Array): Promise<Head> {
   const has = (f: string) => flags.some((x) => x.toLowerCase() === f);
   try {
-    const l = await read(raw);
-    return { id, from: l.from, to: l.to, subject: l.subject, date: l.date || arrived, size, seen: has('\\seen'), flagged: has('\\flagged'), answered: has('\\answered'), files: l.mixed };
+    // The beginning of the body is cut off somewhere: if it cannot be read with the head, the head alone will do.
+    const l = await (start?.length ? read(concat(raw, start)).catch(() => read(raw)) : read(raw)), preview = firstWords(l.text, l.html);
+    return { id, from: l.from, to: l.to, subject: l.subject, date: l.date || arrived, size, seen: has('\\seen'), flagged: has('\\flagged'), answered: has('\\answered'), files: l.mixed, ...(preview ? { preview } : {}) };
   } catch { return { id, from: null, to: [], subject: '(this letter could not be read)', date: arrived, size, seen: has('\\seen'), flagged: false, answered: false, files: false }; }
 }
 
@@ -125,7 +127,7 @@ export class Box {
       return { heads: newest.map((it) => ({ ...this.popHeads.get(it.id)!, seen: this.opened.has(it.id) })), total: items.length };
     });
   }
-  private imapHead = (r: Raw) => head(String(r.uid), r.head, r.size, r.flags, r.date);
+  private imapHead = (r: Raw) => head(String(r.uid), r.head, r.size, r.flags, r.date, r.start);
 
   /** Letters with these words, newest first; at most `count`. POP3 can only look through the heads it has. */
   async search(folder: string, words: string, count: number): Promise<Head[]> {

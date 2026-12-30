@@ -145,6 +145,7 @@ check('the folders are there, with the one in other letters', (await ann.$$eval(
   check('a double click brings the usual width back', (await widths()).join() === first.join() && (await ann.evaluate(() => localStorage.getItem('capetown.mailcols'))) === null, (await widths()).join());
 }
 if (SHOTS) await ann.screenshot({ path: `${SHOTS}/mail-list.png` });
+check('a wide window keeps its list as it was', (await ann.$$eval('.mlface, .mlpre, .mlmark, .mlbar, button[name=mail-select]', (l) => l.filter((e) => e.getBoundingClientRect().width > 0).length)) === 0 && await ann.isVisible('button[name=mail-refresh]'));
 
 // ---------- a letter that tries everything ----------
 await ann.click('button[name=mail-row][data-id="2"]');
@@ -382,6 +383,7 @@ await setup(phone, { password: popBox.password, kind: 'pop3', in: port(pop), out
 await phone.waitForSelector('button[name=mail-row]');
 r = await rows(phone);
 check('POP3 lists the letters, newest first', r.length === 3 && /The notes/.test(r[0]) && /Gr\u00fc\u00dfe aus K\u00f6ln/.test(r[2]));
+check('POP3 shows the first words of a letter too', /^Hallo Ann, sch\u00f6ne Gr\u00fc\u00dfe! See https/.test(await phone.textContent('button[name=mail-row]:has-text("Gr\u00fc\u00dfe") .mlpre')) && popBox.seen.commands.some((c) => /^TOP \d+ 40$/.test(c)));
 check('on a phone the list fills the screen', await phone.$eval('.mllist', (e) => e.getBoundingClientRect().width >= 380) && !(await phone.isVisible('.mlside')));
 if (SHOTS) await phone.screenshot({ path: `${SHOTS}/mail-phone.png` });
 await phone.click('button[name=mail-row]:has-text("Gr\u00fc\u00dfe")'); await phone.waitForSelector('.mltext');
@@ -469,6 +471,117 @@ check('nothing the letters tried reached the sender, all through', hits.length =
   await fay.click('button[name=mail-menu]'); await show(); await fay.waitForTimeout(500);
   check('opened again, the letter asks again', asked.length === n && (await drawn()) === '');
   site.close();
+}
+
+// ---------- the list of a phone ----------
+{
+  const b64 = (t) => Buffer.from(t).toString('base64').replace(/(.{76})/g, '$1\n');
+  const one = (from, subject, date, rest) => `From: ${from}\nTo: ann\x40example.org\nSubject: ${subject}\nDate: ${date} +0000\nMessage-ID: <${subject.replace(/\W/g, '')}\x40list.example>\nMIME-Version: 1.0\n${rest}\n`;
+  const LIST = [
+    one('Lena Brandt <lena\x40example.org>', 'Saturday at the lake', 'Fri, 18 Dec 2026 08:10:00', 'Content-Type: text/plain; charset=utf-8\n\nWe meet at ten by the boat house. Bring warm socks, the hut has no heating, and I will bring soup for everybody who comes along this time.'),
+    one('"Night Train Tickets" <tickets\x40rail.example>', 'Your seats to Vienna', 'Sat, 19 Dec 2026 17:45:00', `Content-Type: multipart/mixed; boundary="mx"\n\n--mx\nContent-Type: text/html; charset=utf-8\n\n<html><head><style>p{color:#222}</style></head><body><div style="display:none">\u200c\u200c\u200c</div><p>Coach 12, seats 31 and 32.</p><p>The train leaves at 21:04 from platform 7.</p></body></html>\n--mx\nContent-Type: application/pdf; name="tickets.pdf"\nContent-Disposition: attachment; filename="tickets.pdf"\nContent-Transfer-Encoding: base64\n\n${b64('%PDF-1.4 test')}\n--mx--`),
+    one(`=?UTF-8?B?${Buffer.from('B\u00fccherei am Markt').toString('base64')}?= <books\x40library.example>`, `=?UTF-8?B?${Buffer.from('Zwei B\u00fccher liegen bereit').toString('base64')}?=`, 'Mon, 21 Dec 2026 09:00:00', `Content-Type: text/plain; charset=utf-8\nContent-Transfer-Encoding: base64\n\n${b64('Guten Tag, Ihre vorgemerkten B\u00fccher k\u00f6nnen bis Samstag abgeholt werden. \u00d6ffnungszeiten wie immer.')}`),
+    one('Garden Club <club\x40garden.example>', 'Seeds for spring', 'Tue, 22 Dec 2026 12:30:00', `Content-Type: text/html; charset=utf-8\n\n<html><head><style>${'.x{margin:0;padding:0;color:#123456}'.repeat(200)}</style></head><body><p>Order until January.</p></body></html>`),
+    one('Omar Haddad <omar\x40example.org>', 'Photos from the hike', 'Wed, 23 Dec 2026 19:20:00', 'Content-Type: text/plain; charset=utf-8\n\nHere they are at last. The one from the summit is my favourite.'),
+  ];
+  const lBox = mailbox(LIST); for (const n of ['Trips']) lBox.folders.set(n, []);
+  const lImap = await imapd(lBox, cert.good), inbox = () => lBox.folders.get('INBOX'), of = (subject) => inbox().find((m) => m.raw.includes(subject));
+  const hal = await mk(`mail-hal-${s}@example.com`, { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  await tool(hal, true); await setup(hal, { password: lBox.password, in: port(lImap), out: port(popSmtp) }); await hal.waitForSelector('button[name=mail-row]');
+  const row = (t) => hal.locator(`button[name=mail-row]:has-text("${t}")`);
+  const pre = async (t) => (await row(t).locator('.mlpre').count()) ? row(t).locator('.mlpre').textContent() : '';
+  check('a letter in the list shows its first words', /^We meet at ten by the boat house\. Bring warm socks/.test(await pre('Saturday at the lake')) && (await row('Saturday').locator('.mlpre').evaluate((e) => e.getBoundingClientRect().height)) < 45);
+  check('also one that came as a page, without the signs a sender hides there', (await pre('Your seats to Vienna')) === 'Coach 12, seats 31 and 32. The train leaves at 21:04 from platform 7.');
+  check('and one whose text came packed', /^Guten Tag, Ihre vorgemerkten B\u00fccher k\u00f6nnen/.test(await pre('Zwei B')));
+  check('a letter that begins with nothing readable has none', (await pre('Seeds for spring')) === '' && await row('Seeds for spring').isVisible());
+  check('asking for the first words marks nothing as read', inbox().every((m) => !m.flags.has('\\Seen')) && lBox.seen.commands.some((c) => /BODY\.PEEK\[TEXT\]<0\.4096>/.test(c)) && (await hal.$$('button[name=mail-row].new')).length === 5);
+  check('every sender has a sign, and an unread letter its dot', (await row('Photos from the hike').locator('.mlface').textContent()) === 'O' && (await row('Zwei B').locator('.mlface').textContent()) === 'B' && await row('Photos').locator('.mlmark').evaluate((e) => getComputedStyle(e).backgroundColor !== 'rgba(0, 0, 0, 0)'));
+  check('the folder stands above, the mailbox beneath it', (await hal.textContent('.mlwin > header b')) === 'Inbox' && /ann.example\.org/.test(await hal.textContent('[data-mailsub]')));
+  if (SHOTS) await hal.screenshot({ path: `${SHOTS}/mail-phone-list.png` });
+  // The menu.
+  const before = lBox.seen.commands.length;
+  await hal.click('button[name=mail-dots]'); if (SHOTS) await hal.screenshot({ path: `${SHOTS}/mail-phone-menu.png` });
+  await hal.click('.mlpop button[name=mail-refresh]');
+  check('the menu looks for new letters', await until(() => lBox.seen.commands.length > before) && !(await hal.$('.mlpop')));
+  await hal.click('button[name=mail-dots]'); await hal.click('.mlpop button[name=mail-folders]');
+  check('and leads to the mailboxes and folders', await hal.isVisible('.mlside button[name=mail-folder]:has-text("Trips")'));
+  await hal.click('button[name=mail-menu]'); await hal.waitForSelector('button[name=mail-row]');
+  // Only unread ones.
+  await row('Photos from the hike').click(); await hal.waitForSelector('.mltext'); await hal.click('button[name=mail-menu]');
+  await hal.click('button[name=mail-filter]');
+  check('the filter leaves only unread letters', await until(async () => (await rows(hal)).length === 4) && !(await row('Photos').count()) && /^Unread/.test(await hal.textContent('[data-mailsub]')));
+  await hal.click('button[name=mail-filter]'); check('and gives all back', (await rows(hal)).length === 5);
+  // The search at the bottom.
+  await hal.fill('.mlbar input[name=mail-find]', 'Vienna'); await hal.press('.mlbar input[name=mail-find]', 'Enter');
+  check('the search at the bottom finds a letter', await until(async () => (await rows(hal)).length === 1) && await row('Your seats').isVisible());
+  await hal.fill('.mlbar input[name=mail-find]', ''); await until(async () => (await rows(hal)).length === 5);
+  // Several letters at once.
+  await hal.click('button[name=mail-select]');
+  check('Select puts a ring before every letter, and nothing can be done yet', (await hal.$$('.mlcheck')).length === 5 && (await hal.textContent('.mlwin > header b')) === 'Select letters' && await hal.isDisabled('button[name=mail-manydelete]'));
+  await row('Saturday').click(); await row('Zwei B').click();
+  check('pressed letters are chosen, not opened', (await hal.textContent('.mlwin > header b')) === '2 selected' && (await hal.$$('button[name=mail-row].picked')).length === 2 && !(await hal.isVisible('.mlletter')));
+  if (SHOTS) await hal.screenshot({ path: `${SHOTS}/mail-phone-select.png` });
+  await hal.click('button[name=mail-manyseen]');
+  check('Read marks them all on the server', await until(() => of('Saturday at the lake').flags.has('\\Seen') && of('library.example').flags.has('\\Seen') && !of('Seeds').flags.has('\\Seen')) && !(await hal.$('.mlcheck')) && (await hal.$$('button[name=mail-row].new')).length === 2);
+  await hal.click('button[name=mail-select]'); await row('Seeds').click(); await row('Zwei B').click(); await hal.click('button[name=mail-manymove]');
+  await hal.click('.mlpick button[name=mail-folder]:has-text("Trips")');
+  check('Move takes them to a folder', await until(() => lBox.folders.get('Trips').length === 2 && inbox().length === 3) && await until(async () => (await rows(hal)).length === 3));
+  await hal.click('button[name=mail-select]'); await hal.click('button[name=mail-selectall]');
+  check('All chooses every letter', (await hal.textContent('.mlwin > header b')) === '3 selected');
+  await row('Photos').click(); await hal.click('button[name=mail-manydelete]');
+  check('Delete asks first, with their number', /Move these 2 letters to Trash\?/.test(await hal.textContent('.mlask')) && inbox().length === 3);
+  await hal.click('button[name=mail-yes]');
+  check('and then moves them to the trash', await until(() => lBox.folders.get('Trash').length === 2 && inbox().length === 1) && await until(async () => (await rows(hal)).length === 1));
+  await hal.click('button[name=mail-select]'); await hal.click('button[name=mail-selectdone]');
+  check('Cancel leaves everything as it was', !(await hal.$('.mlcheck')) && inbox().length === 1 && await hal.isVisible('button[name=mail-filter]'));
+  await hal.click('.mlbar button[name=mail-write]'); await hal.waitForSelector('[data-mailwrite]');
+  check('a new letter starts at the bottom', await hal.isVisible('input[name=mail-to]'));
+  await hal.click('button[name=mail-writeclose]');
+}
+
+// ---------- two fingers on a letter ----------
+{
+  const zBox = mailbox(LETTERS), zImap = await imapd(zBox, cert.good);
+  const gus = await mk(`mail-gus-${s}@example.com`, { viewport: { width: 390, height: 800 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 });
+  await tool(gus, true); await setup(gus, { password: zBox.password, in: port(zImap), out: port(popSmtp) }); await gus.waitForSelector('button[name=mail-row]');
+  const cdp = await gus.context().newCDPSession(gus);
+  /** Two fingers around a point, from `a` apart to `b` apart. */
+  const fingers = async (x, y, a, b) => {
+    const t = (type, d) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: d === undefined ? [] : [{ x: x - d / 2, y, id: 1 }, { x: x + d / 2, y, id: 2 }] });
+    await t('touchStart', a); for (let i = 1; i <= 8; i++) await t('touchMove', a + ((b - a) * i) / 8); await t('touchEnd'); await gus.waitForTimeout(150);
+  };
+  const zoomOf = async () => Number(await gus.getAttribute('.mlzoomer', 'data-zoom'));
+  const link = gus.frameLocator('iframe[name=mail-frame]').locator('a:has-text("bank.example/login")');
+  const open = async () => { await gus.click('button[name=mail-row]:has-text("Please confirm")'); await gus.waitForSelector('iframe[name=mail-frame]'); await link.waitFor(); await gus.waitForTimeout(300); };
+  /** A finger on the link, where it is drawn now. */
+  const tapLink = async () => { const r = await link.boundingBox(); await gus.touchscreen.tap(r.x + r.width / 2, r.y + r.height / 2); };
+  const asks = async () => { const ok = await gus.waitForSelector('[data-linkhost="evil.example"]', { timeout: 4000 }).then(() => true, () => false); if (ok) await gus.click('.mlask button:has-text("Cancel")'); return ok; };
+  await open();
+  const box0 = await gus.locator('.mlsized').boundingBox(), l0 = await link.boundingBox(), list0 = await gus.locator('.mlacts').boundingBox();
+  await fingers(l0.x + 40, l0.y, 80, 200);
+  const box1 = await gus.locator('.mlsized').boundingBox(), l1 = await link.boundingBox();
+  check('two fingers apart make the letter larger', Math.abs((await zoomOf()) - 2.5) < 0.15 && Math.abs(box1.width / box0.width - 2.5) < 0.15 && Math.abs(l1.height / l0.height - 2.5) < 0.2);
+  // Up and down the place is kept by scrolling the letter's pane, as far as there is something to scroll.
+  const up = await gus.$eval('.mlread', (e) => e.scrollTop);
+  check('what was between the fingers stays there', Math.abs(l1.x + 40 * 2.5 - (l0.x + 40)) < 12 && Math.abs(l1.y - l0.y - ((l0.y - box0.y) * 1.5 - up)) < 12);
+  check('only the letter grew, and it can be moved sideways', Math.abs((await gus.locator('.mlacts').boundingBox()).width - list0.width) < 1 && await gus.$eval('.mlzoomer', (e) => e.scrollWidth > e.clientWidth + 100 && e.scrollLeft > 0) && await gus.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  if (SHOTS) await gus.screenshot({ path: `${SHOTS}/mail-zoom.png` });
+  await tapLink(); check('a link in the larger letter still asks first', await asks());
+  await fingers(195, (await gus.locator('.mlsized').boundingBox()).y + 60, 300, 20);
+  check('two fingers together bring it back, and no smaller than it fits', (await zoomOf()) === 1 && Math.abs((await gus.locator('.mlsized').boundingBox()).width - box0.width) < 1);
+  check('nothing the letter tried ran or was fetched', hits.length === 0 && await gus.evaluate(() => window.__pwned === undefined));
+  // A browser that does not let this window hear the fingers in the frame: a pane over the letter takes them.
+  await gus.click('button[name=mail-menu]'); await gus.evaluate(() => localStorage.setItem('mail-test-cover', '1')); await open();
+  check('where the frame cannot be heard, a pane lies over the letter', await gus.isVisible('.mlcover'));
+  await tapLink(); check('a press on the pane finds the link beneath it', await asks());
+  const l2 = await link.boundingBox(); await fingers(l2.x + 40, l2.y, 80, 160);
+  check('and two fingers on it make the letter larger', Math.abs((await zoomOf()) - 2) < 0.15);
+  await tapLink(); check('the link is found in the larger letter too', await asks());
+  await gus.evaluate(() => localStorage.removeItem('mail-test-cover'));
+  // A letter of plain text.
+  await gus.click('button[name=mail-menu]'); await gus.click('button[name=mail-row]:has-text("Gr\u00fc\u00dfe")'); await gus.waitForSelector('.mltext');
+  const t0 = await gus.locator('.mltext').boundingBox(); await fingers(195, t0.y + 30, 80, 160);
+  check('a letter of plain text gets larger letters, and stays as wide as the screen', (await gus.$eval('.mltext', (e) => getComputedStyle(e).fontSize)) === '30px' && Math.abs((await gus.locator('.mltext').boundingBox()).width - t0.width) < 1);
 }
 
 // POP3 with STLS.

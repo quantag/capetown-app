@@ -14,12 +14,14 @@ const quote = (s: string) => `"${s.replace(/[\\"]/g, '\\$&')}"`;
 
 export type Role = 'inbox' | 'sent' | 'drafts' | 'trash' | 'junk' | 'archive' | '';
 export interface Folder { /** As the server writes it. */ id: string; name: string; role: Role; /** It holds no letters itself. */ empty?: boolean; /** The names of the folders it lies in, and its own. */ path?: string[] }
-export interface Raw { uid: number; flags: string[]; size: number; date: number; head: Uint8Array }
+export interface Raw { uid: number; flags: string[]; size: number; date: number; head: Uint8Array; /** How the letter's body begins, for the words under its subject in the list. */ start?: Uint8Array }
 export class Refused extends Error { constructor(message: string, public signIn = false) { super(message); } }
 
 const ROLES: [RegExp, Role][] = [[/\\sent/i, 'sent'], [/\\drafts/i, 'drafts'], [/\\trash/i, 'trash'], [/\\junk/i, 'junk'], [/\\(archive|all)/i, 'archive']];
 const BY_NAME: [RegExp, Role][] = [[/^(sent|sent (items|messages|mail)|gesendet|gesendete (elemente|objekte))$/i, 'sent'], [/^(drafts?|entw\u00fcrfe)$/i, 'drafts'], [/^(trash|deleted (items|messages)|papierkorb|gel\u00f6scht(e elemente)?|bin)$/i, 'trash'], [/^(junk|spam|junk e-?mail|bulk mail)$/i, 'junk'], [/^(archive?|archiv)$/i, 'archive']];
-const FIELDS = 'BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID CONTENT-TYPE)]';
+/** With the head comes the beginning of the body, a few kilobytes: the list shows its first words. PEEK: asking marks nothing as read. */
+export const START_BYTES = 4096;
+const FIELDS = `BODY.PEEK[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] BODY.PEEK[TEXT]<0.${START_BYTES}>`;
 
 export class Imap {
   private n = 0;
@@ -154,6 +156,7 @@ export class Imap {
         else if (k === 'FLAGS' && Array.isArray(v)) r.flags = v.map(str);
         else if (k === 'RFC822.SIZE') r.size = Number(str(v));
         else if (k === 'INTERNALDATE') r.date = Date.parse(str(v).replace(/^(\d+)-(\w+)-(\d+) /, '$1 $2 $3 ')) || 0;
+        else if (k.startsWith('BODY[TEXT]')) r.start = v instanceof Uint8Array ? v : enc.encode(str(v));
         else if (k.startsWith('BODY[')) r.head = v instanceof Uint8Array ? v : enc.encode(str(v));
       }
       if (r.uid) out.push(r);

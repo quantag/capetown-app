@@ -11,6 +11,8 @@ import { Refused } from './imap';
  */
 export interface Item { /** Its number in this visit. */ n: number; /** The name the server gives it for good. */ id: string; size: number }
 
+/** With the head come the first lines of the body: the list shows its first words. */
+const START_LINES = 40;
 export class Pop3 {
   private constructor(private line: Line) {}
 
@@ -64,7 +66,7 @@ export class Pop3 {
     return [...sizes].map(([n, size]) => ({ n, size, id: ids.get(n) ?? `n${n}-${size}` })).sort((a, b) => a.n - b.n);
   }
   /** The head of a letter. */
-  async head(n: number): Promise<Uint8Array> { await this.ok(`TOP ${n} 0`); return this.lines(); }
+  async head(n: number): Promise<Uint8Array> { await this.ok(`TOP ${n} ${START_LINES}`); return this.lines(); }
   async letter(n: number, each?: (have: number) => void): Promise<Uint8Array> { await this.ok(`RETR ${n}`); return this.lines(each); }
   async erase(n: number): Promise<void> { await this.ok(`DELE ${n}`); }
   /** Goodbye: only now the server deletes what was marked. */

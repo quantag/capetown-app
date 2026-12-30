@@ -89,6 +89,18 @@ export interface Letter { from: Person | null; to: Person[]; cc: Person[]; reply
 interface Addr { name?: string; address?: string; group?: Addr[] }
 const flat = (a: Addr[] | undefined): Person[] => (a ?? []).flatMap((x) => (x.group ? flat(x.group) : x.address ? [{ name: x.name ?? '', address: x.address }] : []));
 
+/** The first words of a letter for the list, in one line: what a reader would see first, without the signs senders hide there to fill the line. */
+export function firstWords(text: string, html: string): string {
+  let t = text;
+  if (!t.trim() && html && typeof DOMParser !== 'undefined') {
+    // Read in a document of its own, where nothing runs or loads. What was cut off in the middle of a style or a tag falls away.
+    const d = new DOMParser().parseFromString(html.replace(/<(br|\/p|\/div|\/h[1-6]|\/li|\/td|\/tr)\b[^>]*>/gi, '$& '), 'text/html');
+    for (const e of d.querySelectorAll('script,style,head,title,template')) e.remove();
+    t = d.body?.textContent ?? '';
+  }
+  return t.replace(/[\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\ufeff\ufffd]/g, '').replace(/\s+/g, ' ').trim().slice(0, 220);
+}
+
 /** Reads a letter, or only its head. */
 export async function read(raw: Uint8Array): Promise<Letter & { mixed: boolean }> {
   const m = await PostalMime.parse(raw, { maxNestingDepth: 30 } as object);

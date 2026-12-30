@@ -22,6 +22,7 @@ import { VaultClosed, endLease, vaultChoose, vaultExists, vaultKeep, vaultRead }
 import { Full } from './Full';
 import { useCols } from './MailCols';
 import MailFolders from './MailFolders';
+import { LetterFrame, useTextZoom } from './MailZoom';
 import { SwipeRow } from './SwipeRow';
 import { useDisk, type DiskDoor } from './useDisk';
 import { I, Icon } from './icons';
@@ -58,6 +59,16 @@ const when = (ms: number) => {
   const d = new Date(ms), now = new Date();
   return d.toDateString() === now.toDateString() ? clock(ms) : d.toLocaleDateString([], { day: 'numeric', month: 'short', ...(d.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
 };
+/** The sign of a sender in the list of a phone: the first letter, on a colour that is always the same for that sender. */
+const initial = (p: Person | null | undefined) => [...(p ? (p.name || p.address).replace(/^[^\p{L}\p{N}]+/u, '') : '')][0]?.toUpperCase() ?? '?';
+const tint = (p: Person | null | undefined) => { let n = 7; for (const c of p?.address.toLowerCase() ?? '') n = (n * 31 + c.charCodeAt(0)) >>> 0; return `hsl(${n % 360} 42% 48%)`; };
+const FILTER = <path d="M5 7h14M7.500 12h9M10 17h4" />;
+/** A window as narrow as a phone gets the list of a phone (mail.css changes at the same width). */
+function usePhone(): boolean {
+  const [is, set] = useState(() => matchMedia('(max-width: 760px)').matches);
+  useEffect(() => { const m = matchMedia('(max-width: 760px)'), f = () => set(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
+  return is;
+}
 const short = (p: Person | null | undefined) => (p ? p.name || p.address : '(nobody)');
 const words = (e: any): string => (e instanceof VaultClosed ? 'The Vault was not opened.' : e instanceof FaceCancelled ? 'It was not confirmed.' : String(e?.message ?? e));
 /** Files that can do something when they are opened on a computer. */
@@ -222,18 +233,34 @@ export default function Mail({ onClose }: { onClose: () => void }) {
     setErr(null); setLeaving({ h, folder: from }); setLetter(null); setSel((x) => (x?.id === h.id ? null : x)); setPane('list');
     late.current = { t: setTimeout(() => void flush(), 5000), run };
   };
-  const move = (h: Head, to: string) => { if (box) act('Could not move', async () => { await box.move(folder.id, [h.id], to); patch(h.id, null); setLetter(null); setPane('list'); }); };
+  const moveMany = (hs: Head[], to: string) => { if (box && hs.length) { setPicked(null); act('Could not move', async () => { await box.move(folder.id, hs.map((h) => h.id), to); for (const h of hs) patch(h.id, null); setLetter(null); setPane('list'); }); } };
+  const move = (h: Head, to: string) => moveMany([h], to);
   // A starred letter is also a task under "Starred mail" in Tasks; without the star the task goes again (lib/tasks/store.ts).
   const starTask = (b: Box, h: Head, on: boolean) => engine.tasksStore().then((t) => t.starredMail({ box: b.account.id, folder: folder.id, id: h.id, ...(h.from ? { from: h.from.name || h.from.address } : {}) }, h.subject, on)).catch(console.warn);
   const flag = (h: Head) => { if (box) { const on = !h.flagged; patch(h.id, { flagged: on }); act('Could not mark', () => box.mark(folder.id, [h.id], 'flagged', on).then(() => { void starTask(box, h, on); }, (e) => { patch(h.id, { flagged: h.flagged }); throw e; })); } };
   const seen = (h: Head) => { if (box) { patch(h.id, { seen: true }); act('Could not mark', () => box.mark(folder.id, [h.id], 'seen', true)); } };
-  const [moving, setMoving] = useState<Head | null>(null);
+  const [moving, setMoving] = useState<Head[] | null>(null);
+  // ---------- the list of a phone: only unread ones, several letters at once, a small menu ----------
+  const phone = usePhone();
+  const [unreadOnly, setUnreadOnly] = useState(false), [picked, setPicked] = useState<Set<string> | null>(null), [menu, setMenu] = useState(false);
+  useEffect(() => { setPicked(null); setMenu(false); }, [folder.id, box, pane, phone]);
+  const pick = (h: Head) => setPicked((p) => { const n = new Set(p); if (!n.delete(h.id)) n.add(h.id); return n; });
+  const markMany = (hs: Head[], on: boolean) => { if (!box || !hs.length) return; for (const h of hs) patch(h.id, { seen: on }); setPicked(null); act('Could not mark', () => box.mark(folder.id, hs.map((h) => h.id), 'seen', on)); };
+  /** Several letters go only after a word: there is no taking back for them. */
+  const removeMany = (hs: Head[]) => {
+    if (!box || !hs.length) return;
+    const b = box, from = folder.id, gone = !trash || trash.id === from, n = hs.length === 1 ? 'this letter' : `these ${hs.length} letters`;
+    setAsk({ text: gone ? (b.pop ? `Delete ${n} from the mail server? This cannot be undone.` : `Delete ${n} for good?`) : `Move ${n} to ${trash.name}?`, yes: gone ? 'Delete' : 'Move', run: () => {
+      void flush(); setPicked(null);
+      act('Could not delete', async () => { await b.remove(from, hs.map((h) => h.id), gone ? undefined : trash.id); for (const h of hs) patch(h.id, null); });
+    } });
+  };
   /** Behind a letter in the list, for a finger: the same as above an open letter. */
   const swipes = (h: Head) => [
     { label: h.seen ? 'Unread' : 'Read', icon: h.seen ? M.mail : M.open, cls: 'block', name: 'mail-swipeseen', run: () => (h.seen ? unread(h) : seen(h)) },
     ...(box?.pop ? [] : [
       { label: h.flagged ? 'Unstar' : 'Star', icon: M.star, cls: 'star', name: 'mail-swipestar', run: () => flag(h) },
-      { label: 'Move', icon: I.folder, cls: 'archive', name: 'mail-swipemove', run: () => setMoving(h) },
+      { label: 'Move', icon: I.folder, cls: 'archive', name: 'mail-swipemove', run: () => setMoving([h]) },
     ]),
     { label: 'Delete', icon: I.trash, cls: 'delete', name: 'mail-swipedelete', run: () => remove(h) },
   ];
@@ -277,20 +304,40 @@ export default function Mail({ onClose }: { onClose: () => void }) {
     if (b.accounts.length && !live.current) choose(b.accounts[0]);
   };
 
-  const shown = (found ?? list?.heads ?? []).filter((h) => !(leaving && leaving.folder === folder.id && leaving.h.id === h.id));
+  const shown = (found ?? list?.heads ?? []).filter((h) => !(leaving && leaving.folder === folder.id && leaving.h.id === h.id) && !(phone && unreadOnly && h.seen));
+  const chosen = picked ? shown.filter((h) => picked.has(h.id)) : [], bar = phone && !!box;
   const inSent = folder.role === 'sent' || folder.role === 'drafts';
   if (!book) return err ? <Small name="Mail" onClose={onClose}><p className="error" role="alert">{err}</p></Small> : null;
   return <>
     <div className="backdrop top mlback">
       <div className="modal mlwin" data-pane={pane} data-mail={box ? 'open' : 'closed'}>
         <header>
-          <button className="round flat mlmenu" name="mail-menu" aria-label="Mailboxes and folders" onClick={() => setPane(pane === 'side' ? 'list' : pane === 'read' ? 'list' : 'side')}><Icon d={pane === 'read' ? I.back : I.menu} /></button>
-          <b className="grow mlline">{pane === 'read' && sel ? sel.subject || '(no subject)' : `${folder.name}${current ? ` \u00b7 ${title(current)}` : ''}`}</b>
-          <button className="round flat" name="mail-refresh" aria-label="Look for new letters" title="Look for new letters" disabled={busy} onClick={refresh}><Icon d={M.refresh} /></button>
-          <button className="round flat" name="mail-write" aria-label="Write a letter" title="Write a letter" disabled={!box} onClick={() => setWrite(empty())}><Icon d={I.compose} /></button>
-          <Full app="mail" wide />
+          {picked ? <button className="mlpill" name="mail-selectdone" onClick={() => setPicked(null)}>Cancel</button>
+            : <button className="round flat mlmenu" name="mail-menu" aria-label={pane === 'read' ? 'Back to the letters' : 'Mailboxes and folders'} onClick={() => setPane(pane === 'side' ? 'list' : pane === 'read' ? 'list' : 'side')}><Icon d={pane === 'read' || (bar && pane === 'list') ? I.back : I.menu} /></button>}
+          <span className="grow mlhead">
+            <b className="mlline">{picked ? (chosen.length ? `${chosen.length} selected` : 'Select letters') : pane === 'read' && sel ? sel.subject || '(no subject)' : `${folder.name}${current && !phone ? ` \u00b7 ${title(current)}` : ''}`}</b>
+            {phone && pane !== 'read' && !picked && current && <span className="small muted mlline" data-mailsub>{busy ? 'Looking for letters\u2026' : `${unreadOnly ? 'Unread \u00b7 ' : ''}${title(current)}`}</span>}
+          </span>
+          {bar && pane === 'list' ? (picked
+            ? <button className="mlpill" name="mail-selectall" onClick={() => setPicked(chosen.length === shown.length ? new Set() : new Set(shown.map((h) => h.id)))}>{chosen.length === shown.length && shown.length ? 'None' : 'All'}</button>
+            : <>
+              <button className="mlpill" name="mail-select" disabled={!shown.length} onClick={() => setPicked(new Set())}>Select</button>
+              <button className="round flat" name="mail-dots" aria-label="More" aria-expanded={menu} onClick={() => setMenu(!menu)}><Icon d={I.more} /></button>
+            </>) : <>
+            <button className="round flat" name="mail-refresh" aria-label="Look for new letters" title="Look for new letters" disabled={busy} onClick={refresh}><Icon d={M.refresh} /></button>
+            <button className="round flat" name="mail-write" aria-label="Write a letter" title="Write a letter" disabled={!box} onClick={() => setWrite(empty())}><Icon d={I.compose} /></button>
+          </>}
+          {!phone && <Full app="mail" wide />}
           <button className="round flat" name="mail-close" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
         </header>
+        {menu && <>
+          <div className="mlpopback" onClick={() => setMenu(false)} />
+          <div className="mlpop" role="menu">
+            <button role="menuitem" name="mail-refresh" disabled={busy} onClick={() => { setMenu(false); refresh(); }}><Icon d={M.refresh} size={19} />Look for new letters</button>
+            <button role="menuitem" name="mail-folders" onClick={() => { setMenu(false); setPane('side'); }}><Icon d={I.folder} size={19} />Mailboxes and folders</button>
+            {current && <button role="menuitem" name="mail-boxsettings" onClick={() => { setMenu(false); setForm({ account: current }); }}><Icon d={I.settings} size={19} />Settings of this mailbox</button>}
+          </div>
+        </>}
         <div className="mlbody" style={cols.style}>
           <nav className="mlside">
             {book.accounts.map((a) => (
@@ -304,23 +351,40 @@ export default function Mail({ onClose }: { onClose: () => void }) {
           </nav>
           <section className="mllist">
             {!may && <p className="error small" role="alert">{engine.config.mail ? 'On this GateCape server only administrators may use Mail.' : 'GateCape\u2019s server cannot open connections to mail servers yet: it needs its update.'}</p>}
-            {box && <form className="mlfind" onSubmit={(e) => { e.preventDefault(); void search(); }}>
+            {box && !phone && <form className="mlfind" onSubmit={(e) => { e.preventDefault(); void search(); }}>
               <input name="mail-find" type="search" placeholder={box.pop ? 'Search senders and subjects' : `Search in ${folder.name}`} value={find} onChange={(e) => { setFind(e.target.value); if (!e.target.value) setFound(null); }} />
             </form>}
             {note && <p className="small mlnote" role="status" onClick={() => setNote(null)}>{note}</p>}
             {err && <p className="error small" role="alert">{err} {!box && current && <button className="link small" name="mail-again" onClick={() => choose(current)}>Try again</button>}</p>}
             {!box && !busy && !need && !err && book.accounts.length > 0 && <p className="small muted mlwait" data-mailchoose>{write?.to && !write.subject && !write.text ? `Choose the mailbox to write to ${write.to} from.` : 'Choose a mailbox to open it.'}</p>}
             {busy && !shown.length && <p className="small muted mlwait" role="status">One moment…</p>}
-            {box && !busy && !shown.length && !err && <p className="small muted mlwait" data-nomail>{found ? 'No letter with these words.' : 'No letters here.'}</p>}
+            {box && !busy && !shown.length && !err && <p className="small muted mlwait" data-nomail>{found ? 'No letter with these words.' : phone && unreadOnly ? 'No unread letters here.' : 'No letters here.'}</p>}
             <ul className="mlrows">
-              {shown.map((h) => (<SwipeRow key={h.id} className="mlswipe" onClick={() => void show(h)} actions={swipes(h)}>
-                <button type="button" className={`mlrow${h.seen ? '' : ' new'}${sel?.id === h.id ? ' on' : ''}`} name="mail-row" data-id={h.id}>
-                  <span className="mlwho"><span className="mlline">{inSent ? `To: ${h.to.map(short).join(', ') || '(nobody)'}` : short(h.from)}</span><span className="mlwhen">{when(h.date)}</span></span>
-                  <span className="mlsub"><span className="mlline">{h.subject || '(no subject)'}</span>{h.answered && <Icon d={I.reply} size={14} />}{h.files && <Icon d={M.clip} size={14} />}{h.flagged && <span className="mlstar"><Icon d={M.star} size={14} /></span>}</span>
+              {shown.map((h) => { const who = inSent ? h.to[0] : h.from, on = !!picked?.has(h.id); return (<SwipeRow key={h.id} className="mlswipe" onClick={() => (picked ? pick(h) : void show(h))} actions={picked ? [] : swipes(h)}>
+                <button type="button" className={`mlrow${h.seen ? '' : ' new'}${sel?.id === h.id ? ' on' : ''}${on ? ' picked' : ''}`} name="mail-row" data-id={h.id} aria-pressed={picked ? on : undefined}>
+                  <span className="mlmark" />
+                  {picked ? <span className="mlface mlcheck">{on && <Icon d={I.tick} size={20} stroke={2.4} />}</span> : <span className="mlface" style={{ background: tint(who) }} aria-hidden="true">{initial(who)}</span>}
+                  <span className="mlrowtext">
+                    <span className="mlwho"><span className="mlline">{inSent ? `To: ${h.to.map(short).join(', ') || '(nobody)'}` : short(h.from)}</span><span className="mlwhen">{when(h.date)}</span><span className="mlgo"><Icon d={I.chevron} size={13} stroke={2.2} /></span></span>
+                    <span className="mlsub"><span className="mlline">{h.subject || '(no subject)'}</span>{h.answered && <Icon d={I.reply} size={14} />}{h.files && <Icon d={M.clip} size={14} />}{h.flagged && <span className="mlstar"><Icon d={M.star} size={14} /></span>}</span>
+                    {h.preview && <span className="mlpre">{h.preview}</span>}
+                  </span>
                 </button>
-              </SwipeRow>))}
+              </SwipeRow>); })}
               {!found && list && list.heads.length < list.total && <li className="mlmoreat"><button className="secondary mlmore" name="mail-more" disabled={busy} onClick={more}>{busy ? 'One moment…' : `Older letters (${list.total - list.heads.length})`}</button></li>}
             </ul>
+            {bar && (picked ? <div className="mlbar mlmany">
+              <button name="mail-manyseen" disabled={!chosen.length} onClick={() => markMany(chosen, chosen.some((h) => !h.seen))}><Icon d={chosen.length && chosen.every((h) => h.seen) ? M.mail : M.open} size={21} />{chosen.length && chosen.every((h) => h.seen) ? 'Unread' : 'Read'}</button>
+              {!box.pop && <button name="mail-manymove" disabled={!chosen.length} onClick={() => setMoving(chosen)}><Icon d={I.folder} size={21} />Move</button>}
+              <button name="mail-manydelete" disabled={!chosen.length} onClick={() => removeMany(chosen)}><Icon d={I.trash} size={21} />Delete</button>
+            </div> : <div className="mlbar">
+              <button className="mlfab" name="mail-filter" aria-pressed={unreadOnly} aria-label="Only unread letters" title="Only unread letters" onClick={() => setUnreadOnly(!unreadOnly)}><Icon d={FILTER} /></button>
+              <form className="mlfind" onSubmit={(e) => { e.preventDefault(); void search(); }}>
+                <Icon d={I.search} size={19} />
+                <input name="mail-find" type="search" enterKeyHint="search" placeholder="Search" aria-label={box.pop ? 'Search senders and subjects' : `Search in ${folder.name}`} value={find} onChange={(e) => { setFind(e.target.value); if (!e.target.value) setFound(null); }} />
+              </form>
+              <button className="mlfab" name="mail-write" aria-label="Write a letter" title="Write a letter" onClick={() => setWrite(empty())}><Icon d={I.compose} /></button>
+            </div>)}
           </section>
           <section className="mlread">
             {!sel && <p className="small muted mlwait">Choose a letter to read it.</p>}
@@ -347,7 +411,7 @@ export default function Mail({ onClose }: { onClose: () => void }) {
       onSaved={(a, password, unkept, t) => { setForm(null); if (t) tokens.current.set(a.id, t); void Promise.resolve(enter(a, t ? token(a) : password)).then(() => { if (unkept) setNote(unkept); }); }} />}
     {leaving && <div className="toast undo mlundo" role="status">Moved to {trash?.name ?? 'the trash'}<button type="button" name="mail-undo" onClick={undo}>Undo</button></div>}
     {moving && box && <Small name="Move to" onClose={() => setMoving(null)}><div className="mlpick">
-      <MailFolders pick mailbox={box.account.id} folders={folders} at={folder.id} sign={sign} onFolder={(f) => { const h = moving; setMoving(null); if (f.id !== folder.id) move(h, f.id); }} />
+      <MailFolders pick mailbox={box.account.id} folders={folders} at={folder.id} sign={sign} onFolder={(f) => { const hs = moving; setMoving(null); if (f.id !== folder.id) moveMany(hs, f.id); }} />
     </div></Small>}
     {link && <LinkAsk href={link} onClose={() => setLink(null)} onWrite={(to) => { setLink(null); setWrite({ ...empty(), to }); }} />}
     {ask && <Ask onClose={() => setAsk(null)}>
@@ -598,13 +662,6 @@ function Reading({ disk, head, letter, folders, pop, onAnswer, onDelete, onFlag,
     const t = setTimeout(() => { if (!drawn()) setBare(true); }, 2500);
     return () => clearTimeout(t);
   }, [page]);
-  const fit = () => {
-    const f = frame.current, d = f?.contentDocument;
-    if (!f || !d) return;
-    f.style.height = `${Math.max(120, d.documentElement.scrollHeight)}px`;
-    // The frame may open nothing by itself: a press on a link comes here, and the window asks.
-    d.addEventListener('click', (e) => { e.preventDefault(); const a = (e.target as Element | null)?.closest?.('a[href]'); if (a) onLink(a.getAttribute('href')!); });
-  };
   const keep = (i: number) => { const f = files[i]; setRisky(null); void keepFile(new Blob([f.data], { type: 'application/octet-stream' }), nameIn(f)); };
   /** A file of a kind that can run is kept, on the device or on the Disk, only after a word: here the person knows who sent it. */
   const careful = (i: number, to: (i: number) => void) => (isRisky(files[i]) ? setRisky({ i, to }) : to(i));
@@ -638,8 +695,7 @@ function Reading({ disk, head, letter, folders, pop, onAnswer, onDelete, onFlag,
       </p>}
       {page && bare && <p className="small muted" data-mailbare>This browser did not show the letter as its sender made it. Here is its text.</p>}
       {page && bare ? <Text text={letter.text.trim() ? letter.text : plainOf(letter.html)} onLink={onLink} /> : page
-        // It may run nothing: no allow-scripts. allow-same-origin only lets this window measure it and catch the presses on links.
-        ? <iframe ref={frame} className="mlframe" name="mail-frame" title="The letter" sandbox="allow-same-origin" referrerPolicy="no-referrer" srcDoc={framed(page.html)} onLoad={fit} />
+        ? <LetterFrame page={framed(page.html)} frame={frame} onLink={onLink} />
         : <Text text={letter.text} onLink={onLink} />}
       {files.length > 0 && <div className="mlfiles">
         {files.map((f, i) => <span key={i} className="mlfileof"><button className="secondary mlfile" name="mail-file" title="Save this file" onClick={() => careful(i, keep)}><Icon d={I.file} size={18} /><span className="mlline">{nameIn(f)}</span><span className="small muted">{size(f.data.length)}</span></button><button className="round flat" name="mail-file-disk" aria-label={`Save ${nameIn(f)} to the Disk`} title="Save to the Disk" onClick={() => careful(i, (n) => void toDisk(n))}><Icon d={DISK_SIGN} size={18} /></button></span>)}
@@ -659,7 +715,8 @@ function Reading({ disk, head, letter, folders, pop, onAnswer, onDelete, onFlag,
 /** A letter of plain text; web addresses in it become links that ask first. */
 function Text({ text, onLink }: { text: string; onLink: (href: string) => void }) {
   const parts = text.split(/(https?:\/\/[^\s<>"')\]]+)/g);
-  return <pre className="mltext">{parts.map((p, i) => (i % 2 ? <button key={i} className="link" onClick={() => onLink(p)}>{p}</button> : p))}</pre>;
+  const zoom = useTextZoom();
+  return <pre className="mltext" ref={zoom.ref} style={{ fontSize: zoom.size }}>{parts.map((p, i) => (i % 2 ? <button key={i} className="link" onClick={() => onLink(p)}>{p}</button> : p))}</pre>;
 }
 /** Where a link leads is said before it is opened: what a letter shows as its text proves nothing. */
 function LinkAsk({ href, onClose, onWrite }: { href: string; onClose: () => void; onWrite: (to: string) => void }) {

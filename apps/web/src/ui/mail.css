@@ -28,8 +28,9 @@
 .mlnote { padding: 8px 12px; border-radius: 10px; background: var(--hover); cursor: pointer; }
 .mlwait { padding: 24px 16px; text-align: center; }
 .mlrows { display: flex; flex-direction: column; }
-.mlrow { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 10px 14px; border-radius: 0; background: none; color: var(--text); text-align: left; border-bottom: 1px solid var(--border); font-weight: 400; min-width: 0; }
+.mlrow { display: flex; width: 100%; padding: 10px 14px; border-radius: 0; background: none; color: var(--text); text-align: left; border-bottom: 1px solid var(--border); font-weight: 400; min-width: 0; }
 .mlrow:hover, .mlrow.on { background: var(--hover); }
+.mlrowtext { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; } .mlmark, .mlface, .mlpre, .mlgo { display: none; }
 .mlwho, .mlsub { display: flex; align-items: center; gap: 8px; min-width: 0; width: 100%; } .mlwho .mlline, .mlsub .mlline { flex: 1; }
 .mlwho { font-size: 14.5px; } .mlsub { font-size: 13.5px; color: var(--muted); } .mlsub svg { flex: none; }
 .mlwhen { flex: none; font-size: 12.5px; color: var(--muted); font-weight: 400; }
@@ -39,6 +40,25 @@
 .mlmoreat { display: flex; flex-direction: column; } .mlmore { margin: 12px; }
 /* A letter moves aside under a finger, as a chat does (SwipeRow.tsx). */
 .mlrows { list-style: none; margin: 0; padding: 0; } .mlswipe { position: relative; overflow: hidden; touch-action: pan-y; } .mlswipe .swipebody { padding: 0; background: var(--panel); } .mlswipe .swipeacts .star { background: #b98512; }
+/* Round signs with their word beneath, and the letter drawn aside as a card. */
+.mlswipe .swipeacts { align-items: center; } .mlswipe .swipeacts button, .mlswipe .swipeacts .star { background: none; color: var(--muted); gap: 5px; }
+.mlswipe .swipeacts button svg { box-sizing: content-box; padding: 12px; border-radius: 50%; color: #fff; background: #6b7785; }
+.mlswipe .swipeacts .star svg { background: #dd9433; } .mlswipe .swipeacts .archive svg { background: #3d8a5f; } .mlswipe .swipeacts .delete svg { background: var(--danger); }
+.mlswipe.swiped .swipebody { border-radius: 0 18px 18px 0; background: var(--hover); }
+.mlhead { display: flex; flex-direction: column; min-width: 0; line-height: 1.25; } .mlhead .small { font-weight: 400; }
+.mlpill { flex: none; padding: 7px 14px; border-radius: 999px; background: var(--hover); color: var(--text); font-size: 14.5px; font-weight: 600; }
+.mlpopback { position: absolute; inset: 0; z-index: 4; } .mlwin { position: relative; }
+.mlpop { position: absolute; z-index: 5; top: calc(54px + env(safe-area-inset-top)); right: 10px; min-width: 250px; display: flex; flex-direction: column; padding: 6px; border-radius: 14px; background: var(--panel); border: 1px solid var(--border); box-shadow: 0 12px 40px rgba(0,0,0,.5); }
+.mlpop button { display: flex; align-items: center; gap: 12px; padding: 11px 12px; border-radius: 10px; background: none; color: var(--text); text-align: left; font-weight: 400; } .mlpop button:hover { background: var(--hover); } .mlpop button svg { color: var(--muted); flex: none; }
+/* What floats over the end of a phone's list: only unread ones, the search, a new letter; or what is done with the chosen letters. */
+.mlbar { position: sticky; bottom: 0; z-index: 2; margin-top: auto; display: flex; align-items: center; gap: 10px; padding: 14px 14px 12px; pointer-events: none; background: linear-gradient(transparent, var(--panel) 85%); }
+.mlbar > * { pointer-events: auto; }
+.mlfab, .mlbar .mlfind { height: 48px; border-radius: 24px; border: 1px solid var(--border); background: color-mix(in srgb, var(--panel) 78%, transparent); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); box-shadow: 0 4px 18px rgba(0,0,0,.28); color: var(--text); }
+.mlfab { flex: none; width: 48px; padding: 0; display: grid; place-items: center; } .mlfab[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.mlbar .mlfind { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 14px; } .mlbar .mlfind svg { flex: none; color: var(--muted); }
+.mlbar .mlfind input { flex: 1; min-width: 0; width: auto; height: 100%; padding: 0; border: 0; background: none; box-shadow: none; outline: none; font-size: 16px; color: var(--text); }
+.mlmany { justify-content: space-around; background: var(--panel); border-top: 1px solid var(--border); padding: 8px 10px; }
+.mlmany button { display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 76px; padding: 6px 8px; background: none; color: var(--accent); font-size: 12.5px; font-weight: 500; } .mlmany button:disabled { color: var(--muted); opacity: .6; }
 .toast.mlundo { z-index: 60; bottom: calc(20px + env(safe-area-inset-bottom)); white-space: nowrap; } .mlpick { display: flex; flex-direction: column; gap: 2px; max-height: 60vh; overflow-y: auto; }
 .mlletter { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 24px; min-width: 0; }
 .mlsubject { margin: 0; font-size: 19px; line-height: 1.3; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
@@ -48,8 +68,12 @@
 .mlblocked .link { display: inline; padding: 0; font: inherit; white-space: nowrap; }
 .mlblocked { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--hover); }
 /* A letter is written for white paper, whatever the skin. */
-.mlframe { width: 100%; min-height: 120px; border: 1px solid var(--border); border-radius: 12px; background: #fff; display: block; }
-.mltext { margin: 0; font: inherit; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+/* Two fingers make it larger and smaller (ui/MailZoom.tsx): the frame keeps its size and is drawn in another. */
+.mlzoomer { overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; max-width: 100%; border: 1px solid var(--border); border-radius: 12px; background: #fff; }
+.mlsized { position: relative; min-width: 100%; min-height: 120px; overflow: hidden; }
+.mlframe { width: 100%; min-height: 120px; border: 0; background: #fff; display: block; transform-origin: 0 0; }
+.mlcover { position: absolute; inset: 0; touch-action: pan-x pan-y; }
+.mltext { touch-action: pan-x pan-y; margin: 0; font: inherit; font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
 .mltext .link { display: inline; padding: 0; font: inherit; text-align: left; overflow-wrap: anywhere; }
 .mlfiles { display: flex; flex-wrap: wrap; gap: 8px; }
 .mlfile { display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 7px 11px; border-radius: 10px; font-size: 13.5px; font-weight: 400; min-width: 0; } span.mlfile { background: var(--hover); padding-right: 4px; }
@@ -72,6 +96,17 @@
   .mlwin[data-pane="side"] .mlside, .mlwin[data-pane="list"] .mllist { display: flex; } .mlwin[data-pane="read"] .mlread { display: block; }
   .mlfield > span { width: 74px; } .mlserver { grid-template-columns: 1fr 70px; } .mlserver > label:first-child { grid-column: 1 / -1; }
   .mlletter { padding: 14px 14px 24px; }
+  /* The list of a phone: the sender's sign, a dot for an unread letter, and the letter's first words. */
+  .mlrow { align-items: flex-start; gap: 9px; padding: 0 0 0 5px; border-bottom: 0; }
+  .mlmark { display: block; flex: none; width: 9px; height: 9px; margin-top: 27px; border-radius: 50%; } .mlrow.new .mlmark { background: var(--accent); } .mlrow.new .mlwho::before { display: none; }
+  .mlface { display: grid; place-items: center; flex: none; width: 42px; height: 42px; margin-top: 11px; border-radius: 12px; color: #fff; font-size: 18px; font-weight: 600; line-height: 1; }
+  .mlcheck { border-radius: 50%; border: 2px solid var(--muted); background: none; box-sizing: border-box; } .mlrow.picked .mlcheck { background: var(--accent); border-color: var(--accent); }
+  .mlrowtext { gap: 1px; padding: 10px 12px 10px 2px; border-bottom: 1px solid var(--border); }
+  .mlwho { font-size: 16.5px; font-weight: 600; gap: 6px; } .mlwhen { font-size: 14px; } .mlgo { display: inline-flex; flex: none; color: var(--muted); opacity: .7; }
+  .mlsub, .mlrow.new .mlsub { font-size: 15px; color: var(--text); font-weight: 400; }
+  .mlpre { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-size: 14.5px; line-height: 1.35; color: var(--muted); font-weight: 400; overflow-wrap: anywhere; }
+  .mlrow.picked { background: var(--hover); }
+  .toast.mlundo { bottom: calc(84px + env(safe-area-inset-bottom)); }
 }
 
 .mlaway { margin: 0; padding: 8px 12px; border-radius: 10px; background: color-mix(in srgb, #d98a00 18%, transparent); }

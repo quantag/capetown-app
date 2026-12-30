@@ -92,7 +92,13 @@ export function imapd(box, cert, start = false, opts = {}) {
         const seq = list().indexOf(m) + 1, parts = [`UID ${m.uid}`, `FLAGS (${[...m.flags].join(' ')})`, `RFC822.SIZE ${m.raw.length}`, `INTERNALDATE "${DATE(m.date)}"`];
         void withUid;
         if (/BODY\.PEEK\[\]/i.test(what)) { io.write(`* ${seq} FETCH (${parts[0]} BODY[] {${m.raw.length}}\r\n`); io.write(m.raw); io.write(')\r\n'); }
-        else { const h = head(m); io.write(`* ${seq} FETCH (${parts.join(' ')} BODY[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID CONTENT-TYPE)] {${h.length}}\r\n`); io.write(h); io.write(')\r\n'); }
+        else {
+          // The head, and the beginning of the body where it is asked for, cut off wherever the count ends.
+          const h = head(m), cut = /BODY\.PEEK\[TEXT\]<0\.(\d+)>/i.exec(what), t = cut ? m.raw.subarray(h.length, h.length + Number(cut[1])) : null;
+          io.write(`* ${seq} FETCH (${parts.join(' ')} BODY[HEADER.FIELDS (FROM TO CC SUBJECT DATE MESSAGE-ID CONTENT-TYPE CONTENT-TRANSFER-ENCODING)] {${h.length}}\r\n`); io.write(h);
+          if (t) { io.write(` BODY[TEXT]<0> {${t.length}}\r\n`); io.write(t); }
+          io.write(')\r\n');
+        }
       }
     };
     /** A command may carry texts of a given length: they are asked for one by one. */
@@ -159,7 +165,7 @@ export function pop3d(box, cert, start = false) {
       if (cmd === 'LIST') return io.write(`+OK\r\n${live().map(([n, x]) => `${n} ${x.raw.length}\r\n`).join('')}.\r\n`);
       if (cmd === 'UIDL') return io.write(`+OK\r\n${live().map(([n, x]) => `${n} id${x.uid}\r\n`).join('')}.\r\n`);
       if (!m || gone.has(m)) return io.write('-ERR no such letter\r\n');
-      if (cmd === 'TOP') { io.write('+OK\r\n'); return io.write(dotted(m.raw.subarray(0, m.raw.indexOf('\r\n\r\n') + 4))); }
+      if (cmd === 'TOP') { const h = m.raw.indexOf('\r\n\r\n') + 4, body = m.raw.subarray(h).toString('latin1').split('\r\n').slice(0, Number(l.split(' ')[2]) || 0).join('\r\n'); io.write('+OK\r\n'); return io.write(dotted(Buffer.concat([m.raw.subarray(0, h), Buffer.from(body, 'latin1')]))); }
       if (cmd === 'RETR') { io.write('+OK\r\n'); return io.write(dotted(m.raw)); }
       if (cmd === 'DELE') { gone.add(m); return io.write('+OK\r\n'); }
       io.write('-ERR unknown\r\n');
