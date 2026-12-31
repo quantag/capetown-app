@@ -34,7 +34,6 @@ import { DayPick } from './DayPick';
 import { isBirth, type BirthFor } from '../lib/birth';
 import { myPage } from '../lib/page';
 import { Moderation } from './Moderation';
-import { Backend } from './Backend';
 import { ScreenTime } from './ScreenTime';
 import { modMe } from '../lib/moderation';
 import type { DiskRoom } from '../lib/disk/room';
@@ -139,6 +138,11 @@ export function Settings({ onTab, start, onOpenChat, business }: { onTab?: (t: S
         <b>{me.public ? 'Your profile is public' : 'Your profile is private'}</b>
         <span className="muted small">{me.public ? 'Each part below says whether it is Public. Change the profile itself in Privacy and Security.' : 'Nothing here is public. People who find you by @username or exact email see "Profile is private" and can write to you.'}</span>
       </div>
+      {/* The first thing here: the address to give to people. */}
+      <h5 className="grouptitle" data-mylinktitle>Your link</h5>
+      {me.username
+        ? <><MyLink link={profileLink(me.username)} /><p className="groupnote">{!me.public ? 'Share it with anyone. While your profile is private it shows your @username, "Profile is private" and a Message button, and nothing else.' : engine.config.publicProfiles ? 'Share it with anyone: your page opens at this address, also without an account. Under Public page below you choose what is on it.' : 'Your profile opens at this address for anyone who is signed in to GateCape.'}</p></>
+        : <p className="groupnote" data-nolink>Choose a @username below, and you get a short link to share, like {profileLink('yourname').replace(/^https?:\/\//, '')}.</p>}
       <Gallery userId={me.id} />
       <div className="group pad">
         <div className="field"><span className="muted small">{me.own ? 'Name' : 'Name (from your sign-in)'} {me.public && engine.config.profilePage ? null : <Vis kind={me.public ? 'public' : 'known'} />}</span><b>{me.name}</b>{me.own && <button className="link" name="changename" onClick={() => { const n = prompt('Your name', me.name)?.trim(); if (n && n !== me.name) { setError(null); engine.setName(n).catch((e) => setError(e.message)); } }}>Change</button>}</div>
@@ -160,10 +164,7 @@ export function Settings({ onTab, start, onOpenChat, business }: { onTab?: (t: S
         <button disabled={nick.trim().replace(/^@/, '') === (me.username ?? '')}>Save</button>
       </form>
       <p className="groupnote">{nickMsg ?? '3 to 32 letters, digits or _. People find you by your @username. With a private profile they see the @username and "Profile is private", nothing else, until you answer them.'}</p>
-      {me.username && (me.public
-        ? <><MyLink link={profileLink(me.username)} /><p className="groupnote">{engine.config.publicProfiles ? 'Your page opens at this address for anyone, also without an account. Below you choose what is on it.' : 'Your profile opens at this address for anyone who is signed in to GateCape.'}</p>
-          {engine.config.profilePage && <><h5 className="grouptitle">Public page <Vis kind="public" /></h5><PageForm onError={setError} /></>}</>
-        : <><MyLink link={profileLink(me.username)} /><p className="groupnote">Your address. While your profile is private it shows your @username, "Profile is private" and a Message button, and nothing else.</p></>)}
+      {me.username && me.public && engine.config.profilePage && <><h5 className="grouptitle">Public page <Vis kind="public" /></h5><PageForm onError={setError} /></>}
       <h5 className="grouptitle">About and status <Vis kind="chats" /></h5>
       <AboutForm onError={setError} />
       <p className="groupnote">A short line about you and one emoji next to your name. They go to the people who may see your photo, end-to-end encrypted.</p>
@@ -277,7 +278,6 @@ export function Settings({ onTab, start, onOpenChat, business }: { onTab?: (t: S
   if (page === 'signins') return sub('Sign-in Methods', <SignIns />);
   if (page === 'passkeys') return sub('Passkeys', <Passkeys />);
   if (page === 'moderation') return sub('Moderation', <Moderation />);
-  if (page === 'backend') return sub('Backend', <Backend />);
   if (page === 'business') return sub('Businesses', <Suspense fallback={<p className="groupnote">Loading…</p>}><Businesses start={business} onOpenChat={(id) => onOpenChat?.(id)} /></Suspense>);
   if (page === 'appuse') return sub('App Use', <Suspense fallback={<p className="groupnote">Loading…</p>}><AppUse /></Suspense>);
   if (page === 'screentime') return sub('Screen Time', <ScreenTime />);
@@ -442,7 +442,6 @@ export function Settings({ onTab, start, onOpenChat, business }: { onTab?: (t: S
         {engine.config.businesses && !me.official && <Row icon={<Tile d={I.group} color="#c2410c" />} label="Businesses" value={engine.myBusinesses.some((b) => b.state === 'invited') ? 'Invitation' : engine.myBusinesses.length || undefined} onClick={() => setPage('business')} />}
         {engine.config.screenTime && <Row icon={<Tile d={I.clock} color="#5b6cff" />} label="Screen Time" onClick={() => setPage('screentime')} />}
         {staffRow && <Row icon={<Tile d={I.shield} color="#c2410c" />} label="Moderation" onClick={() => setPage('moderation')} />}
-        {engine.config.backend && engine.role === 'admin' && <Row icon={<Tile d={I.server} color="#0f6e8c" />} label="Backend" onClick={() => setPage('backend')} />}
       </div>
       <div className="group">
         <Row icon={<Tile d={I.info} color="#3390ec" />} label="Help" onClick={() => setPage('help')} />

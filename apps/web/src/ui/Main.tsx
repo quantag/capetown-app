@@ -44,7 +44,7 @@ import { SharedToMe } from './ShareLinks';
 import { RecordOffer } from './RecordOffer';
 import { WorkOffer } from './KeepWork';
 import { MAX_ACCOUNTS, accounts, addAccount, answerOn, otherAccounts, otherUnread, rememberActive, switchTo, takeAnswer, type BackgroundCall } from '../lib/accounts';
-import { onProfileLink, takeProfileLink } from '../lib/profileLink';
+import { onProfileLink, shortLinks, takeProfileLink } from '../lib/profileLink';
 import { INVITE_GAMES, LIVE_INVITES, takeInvite, type InviteGame } from '../lib/invite';
 import { RacePlay } from './Race';
 import { SeekSign } from './Seek';
@@ -95,6 +95,8 @@ const TAB_ICONS: Record<Tab, ReactNode> = { contacts: I.user, calls: I.phone, ch
 export function Main() {
   const [storyOwner, setStoryOwner] = useState<string | null>(null);
   useEngine();
+  // Links to profiles are given out in their shortest form while the server says that address works.
+  shortLinks(engine.configFresh && !!engine.config.shortLink);
   const [open, setOpen] = useState<string | null>(null);
   const [modal, setModal] = useState<'new' | 'group' | 'channel' | 'browse' | 'channels' | null>(null);
   const [call, setCall] = useState<CallState | null>(null);
@@ -165,6 +167,7 @@ export function Main() {
   // The Install strip above the chat list, and the window it opens. Hidden once, it stays hidden on this device.
   useInstall();
   const [installDlg, setInstallDlg] = useState(false);
+  const [restoredAsk, setRestoredAsk] = useState(false);
   const [installHidden, setInstallHidden] = useState(() => { try { return localStorage.getItem('capetown.install.hide') === '1'; } catch { return false; } });
   const [bgChat, setBgChat] = useState<string | null>(null);
   const stars = useFavorites();
@@ -748,6 +751,19 @@ export function Main() {
             )}
         {!call && <AddedDevices onDevices={() => { setSettingsStart('devices'); setTab('settings'); }} />}
         {!call && <RecoveryKeyLine />}
+        {/* The server came back from a copy that is older than this sign-in (engine.restored). Nothing is erased by itself. */}
+        {engine.restored && engine.session?.approved && !call && (restoredAsk ? (
+          <div className="installbar restoredbar" role="alertdialog" aria-label="Sign in again">
+            <span className="grow">Signing in again erases the chats kept on this device. Messages exist only on devices: what is erased here is gone, unless another device of yours still has it.</span>
+            <button name="restoredkeep" autoFocus onClick={() => setRestoredAsk(false)}>Keep reading</button>
+            <button name="restorederase" className="danger" onClick={() => engine.signInAgain().catch(console.error)}>Erase and sign in again</button>
+          </div>
+        ) : (
+          <div className="installbar restoredbar" role="alert">
+            <span className="grow">The server was restored from an earlier copy and does not know this sign-in. Your chats here can still be read, but nothing is sent or received.</span>
+            <button name="signinagain" onClick={() => setRestoredAsk(true)}>Sign in again</button>
+          </div>
+        ))}
         {!call && <SignInNotices onOpen={(page) => { setSettingsStart(page); setTab('settings'); }} />}
         {/* Not on a computer at the new address: whoever comes from the old one has GateCape installed already and would wonder which to remove. It stays in the menu. */}
         {tab === 'chats' && wantInstall() && !movedHere() && !(appSite() && !handheld()) && !installHidden && !call && (
@@ -1193,7 +1209,7 @@ function ApproveDevice({ d, onScan }: { d: PendingDevice; onScan: () => void }) 
         <header><b>New sign-in</b></header>
         <div className="body">
           {d.viaCode && <p className="viacode"><b>A sign-in code was used just now.</b> This device came in with a code made on one of your devices. You will confirm with your passkey.</p>}
-          <p><b>{d.name || 'A new device'}</b> wants to sign in to your account.</p>
+          <p><b>{d.name || 'A new device'}</b> wants to sign in to your account{engine.session?.user ? <> <b data-approve-account>{engine.session.user.name}{engine.session.user.username ? ` @${engine.session.user.username}` : ''}</b></> : ''}.</p>
           <p className="muted small">If this is you, enter the code shown on that device. If it isn't you, deny it: it will get no access to your chats.</p>
           <input placeholder="Code shown on the new device" value={code} onChange={(e) => setCode(e.target.value)} inputMode="numeric" autoComplete="one-time-code" autoCorrect="off" spellCheck={false} autoFocus />
           {!d.viaCode && <button type="button" className="link" name="scaninstead" onClick={onScan}>Scan its QR code instead</button>}

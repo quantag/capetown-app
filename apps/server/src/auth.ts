@@ -84,7 +84,24 @@ async function mayJudgeSessions(): Promise<void> {
   if (!hasAccounts) throw Object.assign(new Error('the database has no accounts'), { statusCode: 503, code: 'EMPTY_DATABASE' });
 }
 
-export async function sessionFromToken(token: string | undefined): Promise<Session | null> {
+/**
+ * For 30 days after the database was brought back from a copy (RESTORED_AT), a session it does not know is not
+ * proof that the device was signed out: it may have signed in after the copy was made, and a device that hears
+ * "no such session" erases its chats. Such a device is told to wait (503 RESTORED): it erases nothing and shows
+ * "sign in again". One exception: the device names itself (the header x-device), and if the database knows that
+ * device as removed, it gets the plain "no" as always, so a removed (stolen) phone still erases itself. The id is
+ * only a claim, and that is enough: it can make an honest app erase or wait and opens nothing.
+ * The other side of it: an expired session also waits during these 30 days.
+ */
+const RESTORED_DAYS = 30;
+const DEVICE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+async function restoredStop(device: string | undefined): Promise<void> {
+  if (!config.restoredAt || Date.now() / 1000 - config.restoredAt > RESTORED_DAYS * 86400) return;
+  if (device && DEVICE_ID.test(device) && (await pool.query('SELECT 1 FROM devices WHERE id=$1 AND revoked_at IS NOT NULL', [device])).rowCount) return;
+  throw Object.assign(new Error('This server was restored from a copy. Sign in again.'), { statusCode: 503, code: 'RESTORED' });
+}
+
+export async function sessionFromToken(token: string | undefined, device?: string): Promise<Session | null> {
   if (!token) return null;
   const h = sha256(token);
   const { rows } = await pool.query(
@@ -100,7 +117,7 @@ export async function sessionFromToken(token: string | undefined): Promise<Sessi
     [h],
   );
   const r = rows[0];
-  if (!r) { await mayJudgeSessions(); return null; }
+  if (!r) { await mayJudgeSessions(); await restoredStop(device); return null; }
   if (r.revoked_at) return null;
   if (r.linked && r.link_late) {
     // Not approved in time: the sign-in from a code ends, and the device it registered goes with it.
@@ -145,11 +162,13 @@ function bearer(req: FastifyRequest): string | undefined {
   const h = req.headers.authorization;
   return h?.startsWith('Bearer ') ? h.slice(7) : undefined;
 }
+/** The device the app says it is (see restoredStop). Never used to decide who somebody is. */
+const claimed = (req: FastifyRequest): string | undefined => (typeof req.headers['x-device'] === 'string' ? req.headers['x-device'] : undefined);
 
 export const bearerOf = (req: FastifyRequest): string | undefined => bearer(req) ?? undefined;
 
 export async function requireUser(req: FastifyRequest, reply: FastifyReply) {
-  const s = await sessionFromToken(bearer(req));
+  const s = await sessionFromToken(bearer(req), claimed(req));
   if (!s) return reply.code(401).send({ error: 'unauthorized' });
   if (suspendedStop(req, reply, s)) return reply;
   if (s.bare && !bareAllowed(req)) return reply.code(403).send(PASSKEY_FIRST);
@@ -160,7 +179,7 @@ export async function requireUser(req: FastifyRequest, reply: FastifyReply) {
 
 /** Requires a registered, approved (certified) device. */
 export async function requireDevice(req: FastifyRequest, reply: FastifyReply) {
-  const s = await sessionFromToken(bearer(req));
+  const s = await sessionFromToken(bearer(req), claimed(req));
   if (!s) return reply.code(401).send({ error: 'unauthorized' });
   if (suspendedStop(req, reply, s)) return reply;
   if (s.bare && !bareAllowed(req)) return reply.code(403).send(PASSKEY_FIRST);

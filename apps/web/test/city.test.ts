@@ -211,3 +211,18 @@ describe('what stands about in the village', () => {
     for (const d of allDoors(c)) { const [x, z] = settle(c, d.sx, d.sz); expect(Math.hypot(x - d.sx, z - d.sz)).toBeLessThan(1e-6); }
   });
 });
+
+import { pictureFor } from '../src/lib/city/detail';
+describe('detail of the picture', () => {
+  const pc = { hand: false, headset: false, weak: false };
+  it('Auto: the full picture on a computer, the lighter one on a phone, in a headset, and where it was too much before', () => {
+    expect(pictureFor('auto', pc).light).toBe(false);
+    for (const on of [{ ...pc, hand: true }, { ...pc, headset: true }, { ...pc, weak: true }]) expect(pictureFor('auto', on).light).toBe(true);
+  });
+  it('each level is no heavier than the next', () => {
+    expect(pictureFor('low', pc)).toMatchObject({ light: true, smooth: false }); expect(pictureFor('low', pc).scale).toBeLessThan(1);
+    expect(pictureFor('medium', pc)).toMatchObject({ light: true, scale: 1 });
+    expect(pictureFor('high', { ...pc, hand: true })).toMatchObject({ light: false, scale: 1, adapt: false });
+  });
+  it('a headset never gets the full picture', () => { expect(pictureFor('high', { ...pc, headset: true }).light).toBe(true); });
+});

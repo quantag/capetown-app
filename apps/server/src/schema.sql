@@ -74,6 +74,10 @@ ALTER TABLE conversations ALTER COLUMN created_by DROP NOT NULL; -- cleared when
 -- group; the server knows just that it is a channel, so that an ordinary group can never be turned into one.
 ALTER TABLE conversations ADD COLUMN IF NOT EXISTS channel boolean NOT NULL DEFAULT false;
 
+-- Set on every chat when the database is brought back from a copy (deploy/mirror/mirror.py, restore-all): devices may
+-- be ahead of this database, see the commit route.
+ALTER TABLE conversations ADD COLUMN IF NOT EXISTS restored_at timestamptz;
+
 -- SHA-256 of the commit the server accepted at each epoch. A device whose connection dropped while it submitted
 -- a commit asks for it to learn whether its own commit was the one accepted. Rows are deleted after 30 days.
 CREATE TABLE IF NOT EXISTS conversation_commits (
@@ -946,4 +950,38 @@ CREATE TABLE IF NOT EXISTS file_mirror (
   bytes bigint NOT NULL,
   free  bigint NOT NULL,
   note  text NOT NULL DEFAULT ''          -- what is wrong, if anything is
+);
+-- For the admin's app Server: how large the drive there is, and the most the mirror may take of it. 0: not known.
+ALTER TABLE file_mirror ADD COLUMN IF NOT EXISTS total bigint NOT NULL DEFAULT 0;
+ALTER TABLE file_mirror ADD COLUMN IF NOT EXISTS room bigint NOT NULL DEFAULT 0;
+
+-- The picture of all servers for the admin's app Server: which server runs which service, and what one server does
+-- for another. A server's id is never its address: "main" is the first server, the others get theirs when they are
+-- added (deploy/mirror, deploy/nodes.sh). `name` is the admin's own name for it (control.ts); nothing else is written
+-- by the API. The programs on the first server that look after a service write its row (deploy/mirror/mirror.py).
+CREATE TABLE IF NOT EXISTS servers (
+  id   text PRIMARY KEY CHECK (id ~ '^[a-z0-9][a-z0-9-]{0,39}$'),
+  name text NOT NULL DEFAULT '' CHECK (char_length(name) <= 40),
+  at   timestamptz NOT NULL DEFAULT now(),
+  note text NOT NULL DEFAULT ''
+);
+-- kind: 'mirror' (holds every uploaded file of `of`), 'room' (adds room for files), 'dbcopy' (takes the encrypted
+-- copies of the database of `of`); later the kinds of the service nodes. state: 'ok', 'off', 'emptying', 'failed';
+-- whether it is late is for the reader to say, from `at` (when the service last answered; NULL: never).
+-- facts: numbers by name (files, bytes, free, total, room, trial ...), no addresses and no paths.
+CREATE TABLE IF NOT EXISTS services (
+  server text NOT NULL REFERENCES servers(id) ON UPDATE CASCADE ON DELETE CASCADE,
+  kind   text NOT NULL CHECK (kind ~ '^[a-z]{1,16}$'),
+  of     text NOT NULL DEFAULT '',
+  state  text NOT NULL DEFAULT 'ok' CHECK (state IN ('ok', 'off', 'emptying', 'failed')),
+  at     timestamptz,
+  note   text NOT NULL DEFAULT '',
+  facts  jsonb NOT NULL DEFAULT '{}',
+  PRIMARY KEY (server, kind)
+);
+-- How many servers must hold each uploaded file. No row: one, there is only the first server.
+CREATE TABLE IF NOT EXISTS storage_policy (
+  id        int PRIMARY KEY CHECK (id = 1),
+  copies    int NOT NULL CHECK (copies BETWEEN 1 AND 3),
+  changed_at timestamptz NOT NULL DEFAULT now()
 );

@@ -7,7 +7,7 @@ import { setMusic } from '../gameMusic';
 import { setSound } from '../gameSound';
 import { setMessageSound } from '../messageSound';
 import { setAnimWanted } from '../animEmoji';
-import { ownKey } from '../accounts';
+import { dbName, ownKey } from '../accounts';
 import { LOOK_KEY } from '../figure/look';
 import { FULL, FULL_OK, putFull } from '../fullWindow';
 import { COLS, COLS_OK, putCols } from '../mailCols';
@@ -111,7 +111,7 @@ export function withRecords(game: string, here: unknown, came: Record<string, un
 const together = (here: string | null, came: string | null) => [...new Set(`${here ?? ''} ${came ?? ''}`.split(' ').filter(Boolean))].sort().join(' ') || null;
 const onOff = (v: string | null) => v === null || v === 'off';
 /** The choices in the browser's own store: what a value may be, and how it is put in force. Without `set` it is written as it is. */
-const LOCAL: Record<string, { ok: (v: string | null) => boolean; set?: (v: string | null) => void; /** What is here stays, and what comes is added. */ join?: (here: string | null, came: string | null) => string | null }> = {
+const LOCAL: Record<string, { ok: (v: string | null) => boolean; /** Where it is kept, when that is not under its own name. */ at?: () => string; set?: (v: string | null) => void; /** What is here stays, and what comes is added. */ join?: (here: string | null, came: string | null) => string | null }> = {
   'capetown.theme': { ok: (v) => v === null || v === 'light', set: (v) => setTheme(v === 'light' ? 'light' : 'dark') },
   'capetown.skin': { ok: (v) => v === null || SKINS.some((k) => k.id === v), set: (v) => setSkin((v ?? 'classic') as Skin) },
   'capetown.gamemusic': { ok: onOff, set: (v) => setMusic(v !== 'off') },
@@ -149,6 +149,9 @@ const LOCAL: Record<string, { ok: (v: string | null) => boolean; set?: (v: strin
   'capetown.db.rows': { ok: (v) => v === null || v === '50' || v === '200' || v === '1000' },
   // How FM shows its panels, and in which order (lib/fm/look.ts).
   'capetown.fm': { ok: (v) => v === null || /^(brief|full)\.(name|type|size|time)\.(up|down)$/.test(v) },
+  // How the Calendar and Tasks were last looked at.
+  'capetown.calview': { ok: (v) => v === null || v === 'month' || v === 'week' || v === 'day' || v === 'list', at: () => `${dbName()}.calview` },
+  'capetown.tasks.view': { ok: (v) => v === null || /^[A-Za-z0-9_-]{1,80}$/.test(v), at: () => `${dbName()}.tasks.view` },
   'capetown.code.wrap': { ok: (v) => v === null || v === '0' || v === '1' },
   // How eBook shows a page (lib/ebook/look.ts, which checks every piece of it again when it reads it).
   'capetown.ebook.look': { ok: (v) => { if (v === null) return true; try { const o = JSON.parse(v); return v.length <= 300 && !!o && typeof o === 'object' && !Array.isArray(o) && Object.values(o).every((x) => typeof x === 'number' || (typeof x === 'string' && x.length <= 12)); } catch { return false; } } },
@@ -167,7 +170,8 @@ const scopeOk = (s: string) => s === 'all' || /^[A-Za-z0-9_-]{1,80}$/.test(s);
 /** A photo as the app itself makes one for a background: a JPEG, PNG or WebP picture inside the address, nothing else. */
 const photoOk = (p: unknown): p is string => typeof p === 'string' && p.length <= KEPT_LIMIT && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(p);
 const rule = (k: string) => (Object.hasOwn(LOCAL, k) ? LOCAL[k] : undefined);
-const local = (k: string): string | null => { try { return localStorage.getItem(ownKey(k)); } catch { return null; } };
+const place = (k: string): string => rule(k)?.at?.() ?? ownKey(k);
+const local = (k: string): string | null => { try { return localStorage.getItem(place(k)); } catch { return null; } };
 
 interface State { /** The version of each thing. */ v: Record<string, number>; /** What each was when it was last looked at, in a few letters. */ h: Record<string, string>; owed: string[]; /** Everything was looked at once: what appears from now on is new. */ seen?: true }
 const KEY = 'kept-sync', WAIT = 15_000, LOOK_MS = 20_000;
@@ -231,7 +235,7 @@ async function put(id: string, d: unknown): Promise<boolean> {
     const k = id.slice(2), r = rule(k);
     if (!r || !(d === null || typeof d === 'string') || !r.ok(d)) return false;
     const v = r.join ? r.join(local(k), d) : d;
-    if (r.set) r.set(v); else if (v === null) localStorage.removeItem(ownKey(k)); else localStorage.setItem(ownKey(k), v);
+    if (r.set) r.set(v); else if (v === null) localStorage.removeItem(place(k)); else localStorage.setItem(place(k), v);
     return true;
   }
   if (id.startsWith('s:')) {

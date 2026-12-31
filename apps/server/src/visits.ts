@@ -95,12 +95,12 @@ export function sourceOf(s: Pick<Said, 'r' | 's' | 'a'>): string {
  * cannot bring it here. A NEW GAME OR TOOL gets its id here (e2e/analytics.mjs compares this with the site's own list).
  */
 const GAMES = 'chess checkers reversi doubles mines bricks sudoku maze blocks claim skyguard fives solitaire python rooftops cellars penguins fashion crates salvo buggies rotors pit ahoy coconuts homeguard hanoi bomber volley kingdoms empires preferans trains builder pizza'.split(' ');
-const TOOLS = 'astro boomedit calendar cars code contacts convert db disk dj docs ebook fm food git mail market math money monitor multiai pc pdf photo projects shareit sheet slides ssh stickers synth tasks tester translate tuner vault vpn vr weather'.split(' ');
+const TOOLS = 'astro boomedit calendar cars code contacts convert db disk dj docs ebook fm food git mail market math money monitor multiai pc pdf photo projects shareit sheet slides ssh stickers synth tasks tester translate tuner vault videoedit vpn vr weather'.split(' ');
 export const APPS = new Set([...GAMES.map((g) => `g:${g}`), ...TOOLS.map((t) => `t:${t}`)]);
 const PAGES = new Set([
   '@app', '@invite', '@profile', '@listing',
   '/', '/messenger/', '/apps/', '/games/', '/games/fame/', '/tools/', '/city/', '/market/', '/help/', '/specification/', '/privacy/', '/support/', '/whats-new/',
-  '/open-source-messenger/', '/self-hosted-messenger/', '/post-quantum-messenger/',
+  '/open-source-messenger/', '/self-hosted-messenger/', '/post-quantum-messenger/', '/services/', '/services/cloud-storage/', '/services/pki/', '/services/own-server/', '/services/calls/', '/services/vault/', '/services/sign-in/', '/services/monitoring/',
   ...GAMES.flatMap((g) => [`/games/${g}/`, `/games/fame/${g}/`, `/apps/games/${g}/`]), ...TOOLS.flatMap((t) => [`/tools/${t}/`, `/apps/tools/${t}/`]),
 ]);
 export const OTHER = 'other';

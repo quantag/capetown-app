@@ -6,7 +6,7 @@ import { shownFrom, type Shown } from './business';
 import { cleanGallery, type GalleryPhoto } from './gallery';
 import { APP_PATH, appSite, linkOrigin } from './place';
 import type { Services } from './services';
-import { NEW_APP_URL, PAST_APP_URL, SITE_URL } from './site';
+import { NEW_APP_URL, PAST_APP_URL, SHORT_URL, SITE_URL } from './site';
 
 /**
  * The address of a profile: https://gatecape.app/profiles/<username>.
@@ -26,7 +26,19 @@ export function profileOf(path: string): string | null {
 /** Every address under /profiles/, also one whose name nobody can have: it still says that there is no such profile. */
 export const underProfiles = (path: string) => /^\/profiles(\/|$)/.test(path);
 
-export const profileLink = (username: string) => `${linkOrigin()}/profiles/${username}`;
+/**
+ * The address to give to people: short, https://gatecape.app/@<username>. The first script of a visit
+ * (public/boot.js) turns it into /profiles/<username>, which works as ever, so nothing else knows two forms.
+ */
+export const profileLink = (username: string) => (shortWorks ? `${SHORT_URL}/${username}` : `${linkOrigin()}/@${username}`);
+/**
+ * The shortest form, https://gcape.me/<username>, is given out only while the server says that address works
+ * (ServerConfig.shortLink), so that nobody shares a link that leads nowhere. Addresses of both forms are understood always.
+ */
+let shortWorks = false;
+export function shortLinks(works: boolean) { shortWorks = works; }
+/** /@<username> as the path it stands for, anything else as it is. The same rule as in public/boot.js and info/info.js. */
+export const longPath = (path: string) => path.replace(/^\/@([A-Za-z][A-Za-z0-9_]{2,31})\/?$/, '/profiles/$1');
 
 /** The profile this window was opened for. Like the address of a game, it stays in the address bar through the sign-in. */
 export function openedProfile(): string | null {
@@ -42,9 +54,11 @@ const listeners = new Set<(name: string) => void>();
 export function onProfileLink(l: (name: string) => void): () => void { listeners.add(l); return () => listeners.delete(l); }
 /** A profile's address written in a chat opens right there, not in another tab. */
 export function openProfileHere(url: string): boolean {
-  const start = [location.origin, SITE_URL, PAST_APP_URL, NEW_APP_URL].find((o) => url.startsWith(`${o}/profiles/`));
+  // At the short address a name stands alone, with or without @: gcape.me/<username>.
+  if (url.startsWith(`${SHORT_URL}/`)) url = `${NEW_APP_URL}/@${url.slice(SHORT_URL.length + 1).replace(/^@/, '')}`;
+  const start = [location.origin, SITE_URL, PAST_APP_URL, NEW_APP_URL].find((o) => url.startsWith(`${o}/profiles/`) || url.startsWith(`${o}/@`));
   // The full stop or bracket after an address in a sentence is not part of it.
-  const name = start ? profileOf(url.slice(start.length).replace(/[?#].*$/, '').replace(/[.,;:!?)\]"'»]+$/, '')) : null;
+  const name = start ? profileOf(longPath(url.slice(start.length).replace(/[?#].*$/, '').replace(/[.,;:!?)\]"'»]+$/, ''))) : null;
   if (!name || !listeners.size) return false;
   listeners.forEach((l) => l(name));
   return true;

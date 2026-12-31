@@ -6,7 +6,7 @@ import { dateTime } from '../time';
 import { staffCall } from '../moderation';
 import type { UseDay } from '../appUse';
 
-/** The Admin app (Apps, Tools, admin only): what the server's admin.ts answers. Reading only. */
+/** The tab People of Analytics (it was the Admin app; admin only): what the server's admin.ts answers. Reading only. */
 export interface Sums { accounts: number; new7: number; new30: number; suspended: number; active1: number; active7: number; active30: number; devices: number }
 export interface Person { id: string; name: string; username: string | null; role: 'user' | 'moderator' | 'admin'; official: boolean; suspended: boolean; joined: string | null; seen: string | null; devices: number; ms: number | null; opens: number | null; apps: number | null; lastAt: string | null; lastApp: string | null }
 export interface People { at: number; days: number; appUse: boolean; screenTime: boolean; sums: Sums; people: Person[] }

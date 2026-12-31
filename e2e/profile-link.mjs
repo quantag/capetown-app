@@ -84,10 +84,10 @@ try {
   check('the profile and its parts say in words what is public', (await A.getAttribute('[data-profilekind]', 'data-profilekind')) === 'public' && (await A.textContent('button[name=show-online]')).includes('Public') && (await A.textContent('button[name=show-name]')).includes('Public') && (await A.locator('.vis.me').count()) === 3 && (await A.locator('.vis.public').count()) >= 3);
   if (SHOTS) { await A.locator('[data-profilekind]').scrollIntoViewIfNeeded(); await A.screenshot({ path: `${SHOTS}/my-profile.png` }); }
   const link = await A.textContent('.mylink span');
-  check('my own address is shown', link.endsWith(`/profiles/${nick}`));
+  check('my own address is shown, the short one, at the top of My Profile', link.endsWith(`/@${nick}`) && await A.evaluate(() => { const t = document.querySelector('[data-mylinktitle]'), g = document.querySelector('.settings .gallery, .settings [data-profilekind]'); return !!t && t.getBoundingClientRect().top < 400 && !!g; }));
   if (SHOTS) { await A.locator('.mylink').scrollIntoViewIfNeeded(); await A.screenshot({ path: `${SHOTS}/my-link.png` }); }
   await A.click('button[name=copymylink]');
-  check('and copied', (await A.evaluate(() => navigator.clipboard.readText())) === `${URL}/profiles/${nick}`);
+  check('and copied', (await A.evaluate(() => navigator.clipboard.readText())) === `${URL}/@${nick}`);
 
   // The server's answer to a stranger.
   const pub = await get(nick.toLowerCase());
@@ -132,6 +132,14 @@ try {
   const text = await V.textContent('.profilepage');
   check('the page has status, about, link and game', text.includes('Shooting in Lisbon') && text.includes('online') && text.includes('Portraits and weddings.') && text.includes('Chess') && (await V.getAttribute('.pplinks a', 'href')) === 'https://www.instagram.com/anna.shoots/' && (await V.getAttribute('.pplinks a', 'rel')).includes('nofollow'));
   check('the page shows their own cover', await V.waitForSelector('.ppcover[data-cover=own]', { timeout: 10000 }).then(() => true, () => false));
+  // The short address: the same page, for somebody with no account and for somebody signed in; the long one stays.
+  const S = await open(`/@${nick}`, { width: 390, height: 844 });
+  check('the short address opens the same page with no account', await S.waitForSelector('.profilepage .ppwho', { timeout: 15000 }).then(() => true, () => false) && (await S.textContent('.profilepage')).includes('Portraits and weddings.') && (await S.evaluate(() => location.pathname)) === `/profiles/${nick}`);
+  await S.goto(`${URL}/@${nick}x9`); await S.waitForSelector('.profilepage');
+  check('a short address of nobody says so, like the long one', /No profile here/.test(await S.textContent('.profilepage')));
+  await S.goto(`${URL}/@`); await S.waitForTimeout(800);
+  check('an @ with no name is no profile address', (await S.evaluate(() => location.pathname)) === '/@' || !(await S.$('.profilepage .ppwho')));
+  await S.context().close();
   check('no field to type in on the page', (await V.locator('.profilepage input, .profilepage textarea').count()) === 0);
   await V.waitForFunction(() => document.querySelectorAll('.gallery .thumb img').length === 2);
   if (SHOTS) await V.screenshot({ path: `${SHOTS}/public-phone.png` });
@@ -163,7 +171,7 @@ try {
   await B.waitForSelector('.profilecard');
   await B.click('button[name=copyprofile]');
   await B.waitForSelector('button[name=copyprofile]:has-text("Link copied")');
-  check('copied from the card', (await B.evaluate(() => navigator.clipboard.readText())) === `${URL}/profiles/${nick}`);
+  check('copied from the card', (await B.evaluate(() => navigator.clipboard.readText())) === `${URL}/@${nick}`);
   if (SHOTS) await B.screenshot({ path: `${SHOTS}/card.png` });
   await B.click('.actions3 button:has-text("Message")');
   await B.fill('.composer textarea', `see ${URL}/profiles/${shy}. And ${URL}/profiles/${nick}.`);
@@ -192,10 +200,17 @@ try {
   await A.evaluate(() => capetown.setPublic(false));
   await D.goto(`${URL}/profiles/${nick}`);
   await D.waitForSelector('[data-private]');
-  // Who has a chat with them still gets there by the address.
-  await B.goto(`${URL}/profiles/${nick}`);
+  // Who has a chat with them still gets there by the address, the short one too.
+  await B.goto(`${URL}/@${nick}`);
   await B.waitForSelector('.profilecard');
   check('a person I know opens although private', true);
+  // Written in a chat, the short address opens the profile right there, with the full stop of a sentence after it.
+  await B.goto(URL); await B.waitForSelector('.sidebar');
+  // The shortest form, at the short address, is given out only while the server says that address works.
+  check('the shortest form is not given out while the address does not answer', !(await B.evaluate(() => capetown.config.shortLink)) && await B.evaluate(async (n) => (await import('/src/lib/profileLink.ts')).profileLink(n), nick) === `${URL}/@${nick}`);
+  check('once it works, links are the shortest', await B.evaluate(async (n) => { const m = await import('/src/lib/profileLink.ts'); m.shortLinks(true); const l = m.profileLink(n); m.shortLinks(false); return l; }, nick) === `https://gcape.me/${nick}`);
+  check('the shortest form in a chat is understood, with and without @', await B.evaluate(async (n) => { const m = await import('/src/lib/profileLink.ts'); return m.openProfileHere(`https://gcape.me/@${n}`) && m.openProfileHere(`https://gcape.me/${n}.`) && !m.openProfileHere('https://gcape.me/a/b') && !m.openProfileHere(`https://gcape.me.evil.example/${n}`); }, nick));
+  check('a short address in a chat is understood', await B.evaluate(async (u) => (await import('/src/lib/profileLink.ts')).openProfileHere(`${u}.`), `${URL}/@${nick}`) && await B.waitForSelector('.profilecard', { timeout: 10000 }).then(() => true, () => false));
   // V wrote to A from the page, and A never answered: for V the profile stays closed until A writes back.
   const aId = await A.evaluate(() => capetown.me.id), vId = await V.evaluate(() => capetown.me.id);
   const vSees = () => V.evaluate(async (id) => { const u = (await capetown.directory([id])).get(id).user; return { name: u.name, closed: !!u.private, picture: u.picture }; }, aId);

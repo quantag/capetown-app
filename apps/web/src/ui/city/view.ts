@@ -93,6 +93,12 @@ export interface CityOptions {
   onLoad?: (share: number) => void;
   /** The headset took over the picture, or gave it back. */
   onVr?: (on: boolean) => void;
+  /** How much is drawn (lib/city/detail.ts); without it the full sharpness, smoothed except on a phone, eased while the device cannot keep up. */
+  picture?: { scale: number; smooth: boolean; adapt: boolean };
+  /** The full picture is too much for this device even with the fewest pixels: called once. */
+  onWeak?: () => void;
+  /** Where one stands to begin with, instead of the gate: after the picture was built anew. */
+  at?: { x: number; z: number; yaw: number };
 }
 
 /** The light around an administrator: a golden ring on the ground that shines, and sparks that rise. */
@@ -129,7 +135,7 @@ function nameTag(name: string, high: number, photo?: CanvasImageSource): Sprite 
 const KEYS: Record<string, string> = { KeyW: 'ahead', ArrowUp: 'ahead', KeyS: 'back', ArrowDown: 'back', KeyA: 'stepLeft', ArrowLeft: 'left', KeyD: 'stepRight', ArrowRight: 'right', KeyQ: 'stepLeft', KeyE: 'stepRight', ShiftLeft: 'run', ShiftRight: 'run' };
 
 export function makeCity(canvas: HTMLCanvasElement, city: City, icons: Map<string, CanvasImageSource>, surfaces: Surfaces, opts: CityOptions): CityView {
-  const renderer = new WebGLRenderer({ canvas, antialias: !opts.hand, stencil: true, powerPreference: 'high-performance' });
+  const renderer = new WebGLRenderer({ canvas, antialias: opts.picture?.smooth ?? !opts.hand, stencil: true, powerPreference: 'high-performance' });
   renderer.debug.checkShaderErrors = import.meta.env.DEV;
   renderer.setClearColor(HAZE);
   const village = new Scene(), camera = new PerspectiveCamera(56, 1, 0.3, 3200);
@@ -232,7 +238,7 @@ export function makeCity(canvas: HTMLCanvasElement, city: City, icons: Map<strin
   const toggle = () => { if (riding) getOff(); else if (offered) getOn(offered); };
 
   let lifted = 0, watched: { x: number; z: number } | null = null;
-  let x = city.start.x, z = city.start.z, yaw = city.start.a, pitch = 0.2, zoom = opts.hand ? 9.5 : 8, dist = zoom, faces = Math.PI, phase = 0, moving = 0, life: number | undefined;
+  let [x, z] = opts.at ? home.settle(opts.at.x, opts.at.z) : [city.start.x, city.start.z], yaw = opts.at?.yaw ?? city.start.a, pitch = 0.2, zoom = opts.hand ? 9.5 : 8, dist = zoom, faces = Math.PI, phase = 0, moving = 0, life: number | undefined;
   let near: Door | null = null, way: [number, number][] | null = null, goal: Door | null = null, mark: [number, number] | null = null;
   let told: Person[] = [], through = false;
   let paused = false, closed = false, clock = 0, last = performance.now();
@@ -426,13 +432,21 @@ export function makeCity(canvas: HTMLCanvasElement, city: City, icons: Map<strin
     clock += dt; step(dt); place(dt); paint();
   };
   // A device that cannot keep up paints fewer pixels, step by step; that is hardly seen, a jerk is.
-  const most = Math.min(window.devicePixelRatio || 1, opts.hand ? 1.5 : 2); let sharp = most, least = 1; const ease = () => on.ease?.(sharp / most * least); let slow = 0, frames = 0, calm = 0;
+  const most = Math.min(window.devicePixelRatio || 1, opts.hand ? 1.5 : 2) * (opts.picture?.scale ?? 1), floor = Math.min(most, 0.7 * (opts.picture?.scale ?? 1)), adapt = opts.picture?.adapt ?? true; let sharp = most, least = 1, weakTold = false; const ease = () => on.ease?.(sharp / most * least); let slow = 0, frames = 0, calm = 1500, long = 0;
   const keepUp = (ms: number) => {
     // The first moments after one came in, and a pause of the whole page, say nothing.
-    if (session || ++calm < 90 || ms > 400) return;
-    slow += ms; if (++frames < 40) return;
-    if (slow / frames > 23 && sharp > 0.7) { sharp = Math.max(0.7, sharp * 0.84); ease(); api.fit(); calm = 60; }
-    else if (slow / frames > 23 && least > 0.1) { least *= 0.7; ease(); calm = 60; }
+    // One long gap is a pause of the page; several in a row are a machine that paints that slowly, and it most of all needs less.
+    if (!adapt || session) return;
+    if (ms <= 400) long = 0; else if (++long < 3) return;
+    const took = Math.min(ms, 1000);
+    if (calm > 0) { calm -= took; return; }
+    slow += took; if (++frames < 40 && (slow < 3000 || frames < 3)) return;
+    if (slow / frames > 23 && sharp > floor) { sharp = Math.max(floor, sharp * 0.84); ease(); api.fit(); calm = 1000; }
+    else if (slow / frames > 23) {
+      // Fewer pixels were not enough: the lighter picture is, and only who built this one can change to it (ui/City.tsx).
+      if (!light && !weakTold) { weakTold = true; opts.onWeak?.(); }
+      if (least > 0.1) { least *= 0.7; ease(); calm = 1000; }
+    }
     slow = 0; frames = 0;
   };
   let ticks = 0;
@@ -443,7 +457,7 @@ export function makeCity(canvas: HTMLCanvasElement, city: City, icons: Map<strin
     fit() {
       if (session) return;
       const w = canvas.clientWidth || 1, h = canvas.clientHeight || 1;
-      renderer.setPixelRatio(opts.still && light ? 0.5 : sharp); renderer.setSize(w, h, false);
+      renderer.setPixelRatio(opts.still && light ? 0.5 * (opts.picture?.scale ?? 1) : sharp); renderer.setSize(w, h, false);
       camera.aspect = w / h; camera.fov = w < h ? 74 : 56; if (lifted) camera.setViewOffset(w, h, 0, Math.min(lifted, h * 0.6) / 2, w, h); else camera.clearViewOffset(); camera.updateProjectionMatrix();
       if (opts.still) { place(1); paint(); }
     },
@@ -477,7 +491,7 @@ export function makeCity(canvas: HTMLCanvasElement, city: City, icons: Map<strin
       // One comes out in front of the other portal and looks away from it.
       const exit = (to ? null : on.portals.find((p) => p.app.id === came)) ?? on.portals[0];
       [x, z] = on.settle(exit.x + Math.sin(exit.a) * OUT_PORTAL, exit.z + Math.cos(exit.a) * OUT_PORTAL); yaw = exit.a + Math.PI; faces = exit.a; pitch = on === home ? 0.2 : 0.1; dist = 6; near = null; opts.onNear(null);
-      through = false; calm = 0; api.people(told); last = performance.now(); place(1); paint();
+      through = false; calm = 1500; api.people(told); last = performance.now(); place(1); paint();
     },
     people(list) {
       told = list;

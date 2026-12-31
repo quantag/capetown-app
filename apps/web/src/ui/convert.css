@@ -22,7 +22,11 @@
 .cvrow .rowtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .cvkind { flex: none; width: 38px; height: 38px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--accent-2) 16%, transparent); color: var(--accent-2); }
 .cvto { flex: none; display: flex; align-items: center; gap: 6px; }
-.cvsaves { flex: none; display: inline-flex; flex-direction: column; align-items: center; gap: 4px; }
+.cvsaves { flex: none; display: inline-flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 6px; }
+.cvacts button.secondary { display: inline-flex; align-items: center; gap: 6px; }
+.cvdoor { display: flex; align-items: center; gap: 14px; text-align: left; background: var(--cv); color: var(--text); border: 1px solid var(--border); border-radius: 16px; padding: 14px 16px; box-shadow: none; }
+.cvdoor svg { color: var(--accent-2); flex: none; }
+.cvdoor b { font-size: 16px; font-weight: 600; }
 .cvsave { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 9px 14px; }
 .cvbar { display: block; height: 5px; border-radius: 3px; background: var(--border); overflow: hidden; margin-top: 4px; }
 .cvbar i { display: block; height: 100%; background: var(--accent-2); border-radius: 3px; transition: width .3s; }

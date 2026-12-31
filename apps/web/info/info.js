@@ -11,13 +11,16 @@ const profile = /^\/profiles(?:\/@?([A-Za-z][A-Za-z0-9_]{2,31}))?\/?$/.exec(loca
 const listing = /^\/market(?:\/([a-z2-9]{10}))?\/?$/.exec(location.pathname);
 if (listing && location.hostname.replace(/^www\./, '') === 'gatecape.com') location.replace('https://gatecape.app/market/' + (listing[1] || ''));
 if (profile && location.hostname.replace(/^www\./, '') === 'gatecape.com') location.replace('https://gatecape.app/profiles/' + (profile[1] || ''));
+// The short address of a profile, gatecape.com/@<username>, goes to the same place.
+const short = /^\/@([A-Za-z][A-Za-z0-9_]{2,31})\/?$/.exec(location.pathname);
+if (short && location.hostname.replace(/^www\./, '') === 'gatecape.com') location.replace('https://gatecape.app/@' + short[1]);
 
 // Enter: by way of the messenger, which alone knows whether somebody is signed in in this browser. With an account the
 // village opens there, with one's own figure; without one it leads straight back to /city/ here (public/boot.js).
 const enter = document.querySelector('.enter a');
 if (enter && location.hostname.replace(/^www\./, '') === 'gatecape.com') enter.addEventListener('click', (e) => {
   if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-  e.preventDefault(); location.href = 'https://gatecape.app/city/#enter';
+  e.preventDefault(); location.href = 'https://gatecape.app/apps/city/#enter';
 });
 
 // The pages work without this. It opens the install steps on the visitor's own kind of device, or the system that the

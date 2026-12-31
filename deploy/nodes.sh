@@ -39,7 +39,7 @@ LOCAL_FIRST=8381 LOCAL_MAX=8
 POOL=20 POOL_AWAY=30 SPARE=30
 # What nodes on other servers do not get: lines and checks to addresses people choose, which must not leave from there, and
 # what brings files in (config.away in apps/server/src/config.ts). Uploads of attachments are named in write_apache.
-HOME_ONLY="/ssh /vpn /mail /tester /calendar-line /git-line /ai-line /picture-line /pg /pc /probe /beat /disk /control"
+HOME_ONLY="/ssh /vpn /mail /tester /calendar-line /git-line /ai-line /picture-line /pg /pc /probe /beat /disk /control /cluster"
 
 say() { printf '%s\n' "$*"; }
 ok() { say "OK    $*"; }

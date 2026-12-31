@@ -95,18 +95,21 @@ export function leaveOldSite(): boolean {
   if ((!oldSite() && !pastApp()) || staying || wrapped() || framed() || arrived.hash === '#service') return false;
   const messenger = pastApp() || arrived.path.startsWith(APP_PATH) || inProfiles(arrived.path) || new URLSearchParams(arrived.search).has('i');
   const next = pastApp() || PAST_APP_CLOSED ? NEW_APP_URL : PAST_APP_URL;
-  location.replace(messenger ? `${next}${appLinkOf(arrived.path) || inProfiles(arrived.path) ? arrived.path : '/'}${arrived.search}${arrived.hash}` : `${INFO_URL}/`);
+  // A page of the information site that somebody kept the old address of (/help/, /de/privacy/) is the same page there.
+  const page = /^\/(?:[a-z]{2}\/)?[a-z-]+\/$/.test(arrived.path) ? arrived.path + arrived.hash : '/';
+  location.replace(messenger ? `${next}${appLinkOf(arrived.path) || inProfiles(arrived.path) ? arrived.path : '/'}${arrived.search}${arrived.hash}` : `${INFO_URL}${page}`);
   return true;
 }
 
 /**
  * The public games and tools at gatecape.app, which is only the messenger: the same thing in the person's own
- * account. The halls of fame for everybody are on the information site.
+ * account. The halls of fame for everybody are on the information site, and so is every one of these pages for a
+ * browser that has no account here: a link somebody kept or was sent must lead to the game, not to a sign-in.
  */
 export function leaveForApps(): boolean {
   if (!appSite()) return false;
-  const n = named(arrived.path);
-  location.replace((n?.fame ? INFO_URL + present(n) : `/apps${arrived.path}`) + arrived.search + arrived.hash);
+  const n = named(arrived.path, arrived.hash), open = n && (n.fame || !(known() || wrapped() || framed()));
+  location.replace((open ? INFO_URL + present(n) : `/apps${arrived.path}`) + arrived.search + (open && (n.folder || arrived.hash === '#enter') ? '' : arrived.hash));
   return true;
 }
 

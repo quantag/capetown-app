@@ -21,6 +21,7 @@ import { TalkWindow, called } from './city/TalkWindow';
 import { cityFolders, signPictures } from './city/folders';
 import { loadPeople } from './figure3d';
 import { loadSurfaces, type Surfaces } from './city/surfaces';
+import { DETAILS, detail, pictureFor, setDetail, setWeak, weak, type Detail } from '../lib/city/detail';
 import { makeCity, vrOffered, type CityView } from './city/view';
 import { BEHIND, type Behind } from './city/worlds';
 import { I, Icon } from './icons';
@@ -71,6 +72,11 @@ export default function City({ paused, onOpen, onLeave, meet }: { paused: boolea
   const closeMap = useCallback(() => setMap(false), []);
   const [help, setHelp] = useState(true);
   const hand = useMemo(() => matchMedia('(pointer: coarse)').matches, []);
+  // How much this device draws (lib/city/detail.ts). A change builds the picture anew, where one stands; `drawn` is what came of it.
+  const [level, setLevel] = useState<Detail>(detail), [again, setAgain] = useState(0), [drawn, setDrawn] = useState<'light' | 'full'>('full');
+  const from = useRef<{ x: number; z: number; yaw: number } | undefined>(undefined);
+  const rebuild = useCallback(() => { const w = view.current?.where(); from.current = w && !w.planet ? { x: w.x, z: w.z, yaw: w.yaw } : undefined; setState('loading'); setAgain((n) => n + 1); }, []);
+  const choose = (d: Detail) => { if (d === level) return; setDetail(d); setLevel(d); setList(false); rebuild(); };
   // Meeting others: seen unless one hid from them. `shadow` is set only by pressing "Hide from others", whose place is
   // told as a shadow (lib/city/ghost.ts). Whoever chose the older "Walk unseen" stays hidden and tells nothing. `met`: the room one is in, with how one is seen there.
   const [unseen, setUnseen] = useState(() => kept('capetown.city.unseen'));
@@ -109,7 +115,11 @@ export default function City({ paused, onOpen, onLeave, meet }: { paused: boolea
     void (async () => {
       const headset = await vrOffered();
       // A phone, a headset and a browser driven by a test draw a lighter picture of the same village.
-      const light = import.meta.env.DEV && localStorage.getItem('capetown.city.full') ? false : hand || headset || navigator.webdriver === true;
+      // A browser driven by a test counts as a small device, unless the test chose a level.
+      const picture = pictureFor(level, { hand: hand || (navigator.webdriver === true && level === 'auto'), headset, weak: weak() });
+      const light = import.meta.env.DEV && localStorage.getItem('capetown.city.full') ? false : picture.light;
+      // Auto found the full picture too much: the lighter one from now on, at once while one walks in the village.
+      const onWeak = () => { if (level !== 'auto') return; setWeak(); if (!view.current?.where().planet) rebuild(); };
       try {
         // A file that does not arrive (a weak network, a new version that went live just now) ends in the words for it, not in waiting.
         const [pictures, surfaces] = await Promise.all([signPictures(icons), loadSurfaces(light), loadPeople()]);
@@ -117,14 +127,14 @@ export default function City({ paused, onOpen, onLeave, meet }: { paused: boolea
         if (gone) { surfaces.close(); return; }
         stuff = surfaces;
         // A browser driven by a test program draws 3D by hand: the city then moves as usual and paints only now and then.
-        made = makeCity(el, city, pictures, surfaces, { hand, onVr: setInVr, still: navigator.webdriver === true, onNear: setNear, onPortal: travel, onRide: setRide, myId: () => room.current?.me() ?? '', onLoad: setShare, onOpen: () => link.current?.click(), onPerson: (name) => profile.current?.(name), lookOf: (name, again) => looks.current?.(name, again) ?? Promise.resolve(null) });
+        made = makeCity(el, city, pictures, surfaces, { hand, picture: { ...picture, smooth: picture.smooth && !hand }, onWeak, at: from.current, onVr: setInVr, still: navigator.webdriver === true, onNear: setNear, onPortal: travel, onRide: setRide, myId: () => room.current?.me() ?? '', onLoad: setShare, onOpen: () => link.current?.click(), onPerson: (name) => profile.current?.(name), lookOf: (name, again) => looks.current?.(name, again) ?? Promise.resolve(null) });
       } catch { stuff?.close(); if (!gone) setState('failed'); return; }
-      view.current = made; setVr(headset); setState('ready');
-      if (import.meta.env.DEV) Object.assign(window, { __city: made });
+      view.current = made; setVr(headset); setDrawn(light ? 'light' : 'full'); setNear(null); setRide(null); setState('ready');
+      if (import.meta.env.DEV) Object.assign(window, { __city: made, __cityWeak: onWeak });
     })();
     const size = new ResizeObserver(() => view.current?.fit()); size.observe(el);
     return () => { gone = true; size.disconnect(); made?.close(); stuff?.close(); view.current = null; };
-  }, [city, icons, hand, travel]);
+  }, [city, icons, hand, travel, level, again]);
   useEffect(() => { view.current?.pause(paused); }, [paused, state]);
   // The other planet is heard too; it keeps to the speaker button of the games.
   const [sound, hear] = useState(soundOn); useEffect(() => onSound(hear), []);
@@ -258,8 +268,8 @@ export default function City({ paused, onOpen, onLeave, meet }: { paused: boolea
   const notice = state === 'ready' && (guest ? !told && !alone : !!met && (met.unseen ? !toldHidden : !told));
   const Panel = far?.panel;
   return (
-    <div className="city" data-city={state} data-near={near?.app.id ?? ''} data-where={far?.where ?? 'village'} inert={paused}>
-      <canvas ref={canvas} aria-label="The village of apps. The button Places lists every door." />
+    <div className="city" data-city={state} data-near={near?.app.id ?? ''} data-where={far?.where ?? 'village'} data-detail={level} data-drawn={drawn} inert={paused}>
+      <canvas key={`${level} ${again}`} ref={canvas} aria-label="The village of apps. The button Places lists every door." />
       <header className="cytop">
         {onLeave ? <span className="cybrand"><img src="/icon.svg" width={30} height={30} alt="" />{CITY_NAME}</span> : <a className="cybrand" href="/"><img src="/icon.svg" width={30} height={30} alt="" />{CITY_NAME}</a>}
         {met && <button type="button" className="cybtn cyseen" name="cityseen" aria-pressed={!met.unseen} data-seen={met.unseen ? 'unseen' : met.name || 'no name'} data-others={others} data-hidden={met.admin ? hidden : undefined} title={guest ? 'Others who are here see you. Press to walk alone.' : met.admin ? `Others who are here see you. Hidden from others: ${hidden}. Press to hide from them.` : met.unseen ? 'You are hidden from the others who are here. Press to be seen.' : 'Others who are here see you. Press to hide from them.'} onClick={() => (guest ? apart() : hide(!met.unseen))}>{met.unseen ? 'Hidden from others' : met.name || 'Seen'}{others > 0 && <i>{others}</i>}</button>}
@@ -270,7 +280,7 @@ export default function City({ paused, onOpen, onLeave, meet }: { paused: boolea
       </header>
       {state === 'loading' && <p className="cynote" role="status">Building the village…</p>}
       {state === 'failed' && <div className="cylist cyplain"><h2>The village could not be drawn</h2><p>A part of it did not arrive, or this browser cannot draw in 3D. Loading the page again may help. Here is every door as a plain link.</p>{doors}</div>}
-      {state === 'ready' && list && <div className="cylist" data-places><h2>Places</h2><p>Choose one and you walk there.</p>{meet && <p className="cyself"><label><input type="checkbox" name="citynotalks" checked={quiet} onChange={(e) => hush(e.target.checked)} /> No talks with guests and people who show no name</label></p>}{meet && !guest && <Blocked />}{!onLeave && <p className="cyself"><a href={`${APP_URL}${CITY_PATH}`}>I have an account: walk as myself</a></p>}
+      {state === 'ready' && list && <div className="cylist" data-places><h2>Places</h2><p>Choose one and you walk there.</p><p className="cyself cydetail" role="group" aria-label="Detail of the picture"><span>Detail</span>{DETAILS.map(([d, name, what]) => <button key={d} type="button" name="citydetail" value={d} aria-pressed={level === d} title={what} onClick={() => choose(d)}>{name}</button>)}</p>{meet && <p className="cyself"><label><input type="checkbox" name="citynotalks" checked={quiet} onChange={(e) => hush(e.target.checked)} /> No talks with guests and people who show no name</label></p>}{meet && !guest && <Blocked />}{!onLeave && <p className="cyself"><a href={`${APP_URL}${CITY_PATH}`}>I have an account: walk as myself</a></p>}
         <ul className="cygate"><li><button type="button" data-walk={city.gate.app.id} onClick={() => walk(city.gate.app.id)}>The gate: {city.gate.app.name}</button></li><li><button type="button" data-walk={city.info.app.id} onClick={() => walk(city.info.app.id)}>The info point: what this world is</button></li></ul>{doors}<p className="cyself">{RIDES_HINT}</p>{city.portals.length > 0 && <p className="cyself">{PORTAL_HINT}</p>}</div>}
       {state === 'ready' && !inVr && !far && (map
         ? <><button type="button" className="cybtn cymclose" name="citymapclose" onClick={closeMap}>Close the map</button><BigMap city={city} look={look} onDoor={walk} onPlace={(x, z) => { view.current?.walk(x, z); setMap(false); setHelp(false); }} onPerson={meet && ((name) => { if (name.startsWith('@')) meet.profile(name); })} onClose={closeMap} /></>

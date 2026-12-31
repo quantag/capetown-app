@@ -43,6 +43,7 @@ import { galleryRoutes } from './gallery.js';
 import { diskRoom, diskRoutes } from './disk.js';
 import { shareRoutes } from './shares.js';
 import { profileRoutes } from './profiles.js';
+import { shortLinkWorks } from './shortLink.js';
 import { coinRoutes, coinsShown } from './coins.js';
 import { keepShopListings, marketRoutes } from './market.js';
 import { houseRoutes } from './houses.js';
@@ -63,6 +64,8 @@ import { notOfficial, officialMessageAllowed, officialRoutes, reservedUsername }
 
 const B64 = z.string().max(4 * 1024 * 1024);
 const CHANNEL_MAX_DEVICES = 1000;
+/** How many commits a chat's devices can be ahead of a database brought back from a copy (see the commit route). */
+const RESTORED_EPOCHS = 1000;
 const UUID = z.string().uuid();
 /** @username: 3-32 chars, letters, digits, underscore, starting with a letter. Unique ignoring case. */
 export const USERNAME = /^[A-Za-z][A-Za-z0-9_]{2,31}$/;
@@ -316,6 +319,8 @@ export async function api(app: FastifyInstance) {
     app.log.warn('DEV_LOGIN is enabled: anyone can log in as any email');
     // The browser tests all come from one address and would use up each other's limits (e2e/run-all.sh).
     app.post('/dev/reset-limits', async () => { await resetRateLimits(); await resetSeats(); await resetCity(); await resetSshLimits(); await resetMailLimits(); await resetVpnLimits(); await resetTesterLimits(); await resetDbLimits(); await resetWeather(); await resetSky(); return { ok: true }; });
+    // e2e/restored.mjs: this server behaves as one whose database was brought back from a copy just now, or not.
+    app.post('/dev/restored', async (req) => { config.restoredAt = z.object({ on: z.boolean() }).parse(req.body).on ? Math.floor(Date.now() / 1000) : 0; return { ok: true }; });
     // e2e/wake.mjs: which devices the server decided to wake by push since the last look (nothing is sent in a test).
     // e2e/monitor.mjs: every watch of the Monitor is due at once and is checked, without the wait between two checks and
     // without what another watch of the same address learned a moment ago.
@@ -340,6 +345,7 @@ export async function api(app: FastifyInstance) {
     });
   }
 
+  shortLinkWorks(); // asked once at the start, so that the first visitor gets the answer
   app.get('/config', async () => ({
     googleClientId: config.googleClientId,
     ...(/^[0-9a-f-]{36}$/i.test(config.microsoftClientId) ? { microsoftClientId: config.microsoftClientId } : {}),
@@ -349,6 +355,8 @@ export async function api(app: FastifyInstance) {
     vapidPublicKey: vapidPublicKey(),
     livekitUrl: config.livekit.url,
     passkeys: true,
+    // The short address for profile links, only while it answers as it must (shortLink.ts).
+    shortLink: shortLinkWorks() || undefined,
     // An account can have several ways to sign in, managed in Settings (signins.ts).
     signIns: true,
     // New accounts with a name and a passkey (ownsign.ts). `rp`: the domain a new passkey belongs to, `rpBefore` that of older ones.
@@ -971,7 +979,7 @@ export async function api(app: FastifyInstance) {
       return reply.code(429).header('retry-after', 600).send(RELAY_FULL);
     }
     const result = await tx(async (c) => {
-      const conv = await c.query('SELECT epoch, channel, kind, pub_ever, created_by, business, business_customer FROM conversations WHERE id=$1 FOR UPDATE', [id]);
+      const conv = await c.query(`SELECT epoch, channel, kind, pub_ever, created_by, business, business_customer, restored_at > now() - interval '30 days' AS restored FROM conversations WHERE id=$1 FOR UPDATE`, [id]);
       if (!conv.rows[0]) return { code: 404, error: 'no such conversation' };
       if (conv.rows[0].channel && body.addDevices.length) {
         // The measured limit of a channel (see CHANGELOG 1.25): beyond it every join gets slow for everyone.
@@ -1001,7 +1009,11 @@ export async function api(app: FastifyInstance) {
         const who = await c.query('SELECT DISTINCT user_id FROM devices WHERE id = ANY($1) AND user_id <> $2', [body.addDevices, s.userId]);
         if (await keptOut(c, id, who.rows.map((r) => r.user_id as string), s.userId)) return { code: 403, error: 'The owner keeps this person out of the channel.' };
       }
-      const epoch = Number(conv.rows[0].epoch);
+      // After the database was brought back from a copy (deploy/mirror, restore-all) the chat's devices can be a few
+      // commits ahead of it. They hold the group, so for 30 days the server follows them forward (never back), or the
+      // chat could never change again.
+      const known = Number(conv.rows[0].epoch);
+      const epoch = conv.rows[0].restored && body.epoch > known && body.epoch - known <= RESTORED_EPOCHS ? body.epoch : known;
       if (epoch !== body.epoch) return { code: 409, error: 'epoch mismatch', epoch };
       // Fan the commit out to every current member device except the sender.
       const { rows: recipients } = await c.query(`SELECT cd.device_id FROM conversation_devices cd WHERE cd.conversation_id=$1 AND cd.device_id<>$2 AND NOT ${BUSINESS_OUT_SQL('cd.conversation_id', 'cd.user_id')}`, [id, s.deviceId]);
@@ -1036,7 +1048,7 @@ export async function api(app: FastifyInstance) {
           if (d.user_id !== s.userId && !here.has(d.user_id)) invited.add(d.id);
         }
       }
-      await c.query('UPDATE conversations SET epoch=epoch+1 WHERE id=$1', [id]);
+      await c.query('UPDATE conversations SET epoch=$2 WHERE id=$1', [id, epoch + 1]);
       return { code: 200, epoch: epoch + 1, wake: [...recipients.map((r) => r.device_id as string), ...added], invited, left: left.filter((i) => !added.includes(i.split(':')[1])) };
     });
     if (result.code !== 200) return reply.code(result.code).send('errorCode' in result ? { error: result.error, code: result.errorCode } : result);

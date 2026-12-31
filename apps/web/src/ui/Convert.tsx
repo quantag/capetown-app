@@ -30,6 +30,7 @@ const S = {
   image: <><rect x="3.500" y="4.500" width="17" height="15" rx="2.500" /><circle cx="9" cy="10" r="1.700" /><path d="m5 18 5-5 3.500 3.500 2.500-2.500 3.500 3.500" /></>,
   video: <><rect x="3.500" y="5" width="17" height="14" rx="2.500" /><path d="m10 9.500 5 2.500-5 2.500z" /></>,
   audio: <><path d="M9 17.500V6l10-2v11.500" /><circle cx="6.500" cy="17.500" r="2.500" /><circle cx="16.500" cy="15.500" r="2.500" /></>,
+  disk: <><rect x="3" y="13" width="18" height="6.500" rx="2" /><path d="M5.500 13 7.300 5.800A1.800 1.800 0 0 1 9 4.500h6a1.800 1.800 0 0 1 1.700 1.300L18.500 13M7 16.300h.01M10 16.300h.01" /></>,
   swap: <path d="M7 4.500v15M3.500 16 7 19.500 10.500 16M17 19.500v-15M13.500 8 17 4.500 20.500 8" />,
   copy: <><rect x="8.500" y="8.500" width="11.500" height="11.500" rx="2" /><path d="M15.500 8.500V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7.500a2 2 0 0 0 2 2h2.500" /></>,
   up: <path d="M12 16V4.500M7.500 9 12 4.500 16.500 9M4.500 15.500v3a1.500 1.500 0 0 0 1.500 1.500h12a1.500 1.500 0 0 0 1.500-1.500v-3" />,
@@ -51,7 +52,7 @@ interface Item {
   out?: Blob; name?: string; error?: string;
 }
 
-export default function Convert({ guest = false, onClose }: { guest?: boolean; onClose: () => void }) {
+export default function Convert({ guest = false, files, onClose }: { guest?: boolean; /** Files to start with: the Disk's own window opens Convert with one. */ files?: File[]; onClose: () => void }) {
   const [choice, setChoice] = useState<Choice | null>(null);
   const [tab, setTab] = useState<'files' | 'text'>('files');
   const here = useRef(true), latest = useRef<Choice | null>(null), disk = useDisk(guest);
@@ -78,7 +79,7 @@ export default function Convert({ guest = false, onClose }: { guest?: boolean; o
           <button role="tab" name="cv-tab-text" className={tab === 'text' ? 'on' : ''} aria-selected={tab === 'text'} onClick={() => setTab('text')}>Text</button>
         </div>
         {/* Both stay alive, so that a look at the other one stops no video and loses no text. */}
-        {choice && <div className="body" hidden={tab !== 'files'}><Files choice={choice} change={change} guest={guest} disk={disk} /></div>}
+        {choice && <div className="body" hidden={tab !== 'files'}><Files choice={choice} change={change} guest={guest} disk={disk} first={files} /></div>}
         {choice && <div className="body" hidden={tab !== 'text'}><Text choice={choice} change={change} disk={disk} /></div>}
       </div>
       {disk.window}
@@ -91,7 +92,7 @@ function Pick<T extends string | number>({ name, label, value, of, set }: { name
 }
 
 // ---------- pictures, videos, sound ----------
-function Files({ choice, change, guest, disk }: { choice: Choice; change: (f: (c: Choice) => Choice) => void; guest: boolean; disk: DiskDoor }) {
+function Files({ choice, change, guest, disk, first: given }: { choice: Choice; change: (f: (c: Choice) => Choice) => void; guest: boolean; disk: DiskDoor; first?: File[] }) {
   const [items, setItems] = useState<Item[]>([]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -158,6 +159,9 @@ function Files({ choice, change, guest, disk }: { choice: Choice; change: (f: (c
   };
   const stop = () => { stopped.current = true; run.current?.stop(); };
   const save = (i: Item) => { if (i.out) void saveFile(i.name!, i.out, i.out.type).catch(() => setNote('The file could not be saved.')); };
+  // Opened with files in hand (from the Disk's own window): they stand in the list at once.
+  const began = useRef(false);
+  useEffect(() => { if (!began.current && given?.length) { began.current = true; add(given); } });
   /** Where on the Disk a finished file went, for a moment. */
   const [kept, setKept] = useState<string | null>(null);
   const fromDisk = async () => { setNote(null); const got = await disk.open({ fits: (name, type) => !!kindOf(name, type), many: FILES_MAX }); if (got.files.length) add(got.files.map((f) => new File([f.bytes], f.name, { type: f.type }))); };
@@ -207,7 +211,7 @@ function Files({ choice, change, guest, disk }: { choice: Choice; change: (f: (c
               </select>
             </label>
             {i.state === 'done'
-              ? <span className="cvsaves"><button name="cv-save" className="cvsave" onClick={() => save(i)}><Icon d={S.down} size={19} /> Save</button>{disk.on && <button name="cv-save-disk" className="link small" onClick={() => void toDisk(i)}>Save to the Disk</button>}</span>
+              ? <span className="cvsaves"><button name="cv-save" className="cvsave" onClick={() => save(i)}><Icon d={S.down} size={19} /> Save</button>{disk.on && <button name="cv-save-disk" className="secondary cvsave" onClick={() => void toDisk(i)}><Icon d={S.disk} size={19} /> To the Disk</button>}</span>
               : <button className="round flat" name="cv-drop" aria-label={`Take out ${i.file.name}`} title="Take out" disabled={i.state === 'work'} onClick={() => put((l) => l.filter((x) => x.id !== i.id))}><Icon d={I.close} size={20} /></button>}
           </div>;
         })}</div>
@@ -224,10 +228,11 @@ function Files({ choice, change, guest, disk }: { choice: Choice; change: (f: (c
             : <button name="cv-go" disabled={!waiting} onClick={go}>{waiting > 1 ? `Convert ${waiting} files` : 'Convert'}</button>}
           {done.length > 1 && <button name="cv-save-all" className="secondary" onClick={saveAll}>Save all ({done.length})</button>}
           <button className="secondary" name="cv-more" disabled={items.length >= FILES_MAX} onClick={() => input.current?.click()}>Add files</button>
+          {disk.on && <button className="secondary" name="cv-disk" disabled={items.length >= FILES_MAX} onClick={() => void fromDisk()}><Icon d={S.disk} size={18} /> From the Disk</button>}
           {!busy && <button className="link" name="cv-clear" onClick={() => { put(() => []); setNote(null); }}>Clear</button>}
         </div>
       </>}
-    {disk.on && <button className={items.length ? 'link' : 'secondary'} name="cv-disk" disabled={items.length >= FILES_MAX} onClick={() => void fromDisk()}>{items.length ? 'Add from the Disk' : 'Open from the Disk'}</button>}
+    {disk.on && !items.length && <button className="cvdoor" name="cv-disk" onClick={() => void fromDisk()}><Icon d={S.disk} size={26} /><span className="grow"><b>Choose from your Disk</b><span className="small muted">The new files can go back there too.</span></span></button>}
     {kept && <p className="small muted" role="status" data-cv-kept>{kept}</p>}
     {note && <p className="small error" role="alert" data-cv-note>{note}</p>}
     <p className="small muted cvsay">

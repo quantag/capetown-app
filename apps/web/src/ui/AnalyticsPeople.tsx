@@ -2,23 +2,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useMemo, useState } from 'react';
-import { ago, agoUse, appName, lastUse, apps as readApps, people as readPeople, use as readUse, type AppsState, type People, type Person, type Use } from '../lib/admin/admin';
+import { ago, agoUse, appName, lastUse, apps as readApps, people as readPeople, use as readUse, usedBy, usedDays, type AppsState, type People as Accounts, type Person, type Use, type UsedBy } from '../lib/admin/admin';
+import { engine } from '../lib/engine';
 import { duration } from '../lib/screentime';
 import { dateTime } from '../lib/time';
-import { Full } from './Full';
-import { SPANS, Wait, useRead } from './adminKit';
-import { Backend } from './Backend';
-import { I, Icon } from './icons';
+import { Wait, useRead } from './adminKit';
+import { UseDays } from './AppUse';
 import { TOOLS } from './toolList';
-import './admin.css';
 
 /**
- * The Admin app, in Apps, Tools, for the admin only: the servers right now (the Backend page of Settings), the
- * accounts, the apps, and who uses which app and when. It only shows: nothing here changes an account or a server.
- * The server answers an admin whose passkey was used in the last minutes, and nobody else.
+ * The tab People of Analytics, for the admin only: every account, the apps, and who uses which app and when. It was an
+ * app of its own (Admin, then People) beside a tab People here; now there is one. Pressing a person shows what both
+ * showed: their apps with how often, and what they opened day by day. It only shows: nothing here changes an account.
+ * The server's rules are at its routes (admin.ts, appuse.ts).
  */
-type Tab = 'servers' | 'people' | 'apps' | 'activity';
-const TABS: { id: Tab; label: string }[] = [{ id: 'servers', label: 'Servers' }, { id: 'people', label: 'People' }, { id: 'apps', label: 'Apps' }, { id: 'activity', label: 'Activity' }];
+type Tab = 'people' | 'apps' | 'activity';
+const TABS: { id: Tab; label: string }[] = [{ id: 'people', label: 'People' }, { id: 'apps', label: 'Apps' }, { id: 'activity', label: 'Activity' }];
 const TOOL_NAMES: Record<string, string> = Object.fromEntries(TOOLS.map((t) => [t.id, t.name]));
 const nameOf = (app: string) => appName(app, TOOL_NAMES);
 const times = (n: number) => `${n} ${n === 1 ? 'time' : 'times'}`;
@@ -31,7 +30,10 @@ function Sum({ label, value, name }: { label: string; value: number; name: strin
 }
 
 function PeopleTab({ days, onPerson }: { days: number; onPerson: (p: Person) => void }) {
-  const { v, error } = useRead<People>(() => readPeople(days), [days]);
+  // One after the other: the first read may ask for the passkey, and two at once would ask twice
+  const { v: both, error } = useRead<{ v: Accounts; u: UsedBy }>(async () => { const v = await readPeople(days); return { v, u: engine.config.appUse && v.appUse ? await usedBy(days) : { off: 0, people: [] } }; }, [days]);
+  const v = both?.v ?? null;
+  const top = useMemo(() => new Map((both?.u.people ?? []).map((p) => [p.id, p.top])), [both]);
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<'seen' | 'use' | 'new'>('seen');
   const list = useMemo(() => {
@@ -41,7 +43,7 @@ function PeopleTab({ days, onPerson }: { days: number; onPerson: (p: Person) => 
     if (sort === 'new') l.sort((a, b) => Date.parse(b.joined ?? '') - Date.parse(a.joined ?? ''));
     return l;
   }, [v, q, sort]);
-  if (!v) return <Wait error={error} />;
+  if (!v || !both) return <Wait error={error} />;
   const s = v.sums;
   return (
     <>
@@ -52,6 +54,7 @@ function PeopleTab({ days, onPerson }: { days: number; onPerson: (p: Person) => 
         <Sum name="active30" label="in 30 days" value={s.active30} />
         <Sum name="new7" label="new in 7 days" value={s.new7} />
         <Sum name="devices" label="devices" value={s.devices} />
+        {v.appUse && <Sum name="use-off" label="switched app use off" value={both.u.off} />}
       </div>
       <div className="adbar">
         <input name="ad-find" placeholder="Find by name" value={q} onChange={(e) => setQ(e.target.value)} />
@@ -61,10 +64,11 @@ function PeopleTab({ days, onPerson }: { days: number; onPerson: (p: Person) => 
       </div>
       <div className="adlist" data-people={list.length}>
         {list.map((p) => (
-          <button key={p.id} className="adrow" name="ad-person" data-person={p.id} onClick={() => onPerson(p)}>
+          <button key={p.id} className="adrow" name="ad-person" data-person={p.id} data-use-person={p.id} onClick={() => onPerson(p)}>
             <span className="grow">
               <span className="adname"><Who p={p} />{p.role !== 'user' && <span className="adtag">{p.role === 'admin' ? 'Admin' : 'Moderator'}</span>}{p.official && <span className="adtag">Support</span>}{p.suspended && <span className="adtag bad">Suspended</span>}</span>
               <span className="small muted">{p.seen ? `Here ${ago(p.seen, v.at)}` : 'No device yet'} · {p.devices} {p.devices === 1 ? 'device' : 'devices'}{p.joined ? ` · joined ${new Date(p.joined).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}</span>
+              {top.get(p.id)?.length ? <span className="small muted" data-top>{top.get(p.id)!.map((x) => nameOf(x).name).join(', ')}</span> : null}
             </span>
             <span className="adside small">
               {v.screenTime && <span data-ms={p.ms ?? 0}>{duration(p.ms ?? 0)}</span>}
@@ -75,7 +79,7 @@ function PeopleTab({ days, onPerson }: { days: number; onPerson: (p: Person) => 
         {list.length === 0 && <p className="muted adnone">Nobody by that name.</p>}
       </div>
       {s.accounts > v.people.length && <p className="small muted">The {v.people.length} accounts that were here last are shown.</p>}
-      {!v.appUse && <p className="small muted" data-use-off>{OFF}</p>}
+      {v.appUse ? <p className="small muted">Of the apps only which and when, never what is in them. Of games and rooms for several people only the day is kept. 90 days. Not of people who switched it off in Settings, or whose browser asks not to be tracked.</p> : <p className="small muted" data-use-off>{OFF}</p>}
     </>
   );
 }
@@ -153,38 +157,33 @@ function UseList({ days, user, app }: { days: number; user?: string; app?: strin
   );
 }
 
-export default function Admin({ onClose }: { onClose: () => void }) {
-  const [tab, setTab] = useState<Tab>('servers');
-  const [days, setDays] = useState(7);
+function Days({ days, user }: { days: number; user: string }) {
+  const { v, error } = useRead(() => usedDays(days, user), [days, user]);
+  return v ? <UseDays days={v.days} /> : <Wait error={error} />;
+}
+
+export function People({ days }: { days: number }) {
+  const [tab, setTab] = useState<Tab>('people');
   const [person, setPerson] = useState<Person | null>(null);
   const [app, setApp] = useState<string | null>(null);
   const back = person ? () => setPerson(null) : app ? () => setApp(null) : null;
   const pick = (t: Tab) => { setPerson(null); setApp(null); setTab(t); };
   return (
-    <div className="backdrop top" onClick={onClose}>
-      <div className="modal admin" role="dialog" aria-label="Admin" data-admin={person ? 'person' : app ? 'app' : tab} onClick={(e) => e.stopPropagation()}>
-        <header>
-          {back && <button className="round flat" name="ad-back" aria-label="Back" title="Back" onClick={back}><Icon d={I.back} /></button>}
-          <b>{person ? person.name : app ? nameOf(app).name : 'Admin'}</b>
-          <Full app="admin" />
-          <button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button>
-        </header>
-        <div className="body">
-          {!back && <div className="seg adtabs">{TABS.map((t) => <button key={t.id} name={`ad-tab-${t.id}`} className={tab === t.id ? 'on' : ''} onClick={() => pick(t.id)}>{t.label}</button>)}</div>}
-          {(back || tab !== 'servers') && <div className="adspans">{SPANS.map((s) => <button key={s.days} name={`ad-span-${s.days}`} className={days === s.days ? 'on' : ''} onClick={() => setDays(s.days)}>{s.label}</button>)}</div>}
-          {person ? (
-            <>
-              <p className="small muted" data-person-head>{person.username ? `@${person.username} · ` : ''}{person.seen ? `here ${ago(person.seen, Date.now())}` : 'no device yet'} · {person.devices} {person.devices === 1 ? 'device' : 'devices'}{person.joined ? ` · joined ${dateTime(person.joined)}` : ''}</p>
-              <UseList days={days} user={person.id} />
-            </>
-          ) : app ? <UseList days={days} app={app} />
-            : tab === 'servers' ? <Backend />
-            : tab === 'people' ? <PeopleTab days={days} onPerson={setPerson} />
-            : tab === 'apps' ? <AppsTab days={days} onApp={setApp} />
-            : <UseList days={days} />}
-          <p className="small muted adfoot">This app only shows. Nothing here changes an account or a server.</p>
-        </div>
-      </div>
+    <div data-admin={person ? 'person' : app ? 'app' : tab}>
+      {back ? <button className="advonly" name="ad-back" onClick={back}><span aria-hidden="true">‹</span> {person ? 'All people' : 'All apps'}</button>
+        : <div className="seg adtabs">{TABS.map((t) => <button key={t.id} name={`ad-tab-${t.id}`} className={tab === t.id ? 'on' : ''} onClick={() => pick(t.id)}>{t.label}</button>)}</div>}
+      {person ? (
+        <>
+          <h3 data-person-name><Who p={person} /></h3>
+          <p className="small muted" data-person-head>{person.seen ? `Here ${ago(person.seen, Date.now())}` : 'No device yet'} · {person.devices} {person.devices === 1 ? 'device' : 'devices'}{person.joined ? ` · joined ${dateTime(person.joined)}` : ''}</p>
+          <UseList days={days} user={person.id} />
+          {engine.config.appUse && <><h3>Day by day</h3><Days days={days} user={person.id} /></>}
+        </>
+      ) : app ? <><h3 data-app-name>{nameOf(app).name}</h3><UseList days={days} app={app} /></>
+        : tab === 'people' ? <PeopleTab days={days} onPerson={setPerson} />
+        : tab === 'apps' ? <AppsTab days={days} onApp={setApp} />
+        : <UseList days={days} />}
+      <p className="small muted adfoot">This only shows. Nothing here changes an account.</p>
     </div>
   );
 }

@@ -50,14 +50,21 @@ export const TOOL_GROUPS: AppGroup[] = [
   { id: 'vr', name: 'VR' },
 ];
 export const TOOLS_REST: AppGroup = { id: 'tools', name: 'Tools' };
+/**
+ * The folder of the admin: every tool that only the admin has (their cards are in ui/Tools.tsx). It is a folder in the
+ * messenger alone and for the admin alone: it is no group of the public pages and no house of the village, so it is not
+ * in TOOL_GROUPS, and toolGroups() leaves its tools out. A NEW TOOL FOR THE ADMIN: its id here.
+ */
+export const ADMIN_FOLDER: AppGroup = { id: 'admin', name: 'Admin' };
+export const ADMIN_TOOLS: readonly string[] = ['server', 'analytics', 'moderation'];
 
 export const TOOL_GROUP: Record<string, string> = {
-  docs: 'office', sheet: 'office', slides: 'office',
-  pdfs: 'productivity', pdf: 'productivity', calendar: 'productivity', tasks: 'productivity', contacts: 'productivity', mail: 'productivity', disk: 'productivity', fm: 'productivity',
+  docs: 'office', sheet: 'office', slides: 'office', mail: 'office',
+  pdfs: 'productivity', pdf: 'productivity', calendar: 'productivity', tasks: 'productivity', contacts: 'productivity', disk: 'productivity', fm: 'productivity',
   multiai: 'ai', cars: 'ai',
   projects: 'development', pc: 'development', code: 'development', git: 'development', ssh: 'development', db: 'development', tester: 'development', monitor: 'development', vpn: 'development', boomedit: 'development',
   weather: 'life', money: 'life', astro: 'life', food: 'life', ebook: 'life',
-  photoedit: 'media', photo: 'media', stickers: 'media', convert: 'media',
+  photoedit: 'media', photo: 'media', videoedit: 'media', stickers: 'media', convert: 'media',
   synth: 'music', tuner: 'music', dj: 'music',
   business: 'business', market: 'business', termin: 'business',
   vr: 'vr', vrchat: 'vr',
@@ -70,11 +77,11 @@ export function grouped<T extends string>(groups: AppGroup[], of: Record<string,
   return [...groups, rest].map((g) => ({ ...g, ids: ids.filter((id) => where(id) === g.id) })).filter((g) => g.ids.length > 0);
 }
 export const gameGroups = <T extends string>(ids: readonly T[]) => grouped(GAME_GROUPS, GAME_GROUP, ids);
-export const toolGroups = <T extends string>(ids: readonly T[]) => grouped(TOOL_GROUPS, TOOL_GROUP, ids, TOOLS_REST);
+export const toolGroups = <T extends string>(ids: readonly T[]) => grouped(TOOL_GROUPS, TOOL_GROUP, ids.filter((id) => !ADMIN_TOOLS.includes(id)), TOOLS_REST);
 /** The subfolder of Games an address opens for this game. */
 export const gameGroupOf = (id: string): string => gameGroups([id])[0].id;
 /** The folder of Apps that holds this tool. */
-export const toolFolderOf = (id: string): string => toolGroups([id])[0].id;
+export const toolFolderOf = (id: string): string => (ADMIN_TOOLS.includes(id) ? ADMIN_FOLDER.id : toolGroups([id])[0].id);
 /** Letters and digits only, in small letters: "shareit" finds Share-IT and "photo edit" finds PhotoEdit. */
 const plain = (s: string): string => s.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 /** Whether there is something to look for in what was typed into the search of Apps. */
@@ -84,4 +91,4 @@ export const nameFound = (name: string, q: string): boolean => plain(name).inclu
 /** The name over an open folder of Apps ('games' or a folder of tools), or over the subfolder of Games open in it. */
 export const folderName = (folder: string, sub: string | null): string => folder === 'games'
   ? (sub === ALL ? 'All games' : sub ? [...GAME_GROUPS, OTHER].find((g) => g.id === sub)?.name ?? 'Games' : 'Games')
-  : folder === FAVORITES_FOLDER ? 'Favorites' : [...TOOL_GROUPS, TOOLS_REST].find((g) => g.id === folder)?.name ?? TOOLS_REST.name;
+  : folder === FAVORITES_FOLDER ? 'Favorites' : [...TOOL_GROUPS, ADMIN_FOLDER, TOOLS_REST].find((g) => g.id === folder)?.name ?? TOOLS_REST.name;

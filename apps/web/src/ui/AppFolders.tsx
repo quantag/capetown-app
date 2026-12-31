@@ -8,9 +8,9 @@ import { useEngine } from './App';
 import { Apps } from './Apps';
 import type { GameId } from './GameKit';
 import { I, Icon } from './icons';
-import { Tools, toolsHere } from './Tools';
+import { Tools, adminTools, toolsHere } from './Tools';
 import { TOOLS, type Tool } from './toolList';
-import { FAVORITES_FOLDER, GAME_GROUP, nameFound, toolGroups } from '../lib/appGroups';
+import { ADMIN_FOLDER, FAVORITES_FOLDER, GAME_GROUP, nameFound, toolGroups } from '../lib/appGroups';
 import { useFavorites } from '../lib/favorites';
 
 /** A folder of the Apps tab: 'games', or a folder of tools (lib/appGroups.ts: 'productivity', 'development' ... 'tools'). */
@@ -74,6 +74,7 @@ export function AppFolders({ folder, sub, onSub, onFolder, onCity, link, title, 
   const gameSign = (g: GameId) => <span key={`g-${g}`} className={`gmark g-${g}`}><Icon d={I[g]} size={24} stroke={1.9} /></span>;
   const toolSign = (t: Tool) => <span key={`t-${t.id}`} className="gmark" style={{ '--game': t.colour } as CSSProperties}><Icon d={t.icon} size={24} stroke={1.9} /></span>;
   const tool = (id: string) => TOOLS.find((t) => t.id === id)!;
+  const admin = adminTools(); // Empty for everybody but the admin: then there is no such folder.
   return (<>
     {city}
     <div className="pagebody appfolders">
@@ -82,6 +83,7 @@ export function AppFolders({ folder, sub, onSub, onFolder, onCity, link, title, 
         FRONT.map(gameSign))}
       {toolGroups(TOOLS.map((t) => t.id)).map((g) => card(g.id, g.name, g.ids.slice(0, 3).map((id) => tool(id).name).join(', ') + (g.ids.length > 3 ? ' and more' : ''),
         g.ids.slice(0, 4).map(tool).map(toolSign)))}
+      {admin.length > 0 && card(ADMIN_FOLDER.id, ADMIN_FOLDER.name, admin.slice(0, 3).map((t) => t.name).join(', ') + (admin.length > 3 ? ' and more' : ''), admin.slice(0, 4).map(toolSign))}
     </div>
   </>);
 }

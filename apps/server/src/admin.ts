@@ -10,7 +10,7 @@ import { pool } from './db.js';
 import { NAME_SQL, staff } from './mod.js';
 
 /**
- * The Admin app (Apps, Tools, for the admin only): the accounts, the apps, and who uses which app and when.
+ * The tab People of Analytics (it was the Admin app; for the admin only): the accounts, the apps, and who uses which app and when.
  * The servers' part of the same window is backend.ts.
  *
  * Two different things live here.

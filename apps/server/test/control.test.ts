@@ -51,7 +51,7 @@ describe('deploy/control.py', () => {
   const deploy = join(dir, 'deploy'), said = join(dir, 'said'), script = new URL('../../../deploy/control.py', import.meta.url).pathname;
   const me = `${process.getuid!()} ${process.getuid!()}`;
   const start = () => {
-    service = spawn('python3', ['-I', script], { env: { ...process.env, CONTROL_HOME: home, CONTROL_DEPLOY: deploy, CONTROL_OWNERS: me, NODES_STATE: join(dir, 'nodes') } });
+    service = spawn('python3', ['-I', script], { env: { ...process.env, CONTROL_HOME: home, CONTROL_DEPLOY: deploy, CONTROL_OWNERS: me, NODES_STATE: join(dir, 'nodes'), CONTROL_MIRROR: join(dir, 'mirror'), CONTROL_WAIT_MS: '2500' } });
     service.stdout!.on('data', (b) => { output += b; }); service.stderr!.on('data', (b) => { output += b; });
   };
   const calls = () => (existsSync(said) ? readFileSync(said, 'utf8').trim().split('\n').filter(Boolean) : []);
@@ -68,6 +68,11 @@ describe('deploy/control.py', () => {
     writeFileSync(join(dir, 'nodes', 'local'), '2\n');
     writeFileSync(join(deploy, '.env'), 'NODE_ID=api-1\nAPI_PORT=1\nPOSTGRES_PASSWORD=very-secret\n');
     writeFileSync(join(deploy, 'nodes.sh'), `echo "$*" >> ${said}\ncase "$2" in api-3) exit 3;; api-4) exit 4;; esac\n`);
+    // Two data nodes as mirror.py keeps them: the first takes copies of the database, "data2" does not.
+    mkdirSync(join(dir, 'mirror', 'nodes', 'data2'), { recursive: true }); mkdirSync(join(deploy, 'mirror'));
+    writeFileSync(join(dir, 'mirror', 'conf.json'), JSON.stringify({ host: 'node-a.invalid', port: 22, db: { pub: 'age1x' } }));
+    writeFileSync(join(dir, 'mirror', 'nodes', 'data2', 'conf.json'), JSON.stringify({ host: 'node-b.invalid', port: 22, name: 'data2' }));
+    writeFileSync(join(deploy, 'mirror', 'mirror.py'), `import sys\nopen(${JSON.stringify(said)}, 'a').write('mirror ' + ' '.join(sys.argv[1:]) + '\\n')\n`);
     start();
     expect(await until(() => existsSync(state))).toBe(true);
   }, 30_000);
@@ -96,6 +101,9 @@ describe('deploy/control.py', () => {
     const d = await door();
     expect(d?.nodes.map((x) => x.name)).toEqual(['api-1', 'api-2', 'api-3']);
     expect(readFileSync(state, 'utf8')).not.toContain('secret');
+    // The drives of the machine: the one of the system at least, with its size; nothing but the named fields.
+    expect(d?.drives[0]).toMatchObject({ at: '/', holds: ['system'] });
+    expect(d!.drives.every((x) => x.total > 0 && x.free <= x.total && x.used <= x.total && x.pc >= 0 && x.pcUsed >= 0 && Object.keys(x).length === 7)).toBe(true);
     expect(await door(Date.now() + 60_000)).toBeNull();
   });
   it('does what is in the list, and says how it ended', async () => {
@@ -105,6 +113,34 @@ describe('deploy/control.py', () => {
     expect(await ended(put({ do: 'restart', to: 'api-4', at: Date.now() }))).toBe('gone');
     expect(await ended(put({ do: 'count', to: '4', at: Date.now() }))).toBe('ok');
     expect(calls()).toEqual(['hold api-2', 'unhold api-2', 'restart api-3', 'restart api-4', 'local 3']);
+  }, 40_000);
+  it('data nodes: what is safe at once, what is less safe a day later, and it can be called back', async () => {
+    const waiting = () => JSON.parse(readFileSync(state, 'utf8')).waiting as { do: string; to: string; due: number }[];
+    const before = calls().length;
+    expect(await ended(put({ do: 'data-on', to: 'data2', at: Date.now() }))).toBe('ok');
+    expect(await ended(put({ do: 'data-off', to: 'data2', at: Date.now() }))).toBe('waits');
+    expect(await ended(put({ do: 'data-limit', to: 'data1 40', at: Date.now() }))).toBe('waits');
+    expect(waiting().map((w) => `${w.do} ${w.to}`).sort()).toEqual(['data-limit data1 40', 'data-off data2']);
+    expect(calls().slice(before)).toEqual(['mirror set --node data2 role mirror']);
+    // Called back: it is never done. The other one is, when its time has come.
+    expect(await ended(put({ do: 'data-undo', to: 'data2', at: Date.now() }))).toBe('ok');
+    expect(await until(() => calls().includes('mirror set --node data1 limit 40'))).toBe(true);
+    expect(await until(() => waiting().length === 0)).toBe(true);
+    await wait(1500);
+    expect(calls().some((c) => c.includes('role off'))).toBe(false);
+    // The last data node that takes copies of the database is not told to stop; names that are no data node are nothing.
+    const last = put({ do: 'copies-off', to: 'data1', at: Date.now() });
+    expect(await ended(last)).toBe('last');
+    // Nor the last one that takes files: with data1 off already, data2 stays.
+    writeFileSync(join(dir, 'mirror', 'conf.json'), JSON.stringify({ host: 'node-a.invalid', port: 22, db: { pub: 'age1x' }, role: 'off' }));
+    expect(await ended(put({ do: 'data-off', to: 'data2', at: Date.now() }))).toBe('last');
+    writeFileSync(join(dir, 'mirror', 'conf.json'), JSON.stringify({ host: 'node-a.invalid', port: 22, db: { pub: 'age1x' } }));
+    for (const bad of [{ do: 'data-off', to: 'data3' }, { do: 'data-off', to: '../data2' }, { do: 'data-limit', to: 'data2 0' }, { do: 'data-limit', to: 'data2 40 --x' }, { do: 'data-on', to: 'data2 1' }, { do: 'data-off', to: 'node-b.invalid' }]) {
+      expect(await gone(put({ ...bad, at: Date.now() }))).toBe(true);
+    }
+    await wait(1200);
+    expect(calls().filter((c) => c.startsWith('mirror')).length).toBe(2);
+    expect(readFileSync(state, 'utf8')).not.toContain('.invalid');
   }, 40_000);
   it('throws away everything else', async () => {
     const before = calls().length, at = Date.now();

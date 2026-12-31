@@ -76,3 +76,7 @@
 @media (pointer: coarse) { .cycoins { top: auto; bottom: calc(156px + env(safe-area-inset-bottom)); } }
 /* The cars and scooters: beside a door its own button stays below. */
 .cyride[data-on="true"] { background: #0f323d; color: #fff; --door: #ffffff40; } .cyride[data-on="true"] kbd { background: #ffffff24; } .cyride.high { bottom: calc(96px + env(safe-area-inset-bottom)); }
+/* How much is drawn on this device: four buttons in one row, the chosen one filled. */
+.cylist .cydetail { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; } .cydetail span { margin-right: 4px; color: #b9cdd2; }
+.cylist .cydetail button { min-height: 34px; padding: 0 12px; border: 1px solid #2c5562; border-radius: 10px; background: none; color: #fff; text-decoration: none; }
+.cylist .cydetail button[aria-pressed=true] { background: #ff9d4a; border-color: #ff9d4a; color: #1c1206; font-weight: 650; }

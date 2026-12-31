@@ -76,7 +76,8 @@ async function hourKey(): Promise<string> {
 async function suspect(req: FastifyRequest, kind: 'signin' | 'scan'): Promise<void> {
   if (!config.attackAddresses || req.session) return;
   const h = req.headers.authorization;
-  if (h?.startsWith('Bearer ') && (await sessionFromToken(h.slice(7)))) return;
+  // A server that tells unknown sessions to wait (auth.ts: restored, or still empty) throws here: that is an unknown session too.
+  if (h?.startsWith('Bearer ') && (await sessionFromToken(h.slice(7)).catch(() => null))) return;
   const address = callerAddress(req.ip), hash = createHmac('sha256', await hourKey()).update(address).digest('base64url').slice(0, 22);
   const { n } = await count(`attack:${hash}`, HOUR - (Date.now() % HOUR));
   if (n < FROM) return;

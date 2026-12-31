@@ -1,12 +1,13 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { ApiError, NetworkError } from '../lib/api';
 import { chatsOn, setChatsOn, waiting } from '../lib/disk/chats';
 import { onDiskChanged } from '../lib/disk/changed';
 import { readCode } from '../lib/disk/crypto';
 import { NoDisk, childrenOf, download, listing, makeDisk, move, newFolder, newRecoveryCode, openByCode, openDisk, pathOf, readItems, remove, rename, sizeText, upload, within, type Head, type Item, type Listing, type Open } from '../lib/disk/disk';
+import { kindOf } from '../lib/convert/formats';
 import { RUNS, canRun } from '../lib/files/risky';
 import { keepFile } from '../lib/keepFile';
 import { VaultClosed, vaultExists } from '../lib/vault/apps';
@@ -16,6 +17,9 @@ import { isGuest, needAccount } from '../lib/guest';
 import { Full } from './Full';
 import { I, Icon } from './icons';
 import './disk.css';
+
+/** Convert, opened from a file's menu with that file in it. Fetched when it is first asked for. */
+const Convert = lazy(() => import('./Convert'));
 
 /**
  * The Disk, a tool in Apps: a small drive of files and folders that is the same on all of the person's devices.
@@ -55,6 +59,7 @@ export default function Disk({ onClose }: { onClose: () => void }) {
   const [ask, setAsk] = useState<{ kind: 'folder' | 'rename' | 'delete' | 'move' | 'newcode' | 'risky'; item?: Item } | null>(null);
   const [view, setView] = useState<{ item: Item; url: string } | null>(null);
   const [getting, setGetting] = useState<string | null>(null);
+  const [convert, setConvert] = useState<File | null>(null);
   const [chats, setChats] = useState({ on: true, waiting: 0 });
   const [over, setOver] = useState(false);
   const open = useRef<Open | null>(null), here = useRef(true), latest = useRef<Item[]>([]), line = useRef<Promise<unknown>>(Promise.resolve()), nextJob = useRef(1), used = useRef(Date.now()), picker = useRef<HTMLInputElement>(null);
@@ -180,6 +185,13 @@ export default function Disk({ onClose }: { onClose: () => void }) {
       if (show) showView({ item: i, url: URL.createObjectURL(blob) }); else await keepFile(blob, i.name);
     } catch (e) { if (here.current) setErr(words(e)); } finally { if (here.current) setGetting(null); }
   };
+  /** Hands a picture, a video or a sound to Convert: unsealed here, on the device, and given over in memory. */
+  const toConvert = async (i: Item) => {
+    if (getting) return;
+    setGetting(i.id); setErr(null);
+    try { const blob = await download(i); if (here.current) setConvert(new File([blob], i.name, { type: i.mime })); }
+    catch (e) { if (here.current) setErr(words(e)); } finally { if (here.current) setGetting(null); }
+  };
   const act = (f: (o: Open) => Promise<void>) => run(async () => { const o = open.current; if (isGuest()) { setAsk(null); void needAccount(); return; } if (!o) return; await f(o); if (here.current) { setAsk(null); await load(); } });
 
   const list = useMemo(() => childrenOf(items, at), [items, at]);
@@ -266,9 +278,13 @@ export default function Disk({ onClose }: { onClose: () => void }) {
         </div>
         {over && <div className="dkdrop" aria-hidden="true"><Icon d={S.up} size={40} /><b>Drop to upload{path.length ? ` into ${path[path.length - 1].name}` : ''}</b></div>}
 
+        {/* Over the Disk; a press in it must not reach the Disk behind, which would close. What it saved to the Disk is read anew when it closes. */}
+        {convert && <div onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}><Suspense fallback={null}><Convert files={[convert]} onClose={() => { setConvert(null); void load(); }} /></Suspense></div>}
+
         {menu && <Sheet label={menu.name} onClose={() => setMenu(null)}>
           <b className="rowtitle">{menu.name}</b>
           {!menu.folder && isPicture(menu) && <button className="secondary" name="disk-view" onClick={() => { const i = menu; setMenu(null); void get(i, true); }}>Open</button>}
+          {!menu.folder && !isGuest() && kindOf(menu.name, menu.mime) && <button className="secondary" name="disk-convert" onClick={() => { const i = menu; setMenu(null); void toConvert(i); }}>Convert to another format</button>}
           {!menu.folder && <button className="secondary" name="disk-save" onClick={() => { const i = menu; setMenu(null); void get(i, false); }}>Save to this device</button>}
           <button className="secondary" name="disk-rename" onClick={() => { setAsk({ kind: 'rename', item: menu }); setMenu(null); }}>Rename</button>
           <button className="secondary" name="disk-move" onClick={() => { setAsk({ kind: 'move', item: menu }); setMenu(null); }}>Move</button>

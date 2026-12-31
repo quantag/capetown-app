@@ -33,7 +33,8 @@ const files = async (p, press, list) => { const [fc] = await Promise.all([p.wait
 const named = async (p, name) => { await p.fill('input[name=code-newname]', name); await p.keyboard.press('Enter'); await p.waitForSelector(`.cdwin[data-codeopen="${name}"]`); };
 try {
   const A = await mk(`cda${s}@x.com`, { viewport: { width: 1280, height: 800 }, locale: 'en-US', acceptDownloads: true });
-  check('nothing of the editor is downloaded before it is opened', !A.asked.some((u) => /codemirror|lezer|\/ui\/Code|lib\/code\//.test(u)), A.asked.filter((u) => /codemirror|lezer|\/ui\/Code|lib\/code\//.test(u)).slice(0, 3));
+  // The store of the files alone comes with the other documents' stores when the devices sync (lib/tools/sync.ts); it brings no editor along.
+  check('nothing of the editor is downloaded before it is opened', !A.asked.some((u) => /codemirror|lezer|\/ui\/Code|lib\/code\/(?!store\.ts)/.test(u)), A.asked.filter((u) => /codemirror|lezer|\/ui\/Code|lib\/code\/(?!store\.ts)/.test(u)).slice(0, 3));
   await tool(A);
   check('the list starts empty', (await A.$$('[data-code]')).length === 0);
 

@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// Apps, Tools, Admin: only an admin with a passkey has the card and gets its addresses. It shows the servers, the
+// Apps, Admin, Analytics, People: only an admin with a passkey has the folder and gets the addresses. It shows the
 // accounts, the apps, and who opened which app and when (noted only with APP_USE=1, which run-all.sh sets), and
 // changes nothing. Needs no LiveKit.
 import { createRequire } from 'node:module';
@@ -58,6 +58,9 @@ try {
   // An ordinary person opens a tool and a game: both are noted for the account, and they see no Admin card
   await apps(A.p); await A.p.click('button[name=folder-tools]'); await A.p.waitForSelector('button[name=tool-math]');
   check('an ordinary user has no Admin card', (await A.p.$('button[name=tool-admin]')) === null);
+  await A.p.click('button[name=folderback]'); await A.p.waitForSelector('button[name=folder-tools]');
+  check('and no folder Admin', (await A.p.$('button[name=folder-admin]')) === null);
+  await A.p.click('button[name=folder-tools]'); await A.p.waitForSelector('button[name=tool-math]');
   await A.p.click('button[name=folderback]'); await A.p.click('button[name=folder-office]'); await A.p.click('button[name=tool-sheet]'); await A.p.waitForSelector('.backdrop.top .modal, .gamemodal, .sheet', { timeout: 20000 });
   check('opening a tool is noted', !!(await until(async () => (await useOf(A.id)).some((r) => r.app === 't:sheet'))));
   await A.p.goto(URL + '/app'); await A.p.waitForSelector('.sidebar');
@@ -73,15 +76,27 @@ try {
   for (const path of PATHS) check(`a moderator does not get ${path}`, (await call(M, path)).status === 404);
   await M.p.goto(URL + '/app'); await M.p.waitForSelector('.sidebar'); await apps(M.p); await M.p.click('button[name=folder-tools]'); await M.p.waitForSelector('button[name=tool-math]');
   check('a moderator has no Admin card', (await M.p.$('button[name=tool-admin]')) === null);
+  await M.p.click('button[name=folderback]'); await M.p.waitForSelector('button[name=folder-tools]');
+  check('and no folder Admin', (await M.p.$('button[name=folder-admin]')) === null);
 
   // The admin: role from the server command, and a passkey
   execFileSync('npx', ['tsx', 'src/cli.ts', 'admin', 'grant', `@${M.name}`], { cwd: SERVER, env: process.env });
-  await M.p.goto(URL + '/app'); await M.p.waitForSelector('.sidebar'); await apps(M.p); await M.p.click('button[name=folder-tools]');
-  await M.p.click('button[name=tool-admin]');
-  await M.p.waitForSelector('.admin .backend [data-node]', { timeout: 20000 });
-  check('the Admin app opens on the servers, with load', /Load.*of \d+ cores?/.test(await M.p.textContent('.admin .backend')) && /PostgreSQLanswers/.test(await M.p.textContent('.admin .backend')));
-  check('opening the Admin app itself is not noted', !(await useOf(M.id)).some((r) => r.app === 't:admin'));
-  await M.p.screenshot({ path: '/tmp/e2e/admin-servers.png' });
+  await M.p.goto(URL + '/app'); await M.p.waitForSelector('.sidebar'); await apps(M.p); await M.p.waitForSelector('button[name=folder-admin]');
+  check('the admin has a folder Admin, the last one', await M.p.evaluate(() => [...document.querySelectorAll('.appfolders .appfolder')].pop()?.getAttribute('name') === 'folder-admin'));
+  await M.p.click('button[name=folder-tools]'); await M.p.waitForSelector('button[name=tool-math]');
+  check('the admin tools are not among the other tools any more', (await M.p.$('button[name=tool-admin]')) === null);
+  await M.p.click('button[name=folderback]'); await M.p.click('button[name=folder-admin]'); await M.p.waitForSelector('button[name=tool-analytics]');
+  check('the folder is called Admin and holds the admin tools', (await M.p.textContent('header h1')) === 'Admin' && (await M.p.$$eval('[data-toolfolder=admin] .gamecard', (l) => l.map((x) => x.getAttribute('name')).join(' '))).startsWith('tool-server') && !!(await M.p.$('button[name=tool-moderation]')));
+  await M.p.screenshot({ path: '/tmp/e2e/admin-folder.png' });
+  await M.p.click('button[name=tool-moderation]'); await M.p.waitForSelector('.modal.admin[aria-label=Moderation] .moderation', { timeout: 20000 });
+  check('Moderation opens from the folder', /Reports/.test(await M.p.textContent('.modal.admin[aria-label=Moderation]')));
+  await M.p.click('.modal.admin[aria-label=Moderation] button[aria-label=Close]');
+  check('there is no app People beside Analytics any more', (await M.p.$('button[name=tool-admin]')) === null);
+  await M.p.click('button[name=tool-analytics]'); await M.p.waitForSelector('[data-analytics]');
+  await M.p.click('button[name=an-tab-people]');
+  await M.p.waitForSelector(`.admin [data-person="${A.id}"]`, { timeout: 20000 });
+  check('People is a tab of Analytics, opens on the accounts and shows no servers', (await M.p.textContent('.modal.admin[aria-label=Analytics] header b')) === 'Analytics' && (await M.p.getAttribute('[data-admin]', 'data-admin')) === 'people' && (await M.p.$('button[name=ad-tab-servers]')) === null && (await M.p.$('.admin .backend')) === null);
+  check('opening an app of the admin is not noted', !(await useOf(M.id)).some((r) => r.app === 't:admin' || r.app === 't:analytics'));
 
   await M.p.click('button[name=ad-tab-people]'); await M.p.waitForSelector(`.admin [data-person="${A.id}"]`, { timeout: 20000 });
   const accounts = (await one('SELECT count(*)::int AS n FROM users')).n;
@@ -95,6 +110,7 @@ try {
   await M.p.click(`.admin [data-person="${A.id}"]`); await M.p.waitForSelector('.admin [data-use-row]');
   const mine = await M.p.$$eval('.admin [data-use-row]', (l) => l.map((n) => n.textContent));
   check('one person: their apps by name, how often and when', mine.length === 2 && mine.some((t) => /Mines.*2 times.*last/.test(t)) && mine.some((t) => /Spreadsheet.*1 time /.test(t)));
+  check('with their name, when they were here, and the same day by day', (await M.p.textContent('.admin [data-person-name]')).includes(A.name) && /Here .* 1 device/.test(await M.p.textContent('.admin [data-person-head]')) && !!(await M.p.waitForSelector('.admin [data-use-days]', { timeout: 20000 })));
   await M.p.screenshot({ path: '/tmp/e2e/admin-person.png' });
   await M.p.click('button[name=ad-back]');
 
@@ -107,7 +123,7 @@ try {
   await M.p.click('button[name=ad-tab-activity]'); await M.p.waitForSelector('.admin [data-use-row]');
   check('Activity: who, what and when', (await M.p.$$eval('.admin [data-use-row]', (l) => l.map((n) => n.textContent))).some((t) => t.includes(A.name) && /Mines/.test(t) && /2 times/.test(t)));
   await M.p.screenshot({ path: '/tmp/e2e/admin-activity.png' });
-  check('the app says that it only shows', /only shows/.test(await M.p.textContent('.admin')));
+  check('it says that it only shows', /only shows/.test(await M.p.textContent('.admin [data-admin]')));
 
   for (const path of PATHS) {
     const r = await call(M, path);

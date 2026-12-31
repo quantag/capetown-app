@@ -144,18 +144,39 @@ try {
     check(`${name}: the gate leads to the messenger's page`, at(p) === '/messenger/');
     await p.goto(`${SITE}/city/`); await p.waitForSelector('.city[data-city=ready]'); await p.click('.cyleave'); await p.waitForURL(`${SITE}/`);
     check(`${name}: the cross leaves the city for the home page`, at(p) === '/');
+    // Detail: how much this device draws. The choice builds the picture anew where one stands, and stays in this browser.
+    if (name === 'desktop') {
+      const p = await (await b.newContext({ viewport: { width: 1100, height: 720 } })).newPage(); await p.goto(`${SITE}/city/`); await p.waitForSelector('.city[data-city=ready]', { timeout: 60000 });
+      await p.click('button[name=cityplaces]'); await p.click('[data-walk=mines]'); await p.waitForSelector('.city[data-near=mines]');
+      const state = () => p.evaluate(() => { const c = document.querySelector('.city'); return `${c.dataset.detail} ${c.dataset.drawn} ${c.dataset.near}`; });
+      const pick = async (d) => { await p.click('button[name=cityplaces]'); await p.click(`button[name=citydetail][value=${d}]`); await p.waitForSelector(`.city[data-city=ready][data-detail=${d}]`, { timeout: 60000 }); await p.waitForSelector('.city[data-near=mines]', { timeout: 10000 }).catch(() => {}); return state(); };
+      check('desktop: Detail begins with Auto', (await state()).startsWith('auto '));
+      check('desktop: High draws the full picture, and one still stands at the door', await pick('high') === 'high full mines', await state());
+      await shot(p, 'desktop-detail-high');
+      check('desktop: Low draws the lighter picture', await pick('low') === 'low light mines', await state()); const coarse = await p.evaluate(() => document.querySelector('.city canvas').width);
+      await shot(p, 'desktop-detail-low');
+      check('desktop: Medium draws the lighter picture with more pixels than Low', await pick('medium') === 'medium light mines' && await p.evaluate(() => document.querySelector('.city canvas').width) > coarse * 1.5, await state());
+      await p.reload(); await p.waitForSelector('.city[data-city=ready]', { timeout: 60000 });
+      check('desktop: the choice is still there after a reload, in this browser only', (await state()).startsWith('medium light') && await p.evaluate(() => localStorage.getItem('capetown.city.detail')) === 'medium');
+      await p.click('button[name=cityplaces]'); check('desktop: the chosen level is marked', await p.getAttribute('button[name=citydetail][value=medium]', 'aria-pressed') === 'true');
+      await p.click('button[name=citydetail][value=auto]'); await p.waitForSelector('.city[data-city=ready][data-detail=auto]', { timeout: 60000 });
+      check('desktop: Auto forgets the choice', await p.evaluate(() => localStorage.getItem('capetown.city.detail')) === null);
+      await p.context().close();
+    }
     await p.context().close();
   }
 
   // ---------- Enter for somebody who has an account ----------
-  // The two sites are played here: gatecape.com is what was built, gatecape.app answers with a page that only runs its boot.js.
+  // The two sites are played here: gatecape.com is what was built, gatecape.app answers as the real one does: /city/ is a written page without boot.js that sends on to /apps/city/ (leaveForApps in lib/place.ts), any other address runs boot.js.
   for (const has of [false, true]) {
     const c = await b.newContext({ bypassCSP: true, viewport: { width: 900, height: 700 } }), p = await c.newPage(), boot = readFileSync(join(root, 'apps/web/public/boot.js'), 'utf8');
     await c.route('https://gatecape.com/**', async (r) => { const u = new URL(r.request().url()), got = await fetch(SITE + u.pathname); return r.fulfill({ status: got.status, contentType: got.headers.get('content-type'), body: Buffer.from(await got.arrayBuffer()) }); });
-    await c.route('https://gatecape.app/**', (r) => (r.request().url().endsWith('/boot.js') ? r.fulfill({ contentType: 'text/javascript', body: boot }) : r.fulfill({ contentType: 'text/html', body: '<!doctype html><title>app</title><script src="/boot.js"></script><p id="there">app</p>' })));
+    await c.route('https://gatecape.app/**', (r) => (r.request().url().endsWith('/boot.js') ? r.fulfill({ contentType: 'text/javascript', body: boot }) : r.fulfill({ contentType: 'text/html', body: new URL(r.request().url()).pathname === '/city/' ? '<!doctype html><title>village</title><script>location.replace("/apps" + location.pathname + location.search + location.hash)</script>' : '<!doctype html><title>app</title><script src="/boot.js"></script><p id="there">app</p>' })));
     await p.goto('https://gatecape.app/x'); await p.evaluate((on) => on && localStorage.setItem('capetown.accounts', '[{"slot":0}]'), has);
-    await p.goto('https://gatecape.com/'); await p.click('.enter a'); const to = has ? 'https://gatecape.app/city/' : 'https://gatecape.com/city/';
+    await p.goto('https://gatecape.com/'); await p.click('.enter a'); const to = has ? 'https://gatecape.app/apps/city/' : 'https://gatecape.com/city/';
     check(has ? 'Enter leads somebody with an account to their own village' : 'and anybody else to the public one', await p.waitForURL(to, { timeout: 20000 }).then(() => true, () => false), p.url());
+    // The address older pages of gatecape.com still send to.
+    await p.goto('https://gatecape.app/city/#enter'); check(`${has ? 'with' : 'without'} an account the older address leads to the same place`, await p.waitForURL(to, { timeout: 20000 }).then(() => true, () => false), p.url());
     await c.close();
   }
 

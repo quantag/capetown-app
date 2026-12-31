@@ -172,7 +172,7 @@ export const SITE_TOOLS: SiteTool[] = [
   {
     id: 'boomedit', name: 'BoomEditor', kind: 'an editor for maps of the game Boom',
     lead: 'Draw maps of your own for Boom, our first-person shooter: walls, halls, stairs, doors with keys, lifts, monsters and treasure. Press Play and you stand in your map. For players from 16.',
-    how: 'Start with an empty map or with a level of Boom. Choose a floor, a wall, a door, a monster or an item and draw it into the plan; the stairs tool joins two floors of different height. The editor says what still keeps the map from being finished, and shows the place. Play starts the map at once, from its start or from any place. Save keeps a map in GateCape or as a file.',
+    how: 'Start with an empty map or with a level of Boom. Choose a floor, a wall, a door, a monster or an item and draw it into the plan; the stairs tool joins two floors of different height. The editor says what still keeps the map from being finished, and shows the place. Play starts the map at once, from its start or from any place. Save keeps a map in GateCape or as a file. Import brings in a map file somebody gave you: choose it, or drop it on the window. A map from a .wad file is turned into a map of Boom.',
   },
   {
     id: 'pdf', name: 'PDFs', kind: 'a PDF reader that signs and fills in',
@@ -215,6 +215,22 @@ export const SITE_TOOLS: SiteTool[] = [
       ],
       shots: [{ src: '/shots/photo.png', alt: 'A photo in PhotoEdit with the row of filters under it' }],
     } },
+  {
+    id: 'videoedit', name: 'VideoEdit', kind: 'a video editor with two tracks, transitions, effects and text',
+    lead: 'A video editor in the way of the editors on phones: clips in a row, a second video over them, a library of transitions and one of effects, texts, rolling credits and a ticker. The result is one video file. Your files stay on your device.',
+    how: 'Open videos and photos from your device, or try the example film. Track 1 is the film: drag a clip to another place, drag its ends to shorten it, cut it at the playhead. Track 2 lays a second video or photo over it, small in a corner or as large as the picture. The sign between two clips opens the library of transitions; Effects belong to one clip; Text adds titles, captions, credits and a ticker, which you move with a finger in the picture. Music goes on the sound track. Export plays the film once and records it as a video; this works in GateCape with a free account, and your files stay on your device there too.',
+    tries: 'Making the finished video asks you to sign in.',
+    account: {
+      points: [
+        'Export the finished film as one video, in HD or Full HD: upright for phones, wide, square or 4:5.',
+        'Save the video to your device or to your encrypted Disk.',
+        'Send it to a chat, encrypted end to end.',
+        'Open videos, photos and music from your Disk.',
+        'Your files go to no server: the film is put together and recorded on your device, and nothing is kept after you close the window.',
+      ],
+      shots: [{ src: '/shots/videoedit.png', alt: 'A film in VideoEdit: the picture with a second video over it, a caption and a ticker, and the timeline under it' }],
+    },
+  },
   { id: 'stickers', name: 'Sticker maker', kind: 'make stickers from your own photos',
     lead: 'Make stickers from your own photos: the background is taken away, you put words and emoji on it, and the sticker stands in the emoji panel of every chat.',
     how: 'Choose a photo, or try the example. GateCape finds what the photo shows and cuts it out; a brush takes more away or brings something back, and a circle, a square, a heart or a star cuts out a shape. Then add words and emoji, move, size and turn them, and choose the outline. A sticker can also be made of words and emoji alone. The photo is worked on in your browser and goes to no server. Cutting out your own photo by itself, keeping stickers and sending them work in GateCape with a free account.',

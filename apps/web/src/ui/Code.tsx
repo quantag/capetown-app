@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentType, type Reac
 import { dateTime } from '../lib/time';
 import { getTheme, onTheme } from '../lib/theme';
 import { hasPlaces, pickFiles, readFiles, saveFile as saveToDevice, saveToPlace, writeTo, type Place, type Taken } from '../lib/files/device';
+import { onDocArrived } from '../lib/tools/docs';
 import { NAME_MAX, OPEN_BYTES, TEXT_MAX, blank, cleanName, deleteFile, fileText, freeName, listFiles, loadFile, readBytes, saveFile, type CodeFile, type CodeInfo, type Remote } from '../lib/code/store';
 import { LANGS, type Lang } from '../lib/code/lang';
 import {
@@ -22,7 +23,7 @@ import './sheet.css';
  * The code editor, a tool in Apps: a list of the person's files, and the editor with several files open side by side
  * as tabs. The editor is CodeMirror (lib/code/editor.ts); what a file is and where it is kept is in lib/code/store.ts.
  *
- * Every change is kept on this device by itself, a moment after it was typed. A file that was opened from the
+ * Every change is kept on this device by itself, a moment after it was typed, and travels to the person's other devices (codeDocs). A file that was opened from the
  * computer with the browser's own file window (Chrome and Edge on a computer) can be written back into that very
  * file with Save; everywhere else Save makes a file to download, or on an iPhone hands it to the share sheet.
  *
@@ -91,7 +92,7 @@ export default function Code({ guest = false, servers, onClose }: { guest?: bool
   const [busy, setBusy] = useState(false);
   const [picking, setPicking] = useState<false | 'server' | 'disk'>(false);
   /** A question before a file of a server is written: the first Save of this file, or the file there has changed. */
-  const [ask, setAsk] = useState<'first' | 'changed' | null>(null);
+  const [ask, setAsk] = useState<'first' | 'changed' | 'other' | null>(null);
   const [saying, setSaying] = useState<string | null>(null);
   const [toDisk, setToDisk] = useState<{ id: string; name: string; text: string; crlf?: true } | null>(null);
   // The files of servers that the person agreed to change, while the editor is open.
@@ -104,6 +105,8 @@ export default function Code({ guest = false, servers, onClose }: { guest?: bool
   const timer = useRef(0);
 
   const load = useCallback(() => listFiles().then(setList).catch((e) => { setList([]); setErr(e.message); }), []);
+  // A file that another device of mine wrote or deleted: the list shows it.
+  useEffect(() => onDocArrived((k) => { if (k === 'code') void load(); }), [load]);
   useEffect(() => { void load(); }, [load]);
 
   // ---------- keeping ----------
@@ -302,6 +305,8 @@ export default function Code({ guest = false, servers, onClose }: { guest?: bool
   const onServer = async (force: boolean) => {
     const remote = o?.file.remote;
     if (!o || !remote || !servers || saying) return;
+    // A text that another device of mine sent is not this person's typing here: asked about once, before anything else.
+    if (remote.other) return setAsk('other');
     if (remote.server !== 'disk' && !agreed.current.has(o.file.id)) return setAsk('first');
     setSaying(remote.server === 'disk' ? 'Saving…' : 'Connecting…'); setErr(null);
     try {
@@ -382,7 +387,7 @@ export default function Code({ guest = false, servers, onClose }: { guest?: bool
             ))}
             <p className="small muted">{guest
               ? 'An editor for code and other text files, with colours for some thirty languages. Here the files are drafts in this browser and go to no server. Open one and press Save to keep it in GateCape or as a file.'
-              : 'An editor for code and other text files, with colours for some thirty languages. The files are kept encrypted on this device only: they do not go to the server, and not to your other devices. To take one along, save it as a file.'}</p>
+              : 'An editor for code and other text files, with colours for some thirty languages. The files are kept encrypted on this device and travel to your other devices end-to-end encrypted: the server cannot read them.'}</p>
           </div>
         </div>
         {picking === 'server' && servers && <servers.Picker onPick={(f) => void fromServer(f)} onClose={() => setPicking(false)} />}
@@ -450,7 +455,7 @@ export default function Code({ guest = false, servers, onClose }: { guest?: bool
           {err ? <span className="error" role="alert">{err} <button className="link" onClick={() => setErr(null)}>OK</button></span> : <>
             <span data-at>Line {at.line}, column {at.col}{at.picked ? ` (${at.picked} selected)` : ''}</span>
             {remote && <span className="cdwhere" data-where>{where}</span>}
-            <span className="muted" data-kept={at.kept ? 'yes' : 'no'} data-server={remote ? (saying ? 'busy' : at.ahead ? 'ahead' : 'saved') : undefined}>{remote ? saying ?? (at.ahead ? `Changed here, not yet on ${spot}` : `As on ${spot}`) : handle ? (at.ahead ? `Changed since it was saved into ${handle.name}` : `Saved in ${handle.name} on this computer`) : !at.kept ? 'Keeping…' : guest ? 'Draft in this browser' : 'Kept on this device'}</span>
+            <span className="muted" data-kept={at.kept ? 'yes' : 'no'} data-server={remote ? (saying ? 'busy' : at.ahead ? (remote.other ? 'other' : 'ahead') : 'saved') : undefined}>{remote ? saying ?? (at.ahead ? (remote.other ? `Changed on another of your devices, not yet on ${spot}` : `Changed here, not yet on ${spot}`) : `As on ${spot}`) : handle ? (at.ahead ? `Changed since it was saved into ${handle.name}` : `Saved in ${handle.name} on this computer`) : !at.kept ? 'Keeping…' : guest ? 'Draft in this browser' : 'Kept on this device'}</span>
           </>}
         </div>
         {picking === 'server' && servers && <servers.Picker onPick={(f) => void fromServer(f)} onClose={() => setPicking(false)} />}
@@ -459,12 +464,13 @@ export default function Code({ guest = false, servers, onClose }: { guest?: bool
         {ask && remote && (
           <div className="backdrop top" onClick={(e) => { e.stopPropagation(); setAsk(null); rest(); }}>
             <div className="modal confirm cdask" role="dialog" data-ask={ask} onClick={(e) => e.stopPropagation()}>
-              <b>{ask === 'first' ? 'Change this file on the server?' : `The file on ${spot} has changed`}</b>
+              <b>{ask === 'first' ? 'Change this file on the server?' : ask === 'other' ? 'This text was changed on another of your devices' : `The file on ${spot} has changed`}</b>
               <p className="cdwhere">{where}</p>
               <p className="small muted">{ask === 'first'
                 ? 'Save writes your text into this file on the server. You are asked once for each file.'
+                : ask === 'other' ? `The text you see came from another of your devices and was not typed here. Look it through: Save writes it into this file on ${spot}.`
                 : remote.server === 'disk' ? 'Since you opened it, this file was changed or deleted on the Disk, from another device of yours. Nothing was saved. Writing over it loses that change.' : 'Since you opened it, somebody or a program has written this file on the server. Nothing was saved. Writing over it loses what they wrote.'}</p>
-              <button className={ask === 'changed' ? 'danger' : undefined} name="code-server-yes" onClick={() => { const force = ask === 'changed'; agreed.current.add(o.file.id); setAsk(null); rest(); void onServer(force); }}>{ask === 'first' ? 'Save on the server' : 'Write over it'}</button>
+              <button className={ask === 'changed' ? 'danger' : undefined} name="code-server-yes" onClick={() => { const force = ask === 'changed'; if (ask === 'other' && o.file.remote) { const { other: _, ...r } = o.file.remote; o.file = { ...o.file, remote: r }; o.dirty = true; } agreed.current.add(o.file.id); setAsk(null); rest(); void flush().then(() => onServer(force)); }}>{ask === 'changed' ? 'Write over it' : ask === 'other' ? `Save it on ${spot}` : 'Save on the server'}</button>
               <button className="secondary" name="code-server-no" onClick={() => { setAsk(null); rest(); }}>Cancel</button>
             </div>
           </div>
@@ -475,11 +481,11 @@ export default function Code({ guest = false, servers, onClose }: { guest?: bool
             <div onClick={(e) => e.stopPropagation()}>
               <b>How it works</b>
               <p>Open files from your device, or start a new one. The ending of a file's name chooses the colours: <code>.py</code>, <code>.js</code>, <code>.html</code>, <code>.json</code>, <code>.sh</code>, <code>.yml</code> and some thirty more. Press the name to change it.</p>
-              <p>{guest ? 'What you type stays in this browser as a draft.' : 'What you type is kept on this device by itself, encrypted.'} Several files can be open side by side; closing a tab keeps the file in the list.</p>
+              <p>{guest ? 'What you type stays in this browser as a draft.' : 'What you type is kept on this device by itself, encrypted, and reaches your other devices end-to-end encrypted.'} Several files can be open side by side; closing a tab keeps the file in the list.</p>
               <p><b>Save</b> {guest ? 'keeps the file in GateCape, or makes a file to download.' : 'makes a file to download; on an iPhone it opens the share sheet, where "Save to Files" is.'}{!guest && ' In Chrome and Edge on a computer, a file you opened is written back into the very same file.'}</p>
               <p>On a computer: Ctrl+F finds and replaces, Ctrl+Z takes a step back, Ctrl+S saves, Tab indents, Ctrl+/ makes a line a comment, Alt with the arrows moves a line. On a phone, the row above the keyboard has the signs that are hard to reach.</p>
               {servers && <p>"Open from the Disk" and "Open from a server" bring a file from your Disk or from a server of your SSH client. Such a file is changed there only when you press <b>Save</b>; "Save to the Disk" in the menu puts a file of this device onto your Disk.</p>}
-              <p>{servers ? 'Other files stay on this device.' : 'The files stay on this device.'} They do not run here: this is an editor, not a place that starts programs.</p>
+              <p>{servers ? 'Where a file lies on a server stays on the device that opened it: on your other devices it is a file of the editor, and a text changed there is written to the server only after you were asked.' : guest ? 'The files stay in this browser.' : 'The files are on your own devices only.'} They do not run here: this is an editor, not a place that starts programs.</p>
               <button name="code-about-ok" onClick={() => setAbout(false)}>Got it</button>
             </div>
           </div>

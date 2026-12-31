@@ -85,7 +85,7 @@ ${list([
     '<b>A hall of fame:</b> only if you join one. Then the name you pick for it and your best results are shown. Leaving erases both.',
     '<b>Your coins</b>, if your profile is public and listed in Browse: a step such as “50+”, not the number, as it was when the day began. Two switches in My Profile hide the step or show the exact number, also renewed once a day. From the exact number, people could work out which name in a hall of fame is yours, so it is off at first.',
   ])}`],
-  ['Tools', `<p>Most tools work on your device alone: Spreadsheet, Documents, Slides, Code editor, Math, PDFs, the e-book reader, PhotoEdit, the Sticker maker, BoomEditor, Convert, the Translator, Pocket Synth, the Tuner, DJ, Cars. Their files and your photos do not leave it. The Translator, PhotoEdit, the Sticker maker, Food and Cars fetch their models from our site once and then work on the device, so a text you translate or a meal or a car you photograph is not sent anywhere.</p>
+  ['Tools', `<p>Most tools work on your device alone: Spreadsheet, Documents, Slides, Code editor, Math, PDFs, the e-book reader, PhotoEdit, VideoEdit, the Sticker maker, BoomEditor, Convert, the Translator, Pocket Synth, the Tuner, DJ, Cars. Their files and your photos do not leave it. The Translator, PhotoEdit, the Sticker maker, Food and Cars fetch their models from our site once and then work on the device, so a text you translate or a meal or a car you photograph is not sent anywhere.</p>
 <p>What you keep in a tool travels between your own devices end-to-end encrypted, like a chat with yourself: calendar events, tasks, contacts, the food diary, lists of servers and towns, your projects with their commands and values. Passwords and keys travel only inside the Vault, which is sealed with a key that never leaves your devices.</p>
 <p>Some tools need our server. This is what it keeps for them:</p>
 ${list([
@@ -133,6 +133,7 @@ ${list([
     'Undelivered encrypted messages: 30 days.',
     'Encrypted photos, videos and files sent in chats: 30 days at most, stories about a day. The copies on the Disks of the people in the chat, files in your Saved Messages and everything on your Disk: until they are deleted there.',
     'Copies on a second server of ours: photos, videos and files without an end time of their own can also lie there, so that a broken drive loses nothing. What is encrypted here is encrypted there too. Stories and disappearing messages are not copied. A file deleted here leaves that server 7 days later; when very many files are deleted at once, it can take some weeks.',
+    'Safety copies of the database (accounts, lists of chats and their members, settings; never the text of messages, which the server cannot read): encrypted copies lie on a second server of ours, which has no key to open them. A copy is deleted after 14 days at most.',
     'Large files at Share-IT: 7 days at most.',
     'Starts of a PC: 14 days. The PC itself: until you erase it, or 30 days after you last used it.',
     'Connection lines of SSH (also from FM and the Code editor), Mail, DB, Git, Tester, VPN, calendars, MultiAI and Monitor checks: 14 days.',
@@ -143,7 +144,7 @@ ${list([
     'Coins: until you delete your account.',
     'Reports: as told above.',
   ]) + `<p>Deleting your account in Settings removes your account from the server at once, with your public profile, gallery, listings and Disk files. A business with other people passes to one of them, with its shop listings. A business you run alone is deleted. Some things outlive the account:</p>${list([
-    'Safety copies of the database keep what they held until those copies are replaced.',
+    'Safety copies of the database keep what they held until those copies are replaced: an encrypted copy lies on a second server of ours, and what you delete can live on in those copies for up to 14 days.',
     'Copies of your files on our second server go 7 days later; when there are very many, it can take some weeks.',
     'The log of what moderators did stays. Reports you made stay for their own time, without your name. Reports about you go with the account.',
     'The server’s logs run out by themselves.',

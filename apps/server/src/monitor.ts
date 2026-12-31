@@ -152,6 +152,18 @@ async function runChecks(state: State, now: number): Promise<Result[]> {
       const r = (await within(5000, pool.query('SELECT extract(epoch FROM now() - at)::int AS age, note FROM file_mirror WHERE id = 1'))).rows[0];
       if (r?.note) return r.note;
       if (r && r.age > 1800) return `nothing heard for ${Math.floor(r.age / 60)} minutes`;
+      // Every data node has rows of its own (table services); the first one is the row above as well. A node that was
+      // told to take nothing new, or no copies of the database, is not late; but one left off for a day is a copy less.
+      const more = (await within(5000, pool.query(
+        `SELECT server, kind, note, extract(epoch FROM now() - at)::int AS age FROM services
+          WHERE kind IN ('mirror', 'dbcopy') AND state <> 'off' AND (note <> '' OR at < now() - interval '30 minutes') ORDER BY server, kind LIMIT 1`,
+      )).catch(() => ({ rows: [] }))).rows[0];
+      const off = (await within(5000, pool.query(
+        `SELECT server, ((extract(epoch FROM now())::bigint - (facts->>'offSince')::bigint) / 3600)::int AS hours FROM services
+          WHERE kind = 'mirror' AND state = 'off' AND facts->>'offSince' ~ '^[0-9]{1,12}$' AND (facts->>'offSince')::bigint < extract(epoch FROM now())::bigint - 86400 ORDER BY server LIMIT 1`,
+      )).catch(() => ({ rows: [] }))).rows[0];
+      if (off && !more) return `${off.server}: takes nothing new for ${off.hours} hours`;
+      if (more) return `${more.server}: ${more.note || `${more.kind === 'dbcopy' ? 'no copy of the database' : 'nothing heard'} for ${Math.floor(more.age / 60)} minutes`}`.slice(0, 200);
     }),
   ];
   if (cfg.gate) jobs.push(check('gate', async () => { const r = await get(`${cfg.gate}/health`); if (r.status !== 200) return `answer ${r.status}`; }));

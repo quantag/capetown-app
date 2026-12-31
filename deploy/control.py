@@ -20,6 +20,11 @@ Rules for whoever changes this:
 2. Whoever breaks into the API can write asks. So nothing belongs into the list that would give them more than they have
    there: no database, no settings, no update, no other server, nothing that is not GateCape's. Every action has a small
    number per hour, and the monitor tells the support account's devices about each one (monitor.ts).
+   The data nodes (deploy/mirror) are the one exception to "no other server", under rules of their own (security read
+   of 2026-12-31): a wish names a data node by its name and one of a few fixed things, never an address, a key or a
+   path; what makes things less safe (take nothing new, a limit, no copies of the database) is not done for 24 hours,
+   shows as waiting from the first second, is told at once like every action, and can be called back; the last data
+   node that takes files, and the last that takes copies of the database, cannot be told to stop. Nothing here can delete a file on a data node.
 3. What it answers are numbers and words fixed here: no output of a command, no address, no path, no setting.
 """
 import calendar
@@ -53,6 +58,14 @@ SERVICES = {'db': 'postgres', 'redis': 'redis', 'calls': 'livekit', 'monitor': '
 CAN_RESTART = ('calls', 'monitor')
 # How an action ended (nodes.sh has its own exit codes for the ones it refuses).
 CODES = {0: 'ok', 3: 'last', 4: 'gone', 5: 'room', 6: 'memory', 7: 'busy'}
+# Data nodes: what the app may wish, and what mirror.py is told for it ("set <what> <value>").
+MIRROR = os.environ.get('CONTROL_MIRROR', '/etc/capetown-mirror')
+DATA_ID = re.compile(r'[a-z0-9][a-z0-9-]{0,39}')
+DATA = {'data-on': ('role', 'mirror'), 'data-off': ('role', 'off'), 'copies-on': ('db-copies', 'on'), 'copies-off': ('db-copies', 'off'), 'data-limit': ('limit', None)}
+WAITS = ('data-off', 'copies-off', 'data-limit')    # less safe: done a day later, unless called back (data-undo)
+WAIT_MS = int(os.environ.get('CONTROL_WAIT_MS', 24 * 3_600_000))
+GIVE_UP_MS = 3_600_000               # a wish that is due and cannot be done is tried for this long
+MOST_WAITING = 20
 
 
 def per_hour(do, to):
@@ -156,6 +169,73 @@ def facts(c):
     }
 
 
+REAL = ('ext2', 'ext3', 'ext4', 'xfs', 'btrfs', 'zfs', 'f2fs', 'jfs')
+DRIVES = 12   # more than that are not told
+PC_DISK = '/var/lib/capetown-pc-disk'   # where pc.sh mounts the one file that holds all machines of the app PC
+
+
+def drives(ours):
+    """The drives of this machine: where each is mounted, how large it is, how much is used and free, and what of
+    GateCape lies on it (the system, the database, the uploaded files, the file of the app PC with what it takes). Only looked at from outside: nothing in the
+    folders is opened, and what a container may have laid there is not followed."""
+    def device(path):
+        try:
+            return os.lstat(path).st_dev
+        except (OSError, TypeError, ValueError):
+            return None
+
+    def source(name, inside):
+        for m in ((ours or {}).get(name) or {}).get('Mounts') or []:
+            if isinstance(m, dict) and m.get('Destination') == inside and isinstance(m.get('Source'), str) and m['Source'].startswith('/'):
+                return device(m['Source'])
+        return None
+    holds = {'system': device('/'), 'database': source('db', '/var/lib/postgresql/data'), 'files': source('api-1', '/data/attachments')}
+    # The file of the app PC is no drive of its own: it is told with the drive it lies on, as what it takes there.
+    pc = None
+    for line in read('/proc/self/mounts', 200_000).splitlines():
+        f = line.split()
+        if len(f) >= 3 and f[1] == PC_DISK and re.fullmatch(r'/dev/loop\d{1,4}', f[0]):
+            try:
+                st = os.lstat(read(f'/sys/block/{f[0][5:]}/loop/backing_file', 4096).strip())
+                v = os.statvfs(PC_DISK)
+                if stat.S_ISREG(st.st_mode):
+                    pc = {'device': st.st_dev, 'reserved': st.st_blocks * 512, 'used': (v.f_blocks - v.f_bfree) * v.f_frsize}
+            except (OSError, ValueError):
+                pass
+    # One drive mounted in several places (or a btrfs with subvolumes) is one drive: told once, at its shortest place.
+    seen = {}
+    for line in read('/proc/self/mounts', 200_000).splitlines() + ['- / -']:
+        f = line.split()
+        if len(f) < 3 or (f[2] not in REAL and f[1] != '/'):
+            continue
+        at = re.sub(r'\\([0-7]{3})', lambda m: chr(int(m.group(1), 8)), f[1])
+        if at == PC_DISK or at.startswith(('/boot', '/var/lib/docker/', '/run/', '/snap/')):
+            continue
+        d = device(at)
+        if d is None:
+            continue
+        key = f[0] if f[0].startswith('/dev/') else next((k for k, v in seen.items() if d in v['devices']), d)
+        one = seen.setdefault(key, {'at': at, 'devices': set()})
+        one['devices'].add(d)
+        if len(at) < len(one['at']):
+            one['at'] = at
+    out = []
+    for one in sorted(seen.values(), key=lambda x: (x['at'] != '/', x['at']))[:DRIVES]:
+        at = one['at']
+        try:
+            v = os.statvfs(at)
+        except OSError:
+            continue
+        if not v.f_blocks:
+            continue
+        out.append({
+            'at': at if re.fullmatch(r'[\x21-\x7e]{1,80}', at) else '', 'total': v.f_blocks * v.f_frsize, 'free': v.f_bavail * v.f_frsize,
+            'used': (v.f_blocks - v.f_bfree) * v.f_frsize, 'holds': [k for k, dev in holds.items() if dev in one['devices']],
+            'pc': pc['reserved'] if pc and pc['device'] in one['devices'] else 0, 'pcUsed': pc['used'] if pc and pc['device'] in one['devices'] else 0,
+        })
+    return out
+
+
 def setting(name):
     found = re.findall(rf'^{name}=(.*)$', read(os.path.join(DEPLOY, '.env'), 200_000), re.M)
     return found[-1].strip() if found else ''
@@ -230,7 +310,7 @@ def look():
     d = os.statvfs('/')
     return {
         'docker': ours is not None, 'nodes': nodes, 'services': [{'name': s, **facts((ours or {}).get(s))} for s in SERVICES],
-        'disk': {'free': d.f_bavail * d.f_frsize, 'total': d.f_blocks * d.f_frsize}, 'most': MOST,
+        'disk': {'free': d.f_bavail * d.f_frsize, 'total': d.f_blocks * d.f_frsize}, 'drives': drives(ours), 'most': MOST,
     }
 
 
@@ -292,6 +372,36 @@ def take():
         os.close(folder)
 
 
+def data_nodes():
+    """The data nodes this server knows, by name, whether each takes new files and whether copies of the database. From mirror.py's own
+    settings, which only root writes."""
+    found = {}
+    def one(path, name):
+        try:
+            c = json.loads(read(path) or 'null')
+        except ValueError:
+            return
+        if isinstance(c, dict):
+            n = name or str(c.get('name') or 'data1')
+            if DATA_ID.fullmatch(n) and n not in ('main', 'mirror'):
+                found[n] = {'db': bool(c.get('db')), 'takes': c.get('role') != 'off'}
+    one(os.path.join(MIRROR, 'conf.json'), '')
+    try:
+        for n in sorted(os.listdir(os.path.join(MIRROR, 'nodes')))[:50]:
+            if DATA_ID.fullmatch(n):
+                one(os.path.join(MIRROR, 'nodes', n, 'conf.json'), n)
+    except OSError:
+        pass
+    return found
+
+
+def last_of(do, node):
+    """From the app nobody takes away the only second place of the files, or of the copies of the database. By command on
+    the server it stays possible."""
+    known = data_nodes()
+    return do == 'copies-off' and [n for n, f in known.items() if f['db']] == [node] or do == 'data-off' and [n for n, f in known.items() if f['takes']] == [node]
+
+
 def understood(text):
     if len(text) > 300:
         return None
@@ -310,6 +420,9 @@ def understood(text):
         fine = NODE.fullmatch(to) or to in CAN_RESTART
     elif do in ('out', 'in'):
         fine = NODE.fullmatch(to) or to in [n for n, _ in away_nodes()]
+    elif do in DATA or do == 'data-undo':
+        node, _, gb = to.partition(' ')
+        fine = node in data_nodes() and (re.fullmatch(r'[1-9][0-9]{0,4}', gb) if do == 'data-limit' else not gb and ' ' not in to)
     else:
         fine = False
     return {'do': do, 'to': to} if fine else None
@@ -326,6 +439,16 @@ def act(do, to):
 
 
 def really(do, to):
+    if do in DATA:
+        node, _, gb = to.partition(' ')
+        known = data_nodes()
+        if node not in known:
+            return 'gone'
+        if last_of(do, node):
+            return 'last'
+        what, value = DATA[do]
+        # mirror.py waits for a round that is under way; one that takes longer than this is tried again later.
+        return 'ok' if run(['python3', '-I', os.path.join(DEPLOY, 'mirror', 'mirror.py'), 'set', '--node', node, what, value or gb], 120) == 0 else 'busy'
     nodes_sh = ['bash', os.path.join(DEPLOY, 'nodes.sh')]
     if do == 'count':
         return CODES.get(run([*nodes_sh, 'local', str(int(to) - 1)], 900), 'failed')
@@ -342,6 +465,12 @@ def really(do, to):
 class Door:
     def __init__(self):
         self.doing, self.done, self.stop = None, [], False
+        self.waiting = []
+        try:
+            kept = json.loads(read(os.path.join(HOME, 'waiting.json')) or '[]')
+            self.waiting = [w for w in kept if isinstance(w, dict) and w.get('do') in WAITS and isinstance(w.get('to'), str) and type(w.get('at')) is int and type(w.get('due')) is int][:MOST_WAITING]
+        except ValueError:
+            pass
         self.lock = threading.Lock()
         try:
             kept = json.loads(read(os.path.join(STATE, 'done.json'), 100_000) or '[]')
@@ -359,7 +488,8 @@ class Door:
     def tell(self):
         seen = look()
         with self.lock:
-            self.put('state.json', {'v': 1, 'at': now(), **seen, 'doing': self.doing, 'done': self.done[-KEEP:][::-1]}, 0o644)
+            self.put('state.json', {'v': 1, 'at': now(), **seen, 'doing': self.doing, 'done': self.done[-KEEP:][::-1],
+                                    'waiting': [{k: w[k] for k in ('id', 'do', 'to', 'at', 'due')} for w in self.waiting]}, 0o644)
 
     def telling(self):
         """In a thread of its own: an action may take a minute, and the picture goes on meanwhile."""
@@ -388,6 +518,23 @@ class Door:
             # One line for all of them, or somebody who asks again and again would push the rest out of the list.
             with self.lock:
                 self.done = [d for d in self.done if d.get('how') != 'limit']
+        elif ask['do'] == 'data-undo':
+            with self.lock:
+                left = [w for w in self.waiting if w['to'].partition(' ')[0] != ask['to']]
+                how = 'ok' if len(left) < len(self.waiting) else 'gone'
+                self.waiting = left
+            self.keep_waiting()
+            log(f"data-undo {ask['to']}: {how}")
+        elif ask['do'] in WAITS:
+            # Not done now. It shows as waiting at once, the monitor tells it at once, and a day is left to call it back.
+            node = ask['to'].partition(' ')[0]
+            with self.lock:
+                self.waiting = [w for w in self.waiting if not (w['do'] == ask['do'] and w['to'].partition(' ')[0] == node)]
+                how = 'last' if last_of(ask['do'], node) else 'waits' if len(self.waiting) < MOST_WAITING else 'limit'
+                if how == 'waits':
+                    self.waiting.append({**ask, 'at': start, 'due': start + WAIT_MS})
+            self.keep_waiting()
+            log(f"{ask['do']} {ask['to']}: {how}")
         else:
             log(f"{ask['do']} {ask['to']}")
             with self.lock:
@@ -403,6 +550,39 @@ class Door:
                 self.put('done.json', self.done, 0o600)
             except OSError as e:
                 log(f'what was done could not be kept: {type(e).__name__}')
+        self.safe_tell()
+
+    def keep_waiting(self):
+        path = os.path.join(HOME, 'waiting.json')
+        try:
+            with open(path + '.new', 'w', encoding='utf-8') as f:
+                os.fchmod(f.fileno(), 0o600)
+                json.dump(self.waiting, f, separators=(',', ':'))
+            os.replace(path + '.new', path)
+        except OSError as e:
+            log(f'what waits could not be kept: {type(e).__name__}')
+
+    def due(self):
+        """What waited its day is done now. One at a time; what cannot be done yet is tried again a minute later."""
+        t = now()
+        with self.lock:
+            w = next((w for w in self.waiting if w['due'] <= t and w.get('again', 0) <= t), None)
+        if not w:
+            return
+        how = act(w['do'], w['to'])
+        log(f"{w['do']} {w['to']} (asked a day ago): {how}")
+        with self.lock:
+            if how == 'busy' and t - w['due'] < GIVE_UP_MS:
+                w['again'] = t + 60_000
+                return
+            self.waiting = [x for x in self.waiting if x is not w]
+            self.done.append({'id': w['id'], 'do': w['do'], 'to': w['to'], 'at': w['at'], 'ended': now(), 'how': how})
+            self.done = self.done[-200:]
+            try:
+                self.put('done.json', self.done, 0o600)
+            except OSError:
+                pass
+        self.keep_waiting()
         self.safe_tell()
 
     def safe_tell(self):
@@ -431,6 +611,7 @@ def main():
     log('ready')
     while not door.stop:
         door.once()
+        door.due()
         time.sleep(1)
 
 

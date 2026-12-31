@@ -25,6 +25,16 @@ export interface Suspension { until: string | null; reason: string }
 let suspendedHook: ((s: Suspension) => void) | null = null;
 export const onSuspendedAnswer = (f: (s: Suspension) => void) => (suspendedHook = f);
 
+/**
+ * The server's database was brought back from a copy that does not know this sign-in (503 RESTORED): nothing here is
+ * erased, and the person is asked to sign in again.
+ */
+let restoredHook: (() => void) | null = null;
+export const onRestoredAnswer = (f: () => void) => (restoredHook = f);
+/** This device's id goes with every request, so that a restored server can tell a removed device from one it never saw. */
+let device: (() => string | undefined) | null = null;
+export const deviceSource = (f: () => string | undefined) => (device = f);
+
 let token: string | null = null;
 export const setToken = (t: string | null) => (token = t);
 export const getToken = () => token;
@@ -45,7 +55,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   if (hold && !opts?.early) await hold;
   const res = await fetch(API_URL + path, {
     method,
-    headers: { ...(body !== undefined ? { 'content-type': body instanceof Uint8Array ? 'application/octet-stream' : 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { ...(body !== undefined ? { 'content-type': body instanceof Uint8Array ? 'application/octet-stream' : 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}`, ...(device?.() ? { 'x-device': device()! } : {}) } : {}) },
     body: body instanceof Uint8Array ? (body as Uint8Array<ArrayBuffer>) : body !== undefined ? JSON.stringify(body) : undefined,
   }).catch(() => {
     // The browser only says "Failed to fetch": offline, or the server is restarting.
@@ -53,6 +63,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   });
   const data = await res.json().catch(() => ({}));
   if (res.status === 403 && data?.code === 'suspended') suspendedHook?.({ until: data.until ?? null, reason: String(data.reason ?? 'other') });
+  if (res.status === 503 && data?.code === 'RESTORED' && token) restoredHook?.();
   if (!res.ok) throw new ApiError(res.status, data);
   return data as T;
 }
@@ -102,6 +113,8 @@ export interface ServerConfig {
   galleryShares?: boolean;
   /** The server shows public profiles to people with no account (older servers don't send this). */
   publicProfiles?: boolean; profilePage?: boolean;
+  /** The short address for profile links answers as it must right now (the server asks it): show and copy that one. */
+  shortLink?: boolean;
   /** A public page can carry a date of birth (older servers don't send this). */
   profileBirth?: boolean;
   /** The server has business accounts (older servers don't send this). */

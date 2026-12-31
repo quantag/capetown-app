@@ -30,7 +30,7 @@ import { inSight } from './looking';
 import { messageSound } from './messageSound';
 import { canRingPhone, phoneCallId, nativeApp, nativeCan, nativePush, onNativeEvent, startNative } from './nativeApp';
 import type { SasWire } from './sas';
-import { NetworkError, api, ApiError, API_URL, getToken, setToken, holdRequests, requestsOpen, onSuspendedAnswer, type Suspension, type DirectoryUser, type InboxItem, type Privacy, type ServerConfig, type UserInfo } from './api';
+import { NetworkError, api, ApiError, API_URL, getToken, setToken, holdRequests, requestsOpen, onSuspendedAnswer, onRestoredAnswer, deviceSource, type Suspension, type DirectoryUser, type InboxItem, type Privacy, type ServerConfig, type UserInfo } from './api';
 import { b64, dec, enc, equal, pad, randomId, unb64, unpad, uuid } from './bytes';
 import { claimHash, deviceText, linkId, linkProof, newSecret, url64, type Scanned } from './qrLink';
 import { generateIdentityKey, makeChainCert, signDeviceCert, verifyDeviceChain } from './identity';
@@ -543,7 +543,8 @@ type Wire =
   | { t: 'icon'; icon: string | null; v: number }
   | { t: 'call'; id: string; at: number; action: 'invite' | 'end' | 'move'; callId: string; video: boolean; to?: string; toCallId?: string; mode?: CallMode }
   | { t: 'profile'; avatar: string | null; v: number; about?: string | null; status?: string | null; /** Left out where it is not for this chat to know. */ birth?: string | null; /** The version of the profile `birth` is from. */ birthV?: number; /** To my own devices only. */ birthShown?: boolean; open?: boolean }
-  | { t: 'history'; for: string; file: FileRef }
+  // Without `file`: the first word to a device that was just added, which tells it that this is the group of my own devices. The chats follow.
+  | { t: 'history'; for: string; file?: FileRef }
   /** To my own devices only: whom I hide my stories and photos from. `v` 0: chosen before the devices told each other. `ask`: send me yours. */
   | { t: 'hidden'; v: number; ids: string[]; ask?: boolean }
   /** The photos on my profile: an encrypted list (lib/gallery.ts), or null when there are none for this person. The newest `v` wins. `gone` (ids of deleted photos) goes to my own devices only. */
@@ -611,6 +612,8 @@ function ringStart(serverAt: number): number {
 
 export class Engine {
   config!: ServerConfig;
+  /** The server's settings were read in this very start, not only kept from an earlier one: what may have ended since (the short address for links) counts only then. */
+  configFresh = false;
   session: Session | null = null;
   mls: ChatMls | null = null;
   conversations = new Map<string, Conversation>();
@@ -703,9 +706,11 @@ export class Engine {
   // ---------- startup and auth ----------
   async init(): Promise<void> {
     onSuspendedAnswer((x) => this.noteSuspended(x));
+    onRestoredAnswer(() => { if (!this.restored) { this.restored = true; this.emit(); } });
+    deviceSource(() => this.session?.deviceId ?? this.startDevice);
     // Offline start: the last known server settings are enough to open the chats.
     const cached = await kvGet<ServerConfig>('config');
-    const fresh = api<ServerConfig>('GET', '/config').then(async (c) => { this.config = c; await kvSet('config', c); return c; });
+    const fresh = api<ServerConfig>('GET', '/config').then(async (c) => { this.config = c; this.configFresh = true; await kvSet('config', c); return c; });
     if (cached) {
       this.config = cached;
       fresh.then(() => this.emit()).catch(() => {});
@@ -713,6 +718,7 @@ export class Engine {
     const s = await kvGet<Session>('session');
     if (!s) return;
     setToken(s.token);
+    this.startDevice = s.deviceId ?? undefined;
     if (s.deviceId && s.approved && !s.user.needsPasskey && !(await kvGet<boolean>('slowStart'))) return this.fastStart(s);
     try {
       const me = await api('GET', '/me');
@@ -1288,6 +1294,17 @@ export class Engine {
   roleKnown = false;
   /** This account is suspended by a moderator: until when (null: until lifted) and why. Nothing local is erased. */
   suspended: Suspension | null = null;
+
+  /**
+   * The server was brought back from a copy that is older than this sign-in, so it does not know this device. The
+   * chats here stay readable; nothing can be sent or received until the person signs in again, which starts this
+   * device anew (signInAgain).
+   */
+  restored = false;
+  private startDevice: string | undefined;
+  async signInAgain(): Promise<void> {
+    await this.wipeAndReload();
+  }
   private suspTimer?: ReturnType<typeof setInterval>;
   private noteSuspended(x: Suspension) {
     const was = this.suspended;
@@ -1538,7 +1555,7 @@ export class Engine {
         this.checkPendingDevices().catch(console.error);
         if (this.session?.approved) this.resolvePqMove().catch(console.error);
         // Pick up anything that arrived while we were disconnected (e.g. a call invite while iOS had the tab suspended).
-        if (this.session?.approved) this.sync().then(() => this.flushOutbox()).then(() => { this.sendVault().catch(console.warn); this.sendCalendar().catch(console.warn); if (this.hasTasks()) this.sendTasks().catch(console.warn); this.sendTools().then(() => this.askTools()).catch(console.warn); this.serveJoins().catch(console.error); this.syncBusiness().catch(console.error); this.resumeJoins(); void this.takeHistory(); void this.stores().then((s) => s.diskChats.flush()).catch(console.warn); this.checkListings().catch(console.error); this.screenUnproven().catch(console.error); this.dropUploads(); sweepBig(bigConfig(this.config)).catch(console.warn); }).catch(console.error);
+        if (this.session?.approved) this.sync().then(() => this.flushOutbox()).then(() => { this.sendVault().catch(console.warn); this.sendCalendar().catch(console.warn); if (this.hasTasks()) this.sendTasks().catch(console.warn); this.sendTools().then(() => this.askTools()).catch(console.warn); /* A device approved here that did not get its chats and settings yet (this app was closed too soon) gets them now. */ this.sendHistory().then(() => this.serveNewDevices()).catch(console.error); this.serveJoins().catch(console.error); this.syncBusiness().catch(console.error); this.resumeJoins(); void this.takeHistory(); void this.stores().then((s) => s.diskChats.flush()).catch(console.warn); this.checkListings().catch(console.error); this.screenUnproven().catch(console.error); this.dropUploads(); sweepBig(bigConfig(this.config)).catch(console.warn); }).catch(console.error);
       } else if (m.t === 'inbox') {
         if (this.session?.approved) this.sync().catch(console.error);
       } else if (m.t === 'business') {
@@ -1571,6 +1588,7 @@ export class Engine {
             await this.topUpKeyPackages();
             await this.reconcileAll();
             await this.sendHistory();
+            await this.serveNewDevices().catch(console.warn);
             await this.checkMembership(true).catch(() => {});
           })
           .catch(console.error);
@@ -1596,7 +1614,10 @@ export class Engine {
       }
       if (ev.code === 4004) { this.checkSuspension().catch(() => {}); return; } // suspended: no reconnecting
       if (ev.code === 4001 || !this.session) return;
-      const delay = Math.min(30_000, 1000 * 2 ** this.wsRetry++);
+      // The server came back from a copy that does not know this sign-in: the bar says so, and one try every five
+      // minutes is enough to notice if that ever changes.
+      if (ev.code === 4005 && !this.restored) { this.restored = true; this.emit(); }
+      const delay = this.restored ? 300_000 : Math.min(30_000, 1000 * 2 ** this.wsRetry++);
       setTimeout(() => this.connect(), delay);
     };
   }
@@ -2924,10 +2945,12 @@ export class Engine {
         break;
       case 'history':
         c.hidden = true;
+        if (mine && typeof w.for === 'string') await this.noteServed(w.for);
         if (mine && w.for === this.session?.deviceId) {
           // Import after the inbox pass, outside the sync lock. Kept until then: the app may be closed in between.
-          await secureSet('historyIn', w.file);
-          setTimeout(() => void this.takeHistory(), 0);
+          if (w.file) { await secureSet('historyIn', w.file); setTimeout(() => void this.takeHistory(), 0); }
+          // The group of my own devices is known from here on: what the others hold of the tools is asked for, should theirs not come.
+          else setTimeout(() => { this.toolsAsked = 0; this.askTools().catch(console.warn); }, 20_000);
         }
         break;
       case 'profile': {
@@ -3028,6 +3051,52 @@ export class Engine {
    * a fresh AES key and uploaded like an attachment; its key travels in an MLS message in a hidden group that
    * holds only my own devices, so the server never sees it in plaintext.
    */
+  /** Devices of mine that are approved and not in the group of my own devices, with the time this device first saw that. */
+  private lacking = new Map<string, number>();
+  private lackingTimer: ReturnType<typeof setTimeout> | undefined;
+  /**
+   * A device of mine that was approved a while ago and still is not in the group of my own devices has nothing: the
+   * device that approved it was put away, lost or erased before it sent anything. Then this one sends: the settings
+   * of the apps, the Vault, the chat list. Never old messages: whether they were wanted was chosen on the device that approved it.
+   * The approving device gets two minutes first, and a device that was removed is owed nothing any more.
+   */
+  private async serveNewDevices(): Promise<void> {
+    if (!this.session?.approved || !this.me || this.sendingHistory) return;
+    const WAIT = 120_000, NEW_MS = 14 * 86_400_000, myId = this.session.deviceId;
+    const list = await api<{ id: string; approved: boolean; createdAt?: string }[]>('GET', '/devices').catch(() => null);
+    if (!list) return;
+    const others = list.filter((d) => d.approved && d.id !== myId).length;
+    if (others !== this.othersApproved) { this.othersApproved = others; this.emit(); }
+    const owed = await kvGet<string>('historyFor');
+    if (owed && !list.some((d) => d.id === owed && d.approved)) { await kvSet('historyFor', null); this.emit(); }
+    else if (owed) return;
+    // Which devices were sent to is kept by every device that saw it (`history` in the group of my own devices). Being
+    // in that group says nothing: any device adds a new one to it, also one that then sends nothing.
+    let served = await kvGet<string[]>('historyServed');
+    // The first time: what is there now counts as done, so that an update of the app sends nothing twice.
+    if (!Array.isArray(served)) { await kvSet('historyServed', list.filter((d) => d.approved).map((d) => d.id)); return; }
+    const done = new Set(served), inGroup = !!this.ownDevicesGroup();
+    // Only a device that has the account's things sends them: the first device of the account, or one that is in the
+    // group itself. And only to a device that is newer than this one, never the other way round.
+    const made = (d: { createdAt?: string }) => Date.parse(d.createdAt ?? '') || 0, mine = list.find((d) => d.id === myId);
+    const first = !!mine && list.filter((d) => d.approved).every((d) => made(d) >= made(mine));
+    if (!mine || !(first || inGroup)) return;
+    const now = Date.now(), out = list.filter((d) => d.approved && d.id !== myId && !done.has(d.id) && made(d) > made(mine) && now - made(d) < NEW_MS);
+    for (const id of [...this.lacking.keys()]) if (!out.some((d) => d.id === id)) this.lacking.delete(id);
+    for (const d of out) if (!this.lacking.has(d.id)) this.lacking.set(d.id, now);
+    const due = out.find((d) => now - this.lacking.get(d.id)! >= WAIT);
+    if (due) {
+      this.lacking.delete(due.id);
+      // The choice of old messages was made for another device, at an approval here. This one was approved elsewhere,
+      // and what was chosen there is not known here: no old messages.
+      await kvSet('historyOld', false);
+      await kvSet('historyFor', due.id);
+      await this.sendHistory();
+    }
+    clearTimeout(this.lackingTimer);
+    if (this.lacking.size) this.lackingTimer = setTimeout(() => { this.serveNewDevices().catch(console.warn); }, WAIT + 5000);
+  }
+
   private async sendHistory(): Promise<void> {
     const target = await kvGet<string>('historyFor');
     if (!target || this.sendingHistory || !this.session?.approved) return;
@@ -3045,6 +3114,14 @@ export class Engine {
       const members = (this.mls!.members(self.id) as Member[]).map((m) => m.identity);
       if (!members.includes(`${this.me!.id}:${target}`)) return; // its key packages aren't up yet; retried on the next device change
       this.setSyncNote('Sending chat history to your new device…');
+      // First what is small: the Vault, the calendar, the tasks and the settings of all apps. The chats can be large, and
+      // a phone that is put away while they are packed must not leave the new device without the rest.
+      await this.sendWire(self.id, { t: 'history', for: target });
+      await this.noteServed(target);
+      await this.sendVault(true).catch(console.error);
+      await this.sendCalendar(true).catch(console.error);
+      if (this.hasTasks()) await this.sendTasks(true).catch(console.error);
+      await this.sendTools(true).catch(console.error);
       const convs = [...this.conversations.values()].filter((c) => !c.hidden && !c.left && !c.into);
       // The owner chose at approval whether old messages go along. Without a recorded yes, none do.
       const old = (await kvGet<boolean>('historyOld')) === true;
@@ -3070,10 +3147,6 @@ export class Engine {
       await this.syncContacts().catch(console.error);
       await this.syncFolders().catch(console.error);
       await this.syncGameCodes().catch(console.error);
-      await this.sendVault(true).catch(console.error);
-      await this.sendCalendar(true).catch(console.error);
-      if (this.hasTasks()) await this.sendTasks(true).catch(console.error);
-      await this.sendTools(true).catch(console.error);
       this.setSyncNote(old ? `Chat history sent to your new device (${convs.length} chats, ${messages.length} messages).` : `Chat list sent to your new device (${convs.length} chats, no old messages).`, 8000);
     } finally {
       this.sendingHistory = false;
@@ -3762,6 +3835,17 @@ export class Engine {
     this.toolsAsked = Date.now();
     await this.stores().then(async (s) => this.sendWire(self.id, await s.toolsQuestion())).catch(() => { this.toolsAsked = 0; });
   }
+  /** A device of mine that one of my devices began to send the account's things to. */
+  private async noteServed(id: string): Promise<void> {
+    const had = await kvGet<string[]>('historyServed');
+    if (Array.isArray(had) && !had.includes(id)) await kvSet('historyServed', [...had, id].slice(-200));
+  }
+  private othersApproved = 0;
+  /**
+   * The account has other devices, and none of them has sent this one anything yet: what the apps show as "nothing
+   * here" may only be "not here yet". An app that would start something new in that state (a Vault) says so first.
+   */
+  ownDevicesPending(): boolean { return this.othersApproved > 0 && !this.ownDevicesGroup(); }
   /** How many other devices of mine are in the hidden group. */
   otherDeviceCount(): number { const self = this.ownDevicesGroup(); return self ? (this.mls!.members(self.id) as Member[]).length - 1 : 0; }
 

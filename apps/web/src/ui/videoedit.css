@@ -1,0 +1,79 @@
+/* Copyright 2026 Quantag IT Solutions GmbH */
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* VideoEdit (ui/VideoEdit.tsx). Loaded with its window, not with the messenger. It shares the frame of PhotoEdit (ui/photoedit.css, classes pe*). */
+.modal.vewin { position: relative; max-width: 1320px; height: 100%; max-height: none; overflow: hidden; }
+.vebody { flex: 1; min-height: 0; display: flex; }
+.veside { flex: none; width: 340px; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); background: var(--panel); }
+.vetabs button { font-size: 10.5px; }
+.vetabs button span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.vework { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.vestage { flex: 1; min-height: 120px; }
+.vestage canvas { cursor: default; }
+.vepanel textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; }
+.vepanel > .small { margin-bottom: -6px; }
+.veslide input { touch-action: pan-y; }
+.vetiles { grid-template-columns: repeat(3, 1fr); }
+.vetiles .petile img, .vetiles .venone { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 9px; background: var(--card); display: block; }
+.venone { background: repeating-linear-gradient(135deg, var(--card) 0 8px, color-mix(in srgb, var(--text) 10%, var(--card)) 8px 16px) !important; }
+.swatch.venoc { background: linear-gradient(135deg, transparent 46%, #e5484d 46% 54%, transparent 54%), var(--card); }
+.vepresets { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vepresets button { display: flex; align-items: center; justify-content: center; gap: 4px; padding: 9px 6px; }
+.vefiles { display: flex; flex-direction: column; gap: 6px; }
+.vefile { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.vefile img { flex: none; width: 46px; height: 46px; object-fit: cover; border-radius: 8px; background: var(--card); }
+.vefile .grow { min-width: 0; display: flex; flex-direction: column; }
+.vefile b { font-size: 13.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vefile button.secondary { flex: none; padding: 6px 9px; font-size: 13px; white-space: nowrap; }
+.veclipname { overflow-wrap: anywhere; }
+
+/* The row of buttons between the picture and the timeline. */
+.vebar { flex: none; display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-top: 1px solid var(--border); background: var(--panel); }
+.vebar .round:disabled { opacity: .35; cursor: default; }
+.veplay { background: var(--accent-2); color: #fff; }
+.vetime { padding: 0 8px; font-variant-numeric: tabular-nums; font-size: 14px; white-space: nowrap; }
+
+/* The timeline: a ruler, the rows of the texts, track 2, track 1 and the sound; it scrolls sideways. */
+.veline { flex: none; overflow-x: auto; overflow-y: hidden; background: #14171c; color: #dfe5ec; border-top: 1px solid #000; user-select: none; -webkit-user-select: none; overscroll-behavior-x: contain; padding-bottom: env(safe-area-inset-bottom); }
+.vetracks { position: relative; min-width: 100%; }
+.veruler { position: relative; height: 20px; background: #1b1f26; cursor: pointer; touch-action: pan-x; }
+.veruler i { position: absolute; top: 0; height: 100%; padding-left: 4px; border-left: 1px solid #47505c; font: 10.5px/20px system-ui, sans-serif; font-style: normal; color: #9aa6b4; pointer-events: none; }
+.verow { position: relative; display: flex; border-top: 1px solid #262b33; touch-action: pan-x; }
+.verow.video { height: 50px; } .verow.sound { height: 32px; }
+.velabel { position: sticky; left: 0; z-index: 3; flex: none; width: 34px; display: grid; place-items: center; background: #1b1f26; color: #9aa6b4; font-weight: 700; font-size: 13px; border-right: 1px solid #262b33; }
+.verow.text .velabel { position: sticky; height: 100%; min-height: 32px; align-self: stretch; }
+.velane { position: relative; flex: 1; }
+.veclip { position: absolute; top: 3px; bottom: 3px; box-sizing: border-box; border-radius: 7px; overflow: hidden; background-color: #3a4656; background-size: auto 100%; background-repeat: repeat-x; border: 1.5px solid rgba(255,255,255,.18); cursor: grab; touch-action: pan-x; }
+.veclip span { position: absolute; left: 4px; top: 2px; max-width: calc(100% - 8px); padding: 0 5px; border-radius: 5px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px; line-height: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.veclip.over { background-color: #4b3f6b; } .veclip.audio { background-color: #25614b; }
+.veclip.textitem { bottom: auto; height: 24px; background: #8a5a12; } .veclip.textitem.credits { background: #7a2f5c; } .veclip.textitem.ticker { background: #9b2c2c; }
+.veclip.on { touch-action: none; border-color: #fff; box-shadow: 0 0 0 1.5px #fff; z-index: 2; }
+.vegrip { position: absolute; top: 0; bottom: 0; width: 14px; background: #fff; cursor: ew-resize; touch-action: none; }
+.vegrip::after { content: ''; position: absolute; left: 6px; top: 25%; bottom: 25%; width: 2px; border-radius: 1px; background: #333; }
+.vegrip.l { left: 0; border-radius: 5px 0 0 5px; } .vegrip.r { right: 0; border-radius: 0 5px 5px 0; }
+.vecut { position: absolute; bottom: 1px; z-index: 4; width: 24px; height: 22px; margin: 0 0 0 -12px; padding: 0; display: grid; place-items: center; border-radius: 6px; background: #fff; color: #222; border: 0; box-shadow: 0 1px 4px rgba(0,0,0,.6); }
+.vecut.has { background: var(--accent-2); color: #fff; } .vecut.on { outline: 2px solid #ffd400; }
+.veempty { position: absolute; left: 6px; top: 4px; bottom: 4px; padding: 0 14px; background: none; border: 1.5px dashed #56606d; color: #b8c2cf; border-radius: 8px; font-size: 13px; white-space: nowrap; }
+.vehead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #ff4d4f; z-index: 5; pointer-events: none; }
+.vehead::before { content: ''; position: absolute; left: -5px; top: 0; border: 6px solid transparent; border-top: 8px solid #ff4d4f; }
+
+.vemaking { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: rgba(0,0,0,.82); border-radius: 14px; }
+.vemaking progress { width: min(46vw, 320px); accent-color: var(--accent-2); }
+.vemade video { width: 100%; max-height: 46vh; border-radius: 10px; background: #000; }
+
+@media (max-width: 760px) {
+  .modal.vewin { border: 0; border-radius: 0; padding-top: env(safe-area-inset-top); }
+  .vebody { flex-direction: column-reverse; position: relative; }
+  .veside { width: auto; border-right: 0; border-top: 1px solid var(--border); position: static; }
+  .veside .vetabs { border-bottom: 0; padding-bottom: max(6px, env(safe-area-inset-bottom)); }
+  .veside .vepanel { display: none; }
+  .veside.open .vepanel { display: flex; position: absolute; left: 0; right: 0; bottom: 58px; max-height: 56%; z-index: 8; background: var(--panel); border-top: 1px solid var(--border); border-radius: 16px 16px 0 0; box-shadow: 0 -8px 30px rgba(0,0,0,.45); margin-bottom: env(safe-area-inset-bottom); }
+  .veline { padding-bottom: 0; }
+  /* On the public page a bar lies under the window; on a phone it takes two lines. */
+  .gsite.trying .backdrop.top.veback { height: calc(var(--app-height, 100%) - 58px - env(safe-area-inset-bottom)); }
+  .verow.video { height: 44px; }
+  /* A wide font makes the time long: the buttons of the bar must still all be on the screen. */
+  .vebar { gap: 0; padding: 4px 6px; } .vebar > .grow { min-width: 0; } .vebar .vetime { padding: 0 4px; font-size: 13px; min-width: 0; overflow: hidden; text-overflow: clip; flex: 0 1 auto; } .vebar > button { flex: none; }
+  .vewin .pehead .pename { visibility: hidden; }
+}
+@media (max-height: 520px) and (orientation: landscape) { .verow.video { height: 36px; } .verow.sound { height: 26px; } .vestage { min-height: 90px; } }

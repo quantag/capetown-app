@@ -54,8 +54,21 @@ try {
   }
   await plain.goto(`${SITE}/`);
   const hrefs = await plain.$$eval('a[href^="/"]', (l) => [...new Set(l.map((x) => new URL(x.href).pathname))]);
-  check('the home page: the slogan, two ways in, and one press to a game or tool', (await plain.textContent('h1')) === 'Gate to Better' && (await plain.locator('.doors h2 a').allTextContents()).join() === 'Messenger,Apps' && (await plain.locator('header.top nav a').allTextContents()).join() === 'Messenger,Apps,Help' && !/independent project|Open source messenger/.test(await plain.textContent('footer.foot')) && /© GateCape 2027$/.test((await plain.textContent('footer.foot')).trim()) && ['/messenger/', '/apps/', '/apps/games/pirates/', '/apps/tools/spreadsheet/'].every((x) => hrefs.includes(x)), hrefs.join(' '));
+  check('the home page: the slogan, two ways in, and one press to a game or tool', (await plain.textContent('h1')) === 'Gate to Better' && (await plain.locator('.doors h2 a').allTextContents()).join() === 'Messenger,Apps' && (await plain.locator('header.top nav a').allTextContents()).join() === 'Messenger,Apps,Services,Help' && !/independent project|Open source messenger/.test(await plain.textContent('footer.foot')) && /© GateCape 2027$/.test((await plain.textContent('footer.foot')).trim()) && ['/messenger/', '/apps/', '/apps/games/pirates/', '/apps/tools/spreadsheet/'].every((x) => hrefs.includes(x)), hrefs.join(' '));
   check('it does not sell itself with "no sign-up"', !/sign.?up|no account|registration/i.test(await plain.textContent('body')));
+  // The services (info/services.ts): one page for each part that can stand alone, and each says what works today.
+  const SERVICES = ['cloud-storage', 'pki', 'own-server', 'calls', 'vault', 'sign-in', 'monitoring'];
+  check('the home page and the bottom of the site lead to the services', (await plain.locator('#services .services a').evaluateAll((l) => l.map((a) => a.getAttribute('href')))).join() === SERVICES.map((x) => `/services/${x}/`).join() && ['/services/', '/services/cloud-storage/', '/services/pki/'].every((x) => hrefs.includes(x)));
+  for (const [path, mark, says] of [['/services/cloud-storage/', 'Works today', /works today as the Disk inside GateCape/], ['/services/pki/', 'Planned', /Nothing of it runs yet/], ['/services/own-server/', 'Works today', /you install it yourself/], ['/services/calls/', 'Works today', /works today inside GateCape/], ['/services/vault/', 'Works today', /works today as the Vault inside GateCape/], ['/services/sign-in/', 'Works today', /works today as the way into GateCape/], ['/services/monitoring/', 'Works today', /works today as the Monitor inside GateCape/]]) {
+    const r = await plain.goto(SITE + path), text = await plain.textContent('main'), ids = await plain.$$eval('.text h2[id]', (l) => l.map((x) => x.id));
+    check(`${path} stands by itself and says where it stands`, r.status() === 200 && (await plain.getAttribute('link[rel=canonical]', 'href')) === INFO + path && (await plain.textContent('.now .state')) === mark && says.test(await plain.textContent('.now'))
+      && ['what-it-is', 'who-it-is-for', 'how-it-is-protected', 'today-and-next', 'how-to-begin'].every((id) => ids.includes(id)) && /We name no date/.test(text)
+      // No prices, no promise of a day, no form, and the wording rules of the whole site.
+      && !/[$€£]|\bper month\b|sign.?up|no account|registration|certified by|\b20\d\d\b/i.test(text.replace(/FIPS 204|RFC \d+/g, '')) && (await plain.locator('main form, main input').count()) === 0, text.slice(0, 200));
+  }
+  await plain.goto(`${SITE}/services/`);
+  check('/services/ lists every service with its mark', (await plain.locator('.services a .state').allTextContents()).join() === 'Works today,Planned,Works today,Works today,Works today,Works today,Works today' && /None of that exists yet, and we name no date/.test(await plain.textContent('main')));
+  await plain.goto(`${SITE}/`);
   // GateCape as one platform (info/whole.ts): the ways between the apps, chosen with no program, and everything there is.
   check('the home page presents one platform', /^One platform to talk, work and play$/.test(await plain.textContent('.one')) && /One platform/.test(await plain.title()) && (await plain.locator('.whole h2, .every h2, .under h2').count()) === 3);
   await plain.emulateMedia({ reducedMotion: 'reduce' });
@@ -147,7 +160,7 @@ try {
   check('every folder of Apps and every tool stands in it', ['Messenger', 'Productivity', 'Office', 'AI', 'Development', 'Business', 'Tools', 'Games', 'Life', 'Media', 'Music', 'VR'].join() === (await plain.locator('#work ~ table:not(#technical ~ *) th').allTextContents()).join() && ['/apps/tools/tuner/', '/apps/tools/vault/', '/apps/games/chess/'].every((x) => specLinks.includes(x)));
   check('its links inside the page find their parts, those to the site their pages', specLinks.every((x) => (x.startsWith('#') ? specIds.includes(x.slice(1)) : !x.startsWith('/') || existsSync(join(dir, x.replace(/#.*/, ''))))), specLinks.join(' '));
   check('it says what is not covered, and promises nothing it cannot keep', ['for example', 'Ordinary mail', 'MultiAI', 'PC', 'Village', 'moderators', 'Privacy'].every((x) => specText.slice(specText.indexOf('What is not end-to-end encrypted')).includes(x)) && !/100\s?%|never be|GmbH|unbreakable|audit/i.test(specText));
-  check('Specifications says what the platform gives, and which app uses the Disk', /One account/.test(specText) && /Documents, Spreadsheet, Slides, PDFs, PhotoEdit, BoomEditor, the Sticker maker, Convert and the Code editor open files from the Disk/.test(specText) && /A letter becomes a plan/.test(specText));
+  check('Specifications says what the platform gives, and which app uses the Disk', /One account/.test(specText) && /Documents, Spreadsheet, Slides, PDFs, PhotoEdit, VideoEdit, BoomEditor, the Sticker maker, Convert and the Code editor open files from the Disk/.test(specText) && /A letter becomes a plan/.test(specText));
   check('Specifications names the standard and keeps the terms of the post-quantum encryption', /RFC 9420/.test(specText) && /MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519/.test(specText) && /optional and off by default/.test(specText) && /perfect security/.test(specText) && !/sign in with Google\b/i.test(specText + helpText));
   const foot = await plain.$$eval('.foot a', (l) => l.map((x) => `${x.textContent}=${new URL(x.href).pathname}`));
   check('the bottom of the site has one word for all of it', foot.filter((x) => x.endsWith('=/help/')).join() === 'Help=/help/' && !(await plain.locator('.foot h2').allTextContents()).some((x) => /Platforms|Learn/.test(x)), foot.join(' '));
@@ -212,7 +225,7 @@ try {
     await p.click('[data-folder=office]'); await p.waitForSelector('a[data-tool=sheet]'); await p.waitForTimeout(300);
     check(`${name}: a folder has a page of its own`, at(p) === '/apps/office/' && await fits());
     await p.click('.gothers a'); await p.waitForSelector('[data-group=productivity]');
-    check(`${name}: Tools has its thirty-eight cards`, at(p) === '/apps/tools/' && (await p.locator('a[data-tool]').count()) === 38 && await fits() && (await p.getAttribute('a[data-tool=shareit]', 'href')) === 'https://share-it.site/'); await shot(p, `tools-${name}`);
+    check(`${name}: Tools has its thirty-nine cards`, at(p) === '/apps/tools/' && (await p.locator('a[data-tool]').count()) === 39 && await fits() && (await p.getAttribute('a[data-tool=shareit]', 'href')) === 'https://share-it.site/'); await shot(p, `tools-${name}`);
     check(`${name}: who has an account finds the way`, (await p.getAttribute('[data-inapp]', 'href')) === `${APP}/apps/tools/`);
 
     await p.click('a[data-tool=sheet]'); await p.locator('[data-try=sheet]').first().click(); await p.click('button[name=sheet-new]'); await p.waitForSelector('.shgrid');

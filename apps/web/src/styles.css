@@ -100,6 +100,8 @@ textarea { resize: none; max-height: 140px; }
 .gnative:disabled { opacity: 0.6; }
 .devlogin { display: flex; flex-direction: column; gap: 8px; width: 100%; border-top: 1px solid var(--border); padding-top: 12px; }
 .linkcode { font-size: 40px; letter-spacing: 8px; font-weight: 700; font-family: ui-monospace, monospace; }
+.devacct { margin: 10px 0 14px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; text-align: left; overflow-wrap: anywhere; }
+.devacct button.link { display: block; margin-top: 6px; padding: 0; }
 .warn { background: var(--warn-bg); color: var(--warn-text); border-radius: 12px; padding: 12px; text-align: left; }
 .spinner { width: 28px; height: 28px; border: 3px solid var(--border); border-top-color: var(--accent-2); border-radius: 50%; animation: spin 1s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
@@ -2153,6 +2155,10 @@ html.light .fvboard .fvcell { background: color-mix(in srgb, var(--text) 7%, tra
 .installbar { display: flex; align-items: center; gap: 6px; padding: 4px 8px; font-size: 14px; border-bottom: 1px solid var(--border); background: var(--tint); }
 .installbar button { background: none; color: var(--muted); display: inline-flex; gap: 8px; align-items: center; text-align: left; padding: 6px; }
 .installbar .grow { flex: 1; color: var(--accent-2); font-weight: 600; }
+.restoredbar .grow { color: var(--text); font-weight: 400; line-height: 1.35; padding: 4px 6px; }
+.restoredbar button { flex: none; color: var(--accent-2); font-weight: 600; white-space: nowrap; }
+.restoredbar button.danger { color: var(--danger); }
+@media (max-width: 600px) { .restoredbar { flex-wrap: wrap; } .restoredbar .grow { flex-basis: 100%; } }
 .instdlg .modal { max-width: 400px; }
 .instdlg .modal .body { gap: 14px; }
 .instpress { display: flex; align-items: center; gap: 16px; }

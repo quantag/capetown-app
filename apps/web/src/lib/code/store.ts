@@ -1,11 +1,13 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
+import { docSync, type DocSync } from '../tools/docs';
 import { secureDelete, secureGet, secureSet } from '../storage';
 
 /**
  * The files of the code editor. A file is its name and its text; it is kept on this device in the encrypted store,
- * one record per file and one list of them, as the spreadsheet keeps its sheets. Nothing goes to the server.
+ * one record per file and one list of them, as the spreadsheet keeps its sheets. Nothing goes to the server; the
+ * person's other devices get the files end-to-end encrypted (codeDocs).
  *
  * A file that came from the device keeps the line ends it had there (Windows files end their lines with two signs),
  * so saving it back changes only what the person changed. Inside the editor a line always ends with one.
@@ -16,7 +18,7 @@ import { secureDelete, secureGet, secureSet } from '../storage';
  * SHA-256 of the file as it was last read from or written to the server. `ahead`: changed here since then.
  * This never leaves the device: it is in no hand-over link (fileFrom drops it).
  */
-export interface Remote { server: string; title: string; /** user@host:port the file was read from; it is written back only there. */ at: string; path: string; hash: string; ahead?: true; /** A file of the Disk (`server` is 'disk'): its row in the Disk's list and the sealed file under it. */ item?: string; file?: string }
+export interface Remote { server: string; title: string; /** user@host:port the file was read from; it is written back only there. */ at: string; path: string; hash: string; ahead?: true; /** The text that is ahead came from another device of mine, not from typing here: Save asks before it is written there. */ other?: true; /** A file of the Disk (`server` is 'disk'): its row in the Disk's list and the sealed file under it. */ item?: string; file?: string }
 export interface CodeFile {
   id: string; name: string; at: number; text: string;
   /** The file's lines end the Windows way. */
@@ -82,13 +84,40 @@ const readList = async (): Promise<CodeInfo[]> => (await secureGet<CodeInfo[]>(L
 /** The files on this device, the one changed last on top. */
 export const listFiles = (): Promise<CodeInfo[]> => turn(async () => (await readList()).sort((a, b) => b.at - a.at));
 export const loadFile = (id: string): Promise<CodeFile | undefined> => turn(() => secureGet<CodeFile>(key(id)));
-export const saveFile = (f: CodeFile): Promise<void> => turn(async () => {
-  const list = await readList();
-  if (!list.some((x) => x.id === f.id) && list.length >= FILES_MAX) throw new Error(`The code editor keeps up to ${FILES_MAX} files. Delete one you no longer need.`);
+const write = async (f: CodeFile, list: CodeInfo[]): Promise<void> => {
   await secureSet(key(f.id), f);
   await secureSet(LIST, [{ id: f.id, name: f.name, at: f.at, size: f.text.length, ...(f.remote ? { remote: { server: f.remote.server, title: f.remote.title, path: f.remote.path } } : {}) }, ...list.filter((x) => x.id !== f.id)]);
+};
+const put = (f: CodeFile): Promise<void> => turn(async () => {
+  // Where the file belongs on a server is known to this device alone and stays as it is; a text that is other than
+  // what was last read there is ahead of the server, and marked as not typed here: whoever holds another device of mine
+  // must not get a text onto a server through this one without a question.
+  const had = await secureGet<CodeFile>(key(f.id));
+  await write(had?.remote ? { ...f, remote: { ...had.remote, ...(had.text !== f.text ? { ahead: true as const, other: true as const } : {}) } } : f, await readList());
 });
-export const deleteFile = (id: string): Promise<void> => turn(async () => {
-  await secureSet(LIST, (await readList()).filter((x) => x.id !== id));
+const drop = (id: string): Promise<number> => turn(async () => {
+  const list = await readList();
+  await secureSet(LIST, list.filter((x) => x.id !== id));
   await secureDelete(key(id));
+  return list.find((x) => x.id === id)?.at ?? 0;
 });
+/**
+ * The files are the same on all of a person's devices (lib/tools/docs.ts): text and name travel end-to-end encrypted,
+ * up to CODE_LIMIT. Where a file belongs on a server (`remote`) never travels: fileFrom drops it from what comes, and
+ * it is left out of what goes.
+ */
+export const CODE_LIMIT = 2_500_000;
+export const codeDocs: DocSync = docSync<CodeFile>({
+  k: 'code', limit: CODE_LIMIT, max: FILES_MAX, nameMax: NAME_MAX,
+  list: () => turn(readList), put, drop: async (id) => { await drop(id); }, from: fileFrom,
+  load: async (id) => { const f = await turn(() => secureGet<CodeFile>(key(id))); if (!f) return f; const { remote: _here, ...rest } = f; return rest; },
+});
+export const saveFile = async (f: CodeFile): Promise<void> => {
+  await turn(async () => {
+    const list = await readList();
+    if (!list.some((x) => x.id === f.id) && list.length >= FILES_MAX) throw new Error(`The code editor keeps up to ${FILES_MAX} files. Delete one you no longer need.`);
+    await write(f, list);
+  });
+  await codeDocs.changed(f.id);
+};
+export const deleteFile = async (id: string): Promise<void> => { await codeDocs.removed(id, await drop(id)); };

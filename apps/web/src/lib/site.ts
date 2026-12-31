@@ -18,6 +18,11 @@ export const PAST_APP_URL = 'https://getcapetown.app';
 export const PAST_INFO_URL = 'https://getcapetown.com';
 /** Where the information site sends people: the messenger, and its address in the install steps. */
 export const APP_URL = NEW_APP_URL;
+/**
+ * The short address for profile links: gcape.me/<username> is sent on to the messenger's /@<username>
+ * (deploy/short-domain.sh). It serves nothing, nothing is ever fetched from it, and no account or key belongs to it.
+ */
+export const SHORT_URL = 'https://gcape.me';
 export const APP_OPEN_URL = `${APP_URL}/`;
 
 /**

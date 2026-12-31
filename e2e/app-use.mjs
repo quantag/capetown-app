@@ -128,15 +128,15 @@ try {
   await db.query("UPDATE users SET role='moderator' WHERE id=$1", [M.id]);
   check('nor does a moderator', (await call(M, PATH)).status === 404);
   execFileSync('npx', ['tsx', 'src/cli.ts', 'admin', 'grant', `@${M.name}`], { cwd: SERVER, env: process.env });
-  await home(M.p); await apps(M.p); await M.p.click('button[name=folder-tools]'); await M.p.click('button[name=tool-analytics]'); await M.p.waitForSelector('[data-analytics]');
+  await home(M.p); await apps(M.p); await M.p.click('button[name=folder-admin]'); await M.p.click('button[name=tool-analytics]'); await M.p.waitForSelector('[data-analytics]');
   await M.p.click('button[name=an-tab-people]'); await M.p.waitForSelector(`[data-use-person="${A.id}"]`, { timeout: 20000 });
   const line = await M.p.textContent(`[data-use-person="${A.id}"]`);
-  check('People: who, their apps and how often', line.includes(A.name) && /Spreadsheet/.test(line) && /openings/.test(line), line);
+  check('People: who, their apps and how often', line.includes(A.name) && /Spreadsheet/.test(line) && /\d+ apps?, \d+ times?/.test(line), line);
   check('and how many switched it off', /^\d+$/.test(await M.p.textContent('[data-sum=use-off] b')));
   if (process.env.USE_SHOTS) await M.p.screenshot({ path: `${process.env.USE_SHOTS}/people.png` });
   await M.p.click(`[data-use-person="${A.id}"]`); await M.p.waitForSelector('[data-use-open="g:mines"]');
   if (process.env.USE_SHOTS) await M.p.screenshot({ path: `${process.env.USE_SHOTS}/person.png` });
-  await M.p.click('button[name=an-person-off]');
+  await M.p.click('button[name=ad-back]');
   await M.p.setViewportSize({ width: 390, height: 800 });
   check('fits a phone', await M.p.evaluate(() => { const e = document.querySelector('.admin .body'); return e.scrollWidth <= e.clientWidth + 1 && [...document.querySelectorAll('.adtabs button')].every((x) => x.scrollWidth <= x.clientWidth + 1 && x.getBoundingClientRect().right <= x.parentElement.getBoundingClientRect().right); }));
   if (process.env.USE_SHOTS) await M.p.screenshot({ path: `${process.env.USE_SHOTS}/people-phone.png` });

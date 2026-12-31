@@ -143,6 +143,8 @@ export const config = {
   publicGallery: env('PUBLIC_GALLERY', '1') === '1',
   /** Public profiles open at their own address with no account (profiles.ts). PUBLIC_PROFILES=0 switches it off. */
   publicProfiles: env('PUBLIC_PROFILES', '1') === '1',
+  /** The short address for profile links and where it must send a name on (shortLink.ts). Empty: there is none. */
+  shortLink: { host: env('SHORT_LINK_HOST', ''), to: env('SHORT_LINK_TO', 'https://gatecape.app') },
   /** Business accounts (business.ts). */
   businesses: env('BUSINESSES', '1') === '1',
   /**
@@ -165,6 +167,8 @@ export const config = {
   attacksHost: env('ATTACKS_HOST', '/host-attacks/sums.json'),
   /** A sign-in that has no approved device behind it ends after this many days. */
   sessionDays: Number(env('SESSION_DAYS', '30')),
+  /** Seconds since 1970 at which this server's database was brought back from a copy ("mirror restore-all" writes it); 0 = never. See auth.ts. */
+  restoredAt: Number(env('RESTORED_AT', '0')) || 0,
   /**
    * An approved device stays signed in for this many days after it was last used (auth.ts, keepDeviceSessions). Not a
    * small number: a device whose session has ended erases its chats. Removing the device ends its session at once.

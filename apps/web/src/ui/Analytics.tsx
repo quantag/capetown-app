@@ -5,11 +5,10 @@ import { useState } from 'react';
 import { LONG, change, groupName, share, stepName, visits, type Dim, type Only, type Visits, type Who } from '../lib/analytics/visits';
 import { fullest, lastDay, village, type Hour } from '../lib/analytics/village';
 import { KINDS, attacks, whatName, type Attacks as Refused } from '../lib/analytics/attacks';
-import { appName, usedBy, usedDays, type Used, type UsedBy } from '../lib/admin/admin';
 import { engine } from '../lib/engine';
 import { Full } from './Full';
 import { SPANS, Wait, useRead } from './adminKit';
-import { UseDays } from './AppUse';
+import { People } from './AnalyticsPeople';
 import { I, Icon } from './icons';
 import { TOOLS } from './toolList';
 import './admin.css';
@@ -18,7 +17,7 @@ import './admin.css';
  * The Analytics app, in Apps, Tools, for the admin only: how people find GateCape, how far they get, what they do and
  * where they leave. Pressing a source, a country and so on shows everything for those visits only. No visit names a
  * person, and nothing can be changed here (the server's visits.ts). Attacks is apart from visits: what the server refused. People is
- * apart from visits too: which apps the accounts open (the server's appuse.ts). Village: how many people were in the 3D village in an hour.
+ * apart from visits too: the accounts and which apps they open (ui/AnalyticsPeople.tsx). Village: how many people were in the 3D village in an hour.
  */
 type Tab = 'overview' | 'who' | 'do' | 'visits' | 'people' | 'village' | 'attacks';
 const TABS: { id: Tab; label: string }[] = [{ id: 'overview', label: 'Overview' }, { id: 'who', label: 'Visitors' }, { id: 'do', label: 'Actions' }, { id: 'visits', label: 'Visits' }, { id: 'people', label: 'People' }, { id: 'village', label: 'Village' }, { id: 'attacks', label: 'Attacks' }];
@@ -190,35 +189,6 @@ function Attacks({ days }: { days: number }) {
   );
 }
 
-function PeopleUse({ days }: { days: number }) {
-  const { v, error } = useRead<UsedBy>(() => usedBy(days), [days]);
-  const [who, setWho] = useState<Used | null>(null);
-  if (!engine.config.appUse) return <p className="small muted" data-use-off>Who opens which app is not noted on this server yet. It is switched on at the server: server-setup.sh appuse on.</p>;
-  if (who) return <><button className="advonly" name="an-person-off" onClick={() => setWho(null)}><span aria-hidden="true">‹</span> All people</button><h3>{who.name}{who.username && <span className="muted"> @{who.username}</span>}</h3><OnePerson days={days} user={who.id} /></>;
-  if (!v) return <Wait error={error} />;
-  return (
-    <>
-      <div className="adsums" data-people-use={v.people.length}>
-        <div className="adsum" data-sum="use-people"><b>{v.people.length}</b><span className="small muted">{v.people.length === 1 ? 'person' : 'people'} opened an app</span></div>
-        <div className="adsum" data-sum="use-off"><b>{v.off}</b><span className="small muted">switched this off</span></div>
-      </div>
-      {v.people.length ? <div className="adlist">{v.people.map((p) => (
-        <button key={p.id} className="adrow" name="an-person" data-use-person={p.id} onClick={() => setWho(p)}>
-          <span className="grow">
-            <span className="adname"><b>{p.name}</b>{p.username && <span className="muted"> @{p.username}</span>}</span>
-            <span className="small muted">{p.top.map((a) => appName(a, tools).name).join(', ')}</span>
-          </span>
-          <span className="adside"><b>{many(p.opens, 'opening', 'openings')}</b><span className="small muted">{days > 1 ? `${many(p.here, 'day', 'days')}, last ` : ''}{day(p.last)}</span></span>
-        </button>))}</div> : <p className="muted">Nobody opened an app in this time.</p>}
-      <p className="small muted">Only which app and when, never what is in it. Of games and rooms for several people only the day is kept. 90 days. Not of people who switched it off in Settings, or whose browser asks not to be tracked.</p>
-    </>
-  );
-}
-function OnePerson({ days, user }: { days: number; user: string }) {
-  const { v, error } = useRead(() => usedDays(days, user), [days, user]);
-  return v ? <UseDays days={v.days} /> : <Wait error={error} />;
-}
-
 function VillageHours({ days }: { days: number }) {
   const { v, error } = useRead(() => village(days), [days]);
   if (!v) return <Wait error={error} />;
@@ -247,7 +217,7 @@ export default function Analytics({ onClose }: { onClose: () => void }) {
         <div className="body">
           <div className="seg adtabs">{TABS.map((t) => <button key={t.id} name={`an-tab-${t.id}`} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>{t.label}</button>)}</div>
           <div className="adspans">{SPANS.map((x) => <button key={x.days} name={`an-span-${x.days}`} className={days === x.days ? 'on' : ''} onClick={() => setDays(x.days)}>{x.label}</button>)}</div>
-          {tab === 'attacks' ? <Attacks days={days} /> : tab === 'people' ? <PeopleUse days={days} /> : tab === 'village' ? <VillageHours days={days} /> : <Pages days={days} tab={tab} />}
+          {tab === 'attacks' ? <Attacks days={days} /> : tab === 'people' ? <People days={days} /> : tab === 'village' ? <VillageHours days={days} /> : <Pages days={days} tab={tab} />}
         </div>
       </div>
     </div>

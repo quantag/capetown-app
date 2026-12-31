@@ -17,6 +17,7 @@ import { helpPage } from './help';
 import { SPEC_PATH, specPage } from './spec';
 import { TOPICS, type Topic } from './topics';
 import { wholePart } from './whole';
+import { SERVICES, SERVICES_PATH, servicePages, servicesPart } from './services';
 import { LANGUAGES, OTHERS, editions, keepLanguage, translateHtml, type Gap } from './languages';
 import { PRIVACY_READY, legalLinks, privacyPage, supportPage } from './legal';
 
@@ -40,7 +41,7 @@ const ICON: Record<site.IconKey, string> = {
   smile: P('<circle cx="12" cy="12" r="9"/><path d="M8.500 14.500a4.500 4.500 0 0 0 7 0M9 9.500v.01M15 9.500v.01"/>'),
 };
 
-const NAV = [['/messenger/', 'Messenger'], ['/apps/', 'Apps'], [HELP_PATH, 'Help']] as const;
+const NAV = [['/messenger/', 'Messenger'], ['/apps/', 'Apps'], [SERVICES_PATH, 'Services'], [HELP_PATH, 'Help']] as const;
 /**
  * The languages, at the right end of the header: a list that opens without any program (info.js remembers the choice).
  * Each leads to this page in that language, or to its home page where this page is not translated.
@@ -65,6 +66,7 @@ const foot = () => `<footer class="foot"><div class="w">
   <div class="footgrid">
     <div><a class="brand" href="/"><img src="/icon.svg" width="36" height="36" alt="">GateCape</a><p>${esc(site.MOTTO)}</p></div>
     <div><h2>Messenger</h2><a href="${site.APP_OPEN_URL}">Open GateCape</a><a href="/messenger/">What it can do</a><a href="/whats-new/">What’s new</a><a href="${HELP_PATH}">Help</a><a href="${SPEC_PATH}">Specification</a></div>
+    <div><h2>Services</h2>${SERVICES.slice(0, 4).map((x) => `<a href="${x.path}">${esc(x.name)}</a>`).join('')}<a href="${SERVICES_PATH}">All services</a></div>
     <div><h2>More to read</h2>${TOPICS.filter((t) => t.path !== '/open-source-messenger/').map((t) => `<a href="${t.path}">${esc(t.nav)}</a>`).join('')}</div>
     ${site.OPEN ? `<div><h2>Open source</h2><a href="${site.SOURCE_URL}">Source code</a><a href="${site.DISCUSSIONS_URL}">Discussions</a></div>` : ''}
   </div>
@@ -146,7 +148,7 @@ const home = (): Page => ({
   <p class="enter"><a class="btn" href="${cs.CITY_PATH}" title="${esc(cs.CITY_NAME)}: walk to every game and tool in 3D">${esc(cs.CITY_ENTER)}</a></p>
   <p class="what"><a class="btn line" href="${SPEC_PATH}">What is it?</a></p>
   <ul class="doors">${DOORS.map((d) => `<li><h2><a href="${d.href}">${esc(d.name)}</a></h2>${d.html}</li>`).join('')}</ul>
-</div></section>${wholePart()}`,
+</div></section>${wholePart()}${servicesPart()}`,
 });
 
 // ---------- the messenger ----------
@@ -244,7 +246,7 @@ ${cta()}`,
 
 const missing = (): Page => ({ path: '/404', title: 'Page not found | GateCape', description: 'This page does not exist.', body: `<section class="page lost"><div class="w"><h1>There is nothing at this address</h1><p class="lead">The page may have moved. The home page leads to everything else.</p><p class="acts"><a class="btn" href="/">Home page</a><a class="btn line" href="${HELP_PATH}">Help</a></p></div></section>` });
 
-export const pages = (releases: Release[]): Page[] => [home(), messenger(), ...TOPICS.map(topic), helpPage(cta()), specPage(cta()), ...(PRIVACY_READY ? [privacyPage()] : []), supportPage(), news(releases), missing()];
+export const pages = (releases: Release[]): Page[] => [home(), messenger(), ...TOPICS.map(topic), ...servicePages(), helpPage(cta()), specPage(cta()), ...(PRIVACY_READY ? [privacyPage()] : []), supportPage(), news(releases), missing()];
 
 /** `code`: the language `p` is in. `ready`: the languages other than English that have this page. `links`: the pages that exist in this language. */
 const render = (p: Page, code: string, ready: Set<string>, links: Set<string>, gaps?: Gap[], used?: Set<string>): string => {

@@ -146,7 +146,7 @@ try {
   check('without the role there is no Analytics card', !(await M.$('button[name=tool-analytics]')));
   execFileSync('npx', ['tsx', 'src/cli.ts', 'admin', 'grant', `@visitm${s}`], { cwd: SERVER, env: process.env });
   await M.waitForTimeout(500); const before = M.told.length;
-  await tools(M); await M.waitForSelector('button[name=tool-analytics]');
+  await tools(M); await M.click('button[name=folderback]'); await M.click('button[name=folder-admin]'); await M.waitForSelector('button[name=tool-analytics]');
   await M.click('button[name=tool-analytics]'); await M.waitForSelector('[data-analytics] [data-far=came]');
   check("the admin's own messenger is not counted", M.told.slice(before).every((x) => /"stay"/.test(x.body)), JSON.stringify(M.told.slice(before)));
   const far = (id) => M.textContent(`[data-far=${id}] .adside b`).then(Number);

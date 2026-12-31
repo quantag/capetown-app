@@ -55,7 +55,7 @@ try {
   await p.fill('input[name=passkeyname]', 'Test key'); await p.click('.passkeys button:has-text("Add a passkey")'); await p.click('.modal.confirm button:has-text("Continue")'); await p.waitForSelector('.codelist'); await p.click('.modal.codes button:has-text("I saved them")'); await p.waitForSelector('.passkey:has-text("Test key")');
   execFileSync('npx', ['tsx', 'src/cli.ts', 'admin', 'grant', `@attack${s}`], { cwd: SERVER, env: process.env });
   // The window asks for the passkey, which then holds for the calls below.
-  await p.goto(`${DEV}/app`); await p.waitForSelector('.sidebar'); await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-tools]'); await p.click('button[name=tool-analytics]');
+  await p.goto(`${DEV}/app`); await p.waitForSelector('.sidebar'); await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); await p.click('button[name=folder-admin]'); await p.click('button[name=tool-analytics]');
   await p.click('button[name=an-tab-attacks]'); await p.waitForSelector('[data-attacks]');
   const { status, body: v } = await read();
   check('the admin reads it', status === 200 && v.step === 'hour', JSON.stringify(v).slice(0, 200));

@@ -91,20 +91,31 @@ const nodeRow = (n: Awaited<ReturnType<typeof nodes>>[number]) => ({
 // 2. Nothing is passed through as it comes: fields are picked by name (nodeRow, monitorPicture).
 // 3. The few things that can be done to a server are in control.ts, with rules of their own.
 /** The copy of the uploaded files on another server, as its program last wrote it down (deploy/mirror). Null when there is none. */
-export interface MirrorState { at: number; files: number; bytes: number; free: number; note: string }
+/** `total`: the size of the drive there, `room`: the most the mirror may take of it; 0 where the program has not said. */
+export interface MirrorState { at: number; files: number; bytes: number; free: number; total: number; room: number; note: string }
 async function mirror(): Promise<MirrorState | null> {
-  const r = (await within(5000, pool.query('SELECT at, files, bytes, free, note FROM file_mirror WHERE id = 1'))).rows[0];
-  return r ? { at: new Date(r.at).getTime(), files: Number(r.files), bytes: Number(r.bytes), free: Number(r.free), note: String(r.note).slice(0, 120) } : null;
+  const r = (await within(5000, pool.query('SELECT at, files, bytes, free, total, room, note FROM file_mirror WHERE id = 1'))).rows[0];
+  return r ? { at: new Date(r.at).getTime(), files: Number(r.files), bytes: Number(r.bytes), free: Number(r.free), total: Number(r.total), room: Number(r.room), note: String(r.note).slice(0, 120) } : null;
+}
+/** How many uploaded files (chats, Disk) are kept and how large they are together. Counted at most once a minute. */
+export interface FilesState { count: number; bytes: number }
+let counted: { at: number; is: FilesState } | null = null;
+async function files(): Promise<FilesState | null> {
+  if (counted && Date.now() - counted.at < 60_000) return counted.is;
+  const r = (await within(5000, pool.query('SELECT count(*)::bigint AS count, coalesce(sum(size), 0)::bigint AS bytes FROM attachments WHERE deleted_at IS NULL'))).rows[0];
+  counted = { at: Date.now(), is: { count: Number(r.count), bytes: Number(r.bytes) } };
+  return counted.is;
 }
 export async function backendPicture() {
-  const [list, db, redis, monitor, copy] = await Promise.all([
+  const [list, db, redis, monitor, copy, kept] = await Promise.all([
     nodes().catch(() => []),
     database(),
     sharedState().catch(() => 'down' as const),
     monitorPicture(),
     mirror().catch(() => null),
+    files().catch(() => null),
   ]);
-  return { at: Date.now(), nodes: list.map(nodeRow), db, redis, monitor, mirror: copy, cleanup: cleanupState() };
+  return { at: Date.now(), nodes: list.map(nodeRow), db, redis, monitor, mirror: copy, files: kept, cleanup: cleanupState() };
 }
 export function backendRoutes(app: FastifyInstance) {
   app.get('/mod/backend', { preHandler: [requireDevice, staff('admin')] }, async (_req, reply) => {

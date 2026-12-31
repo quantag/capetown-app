@@ -1,8 +1,8 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-// Settings, Backend: only an admin with a passkey gets the page and its address; it shows the nodes, the database,
-// the services and the monitor's picture, and changes nothing.
+// GET /mod/backend, what the admin's app Server is made of: only an admin with a passkey gets it, and it can only be
+// read. Settings had a page "Backend" for it once; its row must not come back (the app Server shows all of it).
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -59,34 +59,21 @@ try {
   // The admin: role from the server command, and a passkey
   execFileSync('npx', ['tsx', 'src/cli.ts', 'admin', 'grant', `@${M.name}`], { cwd: SERVER, env: process.env });
   await M.p.reload(); await M.p.waitForSelector('.sidebar');
-  await settings(M.p); await M.p.click('.settings .rowbtn:has-text("Backend")');
-  await M.p.waitForSelector('.backend [data-node]', { timeout: 20000 });
-  const nodes = await M.p.$$eval('.backend [data-node]', (l) => l.map((n) => ({ alive: n.dataset.alive, text: n.textContent })));
-  check('the admin sees this node, running', nodes.length >= 1 && nodes[0].alive === '1' && /Running for/.test(nodes[0].text) && /answered this page/.test(nodes[0].text));
-  check('with load, memory, disk and open connections', /Load.*of \d+ cores?/.test(nodes[0].text) && /Memory.*of/.test(nodes[0].text) && /Disk.*free of/.test(nodes[0].text) && /Open connections\d+/.test(nodes[0].text));
-  const page = await M.p.textContent('.backend');
-  const accounts = (await one('SELECT count(*)::int AS n FROM users')).n;
-  check('the database answers, with its size and counts', /PostgreSQLanswers in \d+ ms/.test(page) && /Connections\d+ of \d+/.test(page) && Number(/(\d+)/.exec(await M.p.textContent('.backend [data-line=accounts] b'))[1]) >= accounts - 2);
-  check('Redis and housekeeping have a line', /answers|not used/.test(await M.p.textContent('.backend [data-line=redis]')) && /on time|late/.test(await M.p.textContent('.backend [data-line=cleanup]')));
-  check('the page says that it only shows', /only shows/.test(page) && (await M.p.$$('.backend button')).length === 0);
-  await M.p.screenshot({ path: '/tmp/e2e/backend.png', fullPage: true });
+  await settings(M.p);
+  check('Settings has no Backend row for the admin either: the servers are the app Server', (await M.p.$('.settings .rowbtn:has-text("Moderation")')) !== null && (await M.p.$('.settings .rowbtn:has-text("Backend")')) === null);
 
+  // The passkey is asked for where the servers are shown now, in the app Server
+  await M.p.goto(URL + '/app'); await M.p.waitForSelector('.sidebar'); await M.p.click('button[title="Menu"]'); await M.p.click('.menu button[name=menuapps]'); await M.p.click('button[name=folder-admin]'); await M.p.click('button[name=tool-server]');
+  await M.p.waitForSelector('[role=dialog][aria-label=Server] [data-node]', { timeout: 20000 });
   const r = await call(M, '/mod/backend');
   const text = JSON.stringify(r.body);
   check('the answer holds nothing of a person or a key', r.status === 200 && !text.includes(A.id) && !text.includes(M.id) && !/@x\.com|endpoint|p256dh|token|password/i.test(text));
   check('it can only be read', [404, 405].includes((await call(M, '/mod/backend', 'POST')).status) && [404, 405].includes((await call(M, '/mod/backend', 'DELETE')).status));
 
-  // It refreshes itself
-  const again = await M.p.waitForResponse((r) => r.url().endsWith('/mod/backend') && r.request().method() === 'GET', { timeout: 25000 }).catch(() => null);
-  check('the page refreshes itself', again?.status() === 200);
-
-  // The passkey was used too long ago: no prompt out of nowhere, a button instead
+  // The passkey was used too long ago: the address is closed until it is used again
   await db.query("UPDATE sessions SET passkey_at = now() - interval '1 hour' WHERE user_id=$1", [M.id]);
-  await M.p.waitForSelector('button[name=backend-refresh]', { timeout: 25000 });
-  check('when the passkey is old the page waits with a Refresh button', true);
-  await M.p.click('button[name=backend-refresh]');
-  await M.p.waitForSelector('button[name=backend-refresh]', { state: 'detached', timeout: 20000 });
-  check('and the passkey brings it back', (await call(M, '/mod/backend')).status === 200);
+  const old = await call(M, '/mod/backend');
+  check('with an old passkey the address asks for it again', old.status !== 200 && old.body?.code === 'passkey_required', old.status);
 
   // An admin whose passkey is gone loses the page (the role counts only with a passkey)
   await db.query('DELETE FROM passkeys WHERE user_id=$1', [M.id]);

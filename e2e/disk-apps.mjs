@@ -23,6 +23,7 @@ writeFileSync(`${DIR}/dot.png`, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAI
   t += `xref\n0 4\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer<</Size 4/Root 1 0 R>>\nstartxref\n${x}\n%%EOF\n`;
   writeFileSync(`${DIR}/Form.pdf`, t, 'latin1');
 }
+const CLIP = new URL('./fixtures/convert-clip.mp4', import.meta.url).pathname;
 const b = await chromium.launch(), s = Date.now(), W = '.modal.disk', F = '.dfwin';
 const guard = async (p) => { const cdp = await p.context().newCDPSession(p); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true } }); };
 const unlock = async (p) => { await p.waitForSelector('.vaskbox input[type=password], .vaskbox button[name=vault-face]'); if (await p.$('.vaskbox button[name=vault-face]')) return p.click('.vaskbox button[name=vault-face]'); await p.fill('.vaskbox input[type=password]', MASTER); await p.keyboard.press('Enter'); };
@@ -142,7 +143,7 @@ try {
   await close(A);
 
   // Convert: several at once, and back.
-  await app(A, 'media', 'convert'); await disk(A, 'cv-disk');
+  await app(A, 'media', 'convert'); await A.waitForSelector('button[name=cv-disk]'); await shot(A, 'convert-empty'); await disk(A, 'cv-disk');
   await A.click(`${F} [data-entry="dot.png"]`); await A.click(`${F} [data-entry="${pic}"]`);
   check('Convert takes several at a time', (await A.textContent('button[name=diskfiles-open]')) === 'Open 2 files');
   await A.click('button[name=diskfiles-open]'); await A.waitForSelector('.cvrow[data-file="dot.png"]');
@@ -153,13 +154,38 @@ try {
   check('the new file is saved to the Disk', (await said(A, '[data-cv-kept]')) === 'Saved on the Disk: /converted dot.webp');
   await close(A);
 
+  // A video that lies on the Disk: from the Disk's own window into Convert, through FFmpeg, and back onto the Disk.
+  await app(A, 'productivity', 'disk'); await A.waitForSelector(`${W}[data-disk]:not([data-disk=wait])`);
+  if (await A.$(`${W}[data-disk=locked]`)) { await A.click('button[name=disk-open]'); await A.waitForTimeout(300); if (await A.$('.vaskbox')) await unlock(A); }
+  await A.waitForSelector(`${W}[data-disk=open]`);
+  await A.setInputFiles('input[name=disk-files]', CLIP); await A.waitForSelector('.dkrow[data-name="convert-clip.mp4"]');
+  await A.click('.dkrow[data-name="dot.png"] button[name=disk-more]');
+  check('a picture on the Disk offers Convert', await A.$('button[name=disk-convert]'));
+  await A.keyboard.press('Escape'); await gone(A, 'button[name=disk-convert]');
+  await A.click('.dkrow[data-name="convert-clip.mp4"] button[name=disk-more]'); await A.waitForSelector('button[name=disk-convert]'); await shot(A, 'disk-menu-convert'); await A.click('button[name=disk-convert]');
+  await A.waitForSelector('.modal.convert .cvrow[data-file="convert-clip.mp4"]');
+  check('a video on the Disk opens in Convert, over the Disk, ready to go', (await A.$$('.cvrow')).length === 1 && await A.isVisible(W) && await A.isEnabled('button[name=cv-go]'));
+  await A.selectOption('.cvrow select', 'webm'); await shot(A, 'convert-from-disk');
+  await A.click('button[name=cv-go]'); await A.waitForSelector('.cvrow[data-state=done]', { timeout: 120_000 });
+  await A.click('button[name=cv-save-disk]'); await A.waitForSelector(`${F}[data-diskfiles=save]`); await A.waitForTimeout(300); if (await A.$('.vaskbox')) await unlock(A); await A.waitForSelector(`${F}[data-diskdir]`);
+  check('the new video is offered under its new name', (await A.inputValue('input[name=diskfiles-name]')) === 'convert-clip.webm');
+  await A.click('button[name=diskfiles-save]'); await gone(A, F);
+  check('and is saved to the Disk', /^Saved on the Disk: \/.*convert-clip\.webm$/.test(await said(A, '[data-cv-kept]'))); await shot(A, 'convert-video-saved');
+  await A.click('.modal.convert header button[aria-label=Close]'); await gone(A, '.modal.convert');
+  check('closing Convert leaves the Disk open, with the new video in its list', await A.isVisible(`${W}[data-disk=open]`) && await A.waitForSelector('.dkrow[data-name="convert-clip.webm"]').then(() => true, () => false));
+  const reading = A.evaluate(async () => { const d = await import('/src/lib/disk/files.ts'); try { const now = await d.diskNow(); const f = await d.readFile(now.items.find((i) => i.name === 'convert-clip.webm')); return [...f.bytes.slice(0, 4)].map((x) => x.toString(16)).join(''); } finally { d.closeDisk(); } }).catch((e) => String(e));
+  await A.waitForTimeout(600); if (await A.$('.vaskbox')) await unlock(A);
+  const back = await reading;
+  check('what lies on the Disk is a real WebM', back === '1a45dfa3', back);
+  await close(A);
+
   // DJ: a recorded mix goes to the Disk, and is opened from there as a track.
   await app(A, 'music', 'dj'); await A.waitForSelector('.djdeck.a[data-state=paused]', { timeout: 40_000 }); await A.click('button[name=dj-play-A]'); await A.click('button[name=dj-record]'); await A.waitForTimeout(2500); await A.click('button[name=dj-record]');
   await A.fill('input[name=dj-mix-name]', 'Friday mix'); await A.click('button[name=dj-mix-disk]'); await A.waitForSelector(`${F}[data-diskfiles=save]`); await A.waitForTimeout(300); if (await A.$('.vaskbox')) await unlock(A);
   await A.waitForSelector(`${F}[data-diskdir="/"]`); await A.click('button[name=diskfiles-save]'); await gone(A, F);
   check('a mix is saved to the Disk', /^Saved on the Disk: \/Friday mix\./.test(await said(A, '[data-mix] [role=status]')));
   await A.click('[data-mix] button[aria-label^=Back]'); await A.click('button[name=dj-disk]'); await A.waitForSelector(`${F}[data-diskdir]`);
-  check('DJ sees music alone', /^Work,Friday mix\.(webm|m4a)$/.test((await entries(A)).join()), (await entries(A)).join());
+  check('DJ sees music alone (a .webm may hold sound only, so the converted one is offered too)', /^Work,convert-clip\.webm,Friday mix\.(webm|m4a)$/.test((await entries(A)).join()), (await entries(A)).join());
   await A.click(`${F} [data-entry^="Friday mix"]`); await A.click('button[name=diskfiles-open]'); await gone(A, F);
   await A.waitForSelector('.djdeck.b[data-track="Friday mix"][data-state=paused]'); check('and plays it from there', true);
   await close(A);

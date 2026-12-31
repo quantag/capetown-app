@@ -23,6 +23,7 @@ import { pg } from './pg.js';
 import { pc } from './pc.js';
 import { probes } from './probe.js';
 import { watches } from './watch.js';
+import { cluster } from './cluster.js';
 import { control } from './control.js';
 import { beats, heardFrom } from './beat.js';
 import { watchAttacks } from './attacks.js';
@@ -62,6 +63,9 @@ export async function buildApp() {
     if (err instanceof ZodError) return reply.code(400).send({ error: 'bad request', issues: err.issues.slice(0, 20).map((i) => ({ path: i.path, message: i.message })) });
     if (typeof err?.code === 'string' && BAD_VALUE.has(err.code)) return reply.code(400).send({ error: 'bad request' });
     const status = Number(err?.statusCode) || 500;
+    // "Not now" to a device after the database came back from a copy, or before it did (auth.ts): the app must be able
+    // to tell it from a fault, and it is none, so it fills no log.
+    if (status === 503 && (err?.code === 'RESTORED' || err?.code === 'EMPTY_DATABASE')) return reply.code(503).header('retry-after', 60).send({ error: String(err.message).slice(0, 200), code: err.code });
     // The caller's mistakes (bad JSON, too large, refused) are not errors of the server: one short line at most,
     // so that nobody can fill the log by sending rubbish. A real server error is logged without the request's
     // content: the kind of error and where it happened.
@@ -112,6 +116,6 @@ export async function buildApp() {
   // (And `control`, which speaks to the first server through a folder that only its own nodes have.)
   // Nothing that people may point at an address of their choice leaves from a node on somebody's other server.
   // A new route of this kind goes in here, and its address into HOME_ONLY in deploy/nodes.sh.
-  if (!config.away) for (const line of [ssh, vpn, mail, tester, pg, pc, probes, watches, beats, control]) await app.register(line);
+  if (!config.away) for (const line of [ssh, vpn, mail, tester, pg, pc, probes, watches, beats, control, cluster]) await app.register(line);
   return app;
 }

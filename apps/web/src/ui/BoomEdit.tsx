@@ -1,7 +1,7 @@
 // Copyright 2026 Quantag IT Solutions GmbH
 // SPDX-License-Identifier: Apache-2.0
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type PointerEvent as PE, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type DragEvent, type PointerEvent as PE, type ReactNode } from 'react';
 import { LEVELS, type Fault, type Level } from '../lib/games/cellars';
 import { mapFaults } from '../lib/boomedit/check';
 import {
@@ -10,6 +10,7 @@ import {
   type BoomMap, type Floor, type MapInfo, type Thing,
 } from '../lib/boomedit/model';
 import { deleteMap, listMaps, loadMap, saveMap } from '../lib/boomedit/store';
+import { WAD_END, WAD_MAX, isWad, wadMap, wadMaps, type WadEntry, type WadNotes } from '../lib/boomedit/wad';
 import { saveFile } from '../lib/files/device';
 import { takeKept, type Work } from '../lib/handOver';
 import { dateTime } from '../lib/time';
@@ -43,7 +44,7 @@ export default function BoomEdit({ guest = false, onClose, Send }: { guest?: boo
   }, []);
   useEffect(() => { const id = takeKept(); if (id) loadMap(id).then((m) => { if (m) setOpen(m); }).catch(() => {}); }, []);
   return <>{open
-    ? <Editor key={`${open.id} ${turn}`} disk={disk} start={open} guest={guest} Send={Send} onCame={came} onBack={() => setOpen(null)} onClose={onClose} />
+    ? <Editor key={`${open.id} ${turn}`} disk={disk} start={open} guest={guest} Send={Send} onCame={came} onOpen={setOpen} onBack={() => setOpen(null)} onClose={onClose} />
     : <Shelf disk={disk} guest={guest} onOpen={setOpen} onClose={onClose} />}{disk.window}</>;
 }
 
@@ -56,6 +57,7 @@ const P = {
   rub: <path d="M8 19.500l-4-4a1.500 1.500 0 0 1 0-2L13 4.500a1.500 1.500 0 0 1 2 0l5 5a1.500 1.500 0 0 1 0 2l-8 8zM9 8.500l7 7M8 19.500h12" />,
   from: <><path d="M12 21c-4-4.500-6.500-7.500-6.500-11a6.500 6.500 0 0 1 13 0c0 3.500-2.500 6.500-6.500 11z" /><path d="M10.500 7.500v5l4-2.500z" /></>,
   closer: <><circle cx="11" cy="11" r="6.500" /><path d="M16 16l4.500 4.500M11 8.500v5M8.500 11h5" /></>, farther: <><circle cx="11" cy="11" r="6.500" /><path d="M16 16l4.500 4.500M8.500 11h5" /></>, all: <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />,
+  bring: <path d="M12 4v11M7.500 10.500 12 15l4.500-4.500M5 19.500h14" />,
   map: <path d="M4 6.500l5-2 6 2 5-2v13l-5 2-6-2-5 2zM9 4.500v13M15 6.500v13" />,
 };
 type Tool = 'pen' | 'box' | 'fill' | 'stairs' | 'pick' | 'rub' | 'from';
@@ -67,8 +69,78 @@ const HINTS: Record<string, string> = {
   D: 'Opens when you walk into it.', r: 'Wants the red key.', b: 'Wants the blue key.', y: 'Wants the yellow key.', S: 'Looks like a wall and opens when you walk into it. Finding it brings points.', G: 'Opened by the gate switch only.', T: 'A switch in the wall: opens every gate of the map.',
   E: 'Rides between the highest and the lowest floor beside it.', X: 'The switch that ends the map. Every map has exactly one.', '(': 'A wall that opens when the red key is taken. Put monsters behind it.', ')': 'A wall that opens when the blue key is taken. Put monsters behind it.', '&': 'A wall that opens when the yellow key is taken. Put monsters behind it.', '/': 'Fills the corner between two walls.', '#': 'The wall chosen for the whole map, under Map.',
 };
-const STEPS = 200, FAULTS_SHOWN = 50;
+const STEPS = 200, FAULTS_SHOWN = 50, TAKES = `${OPENS},${WAD_END}`;
 const problem = (e: unknown) => (e instanceof Error ? e.message : 'That did not work.');
+/** A map that came in is kept beside the ones that are here: with a name of its own. */
+async function keepNew(m: BoomMap): Promise<BoomMap> {
+  const names = new Set((await listMaps()).map((x) => x.name)), base = m.name.slice(0, NAME_MAX - 4); let n = 1; while (names.has(n === 1 ? m.name : `${base} ${n}`)) n++;
+  const map = { ...m, name: n === 1 ? m.name : `${base} ${n}` }; await saveMap(map); return map;
+}
+/** What became of a map from a .wad file, in sentences for whoever brought it in. */
+function told(n: WadNotes): string[] {
+  const out = [`${n.w} by ${n.h} cells, with ${n.foes} monsters and ${n.items} items. The monsters, weapons and pictures are those of Boom: they stand in for what the file names.`];
+  const left = n.unknown + n.crowded + n.lost;
+  if (left) out.push(`Left out: ${left}${left === 1 ? ' thing' : ' things'}. Boom has nothing like them, there was no free cell for them, or nobody could get to them.`);
+  if (n.lifts + n.passages) out.push(`A map of Boom is made of cells, so steep stairs, teleporters and floors that move could not be carried over as they are. Where the way was cut by that, ${[n.lifts ? `${n.lifts} cells became lifts` : '', n.passages ? `${n.passages} cells of wall became passage` : ''].filter(Boolean).join(' and ')}.`);
+  if (n.merged) out.push('The map has more kinds of floor than Boom holds, so heights and light were made a little coarser.');
+  if (!n.start) out.push('The file names no place to start in this map. Put the start on a floor.');
+  if (!n.exit) out.push('The file names no way out for this map, which ends in another way. Put a way out into a wall, then it can be played.');
+  out.push('Check tells you whether anything still needs your hand.');
+  return out;
+}
+/**
+ * Maps from outside, for the list and for an open map alike: a file of the device (chosen, or dropped on the window)
+ * or of the Disk. A map of Boom goes through openFile, a .wad file through lib/boomedit/wad.ts (told by its first
+ * bytes, not its name); both check it like a file from a stranger. `busy`: another window lies over this one, and a
+ * dropped file is not taken.
+ */
+function useImport(disk: DiskDoor, onOpen: (m: BoomMap) => void, say: (err: string | null) => void, busy = false) {
+  const input = useRef<HTMLInputElement>(null);
+  const [pick, setPick] = useState<{ file: Blob; name: string; maps: WadEntry[]; other: number } | null>(null), [came, setCame] = useState<{ map: BoomMap; notes: WadNotes } | null>(null), [working, setWorking] = useState(false);
+  const one = async (file: Blob, name: string, e: WadEntry) => {
+    setPick(null); setWorking(true); say(null);
+    try { const { map, notes } = await wadMap(file, e, name); setCame({ map: await keepNew(map), notes }); } catch (x) { say(problem(x)); } finally { setWorking(false); }
+  };
+  const take = async (f: Blob | undefined, name = f instanceof File ? f.name : '') => {
+    if (!f || working) return; say(null);
+    try {
+      if (!(await isWad(f))) return onOpen(await keepNew(await openFile(f)));
+      const { maps, other } = await wadMaps(f);
+      if (!maps.length) throw new Error(other ? 'The maps of this file are written in a newer form, which cannot be read here.' : 'This .wad file holds no map.');
+      if (maps.length === 1) await one(f, name, maps[0]); else setPick({ file: f, name, maps, other });
+    } catch (e) { say(problem(e)); }
+  };
+  const fromDisk = async () => { say(null); try { const f = (await disk.open({ fits: byEnding(TAKES), maxBytes: WAD_MAX })).files[0]; if (f) await take(new Blob([f.bytes]), f.name); } catch (e) { say(problem(e)); } };
+  const over = busy || !!pick || !!came || working;
+  return {
+    pick: () => input.current?.click(), take, fromDisk,
+    field: <>
+      <input ref={input} type="file" name="boomedit-file" accept={TAKES} hidden onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ''; }} />
+      {pick && (
+        <div className="backdrop top" onClick={(e) => { e.stopPropagation(); setPick(null); }}>
+          <div className="modal confirm bewad" onClick={(e) => e.stopPropagation()} data-wad-maps={pick.maps.length}>
+            <b>Which map?</b>
+            <p className="small muted">This file holds {pick.maps.length} maps{pick.other ? `, and ${pick.other} more in a newer form that cannot be read here` : ''}. Each comes in as a map of its own.</p>
+            <div className="bewadlist">{pick.maps.map((m, i) => <button key={i} className="secondary" name="boomedit-wadmap" onClick={() => void one(pick.file, pick.name, m)}>{m.name}</button>)}</div>
+            <button className="secondary" onClick={() => setPick(null)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {came && (
+        <div className="backdrop top" onClick={(e) => e.stopPropagation()}>
+          <div className="modal confirm bewad" onClick={(e) => e.stopPropagation()} data-wad-came>
+            <b>"{came.map.name}" is imported</b>
+            {told(came.notes).map((t, i) => <p key={i} className="small">{t}</p>)}
+            <button name="boomedit-wadopen" onClick={() => { const m = came.map; setCame(null); onOpen(m); }}>Open the map</button>
+          </div>
+        </div>
+      )}
+      {working && <div className="backdrop top" onClick={(e) => e.stopPropagation()}><div className="modal confirm" role="status"><b>Importing…</b></div></div>}
+    </>,
+    /** For the window: a file dropped anywhere on it comes in. */
+    drag: { onDragOver: (e: DragEvent) => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }, onDrop: (e: DragEvent) => { if (!e.dataTransfer.files.length) return; e.preventDefault(); if (!over) void take(e.dataTransfer.files[0]); } },
+  };
+}
 
 // ---------- the list ----------
 function MapPic({ map, id, w = 72, h = 54 }: { map?: BoomMap; id?: string; w?: number; h?: number }) {
@@ -78,29 +150,22 @@ function MapPic({ map, id, w = 72, h = 54 }: { map?: BoomMap; id?: string; w?: n
 }
 function Shelf({ disk, guest, onOpen, onClose }: { disk: DiskDoor; guest: boolean; onOpen: (m: BoomMap) => void; onClose: () => void }) {
   const [list, setList] = useState<MapInfo[] | null>(null), [err, setErr] = useState<string | null>(null), [gone, setGone] = useState<MapInfo | null>(null);
-  const file = useRef<HTMLInputElement>(null), ours = useMemo(() => LEVELS.map((l) => fromLevel(l)), []);
+  const ours = useMemo(() => LEVELS.map((l) => fromLevel(l)), []);
   const load = () => listMaps().then(setList).catch((e) => { setList([]); setErr(e.message); });
   useEffect(() => { void load(); return onToolsArrived(() => { void load(); }); }, []);
-  const make = async (m: BoomMap) => {
-    setErr(null);
-    try {
-      const names = new Set((await listMaps()).map((x) => x.name)), base = m.name.slice(0, NAME_MAX - 4); let n = 1; while (names.has(n === 1 ? m.name : `${base} ${n}`)) n++;
-      const map = { ...m, name: n === 1 ? m.name : `${base} ${n}` }; await saveMap(map); onOpen(map);
-    } catch (e) { setErr(problem(e)); }
-  };
+  const make = async (m: BoomMap) => { setErr(null); try { onOpen(await keepNew(m)); } catch (e) { setErr(problem(e)); } };
+  const from = useImport(disk, onOpen, setErr);
   const open = (id: string) => loadMap(id).then((m) => (m ? onOpen(m) : setErr('This map could not be opened.'))).catch((e) => setErr(e.message));
-  const read = async (f: Blob | undefined) => { if (!f) return; setErr(null); try { await make(await openFile(f)); } catch (e) { setErr(problem(e)); } };
-  const fromDisk = async () => { setErr(null); const f = (await disk.open({ fits: byEnding(OPENS), maxBytes: FILE_MAX })).files[0]; if (f) await read(new Blob([f.bytes])); };
   return (
-    <div className="backdrop top" onClick={onClose}>
+    <div className="backdrop top" onClick={onClose} {...from.drag}>
       <div className="modal ppshelf beshelf" onClick={(e) => e.stopPropagation()}>
         <header><b>BoomEditor</b><Full app="boomedit" /><button className="round flat" aria-label="Close" onClick={onClose}><Icon d={I.close} /></button></header>
         <div className="body">
           <div className="ppnew">
             <button name="boomedit-new" onClick={() => void make(emptyMap('My map'))}><Icon d={P.plus} size={18} /> New map</button>
-            <button className="secondary" name="boomedit-open" onClick={() => file.current?.click()}>Open a file</button>
-            {disk.on && <button className="secondary" name="boomedit-disk" onClick={() => void fromDisk()}>Open from the Disk</button>}
-            <input ref={file} type="file" name="boomedit-file" accept={OPENS} hidden onChange={(e) => { void read(e.target.files?.[0]); e.target.value = ''; }} />
+            <button className="secondary" name="boomedit-open" onClick={from.pick}><Icon d={P.bring} size={18} /> Import a file</button>
+            {disk.on && <button className="secondary" name="boomedit-disk" onClick={() => void from.fromDisk()}><Icon d={P.bring} size={18} /> Import from the Disk</button>}
+            {from.field}
           </div>
           {err && <p className="error small" role="alert">{err}</p>}
           {list?.map((s) => (
@@ -112,6 +177,7 @@ function Shelf({ disk, guest, onOpen, onClose }: { disk: DiskDoor; guest: boolea
               <button className="round flat" aria-label={`Delete ${s.name}`} title="Delete" onClick={() => setGone(s)}><Icon d={I.trash} size={20} /></button>
             </div>
           ))}
+          <p className="small muted bedrop">Import brings in a map of Boom ({FILE_END}), such as one a friend sent you, or a map from a {WAD_END} file, which is turned into a map of Boom. You can also drop the file on this window.</p>
           <b className="behead">Start from a level of Boom</b>
           <div className="beours">{ours.map((m, n) => <button key={m.id} className="secondary" name={`boomedit-level-${n + 1}`} onClick={() => void make({ ...m, id: crypto.randomUUID(), at: Date.now() })}><MapPic map={m} w={120} h={84} /><span>{m.name}</span></button>)}</div>
           <p className="small muted">Maps for Boom, for players from 16. {guest ? 'Here they are drafts in this browser and go to no server. Open one and press Save to keep it in GateCape or as a file.' : 'They are kept encrypted on your devices: a map made here appears on your other devices, and the server cannot read it.'}</p>
@@ -159,7 +225,7 @@ type Stroke =
   | { kind: 'pan'; px: number; py: number; vx: number; vy: number };
 interface View { k: number; x: number; y: number }
 
-function Editor({ disk, start, guest, Send, onBack, onClose, onCame }: { disk: DiskDoor; start: BoomMap; guest: boolean; Send?: ComponentType<SendProps>; onBack: () => void; onClose: () => void; onCame: (id: string, gone: boolean) => void }) {
+function Editor({ disk, start, guest, Send, onBack, onClose, onCame, onOpen }: { disk: DiskDoor; start: BoomMap; /** Another map takes the place of this one: an imported one. */ onOpen: (m: BoomMap) => void; guest: boolean; Send?: ComponentType<SendProps>; onBack: () => void; onClose: () => void; onCame: (id: string, gone: boolean) => void }) {
   const [map, setMap] = useState(start), [tool, setTool] = useState<Tool>('pen'), [tab, setTab] = useState<Tab>('floor');
   const [floor, setFloorState] = useState<Floor>(() => soundFloor(whole(start, PRESETS[0][1]))), [brush, setBrush] = useState<Brush>({ t: 'floor', d: floor }), [like, setLike] = useState<string | null>(null);
   const [name, setName] = useState<string | null>(null), [err, setErr] = useState<string | null>(null), [done, setDone] = useState(''), [list, setList] = useState(false), [about, setAbout] = useState(false), [more, setMore] = useState(false);
@@ -361,10 +427,12 @@ function Editor({ disk, start, guest, Send, onBack, onClose, onCame }: { disk: D
   const save = () => { setMore(false); const f = asFile(mapR.current); saveFile(f.name, f).catch((e) => setErr(problem(e))); };
   const toDisk = async () => { setMore(false); const m = mapR.current; try { const p = await disk.save(fileName(m), () => asFile(m)); if (p) setDone(`Saved on your Disk: ${p}`); } catch (e) { setErr(problem(e)); } };
   const leave = (f: () => void) => () => { flush(); f(); };
+  // What is drawn here is kept before an imported map takes its place.
+  const from = useImport(disk, (m) => { flush(); onOpen(m); }, setErr, !!toKeep || !!sending || about || !!play || name !== null);
   const height2 = (v: number) => `${v > 0 ? '+' : v < 0 ? '\u2212' : ''}${Math.abs(v)}`;
 
   return (
-    <div ref={root} className="backdrop top ppback" onClick={leave(onClose)}>
+    <div ref={root} className="backdrop top ppback" onClick={leave(onClose)} {...from.drag}>
       <div className="modal paper beedit" onClick={(e) => { e.stopPropagation(); if (more && !(e.target as Element).closest('.bemore, [name=boomedit-more]')) setMore(false); }} data-boomedit={faults.length ? 'faults' : 'ready'}>
         <header>
           <button className="round flat" name="boomedit-back" aria-label="All maps" title="All maps" onClick={leave(onBack)}><Icon d={I.back} /></button>
@@ -431,6 +499,8 @@ function Editor({ disk, start, guest, Send, onBack, onClose, onCame }: { disk: D
             {Send && <button role="menuitem" name="boomedit-send" onClick={() => { setMore(false); flush(); setSending(mapR.current); }}>Send to a chat</button>}
             <button role="menuitem" name="boomedit-download" onClick={save}>Save as a file</button>
             {disk.on && <button role="menuitem" name="boomedit-todisk" onClick={() => void toDisk()}>Save to the Disk</button>}
+            <button role="menuitem" name="boomedit-import" onClick={() => { setMore(false); from.pick(); }}>Import a map file</button>
+            {disk.on && <button role="menuitem" name="boomedit-fromdisk" onClick={() => { setMore(false); void from.fromDisk(); }}>Import from the Disk</button>}
           </div>}
         </div>
         <div className="ppfoot small" role="status">
@@ -438,6 +508,7 @@ function Editor({ disk, start, guest, Send, onBack, onClose, onCame }: { disk: D
             : <span className="muted">{tool === 'stairs' ? 'Pull a rectangle from one floor to the other.' : tool === 'from' ? 'Press the floor to begin on.' : tool === 'pick' ? 'Press what you want to take.' : brush.t === 'thing' ? `${thingName(brush.k)}: press a floor to put it there, pull a thing to move it.` : guest ? 'Draft in this browser' : 'Kept on your devices'}</span>}
           <button className={`link becheckbtn${faults.length ? ' bad' : ''}`} name="boomedit-check" aria-expanded={list} onClick={() => setList(!list)}>{faults.length ? `${faults.length} to fix` : 'Ready to play'}</button>
         </div>
+        {from.field}
         {toKeep && <SaveWork work={toKeep} onFile={() => { setToKeep(null); save(); }} onClose={() => setToKeep(null)} />}
         {sending && Send && <Send map={sending} onClose={() => setSending(null)} onSent={(to) => { setSending(null); setErr(null); setDone(`Sent to ${to}.`); }} />}
         {about && (
@@ -449,7 +520,7 @@ function Editor({ disk, start, guest, Send, onBack, onClose, onCame }: { disk: D
               <p>Every map needs a start and one way out. A coloured door needs its key somewhere you can reach, a gate needs its switch. The line at the bottom says what is still missing; press an entry to see the place.</p>
               <p>Put monsters, supplies and weapons on floors, and pull them to move them. Play starts the map at once, and Play from a place starts it where you press. A game played here counts for no best score.</p>
               <p>The right mouse button takes what is under it. The wheel or two fingers go closer and farther; Space with the mouse moves the map. Ctrl+Z takes a step back.</p>
-              <p>Under More you save the map as a file ({FILE_END}){Send ? ' or send it to a chat. Whoever gets it opens the file here and plays it' : ', which others open here'}.</p>
+              <p>Under More you save the map as a file ({FILE_END}){Send ? ' or send it to a chat. Whoever gets it imports the file here and plays it' : ', which others import here'}. Import a map file brings one in as a new map; this one stays in your list. A map from a {WAD_END} file is laid under Boom's grid of cells: rooms, heights, light, doors, keys, lifts and the way out are carried over, and monsters, weapons and pictures become those of Boom.</p>
               <button name="boomedit-about-ok" onClick={() => setAbout(false)}>Got it</button>
             </div>
           </div>

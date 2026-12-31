@@ -3,6 +3,109 @@
 The newest version is on top. Its heading is the app's version (shown in Settings and the window title), so
 raise it here for every release: 1.1, 1.2 and so on for features, 1.0.1 and so on for small fixes.
 
+## 1.331.1 (2026-12-31)
+- Inside the server, nothing to see: the first piece of the storage module (`apps/server/src/store`), the one place that knows how data is kept, so that the database can later run on several servers. The play counts of the games go through it. A test keeps new SQL out of the rest of the server.
+
+## 1.331.0 (2026-12-31)
+- For whoever runs a server: a backend can become a cluster with a name and certificates of its own. `server-setup.sh cluster init --adopt` asks for the name, makes the root key (shown once, kept on no server), the first signing key (on the first server, for root only) and a signed statement that the API serves at `/cluster`. Every certificate is a pair, classical (Ed25519) and post-quantum (ML-DSA), and both must hold. `cluster status` shows and checks all of it. Nothing that runs depends on it yet; certificates for servers and devices build on it.
+## 1.330.0 (2026-12-31)
+- Server: a data node is set on its card. The mirror of the files and the copies of the database each have a switch, the mirror also its limit in GB. Switching on is done at once. Switching off and a new limit make things less safe, so they take effect a day later: the card says what was asked and when it takes effect, and "Call back" drops it. Every press asks for the passkey.
+
+## 1.329.0 (2026-12-31)
+- Services on gatecape.com has five more pages: Your own server, Calls and meetings, Vault, Sign-in with passkeys and Monitoring. Like the first two, each says what the service is, who it is for, how it works, how it is protected, what works today and what is not there yet, with no dates and no prices. The home page shows all seven.
+
+## 1.328.0 (2026-12-31)
+- gatecape.com has a section Services: the parts of GateCape that can stand alone, one page for each. The first two are Cloud Storage (the Disk: works today inside GateCape) and PKI, PQC enabled (a design, nothing of it runs yet). Each page says what it is, who it is for, how it works, how it is protected, what works today and what is not there yet, and how to begin. No dates and no prices are named. The menu, the bottom of every page and the home page lead there. The home page's new part and the menu are in all nine languages; the three pages are in English for now.
+
+## 1.327.0 (2026-12-31)
+- Data nodes can be set from the admin's app Server, through the same door and passkey as its other buttons: take new files again, take copies of the database again (done at once); take nothing new, no copies of the database, another limit (done a day later, shown as waiting from the first second, told by the monitor at once, and can be called back until then). The last data node that takes files, and the last that takes copies of the database, cannot be told to stop from the app. A wish names a data node by its name only; nothing the app can ask deletes a file there. The screen for it follows.
+
+## 1.326.0 (2026-12-31)
+- Data nodes, second step: any number of servers can hold a full copy of the uploaded files. `mirror add --node <name>` gives the line for a further server; `mirror status` and the round every minute go over all of them, and one that does not answer is reported without holding up the others. Each can be told to take nothing new, be given a lower limit, and take copies of the database or not (`mirror set`); copies of the database on a second data node are opened by the same recovery key. Taking one out leaves the others running. The monitor watches every data node. An existing mirror needs `mirror add --update` once before `set` works there; everything else goes on as before.
+
+## 1.325.0 (2026-12-31)
+- Server shows each server as one card: its name, the services that run on it, and what it does for another server ("Mirrors the uploaded files of ...", "Keeps encrypted copies of the database of ...", "Adds room for the uploaded files of ..."). The main server says who mirrors it, where the copies of its database go and on how many servers each file is kept. More servers appear by themselves as they are added.
+- The admin can give every server a name of their own (the pencil beside it). The staff log notes that a server was named, not the name.
+
+## 1.324.0 (2026-12-31)
+- Data nodes, first step: the database now holds a picture of all servers, which server runs which service and for whom (tables `servers`, `services`, `storage_policy`). The mirror writes its own rows there on every round: the mirror of the files with its numbers, and the copies of the database with the newest one and the last trial. Nothing works differently; the app Server will draw its cards from these rows. A name the admin gave the mirror is kept.
+
+## 1.323.0 (2026-12-31)
+- People is one place too: the tab People of Analytics. It shows every account, the apps and the activity, and pressing a person shows their apps and what they opened day by day. The app People beside it is gone; nothing it showed is lost. The folder Admin holds Server, Analytics and Moderation.
+
+## 1.322.0 (2026-12-31)
+- The servers have one place now: the app Server in the folder Admin. The app that was called Admin is "People" and shows the accounts, the apps and who uses what; its page of the servers is gone, and so is "Backend" in Settings. What only those showed is in Server: the database with its version and counts, housekeeping, and what the monitor checks.
+- Server says in plain words what the nodes are: copies of the GateCape service on this server that share the work and are updated one after another, so that nothing stops. They are short rows now; the load, memory and drives of the machine stand once, above them.
+- Storage in Server tells what fills a drive: GateCape's own things with their sizes, among them the disk reserved for the app PC, and how much is something else.
+
+## 1.321.0 (2026-12-31)
+- The shortest link to a profile: gcape.me/username. It leads to the same page as gatecape.app/@username. My Profile shows and copies it as soon as that address is set up and answers; until then it shows gatecape.app/@username, so a copied link always works.
+- A gcape.me link in a chat opens the profile right there, like the other forms.
+- For whoever runs a server: `deploy/short-domain.sh` makes the Apache site and the certificate of the short address; `server-setup.sh apply` runs it. The address only sends on, serves no page, and does not write the names asked for into its log.
+
+## 1.320.0 (2026-12-31)
+- Village: Places has a row Detail with Auto, Low, Medium and High, for how much this device draws. Low is the plainest picture for a slow computer, High the whole one. It holds for the planets behind the portals too, and stays on this device: another device keeps its own.
+- Village: Auto now also notices a computer that paints only a few pictures a second, changes to the lighter picture by itself and begins with it the next time. Such a computer was not eased at all before.
+
+## 1.319.0 (2026-12-31)
+- Your profile has a short address: gatecape.app/@username. It is the first thing in My Profile, under "Your link", with Copy link and Share next to it. The long address, gatecape.app/profiles/username, keeps working.
+- The short address opens the same page with or without an account, and a chat understands it like the long one.
+
+## 1.318.0 (2026-12-31)
+- The server keeps encrypted safety copies of its database (accounts, the lists of chats and their members, settings) on a second server of ours, which has no key to open them. If the first server is ever lost, GateCape can come back on another one. Privacy says so, and that what you delete can live on in those copies for up to 14 days.
+- If the server ever has to come back from such a copy and does not know your latest sign-in, your device no longer erases its chats. It says so, keeps them readable and offers "Sign in again".
+
+## 1.317.0 (2026-12-31)
+- A device that is added gets everything, also when the device that approved it is put away at once. Until now, if the phone was locked or the app left right after pressing Approve, it had sent nothing yet and never tried again: the new device had the chats and nothing else, no mailboxes, no settings of the apps, no Vault, no profile photo, no older messages.
+- The settings of all apps, the Vault, the calendar and the tasks now go first, before the chats are packed, which can take long.
+- If the approving device was closed too soon, it sends when it is opened the next time, by itself. If it does not come back, another device of the account sends after two minutes (the settings, the Vault and the chat list; older messages only where they were chosen at the approval).
+- The Vault on a device that has heard nothing from the other devices yet no longer offers "Make my Vault". It says that the Vault is not here yet and that opening GateCape on another device brings it. (Whoever has no Vault anywhere can still make one.)
+- Which account: the screens "Welcome back", "Approve this device" and the approval window on the other device now name the account with its @username and address, not only the name, and the new device offers "Not this account? Sign out and choose another". Two accounts of one person with the same name could not be told apart there.
+- Code editor: the files kept in it are the same on all your devices now (up to 2.5 MB each; where a file belongs on a server stays with the device that opened it there). The view the Calendar and Tasks were last set to follows as well.
+- For the builders: the build now fails when an app keeps something that nobody decided on (apps/web/test/kept-everywhere.mjs): the same on all devices, or with a reason why it belongs to one.
+- Code editor: a file that belongs to a server and was changed on another of your devices says so, and Save asks once before that text is written to the server. A device that hands a newly added device its things without having approved it itself sends no old messages.
+
+## 1.316.0 (2026-12-31)
+- Server, the administrator's app, has a new part "Storage": every drive of every server with how much is used, how large it is and how much is free, and what GateCape keeps there: the database, the uploaded files, the mirror of the files. A line above adds all drives up.
+- The administrator has a folder "Admin" in Apps with everything that is only theirs: Admin, Server, Analytics and Moderation. Nobody else has this folder, and it is neither on gatecape.com nor a house in the village. Moderation stays in Settings as well.
+
+## 1.315.2 (2026-12-31)
+- For whoever runs the server: setting up the mirror of the uploaded files takes a short line now, and the drive is chosen on the other server, where its script shows the drives it finds.
+
+## 1.315.1 (2026-12-31)
+- gatecape.com in Ukrainian: the slogan now reads "Ворота до кращого".
+
+## 1.315.0 (2026-12-31)
+- BoomEditor imports maps from .wad files. Import (or a file dropped on the window) asks which map of the file is wanted and turns it into a map of Boom on the device: rooms, heights, light, doors and key doors, lifts, the way out, the start, monsters and items. Monsters, weapons and pictures are those of Boom; nothing but the map is read from the file.
+- A map of Boom is made of cells. Where stairs became too steep for cells, or a teleporter or a moving floor led on, lifts and passages are put in, so that the imported map can be played to its end at once. A note after the import says what was carried over and what was left out.
+- A file dropped on the editor is not taken while another window lies over it.
+
+## 1.314.1 (2026-12-31)
+- An old link to a game, a tool or the village at gatecape.app (gatecape.app/games/..., /tools/..., /city/) opens its page on gatecape.com in a browser that has no account. It showed the sign-in instead. With an account it opens in the account, as before.
+- An old link to a page of the first site (capetown-app.site/help/, /privacy/ and the like) leads to the same page of gatecape.com, not to its home page.
+
+## 1.314.0 (2026-12-31)
+- BoomEditor: Import. The list of maps has the buttons "Import a file" and, signed in, "Import from the Disk" (they were called "Open a file" and "Open from the Disk"), and a map file (.boommap) can be dropped on the window.
+- From an open map, "Import a map file" and "Import from the Disk" are under More, and a file can be dropped on the map. The imported map comes in as a new one; the open map is kept in the list.
+
+## 1.313.0 (2026-12-31)
+- Mail has moved from the folder Productivity to the folder Office, in Apps, in GateCape Village and on gatecape.com.
+
+## 1.312.0 (2026-12-31)
+- New in Apps, Media: VideoEdit, a video editor in the way of the editors on phones. Open videos, photos and music; the clips stand in a row on track 1. Drag a clip to another place, drag its ends to shorten it, cut it at the playhead, set its speed and volume.
+- Track 2 lays a second video or photo over the film: small in a corner, half see-through, or as large as the picture. Drag it in the picture to move it.
+- A library of thirty transitions between clips (fades, slides, pushes, wipes, a circle, a clock, zoom, spin, blur, pixels, glitch and more) and a library of twenty-eight effects for a clip (black and white, sepia, old film, video tape, glow, colour split, mirror, pulse and more), each with a small picture and a strength.
+- Text: titles, captions, a name plate and a typed line that appear in several ways, credits that roll upwards, and a ticker that runs along the picture. Five typefaces, colours, a box or a line around the letters.
+- Export plays the film once and records it as one video in HD or Full HD, upright, wide, square or 4:5. The video is saved to the device or the Disk, or sent to a chat. Everything is done on your device; no file goes to a server, and the film is not kept after the window is closed.
+- On gatecape.com VideoEdit can be tried with no account; making the finished video asks for the sign-in.
+
+## 1.311.0 (2026-12-31)
+- Disk: a picture, a video or a sound has "Convert to another format" in its menu. It opens Convert with that file in it; the new file can go back to the Disk, and the list shows it when Convert is closed.
+- Convert: "Choose from your Disk" stands at the top of the empty window, "From the Disk" beside "Add files", and "To the Disk" is a button beside Save on every finished file. Before, these were small links.
+
+## 1.310.1 (2026-12-31)
+- Enter on gatecape.com leads into the village again for everybody who has no account in the browser. It showed the sign-in instead.
+
 ## 1.310.0 (2026-12-30)
 - Mail on a phone has a new list: every letter with a sign for its sender, a dot while it is unread, its subject and its first words.
 - Mail on a phone: Select chooses several letters to mark as read, move or delete at once. A menu at the top looks for new letters and leads to the folders.

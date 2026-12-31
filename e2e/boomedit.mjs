@@ -104,6 +104,34 @@ try {
   check('a file that is no map is refused', await A.waitForSelector('.beshelf .error').then(() => true, () => false));
   await A.setInputFiles('input[name=boomedit-file]', { name: 'x.boommap', mimeType: 'application/json', buffer: Buffer.from(text) }); await A.waitForSelector('.beedit');
   check('a map comes in from a file, beside the one of the same name', (await map(A)).name === 'Ledge one 2');
+  // Import from an open map, and by dropping the file on the window.
+  await A.click('button[name=boomedit-more]'); const [pick] = await Promise.all([A.waitForEvent('filechooser'), A.click('button[name=boomedit-import]')]);
+  await pick.setFiles({ name: 'x.boommap', mimeType: 'application/json', buffer: Buffer.from(text) });
+  check('Import of an open map opens the new one', await A.waitForFunction(() => window.__boomedit.map().name === 'Ledge one 3', null, { timeout: 5000 }).then(() => true, () => false));
+  const dropOn = (sel, body) => A.evaluate(([sel, body]) => { const d = new DataTransfer(); d.items.add(new File([body], 'x.boommap', { type: 'application/json' })); document.querySelector(sel).dispatchEvent(new DragEvent('drop', { dataTransfer: d, bubbles: true, cancelable: true })); }, [sel, body]);
+  await dropOn('.bestage', text);
+  check('a file dropped on an open map comes in', await A.waitForFunction(() => window.__boomedit.map().name === 'Ledge one 4', null, { timeout: 5000 }).then(() => true, () => false));
+  await dropOn('.bestage', '{"plan":["##"]}');
+  check('a dropped file that is no map is refused, the open map stays', await A.waitForSelector('.beedit .error', { timeout: 5000 }).then(() => true, () => false) && (await map(A)).name === 'Ledge one 4');
+  // A .wad file with three maps, one of them in a form that is not read: one is chosen, turned into a map of Boom, and played.
+  const wad = readFileSync(new globalThis.URL('../apps/web/test/fixtures/trial.wad', import.meta.url));
+  await A.locator('.bestage').evaluate((el, bytes) => { const d = new DataTransfer(); d.items.add(new File([new Uint8Array(bytes)], 'Trial.wad')); el.dispatchEvent(new DragEvent('drop', { dataTransfer: d, bubbles: true, cancelable: true })); }, [...wad]);
+  check('a .wad file shows its maps', await A.waitForSelector('[data-wad-maps="2"]', { timeout: 8000 }).then(() => true, () => false) && (await A.locator('button[name=boomedit-wadmap]').allTextContents()).join() === 'E1M1,MAP02' && /1 more/.test(await A.locator('.bewad').innerText()));
+  await A.click('button[name=boomedit-wadmap]:has-text("MAP02")');
+  check('and says what became of the one that was chosen', await A.waitForSelector('[data-wad-came]', { timeout: 8000 }).then(() => true, () => false) && /"Trial MAP02" is imported/.test(await A.locator('.bewad').innerText()) && /2 monsters/.test(await A.locator('.bewad').innerText()));
+  await dropOn('.bewad', text); await A.waitForTimeout(300);
+  check('a file dropped meanwhile is not taken', !!(await A.$('[data-wad-came]')));
+  await A.click('button[name=boomedit-wadopen]');
+  check('it is a map of Boom now, with nothing wrong', await A.waitForFunction(() => window.__boomedit.map().name === 'Trial MAP02', null, { timeout: 5000 }).then(() => true, () => false) && await state(A, 'ready') && (await map(A)).plan.length === 10 && (await thing(A, 'P')) === '2,7', [(await map(A)).name, await A.getAttribute('.beedit', 'data-boomedit'), (await map(A)).plan.length, await thing(A, 'P')]);
+  await A.click('button[name=boomedit-play]'); const inGame = await A.waitForSelector('[data-cellars]', { timeout: 30000 }).then(() => true, () => false);
+  check('and it is played', inGame && await until(async () => A.evaluate(() => window.__cellars?.current?.monsters?.length === 2), 8000));
+  await A.evaluate(() => document.exitPointerLock?.()); await A.locator('[data-cellars] button[aria-label=Close]').click(); await A.waitForSelector('[data-cellars]', { state: 'detached' });
+  await A.click('button[name=boomedit-back]'); await A.waitForSelector('.beshelf');
+  await A.setInputFiles('input[name=boomedit-file]', { name: 'bad.wad', mimeType: 'application/octet-stream', buffer: Buffer.concat([Buffer.from('PWAD'), Buffer.alloc(40, 255)]) });
+  check('a damaged .wad file is refused in words', await A.waitForSelector('.beshelf .error:has-text("damaged")', { timeout: 5000 }).then(() => true, () => false));
+  check('the list shows Import', await A.locator('button[name=boomedit-open]:has-text("Import")').isVisible());
+  await dropOn('.beshelf', text); await A.waitForSelector('.beedit');
+  check('a file dropped on the list comes in', (await map(A)).name === 'Ledge one 5');
   await A.click('button[name=boomedit-back]');
 
   await A.locator('.beshelf header button[aria-label=Close]').click(); await A.goto(`${URL}/apps/games/cellars/`); await A.click('button[name=cl-editor]');

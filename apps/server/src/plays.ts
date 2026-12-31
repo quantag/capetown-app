@@ -3,8 +3,8 @@
 
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { pool } from './db.js';
 import { FAME_GAMES } from './fame.js';
+import { plays as store } from './store/index.js';
 
 /**
  * How often each game was played, by everybody together: one number per game and nothing else. Every game window
@@ -24,7 +24,7 @@ export function playsRoutes(app: FastifyInstance) {
     if (!kept || Date.now() - kept.at > KEPT_MS) {
       const plays: Record<string, number> = {};
       for (const id of GAMES) plays[id] = 0;
-      for (const r of (await pool.query('SELECT game, n FROM game_plays')).rows) if (Object.hasOwn(plays, r.game)) plays[r.game] = Number(r.n);
+      for (const [game, n] of Object.entries(await store.all())) if (Object.hasOwn(plays, game)) plays[game] = n;
       kept = { at: Date.now(), body: JSON.stringify({ plays }) };
     }
     return reply.header('content-type', 'application/json; charset=utf-8').header('cache-control', 'no-store').send(kept.body);
@@ -34,8 +34,8 @@ export function playsRoutes(app: FastifyInstance) {
   app.post('/plays', async (req, reply) => {
     const { game } = z.object({ game: z.string().max(16) }).parse(req.body);
     if (!GAMES.includes(game)) return reply.code(400).send({ error: 'no such game' });
-    const r = await pool.query('INSERT INTO game_plays (game, n) VALUES ($1, 1) ON CONFLICT (game) DO UPDATE SET n = game_plays.n + 1 RETURNING n', [game]);
+    const n = await store.count(game);
     kept = null;
-    return { n: Number(r.rows[0].n) };
+    return { n };
   });
 }

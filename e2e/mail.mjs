@@ -52,7 +52,7 @@ const mk = async (email, opts) => {
 const guard = async (p) => { const cdp = await p.context().newCDPSession(p); await cdp.send('WebAuthn.enable'); await cdp.send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', ctap2Version: 'ctap2_1', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true, hasPrf: true } }); };
 const tool = async (p, phone) => {
   if (phone) await p.click('.tabbar button:has-text("Apps")'); else { await p.click('button[title="Menu"]'); await p.click('.menu button[name=menuapps]'); }
-  await p.click('button[name=folder-productivity]'); await p.click('button[name=tool-mail]');
+  await p.click('button[name=folder-office]'); await p.click('button[name=tool-mail]');
 };
 /** Fills the form of a mailbox. */
 const setup = async (p, o) => {
@@ -289,7 +289,7 @@ await unlock(ann);
 check('and opens it with the password from there', await until(async () => (await rows(ann)).length === 2) && box.seen.logins.length > before && box.seen.logins.at(-1).password === box.password);
 // A letter from a card of Contacts: Mail opens, and once a mailbox is chosen, a new letter to that address.
 {
-  await ann.click('button[name=mail-close]'); await ann.click('button[name=tool-contacts]'); await ann.waitForSelector('.ctbox');
+  await ann.click('button[name=mail-close]'); await ann.click('button[name=folderback]'); await ann.click('button[name=folder-productivity]'); await ann.click('button[name=tool-contacts]'); await ann.waitForSelector('.ctbox');
   await ann.click('button[name=ct-new]'); await ann.fill('input[name=ct-first]', 'Carl'); await ann.click('button[name=ct-add-emails]'); await ann.fill('input[name=ct-emails-value]', 'carl\x40example.org'); await ann.click('button[name=ct-save]'); await ann.waitForSelector('.cthead [data-name]');
   const logins = box.seen.logins.length;
   await ann.click('button[name=ct-mail]'); await ann.waitForSelector('[data-mailchoose]');

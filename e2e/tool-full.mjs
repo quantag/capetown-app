@@ -11,7 +11,7 @@ const b = await chromium.launch(), errors = [];
 let ok = true;
 const check = (name, v, more = '') => { console.log(`${name}:`, !!v, v ? '' : more); if (!v) ok = false; };
 // PC is for whoever has a machine, VR has the button once a room is open, Pocket Synth is a drawn device of a fixed size, Share-IT is a link.
-const TOOLS = ['calendar', 'contacts', 'tasks', 'mail', 'weather', 'cars', 'food', 'astro', 'sheet', 'math', 'docs', 'slides', 'pdf', 'multiai', 'code', 'boomedit', 'ebook', 'photo', 'stickers', 'convert', 'tuner', 'dj', 'translate', 'money', 'disk', 'fm', 'market', 'vault', 'vpn', 'monitor', 'projects', 'ssh', 'db', 'git', 'tester'];
+const TOOLS = ['calendar', 'contacts', 'tasks', 'mail', 'weather', 'cars', 'food', 'astro', 'sheet', 'math', 'docs', 'slides', 'pdf', 'multiai', 'code', 'boomedit', 'ebook', 'photo', 'videoedit', 'stickers', 'convert', 'tuner', 'dj', 'translate', 'money', 'disk', 'fm', 'market', 'vault', 'vpn', 'monitor', 'projects', 'ssh', 'db', 'git', 'tester'];
 const W = 1600, H = 900;
 const BUTTON = '.backdrop > .modal button[name=tool-full]';
 

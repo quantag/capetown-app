@@ -102,6 +102,13 @@ try {
   await B.evaluate(async () => (await import('/src/lib/storage.ts')).secureDelete('money'));
   check('and disconnected on one device is disconnected on the other', await until(async () => (await kept(A, 'money')) == null, 60000));
 
+  // The files of the code editor, and how the Calendar was last looked at. Where a file belongs on a server stays with its device.
+  const fid = await A.evaluate(async () => { const c = await import('/src/lib/code/store.ts'), f = { ...c.blank('notes.py'), text: 'print(1)\n', remote: { server: 'srv', title: 'ann\x40alpha', at: 'ann\x40alpha:22', path: '/tmp/notes.py', hash: 'h' } }; await c.saveFile(f); localStorage.setItem(`${(await import('/src/lib/accounts.ts')).dbName()}.calview`, 'week'); return f.id; });
+  check('a file of the code editor comes to the other device, without its place on a server', await until(async () => { const f = await B.evaluate(async (id) => (await import('/src/lib/code/store.ts')).loadFile(id), fid); return f?.text === 'print(1)\n' && f.name === 'notes.py' && !f.remote; }, 90000));
+  check('and the view of the Calendar', await until(async () => await B.evaluate(async () => localStorage.getItem(`${(await import('/src/lib/accounts.ts')).dbName()}.calview`)) === 'week', 60000));
+  await B.evaluate(async (id) => { const c = await import('/src/lib/code/store.ts'), f = await c.loadFile(id); await c.saveFile({ ...f, text: 'print(2)\n', at: Date.now() }); }, fid);
+  check('changed there, it comes back, and the first device still knows the server, that the text is ahead of it and that it was not typed here', await until(async () => { const f = await A.evaluate(async (id) => (await import('/src/lib/code/store.ts')).loadFile(id), fid); return f?.text === 'print(2)\n' && f.remote?.path === '/tmp/notes.py' && f.remote.ahead === true && f.remote.other === true; }, 90000));
+
   check('what was not touched stayed', (await look(A)).all.id === ids.preset && (await kept(A, 'mines'))?.best?.easy === 17 && (await look(B)).music === false);
 
   // The windows follow: a sheet open on the phone shows what the computer wrote.
@@ -174,6 +181,16 @@ try {
   });
   if (window.length) console.log(window.join('\n'));
   check('and three of the games that read it in their window', window.length === 0);
+
+  // The code editor's file that belongs to a server and got its text from the other device: the line says so, and Save
+  // asks before anything is written to the server.
+  await A.click('button[title="Menu"]'); await A.click('.menu button[name=menuapps]'); await A.click('button[name=folder-development]'); await A.click('button[name=tool-code]');
+  await A.click('button[name=code-item]:has-text("notes.py")'); await A.waitForSelector('.cdwin [data-server=other]');
+  check('the editor says that the text was changed on another device', /Changed on another of your devices/.test(await A.textContent('.cdwin [data-server=other]')));
+  await A.click('button[name=code-save]');
+  check('Save asks before the text of another device is written to the server', await A.waitForSelector('.cdask[data-ask=other]', { timeout: 10000 }).then(() => true, () => false));
+  await A.click('button[name=code-server-no]');
+  check('and nothing was written: the question comes again', await A.click('button[name=code-save]').then(() => A.waitForSelector('.cdask[data-ask=other]', { timeout: 10000 })).then(() => true, () => false));
 } catch (e) { console.log('FAIL', e.message); ok = false; }
 console.log('errors:', errors);
 console.log(ok && !errors.length ? 'PASS' : 'FAIL');

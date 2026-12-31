@@ -92,7 +92,7 @@ try {
   const sent = ours.join('\n');
   check('no name and no content of a file reaches the server in the clear', !/Tax return|kb\.png|Papers/.test(sent) && !sent.includes(SECRET));
   const l = await server(A);
-  check('the server\u2019s list holds sealed rows only', l.items.length === 4 && l.items.every((i) => /^[A-Za-z0-9+/=]+$/.test(i.meta) && !/Tax|Papers/.test(JSON.stringify(i))) && l.used > 1500);
+  check('the server\u2019s list holds sealed rows only', l.items.length === 4 && l.items.every((i) => /^[A-Za-z0-9+/=]+$/.test(i.meta) && !/Tax|Papers/.test(JSON.stringify(i))) && l.used > 1500, `rows ${l.items.length}, sealed ${l.items.every((i) => /^[A-Za-z0-9+/=]+$/.test(i.meta) && !/Tax|Papers/.test(JSON.stringify(i)))}, used ${l.used}`);
   const lens = new Set(l.items.filter((i) => i.file).map((i) => i.meta.length));
   check('and the length of a name does not show', lens.size === 1);
 

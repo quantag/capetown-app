@@ -88,9 +88,15 @@ services:
       PUBLIC_GALLERY: ${PUBLIC_GALLERY:-1}
       # Public profiles at /profiles/<username> for people with no account; 0 switches them off.
       PUBLIC_PROFILES: ${PUBLIC_PROFILES:-1}
+      # The short address for profile links (deploy/short-domain.sh). The app shows it only while the API itself gets
+      # the right answer from it; empty switches it off.
+      SHORT_LINK_HOST: ${SHORT_LINK_HOST-gcape.me}
+      SHORT_LINK_TO: ${SHORT_LINK_TO-https://gatecape.app}
       # The line for the SSH client in Apps, Tools: who may use it: all (every account), admin
       # (admins only) or off. It reaches public addresses only, within limits (apps/server/src/ssh.ts).
       SSH_RELAY: ${SSH_RELAY:-all}
+      # Written by "mirror restore-all" when the database was brought back from a copy (auth.ts, restoredStop).
+      RESTORED_AT: ${RESTORED_AT:-0}
       # Addresses of this machine that the names above do not lead to, with commas: only admins may connect there,
       # except to the SSH port named next.
       SSH_OWN_ADDRESSES: ${SSH_OWN_ADDRESSES:-}

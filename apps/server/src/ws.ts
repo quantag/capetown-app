@@ -125,6 +125,10 @@ export async function ws(app: FastifyInstance) {
     socket.on('message', (raw: unknown, isBinary: boolean) => {
       // Whatever goes wrong with one frame ends this one connection, never the process.
       handle(raw, isBinary).catch((e) => {
+        // "Not now" after the database came back from a copy, or before it did (auth.ts): no fault and no log line.
+        // 4005 tells the app that it is the first of the two, and it then comes back rarely.
+        if (e?.code === 'RESTORED') return shut(4005, 'restored');
+        if (e?.code === 'EMPTY_DATABASE') return shut(1013, 'not now');
         req.log.warn({ err: String(e?.code ?? e?.name ?? 'error') }, 'websocket frame failed; connection closed');
         shut(1011, 'error');
       });

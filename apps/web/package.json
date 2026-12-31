@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build && node test/first-load.mjs",
+    "build": "tsc --noEmit && node test/kept-everywhere.mjs && vite build && node test/first-load.mjs",
     "build:info": "vite build --config vite.info.config.ts",
     "langs": "node info/lang/run.mjs",
     "preview": "vite preview",

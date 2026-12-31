@@ -4,6 +4,7 @@
 # show something to the wrong person (keys, devices, sign-out, passkeys, privacy, the Vault, moderation).
 # Changing this part needs the audit's word.
 landing
+enter
 new-address
 old-site
 native-app
@@ -21,6 +22,7 @@ accounts
 scrollpos
 passkeys
 sign-ins
+restored
 outside-signin
 own-signin
 official
@@ -42,7 +44,7 @@ limits
 # the pattern (grep -E), these tests run too. Besides these rules every changed test runs, and every test whose
 # first word begins the name of a changed source file (ui/games/Bomber.tsx: bomber, bomber-net).
 # The first rule is the wider set (audit); it is also taken when the build on the site cannot be found here.
-@ ^(apps/server/|crates/|apps/web/src/lib/(engine|storage)\.ts$|e2e/(run-all\.sh|quick\.txt|ui\.mjs)$) : key-change reset-delay rejoin block applock vault ssh code-server mail tester db calendar-subs settings-transfer docs-transfer history-choice once-history housekeeping delete-account public-channel channel moderation monitor alerts vpn files
+@ ^(apps/server/|crates/|apps/web/src/lib/(engine|storage)\.ts$|e2e/(run-all\.sh|quick\.txt|ui\.mjs)$) : key-change reset-delay rejoin block applock vault ssh code-server mail tester db calendar-subs settings-transfer docs-transfer link-interrupted vault-interrupted history-choice once-history housekeeping delete-account public-channel channel moderation monitor alerts vpn files restored
 # The tools that keep their secrets in the Vault share its calls.
 @ ^apps/web/src/lib/(vault|ssh|mail|vpn|tools)(/|\.) : vault ssh mail vpn settings-transfer docs-transfer code-server db
 # Git: its line, the way of many files to the Disk, and the program for SSH.
@@ -63,8 +65,10 @@ limits
 @ ^apps/web/(src/ui/ChatView\.tsx|vite(\.info)?\.config\.ts|package\.json)$ : pdf
 # PhotoEdit: its work on pixels, its 3D part and the files the build puts beside the site.
 @ ^apps/web/(src/lib/photoedit/|vite\.depth\.ts$|models/) : photoedit tools-try
+# VideoEdit: where clips stand in time, the picture, the player and the recording.
+@ ^apps/web/src/(lib/videoedit/|ui/VideoEdit) : videoedit tools-try
 # The Sticker maker: its cut-out, the packs, stickers in a chat. PhotoEdit's 3D runs its model with the same program.
-@ ^apps/web/(src/(lib/(stickers|photoedit)/|ui/(Sticker|MyStickers|SendToChat|EmojiPicker))|vite\.depth\.ts$|models/) : stickers photoedit
+@ ^apps/web/(src/(lib/(stickers|photoedit)/|ui/(Sticker|MyStickers|SendToChat|EmojiPicker))|vite\.depth\.ts$|models/) : stickers photoedit videoedit
 # The Disk's files are opened by the other tools too, through one pair of windows.
 @ ^apps/web/src/(lib/disk/|ui/(DiskFiles|useDisk)\.) : disk code-disk disk-apps mail disk-chats
 @ ^apps/(server/src/(disk|files)\.ts|web/src/lib/attachments\.ts) : disk-chats
@@ -108,6 +112,8 @@ limits
 ! screentime
 ! session-end
 ! limits
+# restored: while it runs, the whole test server answers as one that was brought back from a copy.
+! restored
 ! profile-link
 ! profile-message
 ! api-hostile 900

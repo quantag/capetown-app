@@ -6,6 +6,21 @@ import { useEffect, useState } from 'react';
 import { engine } from '../lib/engine';
 import { QrPicture } from './LinkDevice';
 
+/**
+ * Which account this is, said so that two accounts of one person with the same name cannot be mixed up: the name, the
+ * @username and the address of the sign-in that opened it. Shown only after signing in, to the one who signed in.
+ */
+function Account({ out }: { out?: boolean }) {
+  const u = engine.session!.user;
+  return (
+    <div className="devacct" data-account>
+      <b>{u.name}</b>{u.username ? <span> @{u.username}</span> : <span className="muted"> (no @username)</span>}
+      {u.email && <div className="muted small">{u.email}</div>}
+      {out && <button className="link" name="other-account" onClick={() => engine.logout()}>Not this account? Sign out and choose another</button>}
+    </div>
+  );
+}
+
 /** Shown when the user already has an identity and this browser is new or waiting for approval. */
 export function DeviceSetup() {
   const s = engine.session!;
@@ -52,7 +67,8 @@ export function DeviceSetup() {
     <div className="center">
       <div className="card">
         <h2>Adding this device</h2>
-        <p>Joining the account of <b>{s.user.name}</b>. Keep GateCape open on both devices.</p>
+        <p>Joining this account. Keep GateCape open on both devices.</p>
+        <Account />
         <div className="spinner" />
         <button className="link" onClick={() => engine.logout()}>Cancel</button>
       </div>
@@ -64,6 +80,8 @@ export function DeviceSetup() {
       <div className="center">
         <div className="card">
           <h2>Approve this device</h2>
+          <p>This device asks to join the account:</p>
+          <Account out />
           <p>On a device where you're already signed in to GateCape, open <b>Settings → Devices</b>, press <b>Scan QR code</b> and point its camera here:</p>
           {engine.pendingQr() && <QrPicture text={engine.pendingQr()} />}
           <p>Or type this code there:</p>
@@ -100,6 +118,7 @@ export function DeviceSetup() {
     <div className="center">
       <div className="card">
         <h2>Welcome back, {s.user.name}</h2>
+        <Account out />
         <p>This browser is new. Choose how to set it up:</p>
         <button disabled={busy} onClick={() => run(() => engine.registerDevice())}>Link to my other device</button>
         <p className="muted small">Recommended. You'll approve it from a device you already use, which then copies your chats and history here, end-to-end encrypted.</p>

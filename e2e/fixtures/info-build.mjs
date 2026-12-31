@@ -7,11 +7,14 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 const WEB = fileURLToPath(new URL('../../apps/web', import.meta.url));
 
-export function buildInfo(dir) {
+export const buildInfo = (dir) => build(dir, ['--config', 'vite.info.config.ts'], 'The information site');
+/** The messenger's own site, gatecape.app, as the build for the web server writes it. */
+export const buildApp = (dir) => build(dir, [], 'The messenger');
+function build(dir, which, name) {
   for (let n = 0; ; n++) {
-    const r = spawnSync('npx', ['vite', 'build', '--config', 'vite.info.config.ts', '--outDir', dir, '--emptyOutDir', '--logLevel', 'warn'], { cwd: WEB, encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] });
+    const r = spawnSync('npx', ['vite', 'build', ...which, '--outDir', dir, '--emptyOutDir', '--logLevel', 'warn'], { cwd: WEB, encoding: 'utf8', stdio: ['ignore', 'ignore', 'pipe'] });
     if (r.status === 0) return;
     if (n < 30 && /another Vite build process/.test(r.stderr ?? '')) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 4000); continue; }
-    process.stderr.write(r.stderr ?? ''); throw new Error('The information site did not build.');
+    process.stderr.write(r.stderr ?? ''); throw new Error(`${name} did not build.`);
   }
 }

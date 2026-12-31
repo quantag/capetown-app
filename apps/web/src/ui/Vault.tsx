@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { engine } from '../lib/host';
+import { engine, useEngine } from '../lib/host';
 import { keepFile } from '../lib/keepFile';
 import { dateTime } from '../lib/time';
 import { copyPlain, copySecret } from '../lib/vault/clip';
@@ -131,6 +131,19 @@ function Start({ can, setCan, onMade, onRestore }: { can: boolean | null; setCan
   // The device has a check, and it is still not used: then it was tried here and refused, which is another thing than having none.
   useEffect(() => { let on = true; void faceMaybe().then((v) => { if (on) setHas(v); }); return () => { on = false; }; }, []);
   const make = async (p: string) => { setBusy(true); setErr(''); try { onMade(await create(p, account(), name.trim() || vaultName(), can === false)); return; } catch (e) { if (e instanceof NoCheck) setCan(false, e.why); else { setErr(e instanceof FaceCancelled ? 'Not confirmed. Try again.' : says(e)); if (e instanceof FaceCancelled) setFailed(true); } } setBusy(false); };
+  // Nothing has come from the other devices of the account yet: a Vault they hold would look like none at all.
+  const [alone, setAlone] = useState(false);
+  useEngine();
+  const waiting = engine.ownDevicesPending();
+  if (waiting && !alone) return (
+    <div className="vlock" data-vault-waiting>
+      <span className="vmark" aria-hidden="true"><Icon d={I.lock} size={34} /></span>
+      <p>This device has not received anything from your other devices yet. If you have a Vault, it is not here yet.</p>
+      <p>Open GateCape on another device of yours and keep it open for a moment. Your Vault comes here by itself, and so do the settings of your apps.</p>
+      <button className="link" name="vault-none-yet" onClick={() => setAlone(true)}>I have no Vault on any device</button>
+      <button className="link" name="vault-restore" onClick={onRestore}>Open a backup</button>
+    </div>
+  );
   return (
     <div className="vlock">
       <span className="vmark" aria-hidden="true"><Icon d={I.lock} size={34} /></span>

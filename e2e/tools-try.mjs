@@ -127,6 +127,12 @@ try {
     check(`${name}: DJ plays with no account, and offers no Disk`, !(await p.$('[data-need-account]')) && !(await p.$('button[name=dj-disk]')));
     await shot('dj'); await p.click('button[name=dj-record]'); await needs('dj', 'recording a mix');
 
+    await open('videoedit', '[data-videoedit=start]'); await quiet('videoedit');
+    await p.click('button[name=ve-example]'); await p.waitForSelector('[data-videoedit=open] canvas[data-painted]');
+    await p.click('button[name=ve-play]'); await p.waitForFunction(() => Number(document.querySelector('[data-videoedit=open]').dataset.time) > 0.6);
+    check(`${name}: VideoEdit plays its example film on the page`, !(await p.$('[data-need-account]')) && (await p.getAttribute('[data-videoedit=open]', 'data-clips')) === '3 1 0 3'); await shot('videoedit');
+    await p.click('button[name=ve-play]'); await p.click('button[name=ve-export]'); await needs('videoedit', 'making the finished video');
+
     await p.goto('about:blank'); await p.goto(`${SITE}/tools/boomedit/#try`); await p.waitForSelector('.beshelf'); await quiet('boomedit');
     await p.click('button[name=boomedit-level-1]'); await p.waitForSelector('.beedit[data-boomedit=ready]'); await shot('boomedit');
     await p.click('button[name=boomedit-play]'); /* Built with NODE_ENV=test, as run-all.sh has it, there is no scroll. */ if (await p.waitForSelector('button[name=rules-ok], [data-cellars] canvas').then((x) => x.evaluate((e) => e.name === 'rules-ok'))) await p.click('button[name=rules-ok]'); check(`${name}: a map of BoomEditor is played on the page`, await p.waitForSelector('[data-cellars] canvas').then(() => true, () => false));
